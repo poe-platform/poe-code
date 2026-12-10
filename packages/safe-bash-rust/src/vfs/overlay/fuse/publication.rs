@@ -143,7 +143,12 @@ impl OverlayFuse {
             };
             match &options.expected {
                 None if existing.is_some() => return Err("EEXIST: publication requires absence".into()),
-                Some(expected) if existing.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: overlay publication target changed".into()),
+                Some(expected) => {
+                    let entry = &existing.as_ref().ok_or("EAGAIN: overlay publication target changed")?.1;
+                    self.getattr(entry.ino, None, &FuseGetattrOptions {
+                        operation: controls.clone(), expected: Some(expected.clone()),
+                    })?;
+                }
                 _ => (),
             }
             if existing.as_ref().is_some_and(|(_, entry)| {
@@ -163,7 +168,12 @@ impl OverlayFuse {
                 }
                 match &backup.expected {
                     None if entry.is_some() => return Err("EEXIST: backup exists".into()),
-                    Some(expected) if entry.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: backup changed".into()),
+                    Some(expected) => {
+                        let entry = &entry.as_ref().ok_or("EAGAIN: backup changed")?.1;
+                        self.getattr(entry.ino, None, &FuseGetattrOptions {
+                            operation: controls.clone(), expected: Some(expected.clone()),
+                        })?;
+                    }
                     _ => (),
                 }
                 entry
@@ -208,9 +218,10 @@ impl OverlayFuse {
                     Err(reason) => return Err(reason),
                 };
                 let lookup = Lookup { fs: self, ino: entry.ino };
-                if binding.expected.is_none() || entry.stat.revision != binding.expected {
-                    return Err("EAGAIN: overlay publication companion changed".into());
-                }
+                let expected = binding.expected.as_ref().ok_or("EAGAIN: overlay publication companion changed")?;
+                self.getattr(entry.ino, None, &FuseGetattrOptions {
+                    operation: controls.clone(), expected: Some(expected.clone()),
+                })?;
                 if entry.stat.metadata.kind == VfsEntryKind::Directory {
                     return Err("EINVAL: invalid publication companion".into());
                 }

@@ -52,7 +52,12 @@ impl OverlayFuse {
             };
             match &options.expected {
                 FuseExpected::Any | FuseExpected::Absent if existing.is_some() => return Err("EEXIST: hardlink destination exists".into()),
-                FuseExpected::Revision(expected) if existing.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != Some(expected) => return Err("EAGAIN: overlay hardlink destination changed".into()),
+                FuseExpected::Revision(expected) => {
+                    let entry = &existing.as_ref().ok_or("EAGAIN: overlay hardlink destination changed")?.1;
+                    self.getattr(entry.ino, None, &FuseGetattrOptions {
+                        operation: controls.clone(), expected: Some(expected.clone()),
+                    })?;
+                }
                 _ => (),
             }
             if existing.as_ref().is_some_and(|(_, entry)| entry.stat.metadata.kind == VfsEntryKind::Directory) {
@@ -78,7 +83,10 @@ impl OverlayFuse {
             let original_upper = existing.as_ref().and_then(|(_, entry)| self.shared.state.lock().unwrap().nodes[&entry.ino.id].upper);
             if original_upper.is_none() && self.lower_visible(parent.id, name) {
                 if let Some(lower) = destination.lower {
-                    let expected = existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay destination revisions unavailable")).transpose()?;
+                    let expected = match &options.expected {
+                        FuseExpected::Revision(expected) => Some(expected.clone()),
+                        _ => existing.as_ref().map(|(_, entry)| entry.stat.revision.clone().ok_or("ENOTSUP: overlay destination revisions unavailable")).transpose()?,
+                    };
                     observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: lower, name: name.to_vec(), expected }))?);
                 }
             }

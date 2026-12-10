@@ -11,12 +11,6 @@ pub(super) fn open_copy_source<'a>(
     budget: &'a ExecutionBudget,
 ) -> Result<Box<dyn FuseByteSource + 'a>, String> {
     let size = entry.stat.metadata.size;
-    if size > budget.limits.max_input_bytes as u64 {
-        return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
-            "maxInputBytes",
-            budget.limits.max_input_bytes,
-        )));
-    }
     let revision = entry
         .stat
         .revision
@@ -104,14 +98,19 @@ impl FuseByteSource for CopySource<'_> {
                 let stat = self.fs.getattr(self.ino, Some(fh), &FuseGetattrOptions {
                     operation: controls.clone(), expected: None,
                 })?;
+                if stat.metadata.size > self.budget.limits.max_input_bytes as u64 {
+                    return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxInputBytes", self.budget.limits.max_input_bytes,
+                    )));
+                }
                 let revision = stat.revision.ok_or("ENOTSUP: copy handle revision unavailable")?;
                 self.fs.getattr(self.ino, None, &FuseGetattrOptions {
                     operation: controls.clone(), expected: Some(self.revision.clone()),
                 })?;
-                Ok(revision)
+                Ok((revision, stat.metadata.size))
             })();
             match observed {
-                Ok(revision) => self.revision = revision,
+                Ok((revision, size)) => { self.revision = revision; self.size = size; }
                 Err(error) => return Poll::Ready(Some(combine_cleanup(Err(error), self.close()))),
             }
         }
@@ -591,7 +590,7 @@ fn copy_leaf(
         max_bytes: Some(if settings.attributes_only {
             0
         } else {
-            st.metadata.size
+            budget.limits.max_input_bytes as u64
         }),
         mode: if settings.mode || replace || backup.is_some() || existing.is_none() {
             Some(st.metadata.mode & 0o7777)

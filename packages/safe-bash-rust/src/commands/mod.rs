@@ -139,13 +139,6 @@ fn read_retained_file(
     let regular = file_type == 0o100000;
     let limit = budget.limits.max_input_bytes;
     let too_large = || budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
-    let end = if regular {
-        let size = entry.stat.metadata.size;
-        if size > limit as u64 { return Err(too_large()); }
-        size
-    } else {
-        (limit as u64).saturating_add(1)
-    };
     if let Some(expected) = expected {
         fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions {
             operation: operation.clone(), expected: Some(expected.clone()),
@@ -156,11 +149,18 @@ fn read_retained_file(
         special: (file_type == 0o020000).then_some(crate::vfs::fuse::FuseSpecialType::Character),
     }, &FuseMutationOptions { operation: operation.clone(), ..Default::default() }))?;
     let read = (|| {
-        let retained = if let Some(expected) = expected {
-            let stat = fs.getattr(entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions {
+        let captured = if regular || expected.is_some() {
+            Some(fs.getattr(entry.ino, Some(fh), &crate::vfs::fuse::FuseGetattrOptions {
                 operation: operation.clone(), expected: None,
-            })?;
-            let revision = stat.revision.ok_or("ENOTSUP: input handle revision unavailable")?;
+            })?)
+        } else { None };
+        let end = if regular {
+            let size = captured.as_ref().unwrap().metadata.size;
+            if size > limit as u64 { return Err(too_large()); }
+            size
+        } else { (limit as u64).saturating_add(1) };
+        let retained = if let Some(expected) = expected {
+            let revision = captured.unwrap().revision.ok_or("ENOTSUP: input handle revision unavailable")?;
             fs.getattr(entry.ino, None, &crate::vfs::fuse::FuseGetattrOptions {
                 operation: operation.clone(), expected: Some(expected.clone()),
             })?;
@@ -411,14 +411,22 @@ impl FileCommandInput<'_> {
         };
         let options = self.operation();
         self.budget.check_cancelled()?;
-        let revision = handle
-            .fs
-            .getattr(handle.ino, Some(handle.fh), &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?
-            .revision;
-        self.budget.check_cancelled()?;
-        if revision.is_some() && revision == pos.revision {
-            return Ok(());
+        if let Some(expected) = &pos.revision {
+            match handle.fs.getattr(handle.ino, Some(handle.fh), &crate::vfs::fuse::FuseGetattrOptions {
+                operation: options.clone(), expected: Some(expected.clone()),
+            }) {
+                Ok(_) => { self.budget.check_cancelled()?; return Ok(()); }
+                // This only invalidates a read cache; unversioned ordinary reads
+                // still work when the backend cannot prove the cached tail current.
+                Err(error) if error.starts_with("EAGAIN:") || error.starts_with("ENOTSUP:") => {}
+                Err(error) => return Err(error),
+            }
         }
+        self.budget.check_cancelled()?;
+        let revision = handle.fs.getattr(handle.ino, Some(handle.fh), &crate::vfs::fuse::FuseGetattrOptions {
+            operation: options.clone(), expected: None,
+        })?.revision;
+        self.budget.check_cancelled()?;
         pos.consume(crate::vfs::stream_byte_len(text))?;
         let available = self
             .budget

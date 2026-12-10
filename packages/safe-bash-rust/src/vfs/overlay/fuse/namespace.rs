@@ -35,10 +35,14 @@ impl OverlayFuse {
                 Err(reason) if reason.starts_with("ENOENT:") => None,
                 Err(reason) => return Err(reason),
             };
-            if entry.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != binding.expected.as_ref()
-                || entry.is_some() != binding.expected.is_some()
-            {
-                return Err("EAGAIN: overlay observed entry changed".into());
+            match (&entry, &binding.expected) {
+                (Some((_, entry)), Some(expected)) => {
+                    self.getattr(entry.ino, None, &FuseGetattrOptions {
+                        operation: options.operation.clone(), expected: Some(expected.clone()),
+                    })?;
+                }
+                (None, None) => {}
+                _ => return Err("EAGAIN: overlay observed entry changed".into()),
             }
             let (parent, target) = {
                 let state = self.shared.state.lock().unwrap();

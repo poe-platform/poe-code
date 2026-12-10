@@ -169,6 +169,7 @@ impl OverlayFuse {
                     operation: options.clone(), expected: Some(source.revision.clone()),
                 })?;
                 source.revision = stat.revision.ok_or("ENOTSUP: overlay source handle revision unavailable")?;
+                source.size = stat.metadata.size;
                 Some(source)
             } else {
                 None
@@ -187,18 +188,20 @@ impl OverlayFuse {
             let observations = self.observations(guards)?;
             let copied = match before.metadata.kind {
                 VfsEntryKind::File => {
+                    let source = source.unwrap();
+                    let size = source.size;
                     self.shared.layers[0]
                         .publish(
                             upper_parent,
                             &node.name,
-                            Box::new(source.unwrap()),
+                            Box::new(source),
                             &FusePublicationOptions {
                                 mutation: FuseMutationOptions {
                                     operation: options.clone(),
                                     observations: &observations,
                                     ..Default::default()
                                 },
-                                max_bytes: Some(before.metadata.size),
+                                max_bytes: Some(size),
                                 mode: Some(before.metadata.mode & 0o7777),
                                 atime_ns: before.atime_ns,
                                 mtime_ns: before.mtime_ns,

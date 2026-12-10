@@ -1308,12 +1308,12 @@ use rm::cmd_rm;
 fn source_observations(
     fs: &dyn FuseFileSystem,
     entry: &FuseEntryBinding,
-    ancestors: &[FuseAncestorBinding],
-    local_ancestors: &mut Vec<FuseAncestorBinding>,
-) -> Result<Vec<FuseAtomicObservation>, String> {
-    let mut observations = vec![fs.observe(FuseAtomicCondition::Entry(entry))?];
+    ancestors: &[crate::vfs::fuse::FuseAncestorBinding],
+    local_ancestors: &mut Vec<crate::vfs::fuse::FuseAncestorBinding>,
+) -> Result<Vec<crate::vfs::fuse::FuseAtomicObservation>, String> {
+    let mut observations = vec![fs.observe(crate::vfs::fuse::FuseAtomicCondition::Entry(entry))?];
     for ancestor in ancestors {
-        match fs.observe(FuseAtomicCondition::Ancestor(ancestor)) {
+        match fs.observe(crate::vfs::fuse::FuseAtomicCondition::Ancestor(ancestor)) {
             Ok(observation) => observations.push(observation),
             // Mount routing validates immutable mount boundaries on the operation
             // itself. A mutable cross-storage ancestor must have an observation.

@@ -7,6 +7,10 @@ on:
         required: false
         type: string
         default: ""
+      build_only:
+        description: Publish a fresh build without running validation checks
+        type: boolean
+        default: false
 permissions:
   contents: write
   id-token: write
@@ -179,18 +183,18 @@ jobs:
           path: .turbo/ci-cache
           key: ${{ steps.check-cache.outputs.cache-primary-key }}
       - run: npm run lint:packages
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
       - name: Verify Cloudflare Worker transport and resource lifecycle
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
         run: npm run test:workers --workspace=@poe-code/safe-playwright-cloudflare
       - run: npx vitest run scripts/package-debug-maps.test.ts scripts/package-safe.test.ts scripts/root-optional-package.test.ts scripts/safe-bash-optional-build.test.ts scripts/safe-bash-optional-lifecycle.test.ts scripts/verify-safe-publication.test.ts scripts/safe-command-publication.test.ts scripts/bundle-safe-bash-private.test.ts
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
       - name: Prepare scoped artifacts
         if: steps.queue-check.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.version.outputs.next }}
         run: node scripts/package-safe.mjs --out-dir "$RUNNER_TEMP/safe-npm" --version "$VERSION"
-      - name: Verify installed tarballs
+      - name: Pack scoped artifacts
         id: packed-consumers
         if: steps.queue-check.outputs.publish == 'true'
         shell: bash
@@ -199,6 +203,11 @@ jobs:
           TARBALLS=$(mktemp -d)
           npm pack "$RUNNER_TEMP/safe-npm/"{safe-fs,safe-js,safe-bash} --ignore-scripts --pack-destination "$TARBALLS"
           echo "tarballs=$TARBALLS" >> "$GITHUB_OUTPUT"
+      - name: Verify installed tarballs
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
+        shell: bash
+        run: |
+          set -euo pipefail
           OPTIONAL_CONSUMER=$(mktemp -d)
           cp scripts/fixtures/safe-packages-mixed-entry-runtime.mjs scripts/fixtures/safe-packages-optional.mjs scripts/fixtures/safe-packages-optional-no-yaml.mjs scripts/fixtures/safe-packages-optional-types.mts scripts/fixtures/safe-packages-opt-in.mjs scripts/fixtures/safe-packages-opt-in.d.mts "$OPTIONAL_CONSUMER/"
           cd "$OPTIONAL_CONSUMER"
@@ -269,13 +278,15 @@ jobs:
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --noEmit --strict --skipLibCheck --exactOptionalPropertyTypes --noUncheckedIndexedAccess --module ESNext --moduleResolution Bundler --target ES2024 --types node,@cloudflare/workers-types safe-packages-cloudflare-types.mts
           cd "$GITHUB_WORKSPACE"
           node scripts/verify-safe-cloudflare.mjs "$CLOUDFLARE_CONSUMER"
+        env:
+          TARBALLS: ${{ steps.packed-consumers.outputs.tarballs }}
       - name: Set up the native Python conformance oracle
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
         uses: actions/setup-python@v5
         with:
           python-version: '3.9.25'
       - name: Verify packed Python host capabilities in workerd
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
         # Plugin and source cases run separately; individual deadlines stay enabled.
         timeout-minutes: 45
         env: &python-host-qualification-env
@@ -319,17 +330,17 @@ jobs:
           NODE
           node --test --test-skip-pattern='genuine isolated tooling|isolates build dependencies|preserves explicit native plugin exit|preserves native Click plugin|preserves native plugin keyboard|preserves native plugin abort' packages/safe-bash/tests/integration/python-jspi.test.mjs
       - name: Verify packed Python plugin boundaries in workerd
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
         timeout-minutes: 45
         env: *python-host-qualification-env
         run: node --test --test-name-pattern='preserves explicit native plugin exit|preserves native Click plugin|preserves native plugin keyboard|preserves native plugin abort' packages/safe-bash/tests/integration/python-jspi.test.mjs
       - name: Verify packed Python source builds in workerd
-        if: steps.queue-check.outputs.publish == 'true'
+        if: steps.queue-check.outputs.publish == 'true' && !inputs.build_only
         timeout-minutes: 45
         env: *python-host-qualification-env
         run: node --test --test-name-pattern='genuine isolated tooling|isolates build dependencies' packages/safe-bash/tests/integration/python-jspi.test.mjs
       - name: Clean Python qualification resources
-        if: always() && steps.queue-check.outputs.publish == 'true'
+        if: always() && steps.queue-check.outputs.publish == 'true' && !inputs.build_only
         env: *python-host-qualification-env
         run: rm -rf "$TMPDIR" "$SAFE_BASH_CF_RUNTIME_ROOT" "$SAFE_BASH_PYTHON_CONSUMER_ROOT" "$SAFE_BASH_PYTHON_LLM_DEPENDENCIES_ROOT" "$SAFE_BASH_LLM_PACKAGE_DIR" "$(dirname "$(dirname "$SAFE_BASH_LLM_REFERENCE_PYTHON")")"
       - name: Publish SafeFS with provenance
@@ -382,6 +393,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Download published archives
+        if: ${{ inputs.build_only }}
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          SOURCE: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { createHash } from "node:crypto";
+          import { setTimeout } from "node:timers/promises";
+          import { readRegistry } from "./scripts/verify-safe-publication.mjs";
+          const signal = AbortSignal.timeout(30 * 60_000);
+          for (const leaf of ["safe-fs", "safe-js", "safe-bash"]) {
+            const name = "@poe-platform/" + leaf;
+            for (;;) {
+              try {
+                const metadata = JSON.parse((await readRegistry("https://registry.npmjs.org/" + encodeURIComponent(name) + "/" + process.env.VERSION, { maxBytes: 1_048_576, signal })).toString("utf8"));
+                if (metadata.name !== name || metadata.version !== process.env.VERSION) throw new Error("Published package identity mismatch: " + name);
+                const hash = createHash("sha512");
+                const bytes = await readRegistry(metadata.dist.tarball, { maxBytes: 67_108_864, signal, onChunk: chunk => hash.update(chunk) });
+                const integrity = "sha512-" + hash.digest("base64");
+                if (integrity !== metadata.dist.integrity) throw new Error("Published archive integrity mismatch: " + name);
+                console.log(JSON.stringify({ name, version: metadata.version, workflowSource: process.env.SOURCE, tarball: metadata.dist.tarball, integrity, bytes }));
+                break;
+              } catch (error) {
+                if (!String(error.message).endsWith(": HTTP 404") || signal.aborted) throw error;
+                console.log(error.message);
+                await setTimeout(10_000, undefined, { signal });
+              }
+            }
+          }
+          NODE
+          printf "Public archives downloaded and SHA-512 verified for safe-fs, safe-js and safe-bash at %s from %s\n" "$VERSION" "$SOURCE" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify the published versions
         env:
           VERSION: ${{ needs.publish.outputs.version }}
@@ -392,3 +437,4 @@ jobs:
           set -euo pipefail
           node scripts/verify-safe-publication.mjs --cloudflare --version "$VERSION" --source "$SOURCE" --source-ref "$SOURCE_REF"
           printf 'Public archives downloaded and SHA-512 verified; provenance source matched; fresh npm resolution/install and Node imports (including explicit commands) passed for safe-fs, safe-js and safe-bash at %s from %s\n' "$VERSION" "$SOURCE" >> "$GITHUB_STEP_SUMMARY"
+        if: ${{ !inputs.build_only }}

@@ -1,8 +1,8 @@
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TerminalBuffer } from "terminal-pilot";
-import { createDashboard, type DashboardOptions } from "./dashboard.js";
-import { withOutputFormat } from "../internal/output-format.js";
+import { createDashboard, type DashboardOptions } from "toolcraft-design/dashboard/dashboard";
+import { withOutputFormat } from "toolcraft-design/internal/output-format";
 
 afterEach(() => vi.useRealTimers());
 

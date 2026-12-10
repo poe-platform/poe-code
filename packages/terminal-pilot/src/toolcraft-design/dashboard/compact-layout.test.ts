@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { computeDashboardLayout } from "./layout.js";
-import { renderDashboardSnapshot } from "./snapshot.js";
-import { ScreenBuffer } from "./buffer.js";
-import { renderCompactStatsPane } from "./components/stats-pane.js";
+import { computeDashboardLayout } from "toolcraft-design/dashboard/layout";
+import { renderDashboardSnapshot } from "toolcraft-design/dashboard/snapshot";
+import { ScreenBuffer } from "toolcraft-design/dashboard/buffer";
+import { renderCompactStatsPane } from "toolcraft-design/dashboard/components/stats-pane";
 import { TerminalBuffer } from "terminal-pilot";
 
 function screen(ansi: string, width: number, height: number): string[] {

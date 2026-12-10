@@ -1,4 +1,4 @@
-import type { TerminalDriver, TerminalInputEvent } from "../terminal/driver.js";
+import type { TerminalDriver, TerminalInputEvent } from "toolcraft-design/terminal/driver";
 
 export class FakeTerminalDriver implements TerminalDriver {
   readonly writes: string[] = [];

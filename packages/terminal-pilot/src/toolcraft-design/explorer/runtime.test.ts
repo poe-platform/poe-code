@@ -1,21 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TerminalBuffer } from "terminal-pilot";
-import { createInputParser } from "../terminal/input.js";
-import { parseKeypress } from "../dashboard/terminal.js";
+import { createInputParser } from "toolcraft-design/terminal/input";
+import { parseKeypress } from "toolcraft-design/dashboard/terminal";
 import { FakeTerminalDriver } from "./runtime.test-helpers.js";
-import type { ExplorerConfig, Row } from "./state.js";
+import type { ExplorerConfig, Row } from "toolcraft-design/explorer/state";
 
 const mockTerminal = vi.hoisted(() => ({ driver: undefined as FakeTerminalDriver | undefined }));
-vi.mock("../terminal/driver.js", () => ({ createTerminalDriver: () => mockTerminal.driver! }));
+vi.mock("toolcraft-design/terminal/driver", () => ({ createTerminalDriver: () => mockTerminal.driver! }));
 const rows: Row[] = [{ id: "one", title: "One" }, { id: "two", title: "Two" }];
 const originalIsTTY = process.stdout.isTTY;
-let runExplorer: typeof import("./runtime.js").runExplorer;
+let runExplorer: typeof import("toolcraft-design/explorer/runtime").runExplorer;
 
 beforeEach(async () => {
   vi.resetModules();
   mockTerminal.driver = new FakeTerminalDriver();
   Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
-  ({ runExplorer } = await import("./runtime.js"));
+  ({ runExplorer } = await import("toolcraft-design/explorer/runtime"));
 });
 afterEach(() => {
   Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: originalIsTTY });

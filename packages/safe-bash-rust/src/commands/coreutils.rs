@@ -1965,16 +1965,16 @@ fn parse_sort_key(specification: &str) -> Result<SortKey, String> {
     })
 }
 
-struct SortInput<'a> {
+struct SortInput<'a, 'dir> {
     file: Option<crate::vfs::ChunkReader<'a>>,
     fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
-    directory: &'a str,
+    directory: &'dir str,
     inline_limit: usize,
     chunk: Vec<u8>,
     offset: usize,
 }
 
-impl<'a> SortInput<'a> {
+impl<'a> SortInput<'a, '_> {
     fn next_record(
         &mut self,
         stdin: &mut CommandInput,
@@ -2367,7 +2367,7 @@ fn cmd_sort<'fs>(
     let merge = flags.contains(&'m');
     let mut out_bytes = Vec::new();
     let mut prev_emitted = None::<SortRecord>;
-    let mut output = |record: SortRecord| -> Result<(), String> {
+    let mut output = |record: SortRecord<'fs>| -> Result<(), String> {
         if let Some(prev) = &prev_emitted
             && compare(prev, &record)?.is_eq()
         {
@@ -2383,7 +2383,7 @@ fn cmd_sort<'fs>(
         }
         Ok(())
     };
-    let open = |name: &str| -> Result<SortInput, String> {
+    let open = |name: &str| -> Result<SortInput<'fs, '_>, String> {
         let file = if name == "-" {
             None
         } else {
@@ -2398,7 +2398,7 @@ fn cmd_sort<'fs>(
             offset: 0,
         })
     };
-    let mut next = |input: &mut SortInput| {
+    let mut next = |input: &mut SortInput<'fs, '_>| {
         input.next_record(
             &mut stdin,
             delim_byte,
@@ -20451,7 +20451,7 @@ fn ensure_install_dirs(
             }
             Err(e) if file_error_reason(&e) == "No such file or directory" => {
                 run_fuse_future(mkdir_fuse_path(fs, &bytes, &FuseMkdirPathOptions {
-                    resolution, recursive: false, mode: mode.map_or(0o755, |(bits, _)| bits),
+                    resolution, recursive: false, mode: Some(mode.map_or(0o755, |(bits, _)| bits)),
                 })).map_err(fail)?;
                 if verbose {
                     out_buf.push_str(&format!("install: creating directory {label}\n"));

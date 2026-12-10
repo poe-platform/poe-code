@@ -13,9 +13,9 @@ pub(super) struct Run {
     last: usize,
 }
 
-pub(super) struct SortRuns<'a> {
+pub(super) struct SortRuns<'a, 'dir> {
     fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
-    directory: &'a str,
+    directory: &'dir str,
     cache_limit: usize,
     cache: Vec<u8>,
     file: Option<Rc<Scratch<'a>>>,
@@ -23,8 +23,8 @@ pub(super) struct SortRuns<'a> {
     bins: Vec<Option<Run>>,
 }
 
-impl<'a> SortRuns<'a> {
-    pub(super) fn new(fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, directory: &'a str, cache_limit: usize) -> Self {
+impl<'a, 'dir> SortRuns<'a, 'dir> {
+    pub(super) fn new(fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, directory: &'dir str, cache_limit: usize) -> Self {
         Self {
             fs, budget,
             directory,

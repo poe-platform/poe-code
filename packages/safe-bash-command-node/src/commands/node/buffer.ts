@@ -75,7 +75,48 @@ class Buffer extends Uint8Array {
     if (!(other instanceof Uint8Array)) throw new TypeError("Buffer.equals requires a byte array");
     return this.length === other.length && this.every((value, index) => value === other[index]);
   }
+  indexOf(value, byteOffset, encoding) { return bufferSearch(this, value, byteOffset, encoding, false); }
+  lastIndexOf(value, byteOffset, encoding) { return bufferSearch(this, value, byteOffset, encoding, true); }
+  includes(value, byteOffset, encoding) { return this.indexOf(value, byteOffset, encoding) !== -1; }
   toJSON() { return { type: "Buffer", data: Array.from(this) }; }
+}
+function bufferSearch(buffer, value, byteOffset, encoding, reverse) {
+  if (!(buffer instanceof Uint8Array)) throw new TypeError("Buffer search requires a byte-array receiver");
+  if (typeof byteOffset === "string") { encoding = byteOffset; byteOffset = undefined; }
+  else if (byteOffset > 0x7fffffff) byteOffset = 0x7fffffff;
+  else if (byteOffset < -0x80000000) byteOffset = -0x80000000;
+  byteOffset = +byteOffset;
+  if (Number.isNaN(byteOffset)) byteOffset = reverse ? buffer.length : 0;
+  byteOffset = Math.trunc(byteOffset);
+  if (typeof value === "number") {
+    return Uint8Array.prototype[reverse ? "lastIndexOf" : "indexOf"].call(buffer, value & 255, byteOffset);
+  }
+  const stringValue = typeof value === "string";
+  const width = typeof encoding === "string" && ["utf16le","utf-16le","ucs2","ucs-2"].includes(encoding.toLowerCase()) ? 2 : 1;
+  if (stringValue) {
+    if (encoding !== undefined && !Buffer.isEncoding(encoding)) throw new TypeError("Unknown Buffer encoding");
+    value = Buffer.from(value, encoding);
+  } else if (!(value instanceof Uint8Array)) throw new TypeError("Buffer search requires a string, number or byte array");
+  const byteLength = stringValue && width === 2 ? buffer.length - buffer.length % 2 : buffer.length;
+  if (byteOffset < 0) byteOffset += byteLength;
+  if (!value.length) return Math.max(0, Math.min(byteOffset, byteLength));
+  if (reverse && byteOffset < 0) return -1;
+  byteOffset = Math.max(0, byteOffset);
+  if (value.length > byteLength || !reverse && byteOffset + value.length > byteLength) return -1;
+  const length = Math.floor(buffer.length / width), count = Math.floor(value.length / width);
+  if (!count || count > length) return -1;
+  let start = Math.floor(byteOffset / width);
+  if (reverse) start = Math.min(start, length - count);
+  for (let index = start; reverse ? index >= 0 : index <= length - count; index += reverse ? -1 : 1) {
+    let matched = true;
+    for (let byte = 0; byte < count * width; byte++) {
+      if (buffer[index * width + byte] !== value[byte]) { matched = false; break; }
+    }
+    if (matched) return index * width;
+  }
+  // Node's byte-needle UCS-2 search reports its truncated end sentinel for
+  // an odd-sized haystack; string needles use the complete code-unit length.
+  return !stringValue && width === 2 && buffer.length % 2 ? length * 2 : -1;
 }
 Buffer.prototype.slice = Buffer.prototype.subarray;
 Buffer.allocUnsafe = Buffer.alloc;

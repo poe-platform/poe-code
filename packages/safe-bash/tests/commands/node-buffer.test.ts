@@ -28,6 +28,7 @@ test("node provides Buffer string and byte conversions through the real SafeJS r
       ['const a = new Uint8Array([97, 98]); const copy = Buffer.from(a); const view = Buffer.from(a.buffer, 1, 1); a[1] = 99; console.log(copy.toString(), view.toString());', "ab c\n"],
       ['console.log(Buffer.alloc(3, "ab").toString(), Buffer.concat([Buffer.from("a"), Buffer.from("b")], 3).toString("hex"))', "aba 616200\n"],
       ['console.log(Buffer.concat([], 3).length, Buffer.concat([Buffer.alloc(0), Buffer.from("a")]).toString())', "0 a\n"],
+      ['const b = Buffer.from("abcabc"); console.log(b.indexOf(Buffer.from("bc")), b.lastIndexOf("bc"), b.includes(new Uint8Array([99, 97])));', "1 4 true\n"],
       ['console.log(Buffer.alloc(3, "").toString("hex"), Buffer.from("abc").toString("utf8", -1, 2), Buffer.from("abc").equals(Buffer.from("abc")))', "000000 ab true\n"],
       ['const b = Buffer.from("abc"); console.log(b.copy(b, 1, 0, 2), b.toString(), Buffer.allocUnsafe(2).toString("hex"));', "2 aab 0000\n"],
     ]) {

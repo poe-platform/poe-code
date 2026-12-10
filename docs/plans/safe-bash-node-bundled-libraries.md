@@ -730,3 +730,22 @@ support from import-only smoke tests or substitute APIs.
   payload is 5,709,126 compressed bytes and five WASM modules. Standalone PR 365
   remains open with passing checks. Earlier poe-code CI was superseded by a new
   main run; no npm publication or deployed-worker acceptance is claimed.
+
+- Full ExcelJS workbook file support is verified on remote main as 44b91f17e1.
+  Its streaming reader reproduced a separate Buffer defect before reaching tmp:
+  inherited typed-array indexOf searched numbers only, so ZIP descriptor byte
+  signatures were missed. Added byte/string indexOf, lastIndexOf and includes,
+  checked against native Node for offsets, invalid inputs, encodings, empty
+  needles, shared views and UTF-16 odd-byte behavior. Both QuickJS and explicit
+  SafeJS pass; the exhaustive QuickJS table covers 3,998 native comparisons.
+- Actual Unzipper event-based parsing now decodes streamed ZIP descriptors over
+  seven-byte virtual reads, independently compared with the native ZIP decoder.
+  Its forceStream parser combined with promise pipeline and async iteration still
+  reports Premature close, whereas native Node succeeds; this remains a gap.
+  ExcelJS's own iterator gets past ZIP decoding and now reaches missing tmp file
+  callbacks; its new streaming-reader test remains uncommitted/in progress.
+- Buffer verification passes 274 units, 18 public boundary cases, scoped
+  lint/typecheck and maintained workspace build. The 48 completed integrations
+  pass; the unfinished ExcelJS streaming-reader case is excluded explicitly.
+  Workerd passes the baseline and optional library probes, including Buffer byte
+  search (5,710,126 compressed bytes, five WASM modules). No publication claim.

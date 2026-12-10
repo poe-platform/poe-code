@@ -224,6 +224,8 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         }
         await output.seek?.(initialSeek, fsOptions);
       }
+      const fullInputBlock = plan.inputFlags.has("fullblock");
+      const positionedDevice = input.type === "character" && input.seek !== undefined;
       let readOperations = 0;
       let inputBytes = 0n;
       let inputPosition = 0n;
@@ -258,7 +260,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
             const chunk = await read(wanted - consumed);
             if (!chunk.length) break;
             consumed += chunk.length;
-          } while (plan.inputFlags.has("fullblock") && consumed < wanted);
+          } while (fullInputBlock && consumed < wanted);
           if (consumed === 0) break;
           skipped += BigInt(consumed);
           if (skipRecords) skipRecords--;
@@ -339,11 +341,15 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         let failedRead = false;
         try {
           do {
-            const fragment = await read(wanted - length);
+            // The native device transport bounds individual transfers. A
+            // request-sized fragment continues the record; a short one ends it.
+            const size = positionedDevice ? Math.min(65536, wanted - length) : wanted - length;
+            const fragment = await read(size);
             if (!fragment.length) break;
             block.set(fragment, length);
             length += fragment.length;
-          } while (plan.inputFlags.has("fullblock") && length < wanted);
+            if (!fullInputBlock && (!positionedDevice || fragment.length < size)) break;
+          } while (length < wanted);
         } catch (error) {
           context.signal.throwIfAborted();
           previousShort = 0;
@@ -362,7 +368,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
           if (!plan.convert.has("sync") || partialRecord !== 0) { await yieldTurn(context.signal); continue; }
         }
         if (!length && !failedRead) break;
-        if (previousShort && !warned && length && !plan.twoBuffers && !plan.inputFlags.has("fullblock") && (plan.skip > 0n || plan.count !== undefined && plan.count > 0n)) {
+        if (previousShort && !warned && length && !plan.twoBuffers && !fullInputBlock && (plan.skip > 0n || plan.count !== undefined && plan.count > 0n)) {
           if (plan.status !== "none") await diagnostic(`warning: partial read (${previousShort} byte${previousShort === 1 ? "" : "s"}); suggest iflag=fullblock`);
           warned = true;
         }

@@ -1,3 +1,4 @@
+import { copyFuseStat } from "../fuse-stat.js";
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import type { FuseFileSystem } from "../../contracts/fuse.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
@@ -19,8 +20,8 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
       get root() { return owned.root; },
       get pathLimits() { return owned.pathLimits; },
       destroy() { closed = true; return owned.destroy(); },
-      async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...entry.attr,conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}; },
-      async getattr(ino,fh,options) { return {...await owned.getattr(ino,fh,options),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
+      async lookup(parent,name,options) { const entry=await owned.lookup(parent,name,options);return {...entry,attr:{...copyFuseStat(entry.attr),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}; },
+      async getattr(ino,fh,options) { return {...copyFuseStat(await owned.getattr(ino,fh,options)),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
       create: refuseMutation, createAnonymous: refuseMutation, mkdir: refuseMutation, unlink: refuseMutation, rmdir: refuseMutation, removeTree: refuseMutation, removeRecursive: refuseMutation,
       rename: refuseMutation, checkLink: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishBatch: refuseMutation, publishSymlink: refuseMutation,
       trashPut: refuseMutation, trashRestore: refuseMutation,
@@ -53,7 +54,7 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
     };
     const inspection = fuseAtomicInspections.get(owned);
     if (inspection) fuseAtomicInspections.set(view, {
-      getattr(ino) { if (closed) throw new FsError("EBADF"); return {...inspection.getattr(ino),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
+      getattr(ino) { if (closed) throw new FsError("EBADF"); return {...copyFuseStat(inspection.getattr(ino)),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },
       lookup(parent, name) { if (closed) throw new FsError("EBADF"); return inspection.lookup(parent, name); },
       matches(parent, name, ino) { if (closed) throw new FsError("EBADF"); return inspection.matches(parent, name, ino); },
     });

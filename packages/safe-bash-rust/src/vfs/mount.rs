@@ -1,5 +1,5 @@
 mod fuse;
-pub use fuse::{FuseMount, MountFuse};
+pub use fuse::{FuseLeafMount, FuseMount, MountFuse};
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,5 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 
-
 import assert from "node:assert/strict";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";

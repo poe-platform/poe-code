@@ -1,6 +1,6 @@
 import { createStructuredCommands, type StructuredCommandsOptions } from "../../../src/commands/structured/index.js";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 export async function runWithBytes(args: readonly string[], input: string | Uint8Array | ByteSource = "null", options: StructuredCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [];
@@ -9,7 +9,7 @@ export async function runWithBytes(args: readonly string[], input: string | Uint
     command: "jq", args, stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },
-    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal, ...overrides,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, ...overrides,
   };
   const result = await createStructuredCommands(options)[0]!.execute(context);
   const stdoutBytes = Buffer.concat(stdout);

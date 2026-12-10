@@ -145,6 +145,43 @@ const streamOps = {
   write: (stream: any, buffer: Uint8Array, offset: number, length: number, position: number) => rpc('write', stream.handle, Uint8Array.from(buffer.subarray(offset, offset + Math.min(length, maxTransferBytes))), stream.pythonExplicitPosition ?? (stream.flags & 1024 || !stream.seekable ? null : position)),
   llseek(stream: any, offset: number, whence: number) { if (![0,1,2].includes(whence) || !Number.isSafeInteger(offset)) throw new FS.ErrnoError(errno.EINVAL); const position = whence === 0 ? offset : whence === 1 ? stream.position + offset : rpc('fstat', stream.handle).size + offset; if (!Number.isSafeInteger(position) || position < 0) throw new FS.ErrnoError(28); return position; },
 };
+const directoryStreamOps = {
+  ...streamOps,
+  llseek(stream: any, offset: number, whence: number) {
+    if (offset === 0 && whence === 1) return stream.position;
+    if (offset !== 0 || whence !== 0) throw new FS.ErrnoError(errno.ENOTSUP);
+    rpc('directoryRewind', stream.handle);
+    return 0;
+  },
+  getdents(stream: any, pointer: number, length: number) {
+    const heap: Uint8Array = options.runtimeModule.HEAPU8;
+    if (!Number.isSafeInteger(pointer) || pointer < 0 || !Number.isSafeInteger(length) || length < 280 || pointer + length > heap.length) throw new FS.ErrnoError(errno.EINVAL);
+    const view = new DataView(heap.buffer, heap.byteOffset, heap.byteLength);
+    let written = 0;
+    // Pinned wasm32 musl dirent: two u64s, u16 size, u8 type, char[256].
+    while (written + 280 <= length) {
+      const entry = rpc('directoryNext', stream.handle);
+      if (entry === null) break;
+      if (typeof entry?.name !== 'string') throw new FS.ErrnoError(errno.EIO);
+      const bytes = new TextEncoder().encode(entry.name);
+      if (bytes.length > 255) throw new FS.ErrnoError(errno.ENAMETOOLONG);
+      let info;
+      try { info = rpc('directoryLookup', stream.handle, entry.name); }
+      catch (error) { if ((error as {errno?: number})?.errno === errno.ENOENT) continue; throw error; }
+      if (!Number.isSafeInteger(info.ino) || info.ino < 1 || !Number.isSafeInteger(stream.position + 280)) throw new FS.ErrnoError(errno.EOVERFLOW);
+      const start = pointer + written;
+      heap.fill(0, start, start + 280);
+      view.setBigUint64(start, BigInt(info.ino), true);
+      view.setBigInt64(start + 8, BigInt(stream.position + 280), true);
+      view.setUint16(start + 16, 280, true);
+      heap[start + 18] = info.type === 'directory' ? 4 : info.type === 'symlink' ? 10 : info.type === 'file' ? 8 : info.type === 'character' ? 2 : info.type === 'fifo' ? 1 : info.type === 'socket' ? 12 : 0;
+      heap.set(bytes, start + 19);
+      stream.position += 280;
+      written += 280;
+    }
+    return written;
+  },
+};
 const bootstrapRoot = FS.root;
 FS.root = null;
 FS.mount({ mount: () => node(null, '/', rpc('stat', '/')) }, {}, '/');
@@ -168,7 +205,18 @@ FS.open = function (inputPath: string, flags: number | string, mode = 438) {
   }
   if (typeof flags !== 'number') return originalOpen(inputPath, flags, mode);
   if (flags & synchronizationFlags) throw new FS.ErrnoError(errno.ENOTSUP);
-  if (flags & 65536) throw new FS.ErrnoError(54);
+  if ((flags & 65536) && !(flags & 0x400000)) {
+    if (flags & ~(65536 | 524288 | 32768)) throw new FS.ErrnoError(errno.ENOTSUP);
+    const handle = rpc('directoryOpen', absolute);
+    try {
+      const retainedNode = node(FS.root, absolute.slice(1), rpc('fstat', handle));
+      return FS.createStream({ node: retainedNode, path: absolute, flags, seekable: true, position: 0,
+        stream_ops: directoryStreamOps, ungotten: [], error: false, handle, retained: { references: 1 } });
+    } catch (error) {
+      try { rpc('close', handle); } catch { /* Preserve the acquisition failure. */ }
+      throw error;
+    }
+  }
   const handle = rpc('open', absolute, flags, mode & ~(options.getUmask?.() ?? 0));
   try {
     // Bind the stream to the acquired identity, without re-opening its pathname.

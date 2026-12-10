@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { createNodePythonWorker } from "./node.js";
-import { runPythonWorker, createPythonWorkerRequest } from "./worker.js";
+import { runPythonWorker, createPythonWorkerRequest, type PythonWorkerRuntime } from "./worker.js";
 
 test('worker RPC owns shared replies and propagates backend errno', () => {
   const shared = new SharedArrayBuffer(1024);
@@ -98,6 +98,40 @@ test('runtime initialization intercepts native process and socket imports before
     assert.equal(umask(0o1000), 0o77);
     assert.equal(umask(0), 0);
   } finally { wasm.instantiate = original; }
+});
+
+test('native getdents uses retained directory streams and preserves bootstrap fallback and errno', async () => {
+  const instantiate = wasm.instantiate;
+  wasm.instantiate = (async () => ({})) as typeof wasm.instantiate;
+  const failure = new Error('transport failed');
+  class ErrnoError extends Error { constructor(readonly errno: number) { super(String(errno)); } }
+  const stream = { stream_ops: { getdents(current: unknown, pointer: number, length: number) {
+    assert.equal(current, stream);
+    assert.deepEqual([pointer, length], [1024, 560]);
+    return 280;
+  } } };
+  const runtime = { version: 'stop after loading', FS: { ErrnoError, getStreamChecked(fd: number) {
+    if (fd === 8) throw new ErrnoError(8);
+    if (fd === 9) throw failure;
+    return fd === 7 ? stream : { stream_ops: {} };
+  } } };
+  const imports = { env: { _emscripten_system: () => 0, __syscall_socket: () => 0,
+    __syscall_getdents64: (_fd: number, _pointer: number, _length: number) => 42 } };
+  try {
+    await runPythonWorker({
+      start: { shared: new SharedArrayBuffer(1024), invocation: { args: ['-c', 'pass'], cwd: '/', env: {} }, runtimeMount: '/.pyodide-runtime', maxTransferBytes: 64 },
+      async loadRuntime() {
+        await wasm.instantiate(new Uint8Array(), imports);
+        assert.equal(imports.env.__syscall_getdents64(7, 1024, 560), 42, 'bootstrap uses original syscall');
+        return runtime as unknown as PythonWorkerRuntime;
+      },
+      postMessage() {},
+    });
+    assert.equal(imports.env.__syscall_getdents64(7, 1024, 560), 280);
+    assert.equal(imports.env.__syscall_getdents64(3, 1024, 560), 42);
+    assert.equal(imports.env.__syscall_getdents64(8, 1024, 560), -8);
+    assert.throws(() => imports.env.__syscall_getdents64(9, 1024, 560), error => error === failure);
+  } finally { wasm.instantiate = instantiate; }
 });
 
 test('runtime refuses direct host helper and syscall aliases after initialization', async () => {

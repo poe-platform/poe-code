@@ -84,10 +84,24 @@ async function loadPythonRuntime(
  const instantiateStreaming = wasm.instantiateStreaming;
  let protectedSystem = false;
  let protectedSockets = false;
+ let runtime: PythonWorkerRuntime | undefined;
  const restrict = (imports?: WasmImports): void => {
   const env = imports?.env;
   if (!env) return;
   if (typeof env.__syscall_umask_js === 'function') env.__syscall_umask_js = setUmask;
+  if (typeof env.__syscall_getdents64 === 'function') {
+   const original = env.__syscall_getdents64 as (fd: number, pointer: number, length: number) => number;
+   env.__syscall_getdents64 = (fd: number, pointer: number, length: number) => {
+    try {
+     const stream = runtime?.FS.getStreamChecked(fd);
+     // Emscripten's default enumerator reopens stream.path after a rename.
+     return stream?.stream_ops.getdents ? stream.stream_ops.getdents(stream, pointer, length) : original(fd, pointer, length);
+    } catch (error) {
+     if (runtime && error instanceof runtime.FS.ErrnoError) return -(error as {errno: number}).errno;
+     throw error;
+    }
+   };
+  }
   if (typeof env._emscripten_system === 'function') {
    // Emscripten libc converts the negative errno to system() == -1 / ENOSYS.
    env._emscripten_system = (command: number) => command === 0 ? 0 : -52;
@@ -107,7 +121,7 @@ async function loadPythonRuntime(
   return instantiateStreaming(source, imports);
  };
  try {
-  const runtime = await load();
+  runtime = await load();
   if (!protectedSystem || !protectedSockets) throw new PythonFailure('runtime-abi', { cause: new Error('Python native syscall isolation ABI unavailable') });
   // Public convenience APIs otherwise expose direct host FS/socket bindings via pyodide_js.
   const unavailable = () => { throw new Error('Host filesystem and native socket capabilities are unavailable'); };

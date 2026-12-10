@@ -2,6 +2,64 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Emscripten directory streams enumerate retained entries and release duplicate handles', () => {
+ const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream,
+  ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
+ for(const method of ['destroyNode','chdir','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ const names=['日本語','removed','file'];
+ let index=0;
+ const request=vi.fn((operation:string,...args:any[])=>{
+  if(operation==='realpath')return '/work';
+  if(operation==='directoryOpen')return 7;
+  if(operation==='directoryNext')return index<names.length?{name:names[index++]}:null;
+  if(operation==='directoryRewind'){index=0;return;}
+  if(operation==='directoryLookup'){
+   assert.equal(args[0],7);
+   if(args[1]==='removed')throw new FS.ErrnoError(44);
+   return {ino:args[1]==='file'?456:123,type:args[1]==='file'?'file':'directory'};
+  }
+  return {type:'directory',mode:0o755};
+ });
+ const runtimeModule={HEAPU8:new Uint8Array(1024),SYSCALLS:{writeStat(){}}};
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,
+  errno:{ENOTSUP:138,EINVAL:28,ENOENT:44,EIO:29,EOVERFLOW:61,ENAMETOOLONG:37},synchronizationFlags:0,runtimeModule});
+ request.mockClear();
+ const stream=FS.open('dataset',65536|524288);
+ assert.deepEqual(request.mock.calls,[['directoryOpen','/work/dataset'],['fstat',7]]);
+ const ops=stream.stream_ops;
+ assert.throws(()=>ops.getdents(stream,0,279),{errno:28});
+ assert.throws(()=>ops.getdents(stream,1000,280),{errno:28});
+ assert.equal(index,0,'invalid buffers must not consume entries');
+ assert.equal(ops.getdents(stream,0,280),280);
+ const view=new DataView(runtimeModule.HEAPU8.buffer);
+ assert.equal(view.getBigUint64(0,true),123n);
+ assert.equal(view.getBigInt64(8,true),280n);
+ assert.equal(view.getUint16(16,true),280);
+ assert.equal(runtimeModule.HEAPU8[18],4);
+ assert.equal(new TextDecoder().decode(runtimeModule.HEAPU8.subarray(19,28)),'日本語');
+ ops.dup(stream);
+ const duplicate={...stream};
+ ops.close(stream);
+ assert.equal(request.mock.calls.some(([op])=>op==='close'),false);
+ assert.equal(ops.getdents(duplicate,0,560),280);
+ assert.equal(view.getBigUint64(0,true),456n);
+ assert.equal(runtimeModule.HEAPU8[18],8);
+ assert.equal(ops.getdents(duplicate,0,280),0);
+ assert.throws(()=>ops.llseek(duplicate,1,0),{errno:138});
+ assert.equal(ops.llseek(duplicate,0,0),0);
+ assert.equal(ops.getdents(duplicate,0,560),560);
+ request.mockImplementationOnce(()=>{throw new FS.ErrnoError(138);});
+ assert.throws(()=>ops.getdents(duplicate,0,280),{errno:138},'unsupported enumeration must not look empty');
+ ops.close(duplicate);
+ assert.deepEqual(request.mock.calls.filter(([op])=>op==='close'),[['close',7]]);
+ request.mockClear();
+ assert.throws(()=>FS.open('dataset',65536|1),{errno:138});
+ assert.deepEqual(request.mock.calls,[]);
+ FS.createStream=()=>{throw new Error('descriptor limit');};
+ assert.throws(()=>FS.open('dataset',65536),/descriptor limit/);
+ assert.deepEqual(request.mock.calls,[['directoryOpen','/work/dataset'],['fstat',7],['close',7]]);
+});
+
 test('Python mount preserves leading U+FEFF through the runtime syscall string decoder', () => {
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream};
  for(const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};

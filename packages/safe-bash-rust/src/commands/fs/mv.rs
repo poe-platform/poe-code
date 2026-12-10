@@ -13,6 +13,22 @@ struct MoveNode {
     destination: Option<FuseEntry>,
 }
 
+fn move_item_path(root: &str, tree: &[MoveNode], mut index: usize) -> String {
+    if index == 0 {
+        return root.to_owned();
+    }
+    let mut names = Vec::new();
+    while let Some(parent) = tree[index].parent {
+        names.push(bytes_to_stream_string(&tree[index].name));
+        index = parent;
+    }
+    let mut path = root.trim_end_matches('/').trim_end_matches("/.").to_owned();
+    for name in names.into_iter().rev() {
+        path = child_disp_path(&path, &name);
+    }
+    path
+}
+
 // The source and destination walks keep all directories and entries alive until
 // the last conditional removal. A name is always interpreted at its held parent.
 fn move_binding(
@@ -208,7 +224,33 @@ fn move_across_devices(
                         budget.limits.max_input_bytes,
                     )));
                 }
-                VfsEntryKind::File => (),
+                VfsEntryKind::File => {
+                    budget.tick_fs_op()?;
+                    fs.access(
+                        entry.ino,
+                        4,
+                        &crate::vfs::fuse::FuseAccessOptions {
+                            operation: controls.clone(),
+                            ..Default::default()
+                        },
+                    )
+                    .map_err(|error| {
+                        if error.starts_with("EACCES:") {
+                            let path = parent.map_or_else(
+                                || src.to_owned(),
+                                |p| {
+                                    child_disp_path(
+                                        &move_item_path(src, &tree, p),
+                                        &bytes_to_stream_string(&name),
+                                    )
+                                },
+                            );
+                            format!("EACCES: permission denied, openReadFile '{path}'")
+                        } else {
+                            error
+                        }
+                    })?;
+                }
                 VfsEntryKind::Symlink => {
                     budget.tick_fs_op()?;
                     let bytes = fs.readlink(entry.ino, &controls)?;
@@ -348,7 +390,18 @@ fn move_across_devices(
                     run_fuse_future(fs.publish_symlink(dp, &dn, link, &publication))?
                 } else {
                     let bytes = super::cp::open_copy_source(fs, &node.source, budget)?;
-                    run_fuse_future(fs.publish(dp, &dn, bytes, &publication))?.entry
+                    run_fuse_future(fs.publish(dp, &dn, bytes, &publication))
+                        .map_err(|error| {
+                            if error.starts_with("EFBIG:") {
+                                format!(
+                                    "EFBIG: file too large, writeStream '{}'",
+                                    move_item_path(dst, &tree, index)
+                                )
+                            } else {
+                                error
+                            }
+                        })?
+                        .entry
                 }
             };
             refs.push(published.ino);
@@ -452,10 +505,20 @@ fn move_across_devices(
             };
             budget.tick_fs_op()?;
             let receipt = if node.source.stat.metadata.kind == VfsEntryKind::Directory {
-                run_fuse_future(fs.rmdir(sp, &sn, &removal))?
+                run_fuse_future(fs.rmdir(sp, &sn, &removal))
             } else {
-                run_fuse_future(fs.unlink(sp, &sn, &removal))?
-            };
+                run_fuse_future(fs.unlink(sp, &sn, &removal))
+            }
+            .map_err(|error| {
+                if error.starts_with("EACCES:") {
+                    format!(
+                        "EACCES: permission denied, removeEntryConditional '{}'",
+                        move_item_path(src, &tree, index)
+                    )
+                } else {
+                    error
+                }
+            })?;
             if removal.return_receipt {
                 let receipt = receipt
                     .ok_or("EIO: move source removal did not return the requested receipt")?;
@@ -752,7 +815,32 @@ pub(super) fn cmd_mv(
                     .entry
                     .as_ref()
                     .ok_or_else(|| format!("ENOENT: no such file or directory, rename '{src}'"))?;
-                with_publication_target(fs, budget, &target, false, |to, _| {
+                let mut options = budget.fuse_path_options(&target)?;
+                options.follow_final = false;
+                let mut held = match resolve_fuse_publication_target(
+                    fs,
+                    &stream_string_to_bytes(&target),
+                    &options,
+                ) {
+                    Err(original)
+                        if original.starts_with("ENOENT:")
+                            && target.ends_with('/')
+                            && source.stat.metadata.kind == VfsEntryKind::Directory =>
+                    {
+                        let mut candidate = resolve_fuse_publication_target(
+                            fs,
+                            &stream_string_to_bytes(target.trim_end_matches('/')),
+                            &options,
+                        )?;
+                        if candidate.entry.is_some() {
+                            return combine_cleanup(Err(original), candidate.forget());
+                        }
+                        candidate
+                    }
+                    other => other?,
+                };
+                let to = &held;
+                let renamed = (|| {
                     let parent_identity = if sources.len() > 1 {
                         fs.storage_identity(to.parent, controls)?
                     } else {
@@ -931,7 +1019,8 @@ pub(super) fn cmd_mv(
                         ));
                     }
                     Ok(())
-                })
+                })();
+                combine_cleanup(renamed, held.forget())
             })
         })();
         if let Err(error) = action {

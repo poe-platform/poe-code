@@ -42,6 +42,60 @@ test('installer preserves host transport failure when micropip masks it as missi
 test('empty package environment never loads installer or runtime extensions',async()=>{
  await installPythonPackages({} as never,{session:'1',requirements:[],offline:false},()=>{throw Error('unexpected request');},65536);
 });
+
+test('failed resolution drains its Python tasks before installer callbacks are removed',async()=>{
+ const {runtime}=nativeFixture(async()=>{});let program='';
+ runtime.runPythonAsync=async source=>{program=source;return undefined;};
+ await installPythonPackages(runtime as never,{session:'1',requirements:['fixture'],offline:true},()=>null,64);
+ const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
+import ast,asyncio,json,sys,types
+from unittest.mock import patch
+tree=ast.parse(json.load(sys.stdin))
+attempt=next(node for node in tree.body if isinstance(node,ast.Try))
+attempt.body=ast.parse('await asyncio.sleep(0)\npending.append(asyncio.create_task(download()))\nif rejected: raise ValueError("resolution rejected")').body
+ast.fix_missing_locations(tree)
+logging=types.ModuleType('micropip.logging')
+logging.setup_logging=lambda:types.SimpleNamespace(logger=types.SimpleNamespace(handlers=[]))
+async def run(rejected):
+ pending=[]
+ completed=[]
+ gate=asyncio.Event()
+ loop=asyncio.get_running_loop()
+ original=loop.create_task
+ if not rejected:
+  loop.create_task=lambda *args,**kwargs:original(*args,**kwargs)
+ previous=vars(loop).get('create_task')
+ borrowed=asyncio.create_task(gate.wait())
+ namespace={'asyncio':asyncio,'pending':pending,'rejected':rejected,'callback':lambda name:completed.append(name)}
+ async def child():
+  await asyncio.sleep(0)
+  namespace['callback']('child')
+  raise RuntimeError('late dependency error')
+ async def download():
+  await asyncio.sleep(0)
+  namespace['callback']('download')
+  pending.append(asyncio.create_task(child()))
+ namespace['download']=download
+ try:
+  with patch.dict(sys.modules,{'micropip':types.ModuleType('micropip'),'micropip.logging':logging}):
+   await eval(compile(tree,'<installer>','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT),namespace)
+  assert completed==['download','child'], 'installer returned with a live download task'
+  assert all(task.done() for task in pending)
+  if rejected:assert 'ValueError: resolution rejected' in namespace['_safe_installer_failure']
+  else:assert namespace['_safe_installer_failure'] is None
+  assert vars(loop).get('create_task') is previous
+  assert not borrowed.done(), 'installer retired an unrelated task'
+  del namespace['callback']
+ finally:
+  borrowed.cancel()
+  await asyncio.gather(borrowed,*pending,return_exceptions=True)
+asyncio.run(run(True))
+asyncio.run(run(False))
+`],{input:JSON.stringify(program),encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);
+ assert.equal(result.status,0,result.stdout+result.stderr);
+});
+
 test('installation relocation preserves an initialized sysconfig cache',async()=>{
  const {runtime,globals}=nativeFixture(async()=>{});let bootstrap='';
  runtime.runPythonAsync=async source=>{if(!globals.has('_safe_package_native'))bootstrap=source;return undefined;};

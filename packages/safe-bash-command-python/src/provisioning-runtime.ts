@@ -249,8 +249,19 @@ sys.path.insert(0, str(_package_loader.SITE_PACKAGES))
   const program=await loadPythonPackageProgram();
   const installerFailure=await runtime.runPythonAsync(`
 import sys as _safe_install_sys
+import asyncio as _safe_install_asyncio
 from micropip.logging import setup_logging as _safe_install_logging
 _safe_install_handlers = [handler for handler in _safe_install_logging().logger.handlers if getattr(handler, 'stream', None) is _safe_install_sys.stdout]
+_safe_install_loop = _safe_install_asyncio.get_running_loop()
+_safe_install_create_task = _safe_install_loop.create_task
+_safe_install_had_task_method = 'create_task' in vars(_safe_install_loop)
+_safe_install_tasks = set()
+def _safe_install_task(*args, **kwargs):
+ task = _safe_install_create_task(*args, **kwargs)
+ _safe_install_tasks.add(task)
+ task.add_done_callback(_safe_install_tasks.add)
+ return task
+_safe_install_loop.create_task = _safe_install_task
 _safe_installer_failure = None
 try:
  for handler in _safe_install_handlers: handler.setStream(_safe_install_sys.stderr)
@@ -259,6 +270,18 @@ except BaseException:
  import traceback
  _safe_installer_failure = traceback.format_exc()
 finally:
+ # A failed gather leaves sibling downloads alive. Retire them before deleting
+ # the installer callbacks, including tasks created while earlier ones finish.
+ try:
+  while _safe_install_tasks:
+   _safe_install_pending = tuple(_safe_install_tasks)
+   await _safe_install_asyncio.gather(*_safe_install_pending, return_exceptions=True)
+   _safe_install_tasks.difference_update(_safe_install_pending)
+ finally:
+  if _safe_install_had_task_method:
+   _safe_install_loop.create_task = _safe_install_create_task
+  else:
+   del _safe_install_loop.create_task
  for handler in _safe_install_handlers: handler.setStream(_safe_install_sys.stdout)
 _safe_installer_failure
 `);

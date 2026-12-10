@@ -9,7 +9,7 @@ it("transfers Unicode files and preserves local conflicts without Node", async (
   const source = (name: string) => fileURLToPath(new URL(name, import.meta.url));
   const bundle = await build({ entryPoints: [source("./workspace-transfer.ts")], bundle: true, write: false,
     platform: "browser", conditions: ["workerd"], format: "iife", globalName: "runtime", logLevel: "silent",
-    alias: { "@poe-code/safe-fs/contracts": source("../../safe-fs/src/contracts/index.ts"), "@poe-code/safe-fs/runtime-core": source("../../safe-fs/src/runtime-core.ts"), "#transfer-filesystem": source("./transfer-filesystem.workerd.ts") } });
+    alias: { "#transfer-filesystem": source("./transfer-filesystem.workerd.ts") } });
   const runtime = runInNewContext(`${bundle.outputFiles[0].text}; runtime`, { crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout });
   const fs = createMemoryFuseFileSystem();
   const remoteFs = createMemoryFuseFileSystem();

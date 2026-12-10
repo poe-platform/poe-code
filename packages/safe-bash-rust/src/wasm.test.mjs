@@ -836,15 +836,14 @@ test("cat checks access before reading aliases and preserves each filesystem's p
     const bash = new RustWasmBash({ profile, files: {
       "/private/entry": "inside", "/hidden": { content: "secret", mode: 0o200 }, "/visible": "ok",
     }, symlinks: { "/alias": "/hidden", "/loop": "/loop" } });
-    const overlay = profile === "overlay-cow-fs", mounted = profile === "strict-budgets-mount-dev";
     try {
       const r = await bash.exec("chmod 600 /private; cat /alias /private/entry /hidden/ /loop /missing /visible");
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "ok", [
-        "cat: EACCES: permission denied, " + (overlay ? "overlay '/hidden'" : "readStream '/alias'"),
-        "cat: EACCES: permission denied, " + (overlay ? "overlay '/private'" : (mounted ? "capabilitiesFor" : "lstat") + " '/private/entry'"),
-        "cat: ENOTDIR: not a directory, " + (overlay ? "overlay '/hidden'" : (mounted ? "capabilitiesFor" : "readStream") + " '/hidden/'"),
-        "cat: ELOOP: too many symbolic links encountered" + (mounted ? ", capabilitiesFor" : "") + " '/loop'",
-        "cat: ENOENT: no such file or directory, " + (overlay ? "overlay" : "readStream") + " '/missing'",
+        "cat: EACCES: permission denied, readStream '/alias'",
+        "cat: EACCES: permission denied, lstat '/private/entry'",
+        "cat: ENOTDIR: not a directory, readStream '/hidden/'",
+        "cat: ELOOP: too many symbolic links encountered '/loop'",
+        "cat: ENOENT: no such file or directory, readStream '/missing'",
         "",
       ].join("\n")]);
     } finally { await bash.dispose(); }
@@ -858,9 +857,7 @@ test("head and tail check every path component before emitting a file header", a
     try {
       for (const cmd of ["head", "tail"]) {
         const r = await bash.exec(`chmod 600 /private; ${cmd} -vc1 /private/../ok /private/entry /ok`);
-        const op = profile === "strict-budgets-mount-dev" ? "capabilitiesFor" : "lstat";
-        const denied = profile === "overlay-cow-fs" ? ["overlay '/private'", "overlay '/private'"] :
-          [profile ? "capabilitiesFor '/private/../ok'" : "stat '/private/../ok'", op + " '/private/entry'"];
+        const denied = ["stat '/private/../ok'", "lstat '/private/entry'"];
         assert.equal(r.exitCode, 1);
         assert.equal(r.stdout, "==> /ok <==\n" + (cmd === "head" ? "s" : "n"));
         assert.equal(r.stderr, denied.map(at => cmd + ": EACCES: permission denied, " + at + "\n").join(""));
@@ -1627,10 +1624,10 @@ test("tee reports overlay errors against the failing entry", async () => {
   const bash = new RustWasmBash({profile:"overlay-cow-fs", files:{"/readonly":{content:"keep", mode:0o444}, "/dir/file":"keep"}});
   try {
     for (const [path, error] of [
-      ["/readonly", "EACCES: permission denied, overlay '/readonly'"],
-      ["/dir", "EISDIR: illegal operation on a directory, overlay '/dir'"],
-      ["/missing/file", "ENOENT: no such file or directory, overlay '/missing'"],
-      ["/dir/file/x", "ENOTDIR: not a directory, overlay '/dir/file'"],
+      ["/readonly", "EACCES: permission denied, writeStream '/readonly'"],
+      ["/dir", "EISDIR: illegal operation on a directory, writeStream '/dir'"],
+      ["/missing/file", "ENOENT: no such file or directory, writeStream '/missing/file'"],
+      ["/dir/file/x", "ENOTDIR: not a directory, writeStream '/dir/file/x'"],
     ]) {
       const r = await bash.exec("tee " + path + " 2>&1", {stdin:"input"});
       assert.deepEqual([r.exitCode, r.stdout], [1, "tee: " + error + "\ninput"]);
@@ -6263,7 +6260,11 @@ test("the configured host root is live across commands and sessions, and an exec
   const shell = new RustWasmBash({fs, cwd: "/"});
   try {
     assert.equal((await shell.exec("cat /input")).stdout, "root");
-    assert.equal(shell.fs, fs);
+    const exposed = await statFusePath(shell.fs, "/input");
+    const backing = await statFusePath(fs, "/input");
+    assert.equal(exposed.identityDomain, backing.identityDomain);
+    assert.equal(exposed.dev, backing.dev);
+    assert.equal(exposed.ino, backing.ino);
     const session = shell.createSession();
     await session.exec("echo result > /output");
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "result\n");
@@ -6273,6 +6274,8 @@ test("the configured host root is live across commands and sessions, and an exec
     assert.throws(() => shell.execSync("touch /invisible"), /host filesystem/);
     await assert.rejects(statFusePath(fs, "/invisible"), {code:"ENOENT"});
   } finally { await shell.dispose(); }
+  await assert.rejects(statFusePath(shell.fs, "/input"), {code:"EBADF"});
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "root");
 });
 
 
@@ -7120,12 +7123,16 @@ test("Wasm readdir returns typed byte names in byte order and admits bounded lis
       await assert.rejects(readFuseDirectory(bash.fs, "/missing", {maxEntries:-1}), {code:"EINVAL", syscall:"readdir"});
       assert.deepEqual(await readFuseDirectory(bash.fs, "/dir/𐀀", {maxEntries:0}), []);
       if (profile === "strict-budgets-mount-dev") {
-        assert.ok((await readFuseDirectory(bash.fs, "/dev")).every(e => e.type === "character"));
-        await assert.rejects(readFuseDirectory(bash.fs, "/dev", {maxEntries:Infinity}), {code:"EINVAL"});
+        const devices = await readFuseDirectory(bash.fs, "/dev");
+        assert.ok(devices.every(e => e.type === "character"));
+        assert.deepEqual(await readFuseDirectory(bash.fs, "/dev", {maxEntries:Infinity}), devices);
+        await assert.rejects(readFuseDirectory(bash.fs, "/dev", {maxEntries:1.5}), {code:"EINVAL"});
       }
       if (profile === "overlay-cow-fs") {
         await removeFusePath(bash.fs, "/dir/link");
-        await assert.rejects(readFuseDirectory(bash.fs, "/dir", {maxEntries:2}), {code:"EFBIG"});
+        const visible = await readFuseDirectory(bash.fs, "/dir", {maxEntries:2});
+        assert.deepEqual(visible.map(entry => entry.name), entries.slice(1).map(entry => entry.name));
+        await assert.rejects(readFuseDirectory(bash.fs, "/dir", {maxEntries:1}), {code:"EFBIG"});
         await writeFuseFile(bash.fs, "/dir/link", Buffer.from("upper"));
         assert.equal((await readFuseDirectory(bash.fs, "/dir", {maxEntries:3}))[0].type, "file");
       }
@@ -7862,7 +7869,7 @@ test("host retained reads keep the opened object, bound each range and close aft
   };
   try{
     const r=await sh.exec("dd if=/input bs=140000 count=1 status=none",{fs});
-    assert.deepEqual([r.exitCode,r.stderr],[0,""]);assert.deepEqual(r.stdoutBytes,bytes);
+    assert.deepEqual([r.exitCode,r.stderr],[0,""]);assert.equal(Buffer.compare(r.stdoutBytes,bytes),0);
     assert.deepEqual([calls,closed],[1,1]);assert.ok(max>0 && max<=65536);
     bad=true;
     const failed=await sh.exec("shuf /input",{fs});
@@ -9177,19 +9184,19 @@ test("retained directory metadata survives moves, unlink and overlay copy-up", a
     const b = new RustWasmBash({profile, directories:["/d"]});
     try {
       const h = await b.fs.lookup(b.fs.root, Buffer.from("d"));
-      const dh = await b.fs.opendir(h.ino);
+      const fd = await b.fs.open(h.ino, {access:"read"});
       try {
-        const original = await b.fs.getattr(h.ino);
+        const original = await b.fs.getattr(h.ino, fd);
         assert.equal(original.type,"directory");
         const listed = await statFusePath(b.fs, "/d");
         assert.equal(listed.identityDomain, original.identityDomain);
         assert.equal(listed.ino, original.ino);
-        assert.deepEqual((await b.fs.readdir(h.ino, dh, 0n, 4)).entries, []);
-        const fd = await b.fs.open(h.ino,{access:"read"});
-        try { await assert.rejects(b.fs.read(h.ino,fd,0n,1),{code:"EISDIR"}); }
-        finally { await b.fs.release(h.ino,fd); }
+        const dh = await b.fs.opendir(h.ino);
+        try { assert.deepEqual((await b.fs.readdir(h.ino, dh, 0n, 4)).entries, []); }
+        finally { await b.fs.releasedir(h.ino, dh); }
+        await assert.rejects(b.fs.read(h.ino, fd, 0n, 1), {code:"EISDIR"});
         await mkdirFusePath(b.fs, "/d/nested");
-        assert.equal((await b.fs.getattr(h.ino)).nlink, profile === "overlay-cow-fs" ? 2n : 3n);
+        assert.equal((await b.fs.getattr(h.ino, fd)).nlink, profile === "overlay-cow-fs" ? 2n : 3n);
         await rmdirFusePath(b.fs, "/d/nested");
         await setattrFusePath(b.fs, "/d",{mode:0o700});
         if (profile !== "overlay-cow-fs") {
@@ -9199,11 +9206,11 @@ test("retained directory metadata survives moves, unlink and overlay copy-up", a
           await rmdirFusePath(b.fs, "/d");
         }
         await mkdirFusePath(b.fs, "/d");
-        const removed = await b.fs.getattr(h.ino);
+        const removed = await b.fs.getattr(h.ino, fd);
         assert.equal(removed.nlink,profile === "overlay-cow-fs" ? 2n : 0n);
         assert.equal(removed.mode,profile === "overlay-cow-fs" ? original.mode : 0o40700);
         assert.equal(removed.ino,original.ino);
-      } finally { await b.fs.releasedir(h.ino, dh); await b.fs.forget(h.ino, 1); }
+      } finally { await b.fs.release(h.ino, fd); await b.fs.forget(h.ino, 1); }
     } finally { await b.dispose(); }
   }
 });

@@ -1319,8 +1319,8 @@ test("dd opens named output before stdin and preserves completed records", {skip
 });
 
 
-test("dd charges open, descriptor inspection and each named output record in order", {skip: !WebAssembly.Suspending}, async () => {
-  for (const [limit, pulls, content] of [[2,0,"old"],[3,0,""],[4,1,""],[5,2,"A"]]) {
+test("dd charges acquisition, truncation and each named output record in order", {skip: !WebAssembly.Suspending}, async () => {
+  for (const [limit, pulls, content] of [[0,0,"old"],[1,0,"old"],[2,1,""],[3,2,"A"]]) {
     const bash = new RustWasmBash({files:{"/o":"old"}});
     try {
       let seen = 0;

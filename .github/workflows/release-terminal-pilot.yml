@@ -1,6 +1,12 @@
 name: Release terminal-pilot + terminal-pilot-mcp
 on:
   workflow_dispatch:
+    inputs:
+      major:
+        description: Target major version (for example 1); empty selects the next patch
+        required: false
+        type: string
+        default: ""
 concurrency:
   # Finish the active release; accumulate newer changes in one pending run.
   queue: single
@@ -36,9 +42,17 @@ jobs:
       - name: Compute next version
         id: version
         run: |
-          REMOTE=$(npm view terminal-pilot version 2>/dev/null || echo "0.0.0")
-          NEXT=$(node -e "const semver = require('semver'); const next = semver.inc(process.argv[1], 'patch'); if (!next) process.exit(1); console.log(next);" "${REMOTE}")
+          VERSIONS=(
+            "$(npm view terminal-pilot version 2>/dev/null || echo "0.0.0")"
+            "$(npm view terminal-pilot-mcp version 2>/dev/null || echo "0.0.0")"
+          )
+          NEXT=$(node --input-type=module -e '
+            import { selectLockstepVersion } from "./scripts/prepare-lockstep-release.mjs";
+            console.log(selectLockstepVersion(process.argv.slice(1), process.env.TARGET_MAJOR));
+          ' "${VERSIONS[@]}")
           echo "next=${NEXT}" >> "$GITHUB_OUTPUT"
+        env:
+          TARGET_MAJOR: ${{ inputs.major }}
       - name: Prepare lockstep package versions
         uses: ./.github/actions/prepare-lockstep-release
         with:

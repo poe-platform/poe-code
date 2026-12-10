@@ -33,7 +33,7 @@ const validations = [
   await run("npm", ["run", "typecheck"]),
   await run(process.execPath, ["node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json", "--noEmit"]),
   await run("npm", ["run", "build"]),
-  await run(process.execPath, ["--input-type=module", "-e", 'import assert from "node:assert/strict"; import {Shell, MemoryFileSystem, CommandRegistry, createStandardCommands} from "./dist/index.js"; const shell = new Shell({fs: new MemoryFileSystem(), commands: new CommandRegistry(createStandardCommands())}); try { const result = await shell.exec("printf built"); assert.equal(result.stdout, "built"); assert.equal(result.exitCode, 0); } finally { await shell.dispose(); }']),
+  await run(process.execPath, ["--input-type=module", "-e", 'import assert from "node:assert/strict"; import {Shell, createMemoryFuseFileSystem, CommandRegistry, createStandardCommands} from "./dist/index.js"; const shell = new Shell({fs: createMemoryFuseFileSystem(), commands: new CommandRegistry(createStandardCommands())}); try { const result = await shell.exec("printf built"); assert.equal(result.stdout, "built"); assert.equal(result.exitCode, 0); } finally { await shell.dispose(); }']),
 ];
 const after = sourceEvidence();
 const harnessAfter = hashes();

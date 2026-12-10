@@ -64,14 +64,14 @@ const build = run("build", "npm", ["run", "build"]);
 const tests = run("tests", "npm", ["test"]);
 const smokeSource = `
 import assert from 'node:assert/strict';
-import * as api from 'virtual-bash';
-const shell = new api.Shell({fs: api.createMemoryFileSystem()});
+import * as api from '@poe-platform/safe-bash';
+const shell = new api.Shell({fs: api.createMemoryFuseFileSystem()});
 for (const name of ['standardCommands','textProgramCommands','structuredCommands','searchCommands','byteCommands','diffPatchCommands']) shell.use(api[name]());
 try {
   await shell.exec('');
   const names = shell.commands.list().map(command => command.name).sort();
-  assert.equal(names.length, 49);
-  assert.equal(new Set(names).size, 49);
+  assert.equal(names.length, 80);
+  assert.equal(new Set(names).size, 80);
   for (const name of ['sed','awk','jq','rg','base64','gzip','gunzip','diff','patch']) assert.ok(names.includes(name));
   for (const [source, expected] of [
     ["printf 'hello\\n' | sed 's/hello/world/' | awk '{print $1}'", 'world\\n'],

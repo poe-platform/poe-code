@@ -17,13 +17,16 @@ pub struct ShellFile {
 impl ShellFile {
     pub(crate) fn acquire(
         fs: &Arc<dyn FuseFileSystem>,
-        opened: OpenedFuseFile<'_>,
+        mut opened: OpenedFuseFile<'_>,
         options: &FuseOptions<'_>,
     ) -> Result<Self, String> {
         let metadata = &opened.path.entry.stat.metadata;
         let regular = metadata.kind == crate::vfs::VfsEntryKind::File
             && metadata.mode & 0o170000 == 0o100000;
-        let info = fs.file_info(opened.path.entry.ino, opened.fh, options)?;
+        let info = match fs.file_info(opened.path.entry.ino, opened.fh, options).and_then(|info| options.check().map(|()| info)) {
+            Ok(info) => info,
+            Err(error) => return crate::vfs::fuse_runtime::combine_cleanup(Err(error), opened.release(&FuseReleaseOptions { discard: true })),
+        };
         let (ino, fh) = opened.into_handle()?;
         Ok(Self {
             fs: fs.clone(),

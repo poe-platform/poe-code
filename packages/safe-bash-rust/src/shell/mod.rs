@@ -264,7 +264,7 @@ impl Shell {
             &mut self.env,
             stdin.unwrap_or(""),
             options.timeout_ms,
-            fs,
+            fs.as_ref(),
         )?;
         Ok(ExecOutput {
             stdout: res.stdout,
@@ -277,7 +277,33 @@ impl Shell {
 }
 
 #[cfg(test)]
+mod fixtures {
+    use crate::vfs::MemoryVfs;
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
+    };
+
+    pub(super) fn seed_directory(storage: &MemoryVfs, path: &str) -> Result<(), String> {
+        run_fuse_future(mkdir_fuse_path(&storage.fuse(), path.as_bytes(), &FuseMkdirPathOptions {
+            recursive: true, ..Default::default()
+        })).map(|_| ())
+    }
+
+    pub(super) fn seed_file(storage: &MemoryVfs, path: &str, contents: &[u8]) -> Result<(), String> {
+        seed_directory(storage, &crate::vfs::dirname_posix_path(path))?;
+        run_fuse_future(write_fuse_file(&storage.fuse(), path.as_bytes(), contents, &Default::default()))
+    }
+
+    pub(super) fn contents(storage: &MemoryVfs, path: &str) -> Result<Vec<u8>, String> {
+        run_fuse_future(read_fuse_file(&storage.fuse(), path.as_bytes(), &Default::default()))
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{contents, seed_directory, seed_file};
+    use crate::vfs::fuse::FuseAttributes;
+    use crate::vfs::fuse_runtime::{run_fuse_future, setattr_fuse_path, stat_fuse_path};
     use super::*;
 
     #[test]
@@ -289,7 +315,7 @@ mod tests {
         let chunks = std::iter::from_fn(move || {
             reads += 1;
             assert_eq!(reads, 1, "an early consumer pulled another chunk");
-            assert_eq!(observed.read_file("/events").unwrap(), b"once\n");
+            assert_eq!(contents(&observed, "/events").unwrap(), b"once\n");
             Some(Ok(b"abc".to_vec()))
         });
         let result = shell
@@ -307,7 +333,7 @@ mod tests {
             (0, "a2\n", false)
         );
         assert_eq!(shell.exec("echo $keep").unwrap().stdout, "saved\n");
-        assert_eq!(fs.read_file("/events").unwrap(), b"once\n");
+        assert_eq!(contents(&fs, "/events").unwrap(), b"once\n");
         shell.set_limits(ShellLimits {
             max_input_bytes: 1,
             ..Default::default()
@@ -335,7 +361,7 @@ mod tests {
     fn streamed_execution_never_replays_the_script_or_input_in_the_bridge() {
         let fs = Arc::new(MemoryVfs::new());
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::Hybrid,
                 ..Default::default()
@@ -351,9 +377,9 @@ mod tests {
             (result.exit_code, result.used_typescript_bridge),
             (127, false)
         );
-        assert_eq!(fs.read_file("/events").unwrap(), b"x");
+        assert_eq!(contents(&fs, "/events").unwrap(), b"x");
         let mut bridge = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::TypeScriptOnly,
                 ..Default::default()
@@ -367,20 +393,20 @@ mod tests {
                 )
                 .is_err()
         );
-        assert_eq!(fs.read_file("/events").unwrap(), b"x");
+        assert_eq!(contents(&fs, "/events").unwrap(), b"x");
     }
 
     #[test]
     fn per_call_filesystem_owns_reads_writes_and_failures() {
         let (mut shell, default_fs) = Shell::with_memory_fs();
         let external = Arc::new(MemoryVfs::new());
-        default_fs.write_file("/input", b"default").unwrap();
-        external.write_file("/input", b"external").unwrap();
+        seed_file(&default_fs, "/input", b"default").unwrap();
+        seed_file(&external, "/input", b"external").unwrap();
         let out = shell
             .exec_with_options(
                 "cat /input | tee /copy; cat /missing",
                 ExecOptions {
-                    fs: Some(external.clone()),
+                    fs: Some(Arc::new(external.fuse())),
                     ..Default::default()
                 },
             )
@@ -393,8 +419,8 @@ mod tests {
             ),
             (1, "external", false)
         );
-        assert_eq!(external.read_file("/copy").unwrap(), b"external");
-        assert!(!default_fs.exists("/copy"));
+        assert_eq!(contents(&external, "/copy").unwrap(), b"external");
+        assert!(!stat_fuse_path(&default_fs.fuse(), b"/copy", &Default::default()).is_ok());
         assert_eq!(shell.exec("cat /input").unwrap().stdout, "default");
     }
 
@@ -404,7 +430,7 @@ mod tests {
         shell.exec("set -n").unwrap();
         let result = shell.exec("echo data > /should-not-exist").unwrap();
         assert_eq!(result.exit_code, 0);
-        assert!(!fs.exists("/should-not-exist"));
+        assert!(!stat_fuse_path(&fs.fuse(), b"/should-not-exist", &Default::default()).is_ok());
     }
 
     #[test]
@@ -429,7 +455,7 @@ mod tests {
     #[test]
     fn unit_shell_with_memory_fs_exec_options_and_limits() {
         let (mut shell, vfs) = Shell::with_memory_fs();
-        vfs.mkdir_all("/app").unwrap();
+        seed_directory(&vfs, "/app").unwrap();
         let mut custom_limits = ShellLimits::default();
         custom_limits.max_loop_iterations = 250;
         shell.set_limits(custom_limits);
@@ -494,7 +520,7 @@ mod tests {
     #[test]
     fn unit_shell_persists_cwd_and_env_across_exec_calls() {
         let (mut shell, vfs) = Shell::with_memory_fs();
-        vfs.mkdir_all("/workspace/proj").unwrap();
+        seed_directory(&vfs, "/workspace/proj").unwrap();
         shell
             .exec("cd /workspace/proj && export BUILD_ID=42")
             .unwrap();
@@ -508,12 +534,12 @@ mod tests {
     #[test]
     fn unit_native_ls_preserves_long_listing_metadata() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/file.txt", b"twelve bytes").unwrap();
-        vfs.chmod("/work/file.txt", 0o640).unwrap();
-        vfs.set_mtime("/work/file.txt", 0).unwrap();
+        seed_directory(&vfs, "/work").unwrap();
+        seed_file(&vfs, "/work/file.txt", b"twelve bytes").unwrap();
+        run_fuse_future(setattr_fuse_path(&vfs.fuse(), b"/work/file.txt", &FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(&vfs.fuse(), b"/work/file.txt", &FuseAttributes { mtime_ns: Some(0), ..Default::default() }, &Default::default())).unwrap();
         let mut shell = Shell::new(
-            Arc::new(vfs),
+            Arc::new(vfs.fuse()),
             ShellOptions {
                 cwd: Some("/work".into()),
                 mode: BackendMode::NativeOnly,
@@ -540,10 +566,10 @@ mod tests {
     #[test]
     fn unit_native_ls_keeps_plain_listings_and_option_terminators() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/-l", b"literal filename").unwrap();
+        seed_directory(&vfs, "/work").unwrap();
+        seed_file(&vfs, "/work/-l", b"literal filename").unwrap();
         let mut shell = Shell::new(
-            Arc::new(vfs),
+            Arc::new(vfs.fuse()),
             ShellOptions {
                 cwd: Some("/work".into()),
                 mode: BackendMode::NativeOnly,

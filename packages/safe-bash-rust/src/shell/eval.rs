@@ -1,6 +1,7 @@
 pub use super::file::ShellFile;
 use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseFileSystem, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
-use crate::vfs::fuse_runtime::{OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
+use crate::vfs::path::absolute_operand;
+use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, OpenedFuseFile, combine_cleanup, mkdir_fuse_path, write_fuse_file, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
 use crate::backend::{
     BackendMode, CommandContext, CommandFailure, CommandResult, HybridBackend, RustCommand,
 };
@@ -13,7 +14,7 @@ use crate::commands::{
 use crate::shell::builtins::{
     BuiltinOutcome, cached_command_path, clear_command_hashes, effective_path_env, eval_ere_match,
     eval_test_unary_predicate, hash_order_insert, hash_order_remove, path_search_checks_cwd,
-    path_targets, same_file, try_run_builtin,
+    path_targets, same_file, shell_stat, try_run_builtin,
 };
 use crate::shell::expand::{
     apply_var_attributes, bash_case_mode, bash_quote_value_mode, decimal_index, decode_ansi_c_escapes,
@@ -907,7 +908,7 @@ pub struct EvalState<'a> {
     pub cmdsub_seq: usize,
     pub in_prefix_assignment: bool,
     pub retained_prefix_vars: Vec<String>,
-    pub pending_out_procsubs: Vec<(String, String)>,
+    pending_out_procsubs: Vec<(OpenedFuseFile<'a>, String)>,
     // Bytes from completed nested stages that are forwarded to the current output.
     // A pipe consumer and a command substitution each capture a separate stream.
     forwarded_output: Rc<Cell<(usize, usize)>>,
@@ -4963,8 +4964,8 @@ impl<'a> EvalState<'a> {
 
         if !self.pending_out_procsubs.is_empty() {
             let pending = std::mem::take(&mut self.pending_out_procsubs);
-            for (proc_path, sub_cmd) in pending {
-                let bytes = self.fs.read_file(&proc_path).unwrap_or_default();
+            for (file, sub_cmd) in pending {
+                let bytes = self.read_opened_shell_file(file, false).map_err(EvalError::Syntax)?;
                 let mut proc_stdin = bytes_to_stream_string(&bytes);
                 let mut sub_cwd = self.cwd.clone();
                 let mut sub_env = self.env.clone();
@@ -5113,7 +5114,7 @@ impl<'a> EvalState<'a> {
             stdin,
             cwd: &mut cwd,
             env: &mut env,
-            fs: self.fs,
+            fs: self.fs.as_ref(),
             caller: &mut DispatchFrame {
                 state: self,
                 words,
@@ -5193,7 +5194,7 @@ impl<'a> EvalState<'a> {
         args: &[String],
         stdin: &mut String,
     ) -> Option<BuiltinOutcome> {
-        let mut out = try_run_builtin(name, args, stdin, self.cwd, self.env, self.fs)?;
+        let mut out = try_run_builtin(name, args, stdin, self.cwd, self.env, self.fs.as_ref(), self.budget)?;
         if (name == "cd" || name == "pwd" && out.exit_code == 2) && !out.stderr.is_empty() {
             out.stderr.insert_str(0, &self.diag_prefix());
         }
@@ -5821,8 +5822,8 @@ impl<'a> EvalState<'a> {
                             } else {
                                 format!("{dir}/{target}")
                             };
-                            let full_cand = resolve_posix_path(self.cwd, &cand);
-                            if let Ok(meta) = self.fs.stat(&full_cand)
+                            let full_cand = absolute_operand(self.cwd, &cand);
+                            if let Ok(meta) = shell_stat(self.fs.as_ref(), self.budget, &full_cand, true)
                                 && meta.kind == crate::vfs::VfsEntryKind::File
                                 && (meta.mode & 0o444) != 0
                             {
@@ -5857,38 +5858,7 @@ impl<'a> EvalState<'a> {
                             })
                             .map(|suffix| suffix.parse::<u32>().unwrap_or(STDIN_STREAM_FD)),
                     };
-                    let full = resolve_posix_path(self.cwd, &effective_target);
-                    if descriptor.is_none() && self.fs.is_dir(&full) {
-                        self.budget.leave_substitution();
-                        if is_special {
-                            self.exit_requested = Some(1);
-                        }
-                        return Ok(BuiltinOutcome {
-                            stdout: String::new(),
-                            stderr: format!(
-                                "{}{cmd}: {effective_target}: is a directory\n",
-                                self.diag_prefix()
-                            ),
-                            exit_code: 1,
-                        });
-                    }
-                    if descriptor.is_none()
-                        && let Ok(meta) = self.fs.stat(&full)
-                        && (meta.mode & 0o444) == 0
-                    {
-                        self.budget.leave_substitution();
-                        if is_special {
-                            self.exit_requested = Some(1);
-                        }
-                        return Ok(BuiltinOutcome {
-                            stdout: String::new(),
-                            stderr: format!(
-                                "{}{effective_target}: Permission denied\n",
-                                self.diag_prefix()
-                            ),
-                            exit_code: 1,
-                        });
-                    }
+                    let full = absolute_operand(self.cwd, &effective_target);
                     let contents = if let Some(fd) = descriptor {
                         // The internal stdin cursor is not a public descriptor number.
                         if fd != STDIN_STREAM_FD && self.is_fd_readable(fd) {
@@ -5908,16 +5878,10 @@ impl<'a> EvalState<'a> {
                             Err("No such file or directory".to_string())
                         }
                     } else {
-                        self.fs.read_file(&full)
+                        self.read_script_file(&full, false, false)
                     };
                     match contents {
                         Ok(bytes) => {
-                            if descriptor.is_none()
-                                && let Err(e) = self.budget.add_source_bytes(bytes.len())
-                            {
-                                self.budget.leave_substitution();
-                                return Err(EvalError::Budget(e));
-                            }
                             if bytes.iter().any(|&b| {
                                 b < 9 || (b > 10 && b < 13) || (b > 13 && b < 32) || b == 127
                             }) {
@@ -6057,17 +6021,21 @@ impl<'a> EvalState<'a> {
                             if is_special {
                                 self.exit_requested = Some(1);
                             }
-                            let reason = if descriptor.is_some() {
-                                error.as_str()
+                            self.budget.check_cancelled().map_err(EvalError::Budget)?;
+                            let message = if descriptor.is_some() {
+                                format!("{effective_target}: {error}")
+                            } else if error.starts_with("EISDIR:") {
+                                format!("{cmd}: {effective_target}: is a directory")
+                            } else if error.starts_with("EACCES:") {
+                                format!("{effective_target}: Permission denied")
+                            } else if error.starts_with("ENOENT:") {
+                                format!("{effective_target}: No such file or directory")
                             } else {
-                                "No such file or directory"
+                                format!("{effective_target}: {error}")
                             };
                             return Ok(BuiltinOutcome {
                                 stdout: String::new(),
-                                stderr: format!(
-                                    "{}{effective_target}: {reason}\n",
-                                    self.diag_prefix()
-                                ),
+                                stderr: format!("{}{message}\n", self.diag_prefix()),
                                 exit_code: 1,
                             });
                         }
@@ -6371,7 +6339,8 @@ impl<'a> EvalState<'a> {
                 args,
                 self.cwd,
                 self.env,
-                self.fs,
+                self.fs.as_ref(),
+                self.budget,
                 Some(custom_argv0.as_deref().unwrap_or(cmd)),
             ));
         }
@@ -6404,7 +6373,8 @@ impl<'a> EvalState<'a> {
                 args,
                 self.cwd,
                 self.env,
-                self.fs,
+                self.fs.as_ref(),
+                self.budget,
                 |name| self.custom_commands.contains_key(name),
             ));
         }
@@ -6496,7 +6466,7 @@ impl<'a> EvalState<'a> {
                     self.env,
                     stdin,
                     self.budget.remaining_timeout_ms(),
-                    self.fs,
+                    self.fs.as_ref(),
                 )
                 .map_err(EvalError::Budget)?;
             self.budget.check_cancelled().map_err(EvalError::Budget)?;
@@ -6943,14 +6913,12 @@ impl<'a> EvalState<'a> {
         let mut cached = if default_path {
             None
         } else {
-            cached_command_path(cmd, self.cwd, self.env, self.fs)
+            cached_command_path(cmd, self.cwd, self.env, self.fs.as_ref(), self.budget)
         };
         if let Some(path) = &cached
             && self.get_shopt_enabled("checkhash", false)
             && !self.is_virtual_executable_path(&resolve_posix_path(self.cwd, path))
-            && !self
-                .fs
-                .stat(&resolve_posix_path(self.cwd, path))
+            && !shell_stat(self.fs.as_ref(), self.budget, &absolute_operand(self.cwd, path), true)
                 .is_ok_and(|st| st.kind == crate::vfs::VfsEntryKind::File && st.mode & 0o111 != 0)
         {
             hash_order_remove(self.env, cmd);
@@ -7014,11 +6982,11 @@ impl<'a> EvalState<'a> {
         };
         let mut denied: Option<BuiltinOutcome> = None;
         for target in path_targets(path_opt, name) {
-            let resolved = resolve_posix_path(self.cwd, &target);
+            let resolved = absolute_operand(self.cwd, &target);
             if self.is_virtual_executable_path(&resolved) {
                 return Ok(Some(target));
             }
-            if let Ok(st) = self.fs.stat(&resolved) {
+            if let Ok(st) = shell_stat(self.fs.as_ref(), self.budget, &resolved, true) {
                 if st.kind != crate::vfs::VfsEntryKind::File {
                     continue;
                 }
@@ -7302,7 +7270,7 @@ impl<'a> EvalState<'a> {
             effective_path_env(self.env)
         };
         for target in path_targets(path_opt, name) {
-            let resolved = resolve_posix_path(self.cwd, &target);
+            let resolved = absolute_operand(self.cwd, &target);
             if self.is_virtual_executable_path(&resolved) {
                 matches.push(target);
                 if !show_all {
@@ -7310,7 +7278,7 @@ impl<'a> EvalState<'a> {
                 }
                 continue;
             }
-            if let Ok(st) = self.fs.stat(&resolved)
+            if let Ok(st) = shell_stat(self.fs.as_ref(), self.budget, &resolved, true)
                 && st.kind == crate::vfs::VfsEntryKind::File
             {
                 if (st.mode & 0o111) != 0 {
@@ -7386,7 +7354,7 @@ impl<'a> EvalState<'a> {
                     .unwrap_or(false);
                 let absolute = is_command && mode == "describe";
                 let cached = (!show_all)
-                    .then(|| cached_command_path(name, self.cwd, self.env, self.fs))
+                    .then(|| cached_command_path(name, self.cwd, self.env, self.fs.as_ref(), self.budget))
                     .flatten();
                 let paths = if let Some(path) = cached {
                     vec![path]
@@ -7952,6 +7920,63 @@ impl<'a> EvalState<'a> {
         Ok(out)
     }
 
+    fn read_script_file(&self, path: &str, regular: bool, executable: bool) -> Result<Vec<u8>, String> {
+        let fs = self.fs.as_ref();
+        let options = self.budget.fuse_path_options(path)?;
+        let controls = &options.operation;
+        let mut resolved = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
+        let admit = |st: &crate::vfs::FileStat| {
+            if st.kind == crate::vfs::VfsEntryKind::Directory {
+                Err("EISDIR: is a directory".to_string())
+            } else if regular && st.mode & 0o170000 != 0o100000 {
+                Err("ENOEXEC: not a regular file".to_string())
+            } else if st.mode & 0o444 == 0 || executable && st.mode & 0o111 == 0 {
+                Err("EACCES: Permission denied".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        if let Err(error) = admit(&resolved.entry.stat.metadata) {
+            return combine_cleanup(Err(error), resolved.forget());
+        }
+        let mut file = run_fuse_future(open_resolved(fs, resolved, &FuseOpenOptions {
+            access: FuseAccess::Read, write_operation: None, special: None, synchronization: None,
+        }, controls))?;
+        if let Err(error) = admit(&file.path.entry.stat.metadata) {
+            return combine_cleanup(Err(error), file.release(&Default::default()));
+        }
+        self.read_opened_shell_file(file, true)
+    }
+
+    fn read_opened_shell_file(&self, mut file: OpenedFuseFile<'_>, source: bool) -> Result<Vec<u8>, String> {
+        let controls = FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
+        let reading = (|| {
+            let mut bytes = Vec::new();
+            loop {
+                controls.check()?;
+                self.budget.tick_fs_op()?;
+                let remaining = self.budget.limits.max_input_bytes.saturating_sub(bytes.len());
+                let maximum = remaining.saturating_add(1).min(65536);
+                let chunk = self.fs.read(file.path.entry.ino, file.fh, bytes.len() as u64, maximum, &controls)?;
+                controls.check()?;
+                if chunk.len() > maximum {
+                    return Err("EIO: script read exceeded requested length".into());
+                }
+                if chunk.len() > remaining {
+                    return Err(self.budget.record_exceeded(crate::budget::ShellLimits::limit_error(
+                        "maxInputBytes", self.budget.limits.max_input_bytes,
+                    )));
+                }
+                if chunk.is_empty() { break; }
+                if source { self.budget.add_source_bytes(chunk.len())?; }
+                bytes.try_reserve(chunk.len()).map_err(|_| "ENOMEM: reading shell script")?;
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(bytes)
+        })();
+        combine_cleanup(reading, file.release(&Default::default()))
+    }
+
     fn decode_script_bytes(bytes: &[u8], name: &str) -> Result<String, BuiltinOutcome> {
         if bytes
             .iter()
@@ -8010,7 +8035,7 @@ impl<'a> EvalState<'a> {
             .enter_substitution()
             .map_err(EvalError::Budget)?;
         self.budget.leave_substitution();
-        let path = resolve_posix_path(self.cwd, target);
+        let path = absolute_operand(self.cwd, target);
         let mut source_bytes: Option<Vec<u8>> = None;
         let first_or_full_source: String;
         let mut interpreter_profile: Option<&'static str> = None;
@@ -8025,65 +8050,25 @@ impl<'a> EvalState<'a> {
         {
             first_or_full_source = ls.clone();
         } else {
-            let st = match self.fs.stat(&path) {
-                Ok(s) => s,
-                Err(_) => {
-                    let mut cur = String::new();
-                    for comp in path.split('/').filter(|c| !c.is_empty()) {
-                        cur.push('/');
-                        cur.push_str(comp);
-                        if cur != path
-                            && let Ok(pst) = self.fs.stat(&cur)
-                            && pst.kind != crate::vfs::VfsEntryKind::Directory
-                        {
-                            return Ok(BuiltinOutcome {
-                                stdout: String::new(),
-                                stderr: format!("{diag_pfx}{target}: Not a directory\n"),
-                                exit_code: 126,
-                            });
-                        }
-                    }
+            let bytes = match self.read_script_file(&path, true, direct) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    self.budget.check_cancelled().map_err(EvalError::Budget)?;
+                    let (exit_code, message) = match error.split(':').next() {
+                        Some("ENOTDIR") => (126, "Not a directory"),
+                        Some("EISDIR") => (126, "Is a directory"),
+                        Some("EACCES") => (126, "Permission denied"),
+                        Some("ENOEXEC") => (126, "not a regular file"),
+                        Some("ENOENT") => (127, "No such file or directory"),
+                        _ => (126, error.as_str()),
+                    };
                     return Ok(BuiltinOutcome {
                         stdout: String::new(),
-                        stderr: format!("{diag_pfx}{target}: No such file or directory\n"),
-                        exit_code: 127,
+                        stderr: format!("{diag_pfx}{target}: {message}\n"),
+                        exit_code,
                     });
                 }
             };
-            if st.kind == crate::vfs::VfsEntryKind::Directory {
-                return Ok(BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: format!("{diag_pfx}{target}: Is a directory\n"),
-                    exit_code: 126,
-                });
-            }
-            if st.kind != crate::vfs::VfsEntryKind::File {
-                return Ok(BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: format!("{diag_pfx}{target}: not a regular file\n"),
-                    exit_code: 126,
-                });
-            }
-            if (st.mode & 0o444) == 0 || (direct && (st.mode & 0o111) == 0) {
-                return Ok(BuiltinOutcome {
-                    stdout: String::new(),
-                    stderr: format!("{diag_pfx}{target}: Permission denied\n"),
-                    exit_code: 126,
-                });
-            }
-            let bytes = match self.fs.read_file(&path) {
-                Ok(b) => b,
-                Err(_) => {
-                    return Ok(BuiltinOutcome {
-                        stdout: String::new(),
-                        stderr: format!("{diag_pfx}{target}: No such file or directory\n"),
-                        exit_code: 127,
-                    });
-                }
-            };
-            self.budget
-                .add_source_bytes(bytes.len())
-                .map_err(EvalError::Budget)?;
             first_or_full_source = if direct && bytes.starts_with(b"#!") {
                 let nl = bytes
                     .iter()
@@ -13164,7 +13149,7 @@ impl<'a> EvalState<'a> {
                 if raw.is_empty() {
                     Err("empty path".to_string())
                 } else {
-                    self.fs.stat(&resolve_posix_path(self.cwd, raw))
+                    shell_stat(self.fs.as_ref(), self.budget, &absolute_operand(self.cwd, raw), true)
                 }
             };
             let ok = match op {
@@ -13178,7 +13163,7 @@ impl<'a> EvalState<'a> {
                     (Err(_), Ok(_)) => true,
                     _ => false,
                 },
-                "-ef" => same_file(self.cwd, &left, &right, self.fs),
+                "-ef" => same_file(self.cwd, &left, &right, self.fs.as_ref(), self.budget),
                 _ => false,
             };
             return Ok(if ok { 0 } else { 1 });
@@ -13205,7 +13190,7 @@ impl<'a> EvalState<'a> {
                 ));
                 return Ok(2);
             }
-            let ok = eval_test_unary_predicate(op, &val, self.cwd, self.env, self.fs);
+            let ok = eval_test_unary_predicate(op, &val, self.cwd, self.env, self.fs.as_ref(), self.budget);
             return Ok(if ok { 0 } else { 1 });
         }
         let raw_single = &args[*pos];
@@ -13694,18 +13679,40 @@ impl<'a> EvalState<'a> {
                 let is_out = c == '>';
                 idx += 1;
                 let sub_cmd = scan_nested_command_sub(&chars, &mut idx)?;
-                self.procsub_seq += 1;
-                let proc_path = format!("/tmp/.procsub_{}", self.procsub_seq);
-                let _ = self.fs.mkdir_all("/tmp");
-                if is_out {
-                    let _ = self.fs.write_file(&proc_path, b"");
-                    self.pending_out_procsubs.push((proc_path.clone(), sub_cmd));
+                let input = if is_out {
+                    None
                 } else {
-                    let out_str = self.run_command_substitution_raw(&sub_cmd)?;
-                    let _ = self
-                        .fs
-                        .write_file(&proc_path, &stream_string_to_bytes(&out_str));
-                }
+                    Some(stream_string_to_bytes(&self.run_command_substitution_raw(&sub_cmd)?))
+                };
+                let fs = self.fs.as_ref();
+                let tmp_options = self.budget.fuse_path_options("/tmp").map_err(EvalError::Budget)?;
+                run_fuse_future(mkdir_fuse_path(fs, b"/tmp", &FuseMkdirPathOptions {
+                    recursive: true, resolution: tmp_options, ..Default::default()
+                })).map_err(EvalError::Syntax)?;
+                let proc_path = loop {
+                    self.procsub_seq = self.procsub_seq.checked_add(1)
+                        .ok_or_else(|| EvalError::Syntax("EOVERFLOW: process substitution index".into()))?;
+                    let path = format!("/tmp/.procsub_{}", self.procsub_seq);
+                    let mut options = OpenFuseOutputOptions {
+                        resolution: self.budget.fuse_path_options(&path).map_err(EvalError::Budget)?,
+                        flag: FuseCreateFlag::WriteExclusive, mode: 0o600,
+                        ..Default::default()
+                    };
+                    let result = if let Some(bytes) = &input {
+                        run_fuse_future(write_fuse_file(fs, path.as_bytes(), bytes, &options)).map(|()| None)
+                    } else {
+                        options.access = FuseAccess::Read;
+                        run_fuse_future(open_fuse_output(fs, path.as_bytes(), &options)).map(Some)
+                    };
+                    match result {
+                        Ok(file) => {
+                            if let Some(file) = file { self.pending_out_procsubs.push((file, sub_cmd)); }
+                            break path;
+                        }
+                        Err(error) if error.starts_with("EEXIST:") => continue,
+                        Err(error) => return Err(EvalError::Syntax(error)),
+                    }
+                };
                 segments.push(WordSeg::Literal(proc_path));
                 continue;
             }
@@ -14013,7 +14020,8 @@ impl<'a> EvalState<'a> {
                 &field.pattern,
                 &field.fragments,
                 self.cwd,
-                self.fs,
+                self.fs.as_ref(),
+                self.budget,
                 self.env,
             );
             if failglob && expanded.is_empty() {
@@ -17738,6 +17746,9 @@ fn format_command_node(cmd: &CommandNode, indent: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{contents, seed_directory, seed_file};
+    use crate::vfs::fuse::FuseAttributes;
+    use crate::vfs::fuse_runtime::{run_fuse_future, setattr_fuse_path, stat_fuse_path};
     use super::*;
 
     #[test]
@@ -17763,11 +17774,12 @@ mod tests {
     #[test]
     fn output_redirects_do_not_buffer_inherited_input() {
         let fs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
         let mut cwd = "/".to_owned();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         let redirect = Redirect {
             variable: None,
             kind: RedirectKind::Out(1),
@@ -17782,9 +17794,9 @@ mod tests {
     #[test]
     fn input_redirects_check_search_permissions_before_opening_the_operand() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/locked/f", b"hidden").unwrap();
-        fs.write_file("/public", b"visible").unwrap();
-        fs.chmod("/locked", 0o600).unwrap();
+        seed_file(&fs, "/locked/f", b"hidden").unwrap();
+        seed_file(&fs, "/public", b"visible").unwrap();
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/locked", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         for (script, operand, reason) in [
             ("cat </locked/f", "/locked/f", "Permission denied"),
             (
@@ -17804,12 +17816,12 @@ mod tests {
     #[test]
     fn denied_output_redirects_preserve_files_and_do_not_create_entries() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/private/f", b"hidden").unwrap();
-        fs.chmod("/private", 0o600).unwrap();
-        fs.write_file("/public/f", b"original").unwrap();
-        fs.chmod("/public/f", 0o400).unwrap();
-        fs.chmod("/public", 0o555).unwrap();
-        fs.symlink("/public/f", "/alias").unwrap();
+        seed_file(&fs, "/private/f", b"hidden").unwrap();
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/private", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
+        seed_file(&fs, "/public/f", b"original").unwrap();
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/public/f", &FuseAttributes { mode: Some(0o400), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/public", &FuseAttributes { mode: Some(0o555), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::symlink_fuse_path(&fs.fuse(), b"/public/f", b"/alias", &Default::default())).unwrap();
         for op in [">", "2>>", ">|", "&>", "&>>", "<>", ">&"] {
             for path in ["/private/f", "/private/../alias", "/alias", "/public/new"] {
                 let r = shell.exec(&format!("echo changed {op}{path}")).unwrap();
@@ -17820,26 +17832,29 @@ mod tests {
                 );
             }
         }
-        assert_eq!(fs.read_file("/public/f").unwrap(), b"original");
-        fs.chmod("/private", 0o700).unwrap();
-        assert_eq!(fs.read_file("/private/f").unwrap(), b"hidden");
-        assert!(!fs.exists("/public/new"));
+        assert_eq!(contents(&fs, "/public/f").unwrap(), b"original");
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/private", &FuseAttributes { mode: Some(0o700), ..Default::default() }, &Default::default())).unwrap();
+        assert_eq!(contents(&fs, "/private/f").unwrap(), b"hidden");
+        assert!(!stat_fuse_path(&fs.fuse(), b"/public/new", &Default::default()).is_ok());
     }
 
     #[test]
     fn redirect_errors_report_shell_line_and_filesystem_reason() {
-        use crate::vfs::{MemoryVfs, MountVfs};
+        use crate::vfs::{MemoryVfs, mount::{FuseMount, MountFuse}};
         let root = std::sync::Arc::new(MemoryVfs::new());
-        root.symlink("/mnt", "/dir-link").unwrap();
-        root.symlink("/mnt/f", "/file-link").unwrap();
-        let fs = MountVfs::new(root).with_mount("/mnt", std::sync::Arc::new(MemoryVfs::new()));
+        run_fuse_future(crate::vfs::fuse_runtime::symlink_fuse_path(&root.fuse(), b"/mnt", b"/dir-link", &Default::default())).unwrap();
+        run_fuse_future(crate::vfs::fuse_runtime::symlink_fuse_path(&root.fuse(), b"/mnt/f", b"/file-link", &Default::default())).unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(MountFuse::new(vec![
+            FuseMount { path: "/".into(), core: Arc::new(root.fuse()), read_only: false },
+            FuseMount { path: "/mnt".into(), core: Arc::new(MemoryVfs::new().fuse()), read_only: false },
+        ]).unwrap());
         for target in ["/file-link", "/dir-link/f"] {
             for redirect in [">", ">>", "<", "<>", "2>", "&>", ">|"] {
                 let mut cwd = "/".to_string();
                 let mut env = BTreeMap::new();
                 let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
                 let custom = BTreeMap::new();
-                let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &custom, false);
+                let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
                 let res = state
                     .eval_script_str(&format!("true\nprintf x {redirect} {target}"), "")
                     .unwrap();
@@ -17855,7 +17870,8 @@ mod tests {
     #[test]
     fn root_input_pulls_chunks_on_demand_and_shares_unread_bytes_and_eof() {
         let fs = crate::vfs::MemoryVfs::new();
-        fs.write_file("/named", b"z").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
+        seed_file(&fs, "/named", b"z").unwrap();
         let commands = BTreeMap::new();
         for (script, expected, pulls) in [
             ("echo ok; cat </named", "ok\nz", 0),
@@ -17890,7 +17906,7 @@ mod tests {
             let mut cwd = "/".to_string();
             let mut env = BTreeMap::new();
             let budget = ExecutionBudget::default();
-            let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &commands, false);
+            let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &commands, false);
             let reads = Rc::new(Cell::new(0));
             let count = reads.clone();
             let mut chunks = [b"ab\nc".to_vec(), b"d".to_vec()].into_iter();
@@ -17915,12 +17931,13 @@ mod tests {
     #[test]
     fn stream_calls_restore_a_redirected_fd_zero_after_close_or_syntax_error() {
         let fs = crate::vfs::MemoryVfs::new();
-        fs.write_file("/named", b"xyz").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
+        seed_file(&fs, "/named", b"xyz").unwrap();
         let commands = BTreeMap::new();
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::default();
-        let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &commands, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &commands, false);
         assert_eq!(
             state
                 .eval_script_str("exec 3</named; exec 0<&3; head -c1", "")
@@ -17950,7 +17967,7 @@ mod tests {
     fn search_distinguishes_empty_stdin_from_directory_search_and_keeps_complete_records_on_error()
     {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/named", b"hit\n").unwrap();
+        seed_file(&fs, "/named", b"hit\n").unwrap();
         assert_eq!(shell.exec("rg hit").unwrap().stdout, "named:hit\n");
         let empty = shell
             .exec_with_stream("rg hit", std::iter::empty())
@@ -18002,11 +18019,12 @@ mod tests {
     #[test]
     fn empty_chunks_do_not_end_stdin_and_a_producer_error_retires_it() {
         let fs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
         let commands = BTreeMap::new();
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::default();
-        let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &commands, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &commands, false);
         let chunks = [
             Ok(vec![]),
             Ok(vec![0xff, 0]),
@@ -18023,6 +18041,7 @@ mod tests {
     #[test]
     fn bounded_cursor_reads_charge_whole_producer_chunks_including_prior_pulls() {
         let fs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
         let commands = BTreeMap::new();
         for (script, limited) in [
             ("cat", false),
@@ -18044,7 +18063,7 @@ mod tests {
                 },
                 None,
             );
-            let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &commands, false);
+            let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &commands, false);
             let result =
                 state.eval_script_with_stream(script, std::iter::once(Ok(b"abcd".to_vec())));
             if limited {
@@ -18062,12 +18081,13 @@ mod tests {
     #[test]
     fn independent_evaluators_start_with_their_own_virtual_time() {
         let fs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
         let commands = BTreeMap::new();
         for (script, expected) in [("sleep 2; echo $SECONDS", "2\n"), ("echo $SECONDS", "0\n")] {
             let mut cwd = "/".to_string();
             let mut env = BTreeMap::new();
             let budget = ExecutionBudget::default();
-            let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &commands, false);
+            let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &commands, false);
             let result = state.eval_script_str(script, "").unwrap();
             assert_eq!(result.stdout, expected);
         }
@@ -18076,11 +18096,12 @@ mod tests {
     #[test]
     fn unit_subshell_outer_redirection_does_not_double_route() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         let res = state
             .eval_script_str(
             "swapped=$( (echo out_msg; echo err_msg >&2) 2>&1 >/dev/null ); echo \"swapped=$swapped\"",
@@ -18094,11 +18115,12 @@ mod tests {
     #[test]
     fn unit_eval_return_trap_and_process_substitution() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         let res = state
             .eval_script_str(
                 "f() { trap 'echo RET' RETURN; echo IN; }; f; cat <(printf 'procsub\\n')",
@@ -18112,12 +18134,13 @@ mod tests {
     #[test]
     fn unit_readwrite_redirect_local_array_shadowing_and_unset_subscripts() {
         let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/tmp").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/tmp").unwrap();
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         let res = state
             .eval_script_str(
                 "exec 3<> /tmp/rw.txt; printf 'hello\\nworld\\n' >&3; exec 3<&-; exec 3< /tmp/rw.txt; read -r l1 <&3; read -r l2 <&3; exec 3<&-; echo \"rw=$l1|$l2\"; \
@@ -18136,11 +18159,12 @@ mod tests {
     #[test]
     fn unit_builtin_command_v_shopt_and_readonly_abort_semantics() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let b_err = state.eval_script_str("builtin cat", "").unwrap();
         assert_eq!(b_err.exit_code, 1);
@@ -18171,11 +18195,12 @@ mod tests {
     #[test]
     fn unit_declare_f_set_o_control_flow_and_readonly_builtins() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let decl_f = state
             .eval_script_str("b_fn() { :; }; a_fn() { :; }; declare -F", "")
@@ -18249,11 +18274,12 @@ mod tests {
     #[test]
     fn unit_type_command_unset_declare_local_functions_and_print_parity() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let local_err = state.eval_script_str("local x=1", "").unwrap();
         assert_eq!(local_err.exit_code, 1);
@@ -18279,11 +18305,12 @@ mod tests {
     #[test]
     fn unit_eval_source_exec_trap_jobs_wait_disown_and_kill_parity() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let eval_err = state.eval_script_str("eval -z", "").unwrap();
         assert_eq!(eval_err.exit_code, 2);
@@ -18345,11 +18372,12 @@ mod tests {
     #[test]
     fn unit_eval_set_dump_and_getopts_parity() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let set_out = state
             .eval_script_str(
@@ -18387,12 +18415,13 @@ mod tests {
     #[test]
     fn unit_eval_dynamic_variables_random_seconds_lineno_last_arg_dirstack() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         env.insert("PWD".to_string(), "/".to_string());
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let out = state
             .eval_script_str(
@@ -18439,11 +18468,12 @@ mod tests {
     #[test]
     fn unit_eval_double_bracket_short_circuit_ere_and_var_present() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let out = state
             .eval_script_str(
@@ -18458,11 +18488,12 @@ mod tests {
     #[test]
     fn unit_eval_traps_extdebug_errtrace_functrace_and_parse_time_aliases() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let out = state
             .eval_script_str(
@@ -18477,12 +18508,13 @@ mod tests {
     #[test]
     fn unit_eval_select_menu_reply_continuation_and_eof() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         env.insert("COLUMNS".to_string(), "20".to_string());
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let menu_res = state
             .eval_script_str(
@@ -18514,13 +18546,14 @@ mod tests {
     #[test]
     fn unit_eval_tilde_and_cross_segment_ifs_splitting() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         env.insert("HOME".to_string(), "/home/a b:*".to_string());
         env.insert("OLDPWD".to_string(), "/var/log".to_string());
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let res = state
             .eval_script_str(
@@ -18547,11 +18580,12 @@ mod tests {
     #[test]
     fn unit_eval_brace_expansion_ranges_declarations_arrays_and_redirects() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let res = state
             .eval_script_str(
@@ -18589,11 +18623,12 @@ mod tests {
             (b"\xe2\x82", b"0\0\xe2\x82\0"),
         ] {
             let vfs = crate::vfs::MemoryVfs::new();
+            let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
             let mut cwd = "/".to_string();
             let mut env = BTreeMap::from([("LC_ALL".into(), "en_US.UTF-8".into())]);
             let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
             let custom = BTreeMap::new();
-            let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+            let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
             let result = state
                 .eval_script_str(
                     r#"IFS= read -rn1 value; status=$?; printf '%s\0%s\0' "$status" "$value"; cat"#,
@@ -18608,11 +18643,12 @@ mod tests {
     #[test]
     fn unit_eval_read_mapfile_readarray_fd_aliasing_and_callbacks() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         // 1. read escaping, line continuation, IFS single vs double trailing delimiter, and array element 0 preservation
         let r1 = state
@@ -18658,11 +18694,12 @@ mod tests {
     #[test]
     fn unit_eval_getopts_pipestatus_path_hash_shebang_parity() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         // 1. OPTIND integer arithmetic before unset, mid-cluster OPTIND advance, and local OPTIND scope restoration
         let g1 = state
@@ -18710,8 +18747,8 @@ hash -l
     #[test]
     fn foreground_children_share_input_positions_but_can_replace_their_own_descriptor() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/letters", b"abcdef").unwrap();
-        fs.write_file("/other", b"XYZ").unwrap();
+        seed_file(&fs, "/letters", b"abcdef").unwrap();
+        seed_file(&fs, "/other", b"XYZ").unwrap();
         for (child, read) in [
             ("(head -c1 <&3)", "a"),
             (r#"printf '%s' "$(head -c1 <&3)""#, "a"),
@@ -18740,7 +18777,7 @@ hash -l
             ("env sh -c 'head -c1 <&4' 4<&3", "aaYc:c"),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"abc").unwrap();
+            seed_file(&fs, "/f", b"abc").unwrap();
             let r = shell
                 .exec(&format!(
                     "exec 3<>/f; {child}; printf Y >&3; cat /f; printf :; cat <&3"
@@ -18763,7 +18800,7 @@ hash -l
             r#"{ read -N1 -u3 x; printf %s "$x"; head -c1; head -c1 <&3; }"#,
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"abcdef").unwrap();
+            seed_file(&fs, "/f", b"abcdef").unwrap();
             let r = shell
                 .exec(&format!("exec 3</f; {reader} <&3; cat <&3"))
                 .unwrap();
@@ -18778,9 +18815,9 @@ hash -l
     #[test]
     fn shell_line_readers_keep_completed_work_and_locate_source_errors_at_the_call() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/script", b"echo A\necho B\necho C\n")
+        seed_file(&fs, "/script", b"echo A\necho B\necho C\n")
             .unwrap();
-        fs.write_file("/choices", b"1\n123456789012345").unwrap();
+        seed_file(&fs, "/choices", b"1\n123456789012345").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 12,
             ..Default::default()
@@ -18812,7 +18849,7 @@ hash -l
             max_commands: 30,
             ..Default::default()
         });
-        fs.write_file("/script", b"echo once\nhead -c1\nXecho after\n")
+        seed_file(&fs, "/script", b"echo once\nhead -c1\nXecho after\n")
             .unwrap();
         for script in ["sh </script", "exec 3</script; env sh <&3; cat <&3"] {
             let r = shell.exec(script).unwrap();
@@ -18826,7 +18863,7 @@ hash -l
     #[test]
     fn select_consumes_its_reply_before_running_its_body() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/choices", b"1\n2\n").unwrap();
+        seed_file(&fs, "/choices", b"1\n2\n").unwrap();
         let r = shell.exec("exec 3</choices; PS3='>'; select v in A B; do head -c1 <&3; break; done <&3; cat <&3").unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -18857,14 +18894,14 @@ hash -l
             ),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"abc").unwrap();
+            seed_file(&fs, "/f", b"abc").unwrap();
             let r = shell.exec(script).unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (0, expected, ""),
                 "{script}"
             );
-            assert_eq!(fs.read_file("/f").unwrap(), file.as_bytes(), "{script}");
+            assert_eq!(contents(&fs, "/f").unwrap(), file.as_bytes(), "{script}");
         }
     }
 
@@ -18881,7 +18918,7 @@ hash -l
             "3>&3-; exec 4<&3",
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"abc").unwrap();
+            seed_file(&fs, "/f", b"abc").unwrap();
             let r = shell
                 .exec(&format!(
                     "exec 3<>/f; exec {redirect}; head -c1 <&4; printf Y >&4; cat <&4"
@@ -18892,7 +18929,7 @@ hash -l
                 (0, "ac", ""),
                 "{redirect}"
             );
-            assert_eq!(fs.read_file("/f").unwrap(), b"aYc", "{redirect}");
+            assert_eq!(contents(&fs, "/f").unwrap(), b"aYc", "{redirect}");
         }
     }
 
@@ -18910,14 +18947,14 @@ hash -l
             ),
             ("printf X >&3; { printf Z >&3; } 3<>/g", "XYcdef", "Zhijkl"),
         ] {
-            fs.write_file("/f", b"abcdef").unwrap();
-            fs.write_file("/g", b"ghijkl").unwrap();
+            seed_file(&fs, "/f", b"abcdef").unwrap();
+            seed_file(&fs, "/g", b"ghijkl").unwrap();
             let r = shell
                 .exec(&format!("exec 3<>/f; {child}; printf Y >&3"))
                 .unwrap();
             assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{child}");
-            assert_eq!(fs.read_file("/f").unwrap(), letters.as_bytes(), "{child}");
-            assert_eq!(fs.read_file("/g").unwrap(), other.as_bytes(), "{child}");
+            assert_eq!(contents(&fs, "/f").unwrap(), letters.as_bytes(), "{child}");
+            assert_eq!(contents(&fs, "/g").unwrap(), other.as_bytes(), "{child}");
         }
     }
 
@@ -18949,7 +18986,7 @@ hash -l
             ),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"zzz").unwrap();
+            seed_file(&fs, "/f", b"zzz").unwrap();
             let r = shell.exec(&format!("{command}; cat /f")).unwrap();
             assert_eq!(
                 (r.stdout.as_str(), r.stderr.as_str(), r.exit_code),
@@ -18974,7 +19011,7 @@ hash -l
             ("chmod 200 /f; printf Z >&3; chmod 600 /f; cat /f", "Zbc"),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"abc").unwrap();
+            seed_file(&fs, "/f", b"abc").unwrap();
             let r = shell.exec(&format!("exec 3<>/f; {script}")).unwrap();
             assert_eq!(
                 (r.stdout.as_str(), r.stderr.as_str(), r.exit_code),
@@ -18989,7 +19026,7 @@ hash -l
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let prefix = "a".repeat(65535);
         for (suffix, last) in [("🦊Z", "🦊"), ("\\\nXZ", "X")] {
-            fs.write_file("/f", format!("{prefix}{suffix}").as_bytes())
+            seed_file(&fs, "/f", format!("{prefix}{suffix}").as_bytes())
                 .unwrap();
             let r = shell
                 .exec(r#"{ LC_ALL=C.UTF-8 read -N65536 x; printf '%s|' "$x"; cat; } </f"#)
@@ -19006,7 +19043,7 @@ hash -l
             max_input_bytes: 8,
             ..Default::default()
         });
-        fs.write_file("/f", b"a\nb\n0123456789").unwrap();
+        seed_file(&fs, "/f", b"a\nb\n0123456789").unwrap();
         for (script, expected) in [
             ("mapfile -t a </f; echo $?:${a[*]}", "0:a b\n"),
             (
@@ -19026,7 +19063,7 @@ hash -l
     #[test]
     fn read_prefetches_a_file_chunk_and_reports_a_later_failure_without_assigning() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/f", b"abcdefghijk").unwrap();
+        seed_file(&fs, "/f", b"abcdefghijk").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 8,
             ..Default::default()
@@ -19070,8 +19107,8 @@ hash -l
             ),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/f", b"abcdefghijklmnop").unwrap();
-            fs.write_file("/small", b"xyz").unwrap();
+            seed_file(&fs, "/f", b"abcdefghijklmnop").unwrap();
+            seed_file(&fs, "/small", b"xyz").unwrap();
             shell.set_limits(crate::budget::ShellLimits {
                 max_input_bytes: 8,
                 ..Default::default()
@@ -19092,7 +19129,7 @@ hash -l
             max_input_bytes: 8,
             ..Default::default()
         });
-        fs.write_file("/f", b"0123456789abcdef").unwrap();
+        seed_file(&fs, "/f", b"0123456789abcdef").unwrap();
         let r = shell.exec("{ seq 2; basename /f; expr 4 + 3; ssh -GT -F none host >/dev/null; head -c1; } </f").unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -19103,7 +19140,7 @@ hash -l
     #[test]
     fn filesystem_metadata_commands_leave_redirected_input_unread() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/f", b"0123456789abcdef").unwrap();
+        seed_file(&fs, "/f", b"0123456789abcdef").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 8,
             ..Default::default()
@@ -19146,7 +19183,7 @@ hash -l
                 ("/small", "x"),
                 ("/names", "/small\n"),
             ] {
-                fs.write_file(name, data.as_bytes()).unwrap();
+                seed_file(&fs, name, data.as_bytes()).unwrap();
             }
             shell.set_limits(crate::budget::ShellLimits {
                 max_input_bytes: 8,
@@ -19170,10 +19207,10 @@ hash -l
             ("rm -i /d", "rm: remove regular file '/d'? ", 0),
         ] {
             let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-            fs.write_file("/s", b"s").unwrap();
-            fs.write_file("/d", b"d").unwrap();
+            seed_file(&fs, "/s", b"s").unwrap();
+            seed_file(&fs, "/d", b"d").unwrap();
             let answers = format!("n\n{}TAIL", "x".repeat(65534));
-            fs.write_file("/answers", answers.as_bytes()).unwrap();
+            seed_file(&fs, "/answers", answers.as_bytes()).unwrap();
             let r = shell
                 .exec(&format!("{{ {cmd}; echo $?; head -c4; }} </answers"))
                 .unwrap();
@@ -19182,13 +19219,13 @@ hash -l
                 (format!("{declined}\nTAIL"), prompt),
                 "{cmd}"
             );
-            assert_eq!(fs.read_file("/d").unwrap(), b"d");
+            assert_eq!(contents(&fs, "/d").unwrap(), b"d");
 
             shell.set_limits(crate::budget::ShellLimits {
                 max_input_bytes: 4,
                 ..Default::default()
             });
-            fs.write_file("/answers", b"y\nn\nTAIL").unwrap();
+            seed_file(&fs, "/answers", b"y\nn\nTAIL").unwrap();
             let r = shell
                 .exec(&format!("{{ {cmd}; echo $?; head -c4; }} </answers"))
                 .unwrap();
@@ -19203,26 +19240,26 @@ hash -l
             );
         }
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/f", b"0123456789").unwrap();
+        seed_file(&fs, "/f", b"0123456789").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 4,
             ..Default::default()
         });
-        fs.write_file("/source", b"copy").unwrap();
+        seed_file(&fs, "/source", b"copy").unwrap();
         let r = shell.exec("{ cp -i /source /copy; mv -i /copy /moved; ln -si /moved /link; rm -f /link; head -c1; } </f").unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (0, "0", "")
         );
-        assert_eq!(fs.read_file("/moved").unwrap(), b"copy");
+        assert_eq!(contents(&fs, "/moved").unwrap(), b"copy");
         assert!(
             shell
                 .exec("cp -b /f /moved")
                 .unwrap_err()
                 .contains("maxInputBytes")
         );
-        assert_eq!(fs.read_file("/moved").unwrap(), b"copy");
-        assert!(!fs.exists("/moved~"));
+        assert_eq!(contents(&fs, "/moved").unwrap(), b"copy");
+        assert!(!stat_fuse_path(&fs.fuse(), b"/moved~", &Default::default()).is_ok());
     }
 
     #[test]
@@ -19273,7 +19310,7 @@ hash -l
                 ("/small", "x\n"),
                 ("/dup", "a\na"),
             ] {
-                fs.write_file(name, bytes.as_bytes()).unwrap();
+                seed_file(&fs, name, bytes.as_bytes()).unwrap();
             }
             shell.set_limits(crate::budget::ShellLimits {
                 max_input_bytes: 8,
@@ -19291,7 +19328,7 @@ hash -l
     #[test]
     fn sort_merge_preserves_emitted_records_on_a_late_error() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/input", b"y 1\ny 2\nx 3\nz 4\n").unwrap();
+        seed_file(&fs, "/input", b"y 1\ny 2\nx 3\nz 4\n").unwrap();
         for (options, stdout) in [
             ("", "y 1\ny 2\nx 3\n"),
             ("-uk1,1", "y 1\nx 3\n"),
@@ -19304,15 +19341,15 @@ hash -l
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (2, stdout, "sort: EFBIG: sort input record limit exceeded\n")
             );
-            assert_eq!(fs.read_file("/input").unwrap(), b"y 1\ny 2\nx 3\nz 4\n");
+            assert_eq!(contents(&fs, "/input").unwrap(), b"y 1\ny 2\nx 3\nz 4\n");
         }
     }
 
     #[test]
     fn sort_merge_advances_only_the_winning_source_and_defers_named_output() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/a", b"a\nc\ne\n").unwrap();
-        fs.write_file("/b", b"b\nd\n").unwrap();
+        seed_file(&fs, "/a", b"a\nc\ne\n").unwrap();
+        seed_file(&fs, "/b", b"b\nd\n").unwrap();
         for (operands, stdout) in [
             ("/a /b", "a\nb\n"),
             ("- /b </a", "a\nb\n"),
@@ -19327,7 +19364,7 @@ hash -l
                 (2, stdout, "sort: EFBIG: sort input record limit exceeded\n"),
                 "{operands}"
             );
-            assert_eq!(fs.read_file("/a").unwrap(), b"a\nc\ne\n");
+            assert_eq!(contents(&fs, "/a").unwrap(), b"a\nc\ne\n");
         }
     }
 
@@ -19337,12 +19374,12 @@ hash -l
         let rows: Vec<_> = (0..800)
             .map(|i| format!("{i:04}{}\n", "x".repeat(1019)))
             .collect();
-        fs.write_file(
+        seed_file(&fs,
             "/rows",
             rows.iter().rev().cloned().collect::<String>().as_bytes(),
         )
         .unwrap();
-        fs.write_file("/dest", b"original").unwrap();
+        seed_file(&fs, "/dest", b"original").unwrap();
         for (tmp, diagnostic) in [
             (
                 "/missing",
@@ -19357,7 +19394,7 @@ hash -l
                 (r.exit_code, r.stderr),
                 (2, format!("sort: {diagnostic}\n"))
             );
-            assert_eq!(fs.read_file("/dest").unwrap(), b"original");
+            assert_eq!(contents(&fs, "/dest").unwrap(), b"original");
         }
         // Leave enough room to start spilling but not to finish. A second attempt
         // with exactly enough space must be able to reuse all the scratch quota.
@@ -19365,19 +19402,19 @@ hash -l
         let r = shell.exec("TMPDIR=/ sort -S1M /rows -o /dest").unwrap();
         assert_eq!(r.exit_code, 2);
         assert!(r.stderr.contains("ENOSPC"), "{}", r.stderr);
-        assert_eq!(fs.read_file("/dest").unwrap(), b"original");
+        assert_eq!(contents(&fs, "/dest").unwrap(), b"original");
         fs.set_max_total_bytes(800 * (1024 + 1040) + 20);
         let r = shell.exec("TMPDIR=/ sort -S1M /rows -o /dest").unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-        assert_eq!(fs.read_file("/dest").unwrap(), rows.concat().as_bytes());
+        assert_eq!(contents(&fs, "/dest").unwrap(), rows.concat().as_bytes());
         assert!(
-            fs.list_dir("/")
+            crate::vfs::fuse_runtime::read_fuse_directory(&fs.fuse(), b"/", &Default::default()).map(|entries| entries.into_iter().map(|entry| bytes_to_stream_string(&entry.name)).collect::<Vec<_>>())
                 .unwrap()
                 .iter()
                 .all(|p| !p.starts_with(".storage-"))
         );
         for name in ["a", "b", "c", "d", "e"] {
-            fs.write_file(
+            seed_file(&fs,
                 &format!("/{name}"),
                 format!("x {name}\ny {name}\n").as_bytes(),
             )
@@ -19397,7 +19434,7 @@ hash -l
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let prefix = "a".repeat(70000);
         let input = format!("{prefix}b\n{prefix}a\n");
-        fs.write_file("/rows", input.as_bytes()).unwrap();
+        seed_file(&fs, "/rows", input.as_bytes()).unwrap();
         for options in ["-c", "-m", ""] {
             let r = shell
                 .exec(&format!("TMPDIR=/missing sort {options} /rows"))
@@ -19442,7 +19479,7 @@ hash -l
                 rows.extend(std::iter::repeat_n(b'z', padding));
                 rows.push(b':');
                 rows.extend_from_slice(b);
-                fs.write_file("/rows", &rows).unwrap();
+                seed_file(&fs, "/rows", &rows).unwrap();
                 let r = shell.exec("TMPDIR=/ sort -c -t: -k2,2g /rows").unwrap();
                 assert_eq!(
                     (r.exit_code, r.stderr.as_str()),
@@ -19456,7 +19493,7 @@ hash -l
     #[test]
     fn sort_key_positions_use_safe_integers_even_beyond_the_address_space() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/rows", b"y c\nx b\n").unwrap();
+        seed_file(&fs, "/rows", b"y c\nx b\n").unwrap();
         for key in ["4294967300", "2.9007199254740991", "2.1,2.9007199254740991"] {
             let r = shell.exec(&format!("sort -sk{key} /rows")).unwrap();
             assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{key}");
@@ -19513,13 +19550,13 @@ hash -l
     fn fmt_flushes_its_text_and_word_windows_before_reflowing_the_tail() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let word = "A".repeat(5001);
-        fs.write_file("/input", format!("> {word} end").as_bytes())
+        seed_file(&fs, "/input", format!("> {word} end").as_bytes())
             .unwrap();
         let r = shell.exec("fmt -p '> ' -w20 /input").unwrap();
         assert_eq!(r.exit_code, 0);
         assert_eq!(r.stdout, format!("{}> A end\n", &word[..5000]));
         let line = |n: usize| format!("{}a\n", "a ".repeat(n - 1));
-        fs.write_file("/input", line(999).as_bytes()).unwrap();
+        seed_file(&fs, "/input", line(999).as_bytes()).unwrap();
         let r = shell.exec("fmt -w17 /input").unwrap();
         assert_eq!(r.exit_code, 0);
         assert_eq!(
@@ -19532,8 +19569,8 @@ hash -l
     fn fmt_validates_before_reading_and_keeps_published_output_on_input_overflow() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let data = "x\n\n".repeat(30000);
-        fs.write_file("/input", data.as_bytes()).unwrap();
-        fs.write_file("/small", b"y").unwrap();
+        seed_file(&fs, "/input", data.as_bytes()).unwrap();
+        seed_file(&fs, "/small", b"y").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 65536,
             ..Default::default()
@@ -19563,8 +19600,8 @@ hash -l
     #[test]
     fn tac_reverses_only_successfully_read_operands_and_leaves_unused_stdin_alone() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/input", b"q\nw\nERROR").unwrap();
-        fs.write_file("/small", b"a\nb\n").unwrap();
+        seed_file(&fs, "/input", b"q\nw\nERROR").unwrap();
+        seed_file(&fs, "/small", b"a\nb\n").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 4,
             ..Default::default()
@@ -19589,7 +19626,7 @@ hash -l
     fn fold_emits_wrapped_lines_before_errors_and_keeps_split_utf8_units_together() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let prefix = "x".repeat(65535);
-        fs.write_file("/utf8", format!("{prefix}界y").as_bytes())
+        seed_file(&fs, "/utf8", format!("{prefix}界y").as_bytes())
             .unwrap();
         let r = shell.exec("LC_ALL=C.UTF-8 fold -cw65536 /utf8").unwrap();
         assert_eq!(
@@ -19600,8 +19637,8 @@ hash -l
             max_input_bytes: 4,
             ..Default::default()
         });
-        fs.write_file("/input", b"abcdefghi").unwrap();
-        fs.write_file("/end", b"z").unwrap();
+        seed_file(&fs, "/input", b"abcdefghi").unwrap();
+        seed_file(&fs, "/end", b"z").unwrap();
         let r = shell.exec("fold -w3 /missing - /end </input").unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -19616,8 +19653,8 @@ hash -l
     #[test]
     fn expand_and_unexpand_carry_columns_through_read_errors_and_later_files() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/input", b"x   ERROR").unwrap();
-        fs.write_file("/end", b"\tZ").unwrap();
+        seed_file(&fs, "/input", b"x   ERROR").unwrap();
+        seed_file(&fs, "/end", b"\tZ").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 4,
             ..Default::default()
@@ -19648,8 +19685,8 @@ hash -l
     #[test]
     fn nl_preserves_complete_lines_and_numbering_after_read_errors() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/input", b"a\nb\nfragment").unwrap();
-        fs.write_file("/last", b"c").unwrap();
+        seed_file(&fs, "/input", b"a\nb\nfragment").unwrap();
+        seed_file(&fs, "/last", b"c").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 5,
             ..Default::default()
@@ -19695,7 +19732,7 @@ hash -l
     fn tr_validates_arguments_before_input_and_preserves_squeeze_state_across_reads() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let data = format!("{}aabb", "a".repeat(65536));
-        fs.write_file("/data", data.as_bytes()).unwrap();
+        seed_file(&fs, "/data", data.as_bytes()).unwrap();
         let r = shell.exec("tr -s ab AB </data").unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -19722,8 +19759,8 @@ hash -l
     #[test]
     fn cut_emits_complete_records_before_read_errors_and_continues_with_later_files() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/big", b"ab\ncd\nefghij").unwrap();
-        fs.write_file("/small", b"hi").unwrap();
+        seed_file(&fs, "/big", b"ab\ncd\nefghij").unwrap();
+        seed_file(&fs, "/small", b"hi").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 8,
             ..Default::default()
@@ -19752,14 +19789,14 @@ hash -l
             ("ln -s /src /soft", "/soft"),
             ("ln /src ./-", "-"),
         ] {
-            fs.write_file("/src", b"a\na\nb\n").unwrap();
+            seed_file(&fs, "/src", b"a\na\nb\n").unwrap();
             let r = shell.exec(&format!("{link}; uniq /src {output}")).unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (2, "", "uniq: input and output must be different files\n"),
                 "{link}"
             );
-            assert_eq!(fs.read_file("/src").unwrap(), b"a\na\nb\n");
+            assert_eq!(contents(&fs, "/src").unwrap(), b"a\na\nb\n");
         }
         let r = shell.exec("rm ./-; uniq /src -; cat ./-").unwrap();
         assert_eq!(
@@ -19771,8 +19808,8 @@ hash -l
     #[test]
     fn uniq_publishes_completed_groups_on_read_failure() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-        fs.write_file("/big", b"a\na\nb\nc\nxyz").unwrap();
-        fs.write_file("/old", b"old").unwrap();
+        seed_file(&fs, "/big", b"a\na\nb\nc\nxyz").unwrap();
+        seed_file(&fs, "/old", b"old").unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 8,
             ..Default::default()
@@ -19789,7 +19826,7 @@ hash -l
                 "{args}"
             );
         }
-        assert_eq!(fs.read_file("/old").unwrap(), b"a\nb\n");
+        assert_eq!(contents(&fs, "/old").unwrap(), b"a\nb\n");
         let r = shell.exec("{ uniq /old; head -c1; } </big").unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -19834,8 +19871,8 @@ hash -l
                 )
             );
         }
-        assert!(!fs.exists("/missing"));
-        assert_eq!(fs.read_file("/target/src").unwrap(), b"yes\nyes\n");
+        assert!(!stat_fuse_path(&fs.fuse(), b"/missing", &Default::default()).is_ok());
+        assert_eq!(contents(&fs, "/target/src").unwrap(), b"yes\nyes\n");
     }
 
     #[test]
@@ -19843,8 +19880,8 @@ hash -l
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         let r = shell.exec("mkdir -p /dir/sub; ln -s /dir/sub /link; ln -s /missing/file /dangling; echo keep >/dst; printf 'b\\na\\n' >/src; sort -o /link/../dst /src").unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-        assert_eq!(fs.read_file("/dst").unwrap(), b"keep\n");
-        assert_eq!(fs.read_file("/dir/dst").unwrap(), b"a\nb\n");
+        assert_eq!(contents(&fs, "/dst").unwrap(), b"keep\n");
+        assert_eq!(contents(&fs, "/dir/dst").unwrap(), b"a\nb\n");
         for dst in ["/missing/../dst", "/dangling"] {
             let r = shell.exec(&format!("sort -o {dst} /src")).unwrap();
             assert_eq!(
@@ -19855,8 +19892,8 @@ hash -l
                 )
             );
         }
-        assert!(!fs.exists("/missing"));
-        assert_eq!(fs.read_file("/dst").unwrap(), b"keep\n");
+        assert!(!stat_fuse_path(&fs.fuse(), b"/missing", &Default::default()).is_ok());
+        assert_eq!(contents(&fs, "/dst").unwrap(), b"keep\n");
     }
 
     #[test]
@@ -19885,8 +19922,8 @@ hash -l
                 );
             }
         }
-        assert!(!fs.exists("/dir/new"));
-        assert_eq!(fs.read_file("/locked").unwrap(), b"keep\n");
+        assert!(!stat_fuse_path(&fs.fuse(), b"/dir/new", &Default::default()).is_ok());
+        assert_eq!(contents(&fs, "/locked").unwrap(), b"keep\n");
     }
 
     #[test]
@@ -19896,7 +19933,7 @@ hash -l
             max_input_bytes: 8,
             ..Default::default()
         });
-        fs.write_file("/big", b"0123456789abcdef").unwrap();
+        seed_file(&fs, "/big", b"0123456789abcdef").unwrap();
         let r = shell
             .exec("exec 3<>/big; printf XY >&3; : </big; true <&3; exec 3<&-; echo ok")
             .unwrap();
@@ -19904,7 +19941,7 @@ hash -l
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (0, "ok\n", "")
         );
-        assert_eq!(fs.read_file("/big").unwrap(), b"XY23456789abcdef");
+        assert_eq!(contents(&fs, "/big").unwrap(), b"XY23456789abcdef");
     }
 
     #[test]
@@ -19926,7 +19963,7 @@ hash -l
         ] {
             for redirect in ["3<", "3<>"] {
                 let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
-                fs.write_file("/f", b"abc").unwrap();
+                seed_file(&fs, "/f", b"abc").unwrap();
                 let r = shell.exec(&format!("exec {redirect}/f; {script}")).unwrap();
                 assert_eq!(
                     (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -19949,7 +19986,7 @@ hash -l
             ("head -n1 <&3; head -c1 <&3", "ab\ncdef", "ab\ncdefY"),
             ("read -N1 -u3 x; head -c1 <&3", "b\ncdef", "ab\ncdefY"),
         ] {
-            fs.write_file("/f", b"ab\ncdef").unwrap();
+            seed_file(&fs, "/f", b"ab\ncdef").unwrap();
             let r = shell
                 .exec(&format!("exec 3<>/f; {child}; printf Y >&3; cat <&3"))
                 .unwrap();
@@ -19958,7 +19995,7 @@ hash -l
                 (output, "", 0),
                 "{child}"
             );
-            assert_eq!(fs.read_file("/f").unwrap(), file.as_bytes(), "{child}");
+            assert_eq!(contents(&fs, "/f").unwrap(), file.as_bytes(), "{child}");
         }
     }
 
@@ -20634,11 +20671,12 @@ hash -l
     #[test]
     fn unit_eval_arithmetic_arrays_and_parameter_transforms_parity() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/".to_string();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         // 1. Scalar-to-array promotion, compound [k]+=val, and -i/-u/-l array attributes
         let r1 = state
@@ -20699,12 +20737,13 @@ printf 'rc=%d:%d|keep_a=%s|keep_len=%d|target=%s\n' "$u_rc" "$f_rc" "${keep@a}" 
     #[test]
     fn unit_eval_globignore_trailing_slash_broken_symlinks_case_and_arith_redirects() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/work".to_string();
-        vfs.mkdir_all("/work").unwrap();
+        seed_directory(&vfs, "/work").unwrap();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let r1 = state
             .eval_script_str(
@@ -20754,12 +20793,13 @@ printf 'rc=%d:%d|x=%s|sub=%s|out=%s\n' "$rc_err" "$rc_empty_arm" "$x" "$(cat sub
     #[test]
     fn unit_eval_fd_dup_readwrite_heredoc_cmdsub_and_subshell_disambiguation() {
         let vfs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         let mut cwd = "/work".to_string();
-        vfs.mkdir_all("/work").unwrap();
+        seed_directory(&vfs, "/work").unwrap();
         let mut env = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let r1 = state
             .eval_script_str(
@@ -20832,10 +20872,11 @@ printf 'rc=%d:%d:%d:%d|o=%s|i=%s|m=%s|a=%s\n' \
         let mut cwd = "/workspace".to_string();
         let mut env = BTreeMap::new();
         let fs = crate::vfs::MemoryVfs::new();
-        fs.mkdir_all("/workspace").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
+        seed_directory(&fs, "/workspace").unwrap();
         let budget = ExecutionBudget::default();
         let cmds = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &fs, &budget, &cmds, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &cmds, false);
 
         let r1 = state
             .eval_script_str(
@@ -20917,8 +20958,8 @@ fi"#,
                 format!("shell: line 1: {path}: No such file or directory\n")
             )
         );
-        fs.mkdir_all(&crate::vfs::dirname_posix_path(path)).unwrap();
-        fs.write_file(path, b"echo file").unwrap();
+        seed_directory(&fs, &crate::vfs::dirname_posix_path(path)).unwrap();
+        seed_file(&fs, path, b"echo file").unwrap();
         let r = shell.exec(&script).unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -20932,13 +20973,14 @@ fi"#,
         let mut env = BTreeMap::new();
         env.insert("LC_ALL".to_string(), "C".to_string());
         let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/workspace").unwrap();
-        vfs.mkdir_all("/dev/fd").unwrap();
-        vfs.write_file("/dev/fd/3", b"cb_src() {\n  missing_cb_cmd\n}\n")
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/workspace").unwrap();
+        seed_directory(&vfs, "/dev/fd").unwrap();
+        seed_file(&vfs, "/dev/fd/3", b"cb_src() {\n  missing_cb_cmd\n}\n")
             .unwrap();
         let budget = ExecutionBudget::default();
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
 
         let r = state
             .eval_script_str(
@@ -21010,10 +21052,11 @@ printf 'badcmd=%d:%s\n' "$?" "$(cat e_badcmd)"
         let mut env = BTreeMap::new();
         env.insert("LC_ALL".to_string(), "C".to_string());
         let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/workspace").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/workspace").unwrap();
         let budget = ExecutionBudget::default();
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         let r = state
             .eval_script_str(
                 r#"
@@ -21141,10 +21184,11 @@ printf 'flex=%d:%s|%d:%s\n' "$wf" "$(cat e_flex)" "$wfn" "$fwin"
         let mut cwd = "/workspace".to_string();
         let mut env = BTreeMap::new();
         let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/workspace").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/workspace").unwrap();
         let budget = ExecutionBudget::default();
         let custom = BTreeMap::new();
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         let r = state
             .eval_script_str(
                 r#"
@@ -21217,7 +21261,7 @@ printf 'locale=%s|%s\n' "$c_val" "$u_val"
         let mut lim = crate::ShellLimits::default();
         lim.max_source_bytes = 20;
         let budget_lim = ExecutionBudget::new(lim, None);
-        let mut state_lim = EvalState::new(&mut cwd, &mut env, &vfs, &budget_lim, &custom, false);
+        let mut state_lim = EvalState::new(&mut cwd, &mut env, &view, &budget_lim, &custom, false);
         let err = state_lim
             .eval_script_str("eval 'VALUE=12345678901234567890'", "")
             .unwrap_err();
@@ -21230,18 +21274,19 @@ printf 'locale=%s|%s\n' "$c_val" "$u_val"
     #[test]
     fn unit_eval_invocation_closure_sh_discovery_modes_options_parity() {
         let vfs = crate::MemoryVfs::new();
-        vfs.mkdir_all("/work/bin").unwrap();
-        vfs.mkdir_all("/tmp").unwrap();
-        vfs.write_file("/work/bin/tool", b"#!/bin/sh\nprintf 'tool:%s\\n' \"$1\"\n")
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/work/bin").unwrap();
+        seed_directory(&vfs, "/tmp").unwrap();
+        seed_file(&vfs, "/work/bin/tool", b"#!/bin/sh\nprintf 'tool:%s\\n' \"$1\"\n")
             .unwrap();
-        vfs.chmod("/work/bin/tool", 0o755).unwrap();
+        run_fuse_future(setattr_fuse_path(&vfs.fuse(), b"/work/bin/tool", &FuseAttributes { mode: Some(0o755), ..Default::default() }, &Default::default())).unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         env.insert("PATH".to_string(), "".to_string());
         env.insert("LC_ALL".to_string(), "C".to_string());
         let custom = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::ShellLimits::default(), None);
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         state.script_name = Some("shell".to_string());
 
         let r = state
@@ -21289,14 +21334,15 @@ bash -o noclobber -c '[[ -o noclobber ]]; printf "opt_c=%s\n" "$?"'
     #[test]
     fn test_errexit_native_expanded_gaps_bounds_and_env_split_parity() {
         let vfs = crate::MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.mkdir_all("/tmp").unwrap();
-        vfs.write_file("/work/plain_file", b"x").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/work").unwrap();
+        seed_directory(&vfs, "/tmp").unwrap();
+        seed_file(&vfs, "/work/plain_file", b"x").unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         let custom = BTreeMap::new();
         let budget = ExecutionBudget::new(crate::ShellLimits::default(), None);
-        let mut state = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
         state.script_name = Some("shell".to_string());
 
         let r = state
@@ -21341,7 +21387,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
             let b = ExecutionBudget::new(lim, None);
             let mut c = "/work".to_string();
             let mut e = BTreeMap::new();
-            let mut st = EvalState::new(&mut c, &mut e, &vfs, &b, &custom, false);
+            let mut st = EvalState::new(&mut c, &mut e, &view, &b, &custom, false);
             let err = st
                 .eval_script_str("set -e; env -i printf 1234 | cat", "")
                 .unwrap_err();
@@ -21354,7 +21400,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
             let b = ExecutionBudget::new(lim, None);
             let mut c = "/work".to_string();
             let mut e = BTreeMap::new();
-            let mut st = EvalState::new(&mut c, &mut e, &vfs, &b, &custom, false);
+            let mut st = EvalState::new(&mut c, &mut e, &view, &b, &custom, false);
             let val = "a".repeat(200);
             let err = st
                 .eval_script_str(&format!("v={val}; printf '%s' \"${{v#a*}}\""), "")
@@ -21368,7 +21414,8 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/work").unwrap();
         let budget = ExecutionBudget::default();
         let custom = BTreeMap::new();
 
@@ -21385,7 +21432,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
 
         // 2. Parse-time extglob affects subsequent lines after shopt -s / -u extglob
         {
-            let mut st = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+            let mut st = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
             let r = st
                 .eval_script_str(
                     "x=\"\"\nprintf '<%s>|<%s>\\n' \"${x//o/X}\" \"${x/#foo/X}\"\nshopt -s extglob\necho @(a|b)\nshopt -u extglob\necho @(a|b)",
@@ -21404,7 +21451,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
         {
             let mut c1 = "/work".to_string();
             let mut e1 = BTreeMap::new();
-            let mut st1 = EvalState::new(&mut c1, &mut e1, &vfs, &budget, &custom, false);
+            let mut st1 = EvalState::new(&mut c1, &mut e1, &view, &budget, &custom, false);
             let r1 = st1
                 .eval_script_str(
                     "cat <<<\"${missing:?stop}\"\nprintf 'status=%d\\n' \"$?\"",
@@ -21417,7 +21464,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
 
             let mut c2 = "/work".to_string();
             let mut e2 = BTreeMap::new();
-            let mut st2 = EvalState::new(&mut c2, &mut e2, &vfs, &budget, &custom, false);
+            let mut st2 = EvalState::new(&mut c2, &mut e2, &view, &budget, &custom, false);
             let r2 = st2
                 .eval_script_str(": <<<\"${missing:?stop}\"\necho after", "")
                 .unwrap();
@@ -21430,7 +21477,8 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
     #[test]
     fn unit_eval_deferred_heredoc_integer_nounset_and_local_array_parity() {
         let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
+        seed_directory(&vfs, "/work").unwrap();
         let budget = ExecutionBudget::default();
         let custom = BTreeMap::new();
 
@@ -21438,7 +21486,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
         {
             let mut cwd = "/work".to_string();
             let mut env = BTreeMap::new();
-            let mut st = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+            let mut st = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
             let r = st
                 .eval_script_str(
                     ": >before\ncat <<EOF\n$(: >inside; (\nEOF\nprintf 'cat=%d\\n' \"$?\"\n: >after",
@@ -21451,13 +21499,13 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
                 r.stderr,
                 "shell: command substitution: line 4: unexpected EOF while looking for matching `)'\n"
             );
-            assert!(vfs.exists("/work/before"));
-            assert!(!vfs.exists("/work/inside"));
-            assert!(vfs.exists("/work/after"));
+            assert!(stat_fuse_path(&vfs.fuse(), b"/work/before", &Default::default()).is_ok());
+            assert!(!stat_fuse_path(&vfs.fuse(), b"/work/inside", &Default::default()).is_ok());
+            assert!(stat_fuse_path(&vfs.fuse(), b"/work/after", &Default::default()).is_ok());
 
             let mut cwd2 = "/work".to_string();
             let mut env2 = BTreeMap::new();
-            let mut st2 = EvalState::new(&mut cwd2, &mut env2, &vfs, &budget, &custom, false);
+            let mut st2 = EvalState::new(&mut cwd2, &mut env2, &view, &budget, &custom, false);
             let r2 = st2
                 .eval_script_str("cat <<EOF\n`echo hi; (` status:$?\nEOF\n", "")
                 .unwrap();
@@ -21473,7 +21521,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
         {
             let mut cwd = "/work".to_string();
             let mut env = BTreeMap::new();
-            let mut st = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+            let mut st = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
             let r = st
                 .eval_script_str(
                     "set -u\ndeclare -i n=missing || echo recovered\necho unreachable",
@@ -21486,7 +21534,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
 
             let mut cwd2 = "/work".to_string();
             let mut env2 = BTreeMap::new();
-            let mut st2 = EvalState::new(&mut cwd2, &mut env2, &vfs, &budget, &custom, false);
+            let mut st2 = EvalState::new(&mut cwd2, &mut env2, &view, &budget, &custom, false);
             let r2 = st2
                 .eval_script_str(
                     "set -u\nn=$(declare -i n=missing; echo unreachable); echo status:$?\necho parent",
@@ -21502,7 +21550,7 @@ LOOP='-S ${LOOP}' env -S '${LOOP}' 2>/tmp/env_loop; printf 'env_loop=%s:%s\n' "$
         {
             let mut cwd = "/work".to_string();
             let mut env = BTreeMap::new();
-            let mut st = EvalState::new(&mut cwd, &mut env, &vfs, &budget, &custom, false);
+            let mut st = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
             let r = st
                 .eval_script_str(
                     "(( '5' == 5 )); echo $?\na=0; b=\"foo bar\"; (( a++, x = b )); echo \"a=$a\"\narr=(); set -a; readonly arr=9; declare -p arr; set +a\narr2=(x y); f() { local -u arr2+=new; declare -p arr2; }; f\nfunction time { :; }; type -t time",

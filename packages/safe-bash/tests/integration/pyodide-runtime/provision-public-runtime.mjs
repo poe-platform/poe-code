@@ -1,9 +1,10 @@
+import { createMemoryFuseFileSystem, mkdirFusePath } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { Shell, pythonCommands, createFetchTransport, createOriginAuthorizer } from 'poe-code/safe-bash';
-import { MemoryFileSystem } from 'poe-code/safe-fs/core';
-import { createNodePythonWorker } from 'poe-code/safe-bash/commands/python/node';
+import { Shell, pythonCommands, createFetchTransport, createOriginAuthorizer } from "@poe-platform/safe-bash";
+
+import { createNodePythonWorker } from "@poe-platform/safe-bash/commands/python/node";
 
 // Explicit setup, never imported by a unit test or an acceptance test. Network
 // access and host writes are confined to this opt-in provisioning command.
@@ -11,8 +12,8 @@ const directory = process.env.SAFE_BASH_PYTHON_CACHE;
 assert.ok(directory && isAbsolute(directory), 'SAFE_BASH_PYTHON_CACHE must name an absolute provisioning directory');
 await mkdir(directory, { recursive: true });
 const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href;
-const fs = new MemoryFileSystem();
-await fs.mkdir('/work');
+const fs = createMemoryFuseFileSystem();
+await mkdirFusePath(fs, '/work');
 const shell = new Shell({ fs, cwd: '/work' }).use(pythonCommands({
   createWorker: () => createNodePythonWorker({ trustedPython: true, runtimeModuleURL }),
   packageProfile: 'documents',

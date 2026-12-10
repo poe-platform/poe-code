@@ -1,13 +1,14 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-platform/safe-fs/core';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, symlink, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
-import { Shell, agentCommands } from 'poe-code/safe-bash';
-import { MemoryFileSystem } from 'poe-code/safe-fs/core';
-import { pythonCommands } from 'poe-code/safe-bash/commands/python';
-import { createNodePythonWorker } from 'poe-code/safe-bash/commands/python/node';
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
+
+import { pythonCommands } from "@poe-platform/safe-bash/commands/python";
+import { createNodePythonWorker } from "@poe-platform/safe-bash/commands/python/node";
 
 // Opt-in integration only: host files are native oracle fixtures, never unit fixtures.
 // Assets and the exact CPython version must be installed before this suite runs.
@@ -23,8 +24,8 @@ async function fixture(t) {
     'Provision matched CPython outside tests and set SAFE_BASH_NATIVE_PYTHON to its absolute executable');
   const root = await realpath(await mkdtemp(join(tmpdir(), 'safe-bash-python-parity-')));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const fs = new MemoryFileSystem();
-  await fs.mkdir(root, { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, root, { recursive: true });
   const bin = join(root, 'bin');
   await mkdir(bin);
   for (const alias of ['python', 'python3']) await symlink(nativePython, join(bin, alias));
@@ -38,11 +39,11 @@ async function fixture(t) {
     const path = join(root, name);
     const bytes = typeof content === 'string' ? encoder.encode(content) : content;
     await writeFile(path, bytes, { mode });
-    await fs.writeFile(path, bytes, { mode });
+    await writeFuseFile(fs, path, bytes, { mode });
   }
   async function directory(name) {
     await mkdir(join(root, name));
-    await fs.mkdir(join(root, name));
+    await mkdirFusePath(fs, join(root, name));
   }
   function native(command, stdin) {
     const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', command], {
@@ -60,7 +61,7 @@ async function fixture(t) {
       + JSON.stringify(new TextDecoder().decode(expected.stdoutBytes)) + '\nsafe-bash: ' + JSON.stringify(actual.stdout));
     assert.deepEqual(actual.stderrBytes, expected.stderrBytes, command + ' stderr\nnative: '
       + JSON.stringify(new TextDecoder().decode(expected.stderrBytes)) + '\nsafe-bash: ' + JSON.stringify(actual.stderr));
-    for (const name of effects) assert.deepEqual(await fs.readFile(join(root, name)),
+    for (const name of effects) assert.deepEqual(await readFuseFile(fs, join(root, name)),
       new Uint8Array(await readFile(join(root, name))), name + ' canonical file effect');
     return actual;
   }
@@ -188,10 +189,10 @@ test('built public Python invocations isolate interpreter state and observe cano
   await compare('python ' + code('import os,sys,builtins,local; local.value=99; builtins.leaked=True; os.environ["LEAK"]="yes"; os.chdir("other"); sys.path[:]=[]; print("mutated")'));
   await file('local.py', 'value = 222\n');
   await compare('python3 ' + code('import os,builtins,local; assert not hasattr(builtins,"leaked"); assert "LEAK" not in os.environ; print(os.getcwd(),local.value)'));
-  await fs.writeFile(join(root, 'canonical.txt'), encoder.encode('canonical edit'));
+  await writeFuseFile(fs, join(root, 'canonical.txt'), encoder.encode('canonical edit'));
   const read = await shell.exec('python ' + code('from pathlib import Path; print(Path("canonical.txt").read_text()); Path("canonical.txt").write_text("python edit")'));
   assert.equal(read.exitCode, 0, read.stderr);
   assert.equal(read.stdout, 'canonical edit\n');
-  assert.equal(new TextDecoder().decode(await fs.readFile(join(root, 'canonical.txt'))), 'python edit');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, join(root, 'canonical.txt'))), 'python edit');
   assert.equal((await shell.exec('cat canonical.txt')).stdout, 'python edit');
 });

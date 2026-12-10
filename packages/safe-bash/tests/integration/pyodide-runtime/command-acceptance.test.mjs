@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { Worker } from 'node:worker_threads';
-import { MemoryFileSystem } from 'poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from '@poe-code/safe-fs/core';
 import { Shell, agentCommands } from '../../../src/core.ts';
 import { pythonCommands } from '../../../src/commands/python/index.ts';
 
@@ -16,12 +16,12 @@ function createWorker() {
  const {loadPyodide}=await import(workerData.loader);
  await runPythonWorker({loadRuntime:config=>loadPyodide({...config,indexURL:new URL('.',workerData.loader).pathname}),start,postMessage:m=>parentPort.postMessage(m)});
  }catch(e){parentPort.postMessage({type:'error',message:String(e)});}
- });`, {eval:true,execArgv:[],workerData:{runner:new URL('../../../src/commands/python/worker.ts',import.meta.url).href,loader:new URL('./node_modules/pyodide/pyodide.mjs',import.meta.url).href}});
+ });`, {eval:true,execArgv:[],workerData:{runner:new URL('../../../src/commands/python/worker.ts',import.meta.url).href,loader:(process.env.SAFE_BASH_PYODIDE_RUNTIME_URL ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href)}});
  return {postMessage:value=>worker.postMessage(value),subscribe(listener,error){worker.on('message',listener);worker.on('error',error);return()=>{worker.off('message',listener);worker.off('error',error);};},async terminate(){await worker.terminate();}};
 }
 const quote = value => "'" + value.split("'").join("'\\''") + "'";
 async function fixture() {
- const fs=new MemoryFileSystem(); await fs.mkdir('/work');
+ const fs=createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/work');
  const shell=new Shell({fs,cwd:'/work',onInternalError:error=>{ console.error(error); }}).use(agentCommands()).use(pythonCommands({createWorker}));
  return {fs,shell,run:(source,options)=>shell.exec('python -c '+quote(source),options)};
 }
@@ -32,10 +32,10 @@ print(json.dumps([__name__, globals().get('__file__'), __package__, sys.argv, sy
 
 test('entrypoint metadata and importable __main__ follow Python execution modes', async t=>{
  const {fs,shell,run}=await fixture();
- await fs.writeFile('/work/file.py',new TextEncoder().encode(metadata));
- await fs.mkdir('/work/pkg');
- await fs.writeFile('/work/pkg/__init__.py',new Uint8Array());
- await fs.writeFile('/work/pkg/__main__.py',new TextEncoder().encode(metadata));
+ await writeFuseFile(fs, '/work/file.py', new TextEncoder().encode(metadata));
+ await mkdirFusePath(fs, '/work/pkg');
+ await writeFuseFile(fs, '/work/pkg/__init__.py', new Uint8Array());
+ await writeFuseFile(fs, '/work/pkg/__main__.py', new TextEncoder().encode(metadata));
  for(const [name,command,input,expected] of [
   ['inline','python -c '+quote(metadata)+' x',undefined,['__main__',null,null,['-c','x'],'']],
   ['file','python file.py x',undefined,['__main__','/work/file.py',null,['file.py','x'],'/work']],
@@ -57,7 +57,7 @@ test('entrypoint metadata and importable __main__ follow Python execution modes'
 test('source bytes honor encoding declarations for files and stdin',async t=>{
  const {fs,shell}=await fixture();
  const source=Uint8Array.from(Buffer.from("# coding: latin-1\nprint('caf\xe9')\n",'latin1'));
- await fs.writeFile('/work/latin.py',source);
+ await writeFuseFile(fs, '/work/latin.py', source);
  for(const command of ['python latin.py','python -','python']) await t.test(command,async()=>{
   const result=await shell.exec(command,{stdin:source});assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'café\n');
  });
@@ -86,10 +86,10 @@ test('source stdin is consumed while inline stdin remains raw guest data',async 
 });
 
 test('fresh invocations isolate modules environment cwd and interpreter global mutation',async()=>{
- const {fs,run}=await fixture();await fs.mkdir('/work/other');await fs.writeFile('/work/local.py',new TextEncoder().encode('value=1\n'));
+ const {fs,run}=await fixture();await mkdirFusePath(fs, '/work/other');await writeFuseFile(fs, '/work/local.py', new TextEncoder().encode('value=1\n'));
  const first=await run("import os, sys, builtins, local; local.value=99; builtins.changed=True; os.environ['LEAK']='yes'; os.chdir('other'); sys.path[:]=[]; print('mutated')");
  assert.equal(first.exitCode,0,first.stderr);
- await fs.writeFile('/work/local.py',new TextEncoder().encode('value=222\n'));
+ await writeFuseFile(fs, '/work/local.py', new TextEncoder().encode('value=222\n'));
  const second=await run("import os, builtins, local; assert not hasattr(builtins,'changed'); assert 'LEAK' not in os.environ; assert os.getcwd()=='/work'; assert local.value==222; print('isolated')");
  assert.equal(second.exitCode,0,second.stderr);assert.equal(second.stdout,'isolated\n');
 });
@@ -98,12 +98,12 @@ test('shell pipes redirects and buffered broken-pipe statuses preserve bytes',as
  const {fs,shell,run}=await fixture();
  await t.test('pipe raw bytes and redirect',async()=>{
   const result=await shell.exec("python -c 'import sys; sys.stdout.buffer.write(bytes([0,255,128,10]))' | python -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())' > captured");
-  assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(await fs.readFile('/work/captured'),Uint8Array.of(0,255,128,10));
+  assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(await readFuseFile(fs, '/work/captured'),Uint8Array.of(0,255,128,10));
  });
  await t.test('redirect input and stderr',async()=>{
-  await fs.writeFile('/work/data',Uint8Array.of(255,0));
+  await writeFuseFile(fs, '/work/data', Uint8Array.of(255,0));
   const result=await shell.exec("python -c 'import sys; sys.stderr.buffer.write(sys.stdin.buffer.read())' < data 2> errors");
-  assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(await fs.readFile('/work/errors'),Uint8Array.of(255,0));
+  assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(await readFuseFile(fs, '/work/errors'),Uint8Array.of(255,0));
  });
  await t.test('flush after SystemExit',async()=>{const result=await run("print('before'); raise SystemExit(4)");assert.equal(result.stdout,'before\n');assert.equal(result.exitCode,4);});
  for(const [flags,expected] of [['',120],['-u ',1]]) await t.test('broken stdout '+flags,async()=>{
@@ -115,13 +115,13 @@ test('shell pipes redirects and buffered broken-pipe statuses preserve bytes',as
 test('Python shebang resolution executes canonical encoded source',async t=>{
  const {fs,shell}=await fixture();
  for(const interpreter of ['/usr/bin/python3 -u','/usr/bin/env python','/usr/bin/env -S python3 -u']) await t.test(interpreter,async()=>{
-  await fs.writeFile('/work/script',Buffer.from('#!'+interpreter+'\n# coding: latin-1\nimport sys\nprint("caf\xe9",sys.argv[1])\n','latin1'),{mode:0o755});
+  await writeFuseFile(fs, '/work/script', Buffer.from('#!'+interpreter+'\n# coding: latin-1\nimport sys\nprint("caf\xe9",sys.argv[1])\n','latin1'), {mode:0o755});
   const result=await shell.exec('./script "two words"');assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'café two words\n');
  });
 });
 
 test('canonical Python environment paths and stream encoding obey E and I',async t=>{
- const {fs,shell}=await fixture();await fs.mkdir('/library');await fs.writeFile('/library/helper.py',new TextEncoder().encode('value=42\n'));
+ const {fs,shell}=await fixture();await mkdirFusePath(fs, '/library');await writeFuseFile(fs, '/library/helper.py', new TextEncoder().encode('value=42\n'));
  const env={PYTHONPATH:'/library',PYTHONIOENCODING:'latin-1',APPLICATION_VALUE:'inherited'};
  await t.test('paths environment and output encoding',async()=>{
   const result=await shell.exec('python -c '+quote("import helper, os; assert helper.value==42; assert os.environ['APPLICATION_VALUE']=='inherited'; print('café')"),{env});
@@ -156,7 +156,7 @@ test('uncaught exceptions call the guest exception hook with guest frames',async
 test('option termination treats c and m spellings as script filenames',async()=>{
  const {fs,shell}=await fixture();
  for(const name of ['-c','-m']) {
-  await fs.writeFile('/work/'+name,new TextEncoder().encode('import sys; print(sys.argv)'));
+  await writeFuseFile(fs, '/work/'+name, new TextEncoder().encode('import sys; print(sys.argv)'));
   const result=await shell.exec('python -- '+name+' argument');
   assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,"['"+name+"', 'argument']\n");
  }
@@ -165,7 +165,7 @@ test('option termination treats c and m spellings as script filenames',async()=>
 test('process shutdown flushes an unclosed buffered application file',async()=>{
  const {fs,run}=await fixture();
  const result=await run("f=open('buffered.txt','w'); f.write('hello')");
- assert.equal(result.exitCode,0,result.stderr);assert.equal(new TextDecoder().decode(await fs.readFile('/work/buffered.txt')),'hello');
+ assert.equal(result.exitCode,0,result.stderr);assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/buffered.txt')),'hello');
 });
 
 test('failing exception hooks report both exceptions and preserve failure status',async()=>{

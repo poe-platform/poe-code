@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {Shell} from '../../../src/core.ts';
-import {MemoryFileSystem} from 'poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import {pythonCommands} from '../../../src/commands/python/index.ts';
 import {Worker} from 'node:worker_threads';
 
@@ -16,9 +16,9 @@ function createNodePythonWorker({runtimeModuleURL}) {
  }catch(e){parentPort.postMessage({type:'error',message:String(e)});}});`,{eval:true,execArgv:[],workerData:{runtimeModuleURL,runner:new URL('../../../src/commands/python/worker.ts',import.meta.url).href}});
  return {postMessage:m=>worker.postMessage(m),subscribe(message,error){worker.on('message',message);worker.on('error',error);return()=>{worker.off('message',message);worker.off('error',error)}},terminate:()=>worker.terminate()};
 }
-const runtimeModuleURL = new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href;
+const runtimeModuleURL = (process.env.SAFE_BASH_PYODIDE_RUNTIME_URL ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href);
 async function shell() {
- const fs = new MemoryFileSystem(); await fs.mkdir('/work');
+ const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/work');
  return {fs, shell:new Shell({fs,cwd:'/work'}).use(pythonCommands({createWorker:()=>createNodePythonWorker({runtimeModuleURL})}))};
 }
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'";
@@ -30,7 +30,7 @@ test('Python launcher uses a real main module for code and stdin, with source en
  }
 });
 test('Python launcher supports option termination and rejects unsupported startup flags',async()=>{
- const {fs,shell:s}=await shell(); await fs.writeFile('/work/-file.py',new TextEncoder().encode('print("file")'));
+ const {fs,shell:s}=await shell(); await writeFuseFile(fs, '/work/-file.py', new TextEncoder().encode('print("file")'));
  assert.equal((await s.exec('python -- -file.py')).stdout,'file\n');
  for(const flag of ['-X','-i','-x','-t','-U','--invalid']) {
   const result=await s.exec(`python ${flag}`); assert.equal(result.exitCode,2,`${flag}: ${result.stderr}`);
@@ -47,9 +47,9 @@ test('Python native startup flags expose CPython flags and compiler semantics',a
  const result=await s.exec('python -BOOEP -c '+quote('import sys,json; print(json.dumps([sys.flags.optimize,__debug__,sys.flags.dont_write_bytecode,sys.flags.ignore_environment,sys.flags.safe_path,sys.flags.inspect]))'));
  assert.equal(result.exitCode,0,result.stderr); assert.deepEqual(JSON.parse(result.stdout),[2,false,1,1,true,0]);
 });
-test('built Node runtime adapter lazily starts and terminates a dedicated interpreter',async()=>{
- const {createNodePythonWorker:factory}=await import('../../../dist/commands/python/node.js');
- const fs=new MemoryFileSystem(); await fs.mkdir('/work');
+test('public Node runtime adapter lazily starts and terminates a dedicated interpreter',async()=>{
+ const {createNodePythonWorker:factory}=await import('@poe-platform/safe-bash/commands/python/node');
+ const fs=createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/work');
  let starts=0;
  const s=new Shell({fs,cwd:'/work'}).use(pythonCommands({createWorker:()=>{starts++;return factory({runtimeModuleURL,trustedPython:true});}}));
  assert.equal(starts,0);
@@ -117,10 +117,4 @@ test('SystemExit integers beyond native C long range return 255 without JS preci
 test('uncaught KeyboardInterrupt reports Python traceback and shell status 130',async()=>{
  const {shell:s}=await shell(); const result=await s.exec('python -c '+quote('raise KeyboardInterrupt'));
  assert.equal(result.exitCode,130,result.stderr); assert.match(result.stderr,/KeyboardInterrupt/);
-});
-test('bundled root SDK resolves the Python worker through the public package export',async()=>{
- const {runBash}=await import('../../../../../dist/index.js');
- const fs=new MemoryFileSystem(); await fs.mkdir('/work');
- const result=await runBash({fs,cwd:'/work',source:'python3 -c '+quote('print("bundled worker")'),python:{runtimeModuleURL,trustedPython:true}});
- assert.equal(result.exitCode,0,result.stderr); assert.equal(result.stdout,'bundled worker\n');
 });

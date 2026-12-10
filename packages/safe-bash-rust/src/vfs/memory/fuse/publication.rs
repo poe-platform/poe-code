@@ -523,7 +523,6 @@ impl MemoryFuse {
                     .expect("retaining freshly installed batch file"),
             );
         }
-        self.storage.bump_generation();
         Ok(entries)
     }
 
@@ -673,7 +672,6 @@ impl MemoryFuse {
         for path in locations.remove {
             MemoryVfs::unlink_locked(&mut storage, &path);
         }
-        self.storage.bump_generation();
         let entry = self.retain(&mut session, &mut storage, &locations.target)?;
         let cleanup = if let Some(registry) = &mut registry {
             let Pin::Directory(parent) = &self.inode(&session, parent)?.pin else {

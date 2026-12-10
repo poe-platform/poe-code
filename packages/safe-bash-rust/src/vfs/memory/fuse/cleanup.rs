@@ -154,7 +154,6 @@ impl MemoryTreeCleanup {
                 MemoryVfs::remove_descendants_locked(&mut storage, &path)?;
             }
             MemoryVfs::unlink_locked(&mut storage, &path);
-            self.storage.bump_generation();
             Ok(())
         })();
         state.parent = None;

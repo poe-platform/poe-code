@@ -99,7 +99,6 @@ impl RetainedFile {
         file.mtime_ms = crate::vfs::now_ms();
         file.status_changed(file.mtime_ms);
         state.total_bytes = total;
-        self.fs.bump_generation();
         Ok(())
     }
 }

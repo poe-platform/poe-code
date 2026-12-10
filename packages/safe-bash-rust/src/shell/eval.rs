@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+use crate::commands::integrations::IntegrationState;
 pub use super::file::ShellFile;
 use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseEntry, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
 use crate::vfs::path::absolute_operand;
@@ -865,6 +867,7 @@ enum InputMode {
 }
 
 pub struct EvalState<'a> {
+    pub(crate) integration_state: Arc<OnceLock<std::sync::Mutex<IntegrationState>>>,
     pub cwd: &'a mut String,
     pub env: &'a mut BTreeMap<String, String>,
     pub fs: &'a Arc<dyn FuseFileSystem>,
@@ -1069,6 +1072,7 @@ impl<'a> EvalState<'a> {
             active_aliases: BTreeSet::new(),
             allow_unported_fallback,
             used_typescript_bridge: Arc::new(AtomicBool::new(false)),
+            integration_state: Default::default(),
             provided_devices: false,
         };
         state.sync_option_variables();
@@ -1230,6 +1234,7 @@ impl<'a> EvalState<'a> {
             active_aliases: self.active_aliases.clone(),
             allow_unported_fallback: self.allow_unported_fallback,
             used_typescript_bridge: self.used_typescript_bridge.clone(),
+            integration_state: self.integration_state.clone(),
             provided_devices: self.provided_devices,
         }
     }
@@ -6587,6 +6592,7 @@ impl<'a> EvalState<'a> {
         let exported_clone = self.exported_functions.clone();
         let allow_fallback = self.allow_unported_fallback;
         let used_typescript_bridge = self.used_typescript_bridge.clone();
+        let integration_state = self.integration_state.clone();
         let provided_devices = self.provided_devices;
         let mut sub_err: Option<EvalError> = None;
 
@@ -6617,6 +6623,7 @@ impl<'a> EvalState<'a> {
             self.env,
             fs_ref.as_ref(),
             budget_ref,
+            &integration_state,
             match inherited_targets.get(&1) {
                 Some(FdTarget::File { file, offset, .. }) => {
                     offset.is_some() && file.as_ref().is_none_or(|f| f.regular && f.info.seekable)
@@ -6776,6 +6783,7 @@ impl<'a> EvalState<'a> {
                     active_aliases: BTreeSet::new(),
                     allow_unported_fallback: allow_fallback,
                     used_typescript_bridge: used_typescript_bridge.clone(),
+                    integration_state: integration_state.clone(),
                     provided_devices,
                 };
                 if !std::ptr::eq(inherited_stdin, sub_stdin) {

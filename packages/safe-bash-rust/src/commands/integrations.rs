@@ -646,7 +646,7 @@ struct GhHostAuthEntry {
 }
 
 #[derive(Clone, Debug)]
-struct IntegrationState {
+pub struct IntegrationState {
     op_seq: u64,
     op_vaults: Vec<OpVault>,
     op_groups: Vec<OpGroupRecord>,
@@ -793,12 +793,6 @@ impl Default for IntegrationState {
             gh_codespaces: Vec::new(),
         }
     }
-}
-
-static INTEGRATION_STATES: OnceLock<Mutex<BTreeMap<u64, IntegrationState>>> = OnceLock::new();
-
-fn states() -> &'static Mutex<BTreeMap<u64, IntegrationState>> {
-    INTEGRATION_STATES.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
 fn next_op_id(st: &mut IntegrationState) -> String {
@@ -1406,6 +1400,7 @@ ADDITIONAL COMMANDS
 ";
 
 pub fn try_run_integration_command<F>(
+    integration_state: &OnceLock<Mutex<IntegrationState>>,
     cmd: &str,
     args: &[String],
     stdin: &str,
@@ -1426,6 +1421,7 @@ where
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
             Some(cmd_op(
+                integration_state,
                 args,
                 stdin,
                 cwd,
@@ -1435,7 +1431,7 @@ where
                 &mut exec_sub,
             ))
         }
-        "gh" => Some(cmd_gh(args, stdin, cwd, env, fs, budget)),
+        "gh" => Some(cmd_gh(integration_state, args, stdin, cwd, env, fs, budget)),
         _ => None,
     }
 }
@@ -1828,6 +1824,7 @@ fn op_positional_args(args: &[String], skip: usize) -> Vec<&str> {
 }
 
 fn cmd_op<F>(
+    integration_state: &OnceLock<Mutex<IntegrationState>>,
     args: &[String],
     stdin: &str,
     cwd: &mut String,
@@ -1865,7 +1862,6 @@ where
         return op_err("A vault is required");
     }
     let format_json = parsed.format_json;
-    let fs_id = fs.root().scope;
     match first {
         "whoami" => {
             let pos_cnt = op_positional_args(args, 1).len();
@@ -1945,8 +1941,8 @@ where
         }
         "vault" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "list" | "ls" => {
                     let mut pos_cnt = 0usize;
@@ -2301,8 +2297,8 @@ where
         "item" => {
             let show_values = format_json || parsed.reveal;
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let vault = match parsed
                 .vault
                 .as_deref()
@@ -3066,8 +3062,8 @@ where
         }
         "document" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let vault = match parsed
                 .vault
                 .as_deref()
@@ -3380,9 +3376,9 @@ where
             let Some(uri) = uri else {
                 return op_err("expected at least 1 arguments but got 0 instead");
             };
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
-            drop(map);
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
+            drop(guard);
             let (val, is_raw_file_bytes) = match resolve_op_reference_with_kind(&st, &uri) {
                 Ok(v) => v,
                 Err(e) => return op_err(&e),
@@ -3454,9 +3450,9 @@ where
             } else {
                 stdin.to_string()
             };
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
-            drop(map);
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
+            drop(guard);
             let mut secrets = Vec::new();
             let rendered = match render_op_inject_template(&tpl, &st, env, &mut secrets, selection)
             {
@@ -3521,9 +3517,9 @@ where
                 return op_err("expected at least 1 arguments but got 0 instead");
             }
             let sub_words = &args[start..];
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
-            drop(map);
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
+            drop(guard);
 
             let mut child_env = env.clone();
             let mut secrets: Vec<String> = Vec::new();
@@ -3590,8 +3586,8 @@ where
         }
         "environment" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("read");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             if sub == "read" {
                 let env_id = args.get(2).cloned().unwrap_or_default();
                 let vars = st.op_envs.get(&env_id).cloned().unwrap_or_default();
@@ -3826,7 +3822,7 @@ where
                         else {
                             return op_err("Object not found");
                         };
-                        drop(map);
+                        drop(guard);
                         let snap_obj = snap.get("snapshot");
                         let scope = snap_obj
                             .and_then(|v| v.get("scope"))
@@ -3958,8 +3954,8 @@ where
         }
         "group" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let mut desc_opt: Option<String> = None;
             let mut name_opt: Option<String> = None;
             let mut i = 1usize;
@@ -4932,6 +4928,7 @@ LEARN MORE
 }
 
 fn cmd_gh(
+    integration_state: &OnceLock<Mutex<IntegrationState>>,
     args: &[String],
     stdin: &str,
     cwd: &str,
@@ -4940,10 +4937,11 @@ fn cmd_gh(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut visited = std::collections::BTreeSet::new();
-    cmd_gh_inner(args, stdin, cwd, env, fs, budget, &mut visited, 0)
+    cmd_gh_inner(integration_state, args, stdin, cwd, env, fs, budget, &mut visited, 0)
 }
 
 fn cmd_gh_inner(
+    integration_state: &OnceLock<Mutex<IntegrationState>>,
     args: &[String],
     stdin: &str,
     cwd: &str,
@@ -4961,7 +4959,6 @@ fn cmd_gh_inner(
         };
     }
 
-    let fs_id = fs.root().scope;
     let (repo_flag, json_fields, jq_expr, filtered_args) = parse_gh_common_flags(args);
     let mut names = filtered_args
         .iter()
@@ -5047,8 +5044,8 @@ fn cmd_gh_inner(
 
     // Check alias expansion before dispatching built-in commands
     let alias_exp = {
-        let mut map = states().lock().unwrap();
-        let st = map.entry(fs_id).or_default();
+        let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+        let st = &mut *guard;
         st.gh_aliases
             .iter()
             .find(|(k, _)| k == first)
@@ -5097,6 +5094,7 @@ fn cmd_gh_inner(
             next_args.push(jq.clone());
         }
         return cmd_gh_inner(
+            integration_state,
             &next_args,
             stdin,
             cwd,
@@ -5111,8 +5109,8 @@ fn cmd_gh_inner(
     match first {
         "auth" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("status");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let mut host_opt: Option<String> = None;
             let mut user_opt: Option<String> = None;
             let mut proto_opt: Option<String> = None;
@@ -5194,7 +5192,7 @@ fn cmd_gh_inner(
                     if let Some(ref h_filter) = host_opt {
                         hosts_to_show.retain(|(h, _)| h == h_filter);
                     }
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         let mut hosts_obj = Vec::new();
                         for (h, entries) in &hosts_to_show {
@@ -5575,8 +5573,8 @@ fn cmd_gh_inner(
             {
                 return error(format!("accepts {n} arg(s), received {}\n", pos.len()));
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let scopes = st.gh_config.get(&dir);
             let lookup = |key: &str, scope: &str| {
                 scopes
@@ -5704,7 +5702,7 @@ fn cmd_gh_inner(
                     } else {
                         String::new()
                     };
-                    drop(map);
+                    drop(guard);
                     use super::gh_config::{default_config, set_config};
                     let mut writes = Vec::new();
                     let (name, source) = if host.is_empty() {
@@ -5735,8 +5733,8 @@ fn cmd_gh_inner(
                         return error(format!("{stderr}{e}\n"));
                     }
                     if host.is_empty() {
-                        let mut map = states().lock().unwrap();
-                        let st = map.entry(fs_id).or_default();
+                        let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+                        let st = &mut *guard;
                         if let Some(global) = st
                             .gh_config
                             .get_mut(&dir)
@@ -5763,8 +5761,8 @@ fn cmd_gh_inner(
         }
         "alias" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "list" | "ls" => {
                     let mut out = String::new();
@@ -5842,8 +5840,8 @@ fn cmd_gh_inner(
         }
         "repo" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("view");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "list" | "ls" => {
                     let arr: Vec<Value> = st
@@ -5876,7 +5874,7 @@ fn cmd_gh_inner(
                             )
                         })
                         .collect();
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         return format_gh_json_output(
                             &Value::Array(arr),
@@ -5904,7 +5902,7 @@ fn cmd_gh_inner(
                     let full =
                         resolve_gh_repo_key(st, pos_repo.as_deref().or(repo_flag.as_deref()), env);
                     let r = st.gh_repos.get(&full).unwrap().clone();
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         let obj = jval!({
                             "name": r.name,
@@ -6404,7 +6402,7 @@ fn cmd_gh_inner(
                                         })
                                     })
                                     .collect();
-                                drop(map);
+                                drop(guard);
                                 return format_gh_json_output(
                                     &Value::Array(arr),
                                     fields,
@@ -6532,7 +6530,7 @@ fn cmd_gh_inner(
                                         })
                                     })
                                     .collect();
-                                drop(map);
+                                drop(guard);
                                 return format_gh_json_output(
                                     &Value::Array(arr),
                                     fields,
@@ -6602,7 +6600,7 @@ fn cmd_gh_inner(
                             else {
                                 return gh_err(&format!("autolink {id_str} not found"));
                             };
-                            drop(map);
+                            drop(guard);
                             if let Some(fields) = &json_fields {
                                 let obj = jval!({
                                     "id": al.id,
@@ -6700,8 +6698,8 @@ fn cmd_gh_inner(
         }
         "issue" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let gh_user = st.gh_user.clone();
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
@@ -6816,7 +6814,7 @@ fn cmd_gh_inner(
                         })
                         .map(|i| (i.number, i.state.clone(), i.title.clone()))
                         .collect();
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         return format_gh_json_output(
                             &Value::Array(arr),
@@ -6848,7 +6846,7 @@ fn cmd_gh_inner(
                     let Some(iss) = repo.issues.iter().find(|i| i.number == num).cloned() else {
                         return gh_err(&format!("issue #{num} not found"));
                     };
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         let obj = jval!({
                             "number": iss.number,
@@ -7212,7 +7210,7 @@ fn cmd_gh_inner(
                             "mentioned": [],
                             "createdBy": created_arr
                         });
-                        drop(map);
+                        drop(guard);
                         return format_gh_json_output(
                             &obj,
                             fields,
@@ -7257,8 +7255,8 @@ fn cmd_gh_inner(
         }
         "pr" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let gh_user = st.gh_user.clone();
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
@@ -7419,7 +7417,7 @@ fn cmd_gh_inner(
                         })
                         .map(|p| (p.number, p.title.clone(), p.head.clone(), p.state.clone()))
                         .collect();
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         return format_gh_json_output(
                             &Value::Array(arr),
@@ -7451,7 +7449,7 @@ fn cmd_gh_inner(
                     let Some(pr) = repo.prs.iter().find(|p| p.number == num).cloned() else {
                         return gh_err(&format!("pull request #{num} not found"));
                     };
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         let obj = jval!({
                             "number": pr.number,
@@ -7821,7 +7819,7 @@ fn cmd_gh_inner(
                             "createdBy": arr,
                             "needsReview": []
                         });
-                        drop(map);
+                        drop(guard);
                         return format_gh_json_output(
                             &obj,
                             fields,
@@ -7953,7 +7951,7 @@ fn cmd_gh_inner(
                             num_opt.unwrap_or(1)
                         ));
                     };
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         let arr = vec![
                             jval!({
@@ -8050,8 +8048,8 @@ fn cmd_gh_inner(
         }
         "release" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             match sub {
@@ -8140,7 +8138,7 @@ fn cmd_gh_inner(
                         .iter()
                         .map(|r| (r.name.clone(), r.tag_name.clone()))
                         .collect();
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         return format_gh_json_output(
                             &Value::Array(arr),
@@ -8171,7 +8169,7 @@ fn cmd_gh_inner(
                     }) else {
                         return gh_err("release not found");
                     };
-                    drop(map);
+                    drop(guard);
                     if let Some(fields) = &json_fields {
                         let obj = jval!({
                             "tagName": rel.tag_name,
@@ -8434,9 +8432,9 @@ fn cmd_gh_inner(
                 .find(|a| !a.starts_with('-'))
                 .map(|s| s.trim_start_matches('/').to_string())
                 .unwrap_or_else(|| "user".into());
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
-            drop(map);
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
+            drop(guard);
             let payload = if endpoint == "user" {
                 jval!({
                     "login": st.gh_user,
@@ -8506,8 +8504,8 @@ fn cmd_gh_inner(
         }
         "label" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             let mut pos_arg: Option<String> = None;
@@ -8661,7 +8659,7 @@ fn cmd_gh_inner(
                 .iter()
                 .map(|(n, c, d)| jval!({ "name": n, "color": c, "description": d }))
                 .collect();
-            drop(map);
+            drop(guard);
             if let Some(fields) = &json_fields {
                 return format_gh_json_output(
                     &Value::Array(arr),
@@ -8681,8 +8679,8 @@ fn cmd_gh_inner(
         }
         "variable" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             if sub == "set" {
@@ -8739,7 +8737,7 @@ fn cmd_gh_inner(
                         exit_code: 1,
                     };
                 };
-                drop(map);
+                drop(guard);
                 if let Some(fields) = &json_fields {
                     let obj = jval!({ "name": k, "value": val });
                     return format_gh_json_output(
@@ -8785,7 +8783,7 @@ fn cmd_gh_inner(
                 .iter()
                 .map(|(k, v)| jval!({ "name": k, "value": v }))
                 .collect();
-            drop(map);
+            drop(guard);
             if let Some(fields) = &json_fields {
                 return format_gh_json_output(
                     &Value::Array(arr),
@@ -8805,8 +8803,8 @@ fn cmd_gh_inner(
         }
         "secret" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             if sub == "set" {
@@ -8867,7 +8865,7 @@ fn cmd_gh_inner(
                 };
             }
             let arr: Vec<Value> = repo.secrets.iter().map(|s| jval!({ "name": s })).collect();
-            drop(map);
+            drop(guard);
             if let Some(fields) = &json_fields {
                 return format_gh_json_output(
                     &Value::Array(arr),
@@ -8887,8 +8885,8 @@ fn cmd_gh_inner(
         }
         "workflow" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             let find_wf_idx = |wfs: &[GhWorkflowRecord], sel: Option<&str>| -> Option<usize> {
@@ -9069,8 +9067,8 @@ fn cmd_gh_inner(
         }
         "run" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             if repo.workflow_runs.is_empty() {
@@ -9292,8 +9290,8 @@ fn cmd_gh_inner(
                     exit_code: 0,
                 };
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "create" => {
                     let mut desc = String::new();
@@ -9661,8 +9659,8 @@ fn cmd_gh_inner(
             }
             let query = query_words.join(" ");
             let repo_filter = repo_flag.as_ref().map(|r| r.to_ascii_lowercase());
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
             match sub {
                 "repos" => {
                     let mut results = Vec::new();
@@ -9849,8 +9847,8 @@ fn cmd_gh_inner(
         }
         "cache" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get_mut(&full).unwrap();
             if repo.caches.is_empty() {
@@ -9937,8 +9935,8 @@ fn cmd_gh_inner(
         }
         "ssh-key" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "list" | "ls" => {
                     if let Some(fields) = &json_fields {
@@ -10081,8 +10079,8 @@ fn cmd_gh_inner(
         }
         "gpg-key" => {
             let sub = args.get(1).map(|s| s.as_str()).unwrap_or("list");
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "list" | "ls" => {
                     if let Some(fields) = &json_fields {
@@ -10232,8 +10230,8 @@ fn cmd_gh_inner(
                     exit_code: 0,
                 };
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get(&full).unwrap();
             match sub {
@@ -10280,8 +10278,8 @@ fn cmd_gh_inner(
                     exit_code: 0,
                 };
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "list" => {
                     let mut out = String::new();
@@ -10343,9 +10341,9 @@ fn cmd_gh_inner(
             }
         }
         "status" => {
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
-            drop(map);
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
+            drop(guard);
             let mut assigned_issues = Vec::new();
             let mut assigned_prs = Vec::new();
             let mut review_requests = Vec::new();
@@ -10459,8 +10457,8 @@ fn cmd_gh_inner(
                     _ => i += 1,
                 }
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let full = resolve_gh_repo_key(st, repo_flag.as_deref(), env);
             let repo = st.gh_repos.get(&full).unwrap();
             let base_url = format!("https://github.com/{full}");
@@ -10552,8 +10550,8 @@ fn cmd_gh_inner(
             for b in &digest_bytes {
                 digest.push_str(&format!("{b:02x}"));
             }
-            let map = states().lock().unwrap();
-            let st = map.get(&fs_id).cloned().unwrap_or_default();
+            let guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = guard.clone();
             let repo_str = repo_flag.unwrap_or_else(|| {
                 format!(
                     "{}/Hello-World",
@@ -10670,8 +10668,8 @@ fn cmd_gh_inner(
                     _ => i += 1,
                 }
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             let owner = owner_opt.unwrap_or_else(|| st.gh_user.clone());
             match sub {
                 "create" => {
@@ -11136,8 +11134,8 @@ fn cmd_gh_inner(
                     _ => i += 1,
                 }
             }
-            let mut map = states().lock().unwrap();
-            let st = map.entry(fs_id).or_default();
+            let mut guard = integration_state.get_or_init(Mutex::default).lock().unwrap();
+            let st = &mut *guard;
             match sub {
                 "create" => {
                     let name = format!("codespace-{}", st.gh_codespaces.len() + 1);
@@ -11344,6 +11342,7 @@ mod tests {
 
     #[test]
     fn op_vault_item_inject_and_run_masking_unit_suite() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         run_fuse_future(mkdir_fuse_path(
@@ -11362,6 +11361,7 @@ mod tests {
 
         // Invalid icon rejected
         let bad = cmd_op(
+            &state,
             &args(&["vault", "create", "Bad", "--icon", "invalid-icon-name"]),
             "",
             &mut cwd,
@@ -11383,6 +11383,7 @@ mod tests {
         )
         .unwrap();
         let v_ok = cmd_op(
+            &state,
             &args(&["vault", "create", "SecOps", "--icon", "vault-door"]),
             "",
             &mut cwd,
@@ -11394,6 +11395,7 @@ mod tests {
         assert_eq!(v_ok.exit_code, 0);
 
         let it_ok = cmd_op(
+            &state,
             &args(&[
                 "item",
                 "create",
@@ -11418,6 +11420,7 @@ mod tests {
 
         // Read field and file attachment
         let r_pw = cmd_op(
+            &state,
             &args(&["read", "op://SecOps/DbCred/password"]),
             "",
             &mut cwd,
@@ -11428,6 +11431,7 @@ mod tests {
         );
         assert_eq!(r_pw.stdout.trim(), "super_secret_pw");
         let r_file = cmd_op(
+            &state,
             &args(&["read", "op://SecOps/DbCred/tls"]),
             "",
             &mut cwd,
@@ -11440,6 +11444,7 @@ mod tests {
 
         // Inject with env var and quoted literal braces
         let inj = cmd_op(
+            &state,
             &args(&["inject"]),
             "pw={{ op://$VAULT_NAME/DbCred/password }} lit={{ \"{{escaped}}\" }}\n",
             &mut cwd,
@@ -11454,6 +11459,7 @@ mod tests {
         // op run masking vs --no-masking
         env.insert("DB_PASS".into(), "op://SecOps/DbCred/password".into());
         let masked = cmd_op(
+            &state,
             &args(&["run", "--", "printenv", "DB_PASS"]),
             "",
             &mut cwd,
@@ -11465,6 +11471,7 @@ mod tests {
         assert_eq!(masked.stdout.trim(), "<concealed by 1Password>");
 
         let unmasked = cmd_op(
+            &state,
             &args(&["run", "--no-masking", "--", "printenv", "DB_PASS"]),
             "",
             &mut cwd,
@@ -11478,12 +11485,14 @@ mod tests {
 
     #[test]
     fn gh_repo_issue_pr_release_and_state_filtering_unit_suite() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         let mut env = BTreeMap::new();
 
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&["repo", "create", "acme/core"]),
                 "",
                 "/",
@@ -11495,6 +11504,7 @@ mod tests {
             0
         );
         cmd_gh(
+            &state,
             &args(&["issue", "create", "-R", "acme/core", "-t", "Bug 1"]),
             "",
             "/",
@@ -11503,6 +11513,7 @@ mod tests {
             &budget,
         );
         cmd_gh(
+            &state,
             &args(&["issue", "create", "-R", "acme/core", "-t", "Bug 2"]),
             "",
             "/",
@@ -11511,6 +11522,7 @@ mod tests {
             &budget,
         );
         cmd_gh(
+            &state,
             &args(&["issue", "close", "1", "-R", "acme/core"]),
             "",
             "/",
@@ -11520,6 +11532,7 @@ mod tests {
         );
 
         let open_only = cmd_gh(
+            &state,
             &args(&["issue", "list", "-R", "acme/core", "--json", "number"]),
             "",
             "/",
@@ -11530,6 +11543,7 @@ mod tests {
         assert!(open_only.stdout.contains("2") && !open_only.stdout.contains("1"));
 
         let all_issues = cmd_gh(
+            &state,
             &args(&[
                 "issue",
                 "list",
@@ -11551,6 +11565,7 @@ mod tests {
 
     #[test]
     fn unit_op_document_template_and_escaped_file_field_suite() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         run_fuse_future(mkdir_fuse_path(
@@ -11576,6 +11591,7 @@ mod tests {
 
         assert_eq!(
             cmd_op(
+                &state,
                 &args(&["vault", "create", "Certs"]),
                 "",
                 &mut cwd,
@@ -11589,6 +11605,7 @@ mod tests {
         );
         assert_eq!(
             cmd_op(
+                &state,
                 &args(&[
                     "item",
                     "create",
@@ -11612,6 +11629,7 @@ mod tests {
             0
         );
         let r1 = cmd_op(
+            &state,
             &args(&["read", "op://Certs/TLS/ca.pem"]),
             "",
             &mut cwd,
@@ -11624,6 +11642,7 @@ mod tests {
         assert_eq!(r1.stdout, "CERT-DATA");
 
         let r2 = cmd_op(
+            &state,
             &args(&["read", "op://Certs/TLS/tls/leaf"]),
             "",
             &mut cwd,
@@ -11636,6 +11655,7 @@ mod tests {
         assert_eq!(r2.stdout, "CERT-DATA");
 
         let tpl_err = cmd_op(
+            &state,
             &args(&["item", "template", "get", "InvalidCategory"]),
             "",
             &mut cwd,
@@ -11647,6 +11667,7 @@ mod tests {
         assert_ne!(tpl_err.exit_code, 0);
 
         let esc_ok = cmd_op(
+            &state,
             &args(&[
                 "item",
                 "edit",
@@ -11665,6 +11686,7 @@ mod tests {
         );
         assert_eq!(esc_ok.exit_code, 0, "{}", esc_ok.stderr);
         let r_dot = cmd_op(
+            &state,
             &args(&["read", "op://Certs/TLS/Docs.Private/api.key"]),
             "",
             &mut cwd,
@@ -11680,6 +11702,7 @@ mod tests {
 "
         );
         let r_eq_unsupported = cmd_op(
+            &state,
             &args(&["read", "op://Certs/TLS/Docs.Private/api=key"]),
             "",
             &mut cwd,
@@ -11696,6 +11719,7 @@ mod tests {
         );
 
         let esc_bad = cmd_op(
+            &state,
             &args(&["item", "edit", "TLS", "--vault", "Certs", r"bad\q=val"]),
             "",
             &mut cwd,
@@ -11710,6 +11734,7 @@ mod tests {
 
     #[test]
     fn unit_gh_workflow_secret_variable_label_and_api_suite() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         run_fuse_future(mkdir_fuse_path(
@@ -11726,6 +11751,7 @@ mod tests {
 
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&["repo", "create", "acme/app"]),
                 "",
                 &mut cwd,
@@ -11738,6 +11764,7 @@ mod tests {
         );
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&[
                     "variable",
                     "set",
@@ -11757,6 +11784,7 @@ mod tests {
             0
         );
         let v_get = cmd_gh(
+            &state,
             &args(&["variable", "get", "DEPLOY_ENV", "-R", "acme/app"]),
             "",
             &mut cwd,
@@ -11768,6 +11796,7 @@ mod tests {
 
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&["label", "create", "p0", "-c", "ff0000", "-R", "acme/app"]),
                 "",
                 &mut cwd,
@@ -11779,6 +11808,7 @@ mod tests {
             0
         );
         let lbls = cmd_gh(
+            &state,
             &args(&["label", "list", "-R", "acme/app", "--json", "name"]),
             "",
             &mut cwd,
@@ -11791,6 +11821,7 @@ mod tests {
 
     #[test]
     fn unit_op_vault_document_template_and_gh_release_workflow() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         run_fuse_future(mkdir_fuse_path(
@@ -11811,6 +11842,7 @@ mod tests {
                         _: &mut BTreeMap<String, String>|
          -> BuiltinOutcome { unreachable!() };
         let v_create = cmd_op(
+            &state,
             &args(&["vault", "create", "SecOps", "--format", "json"]),
             "",
             &mut cwd,
@@ -11823,6 +11855,7 @@ mod tests {
         assert!(v_create.stdout.contains("SecOps"));
 
         let doc_create = cmd_op(
+            &state,
             &args(&[
                 "document", "create", "--title", "CertPem", "--vault", "SecOps", "--format", "json",
             ]),
@@ -11836,6 +11869,7 @@ mod tests {
         assert_eq!(doc_create.exit_code, 0);
 
         let doc_get = cmd_op(
+            &state,
             &args(&["document", "get", "CertPem", "--vault", "SecOps"]),
             "",
             &mut cwd,
@@ -11849,6 +11883,7 @@ mod tests {
 
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&["repo", "create", "acme/rel-repo", "--public"]),
                 "",
                 &mut cwd,
@@ -11861,6 +11896,7 @@ mod tests {
         );
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&[
                     "release",
                     "create",
@@ -11882,6 +11918,7 @@ mod tests {
             0
         );
         let rel_view = cmd_gh(
+            &state,
             &args(&[
                 "release",
                 "view",
@@ -11903,6 +11940,7 @@ mod tests {
 
     #[test]
     fn unit_op_group_and_gh_gist_search_cache_keys_parity() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         let mut cwd = "/workspace".to_string();
@@ -11910,6 +11948,7 @@ mod tests {
         let mut noop = dummy_exec;
 
         let grp_create = cmd_op(
+            &state,
             &args(&[
                 "group",
                 "create",
@@ -11930,6 +11969,7 @@ mod tests {
         assert!(grp_create.stdout.contains("PlatformEng"));
 
         let grp_list = cmd_op(
+            &state,
             &args(&["group", "list"]),
             "",
             &mut cwd,
@@ -11944,6 +11984,7 @@ mod tests {
         );
 
         let gist_create = cmd_gh(
+            &state,
             &args(&[
                 "gist",
                 "create",
@@ -11967,6 +12008,7 @@ mod tests {
         );
 
         let gist_view = cmd_gh(
+            &state,
             &args(&["gist", "view", "-f", "deploy.sh"]),
             "",
             &mut cwd,
@@ -11978,6 +12020,7 @@ mod tests {
         assert_eq!(gist_view.stdout, "#!/bin/sh\necho ok\n");
 
         let cache_ls = cmd_gh(
+            &state,
             &args(&["cache", "list"]),
             "",
             &mut cwd,
@@ -11989,6 +12032,7 @@ mod tests {
         assert!(cache_ls.stdout.contains("node-modules-main"));
 
         let ssh_add = cmd_gh(
+            &state,
             &args(&["ssh-key", "add", "-", "-t", "laptop-key"]),
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG9jdG9jYXQ= octocat@laptop\n",
             &mut cwd,
@@ -12004,6 +12048,7 @@ mod tests {
         );
 
         let gpg_add = cmd_gh(
+            &state,
             &args(&["gpg-key", "add", "-", "-t", "sec-gpg"]),
             "FAKE-PGP-BLOCK",
             &mut cwd,
@@ -12015,6 +12060,7 @@ mod tests {
         assert!(gpg_add.stdout.contains("✓ GPG key "));
 
         let search_repos = cmd_gh(
+            &state,
             &args(&["search", "repos", "Hello"]),
             "",
             &mut cwd,
@@ -12026,6 +12072,7 @@ mod tests {
         assert!(search_repos.stdout.contains("octocat/Hello-World"));
 
         let _ = cmd_op(
+            &state,
             &args(&["vault", "create", "ProdVault"]),
             "",
             &mut cwd,
@@ -12035,6 +12082,7 @@ mod tests {
             &mut noop,
         );
         let vg_grant = cmd_op(
+            &state,
             &args(&[
                 "vault",
                 "group",
@@ -12055,6 +12103,7 @@ mod tests {
         );
         assert_eq!(vg_grant.exit_code, 0);
         let vg_list = cmd_op(
+            &state,
             &args(&["vault", "group", "list", "ProdVault", "--format", "json"]),
             "",
             &mut cwd,
@@ -12067,6 +12116,7 @@ mod tests {
         assert!(vg_list.stdout.contains("PlatformEng") && vg_list.stdout.contains("edit_items"));
 
         let browse_out = cmd_gh(
+            &state,
             &args(&["browse", "-R", "octocat/Hello-World", "-s", "-n"]),
             "",
             &mut cwd,
@@ -12081,6 +12131,7 @@ mod tests {
         );
 
         let proj_create = cmd_gh(
+            &state,
             &args(&["project", "create", "--title", "Roadmap"]),
             "",
             &mut cwd,
@@ -12092,6 +12143,7 @@ mod tests {
         assert!(proj_create.stdout.contains("/projects/1"));
 
         let cs_create = cmd_gh(
+            &state,
             &args(&[
                 "codespace",
                 "create",
@@ -12112,6 +12164,7 @@ mod tests {
 
     #[test]
     fn unit_op_environment_snapshot_plugin_and_completion_parity() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         let mut cwd = "/workspace".to_string();
@@ -12132,6 +12185,7 @@ mod tests {
             };
 
         let snap_create = cmd_op(
+            &state,
             &args(&[
                 "environment",
                 "snapshot",
@@ -12154,6 +12208,7 @@ mod tests {
         assert!(!snap_create.stdout.contains("super-secret-token"));
 
         let snap_get = cmd_op(
+            &state,
             &args(&["environment", "snapshot", "get", "dev-snap"]),
             "",
             &mut cwd,
@@ -12169,6 +12224,7 @@ mod tests {
         );
 
         let snap_restore_sh = cmd_op(
+            &state,
             &args(&[
                 "environment",
                 "snapshot",
@@ -12190,6 +12246,7 @@ mod tests {
         );
 
         let snap_restore_masked = cmd_op(
+            &state,
             &args(&[
                 "environment",
                 "snapshot",
@@ -12212,6 +12269,7 @@ mod tests {
         );
 
         let plugin_ls = cmd_op(
+            &state,
             &args(&["plugin", "list"]),
             "",
             &mut cwd,
@@ -12233,6 +12291,7 @@ mod tests {
         );
 
         let comp_bash = cmd_op(
+            &state,
             &args(&["completion", "bash"]),
             "",
             &mut cwd,
@@ -12247,6 +12306,7 @@ mod tests {
 
     #[test]
     fn unit_gh_repo_issue_pr_release_run_auth_deep_parity() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         run_fuse_future(mkdir_fuse_path(
@@ -12285,6 +12345,7 @@ mod tests {
         let mut env = BTreeMap::new();
 
         let login = cmd_gh(
+            &state,
             &args(&[
                 "auth",
                 "login",
@@ -12307,6 +12368,7 @@ mod tests {
         assert_eq!(login.exit_code, 0);
         assert!(login.stdout.contains("✓ Logged in as secbot"));
         let setup_git = cmd_gh(
+            &state,
             &args(&["auth", "setup-git", "-h", "github.com"]),
             "",
             "/work",
@@ -12322,6 +12384,7 @@ mod tests {
 
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&[
                     "repo",
                     "create",
@@ -12343,6 +12406,7 @@ mod tests {
         );
         assert_eq!(
             cmd_gh(
+                &state,
                 &args(&[
                     "repo",
                     "edit",
@@ -12362,6 +12426,7 @@ mod tests {
             0
         );
         let dk = cmd_gh(
+            &state,
             &args(&[
                 "repo",
                 "deploy-key",
@@ -12381,6 +12446,7 @@ mod tests {
         );
         assert!(dk.stdout.contains("✓ Deploy key added to acme/ops"));
         let al = cmd_gh(
+            &state,
             &args(&[
                 "repo",
                 "autolink",
@@ -12400,6 +12466,7 @@ mod tests {
         assert!(al.stdout.contains("✓ Created autolink "));
 
         cmd_gh(
+            &state,
             &args(&[
                 "issue",
                 "create",
@@ -12417,6 +12484,7 @@ mod tests {
             &budget,
         );
         let pin = cmd_gh(
+            &state,
             &args(&["issue", "pin", "1", "-R", "acme/ops"]),
             "",
             "/work",
@@ -12426,6 +12494,7 @@ mod tests {
         );
         assert!(pin.stdout.contains("✓ Pinned issue #1"));
         let dev_create = cmd_gh(
+            &state,
             &args(&["issue", "develop", "1", "-R", "acme/ops"]),
             "",
             "/work",
@@ -12439,6 +12508,7 @@ mod tests {
                 .contains("https://github.com/acme/ops/tree/1-rotate-keys")
         );
         let dev = cmd_gh(
+            &state,
             &args(&["issue", "develop", "1", "-R", "acme/ops", "--list"]),
             "",
             "/work",
@@ -12452,6 +12522,7 @@ mod tests {
         );
 
         cmd_gh(
+            &state,
             &args(&[
                 "pr",
                 "create",
@@ -12473,6 +12544,7 @@ mod tests {
             &budget,
         );
         let checks = cmd_gh(
+            &state,
             &args(&[
                 "pr",
                 "checks",
@@ -12490,6 +12562,7 @@ mod tests {
         );
         assert!(checks.stdout.contains("\"bucket\": \"pass\""));
         cmd_gh(
+            &state,
             &args(&["pr", "merge", "2", "-R", "acme/ops", "--squash"]),
             "",
             "/work",
@@ -12498,6 +12571,7 @@ mod tests {
             &budget,
         );
         let rev = cmd_gh(
+            &state,
             &args(&["pr", "revert", "2", "-R", "acme/ops"]),
             "",
             "/work",
@@ -12508,6 +12582,7 @@ mod tests {
         assert!(rev.stdout.contains("https://github.com/acme/ops/pull/3"));
 
         cmd_gh(
+            &state,
             &args(&[
                 "release", "create", "v1.0.0", "-R", "acme/ops", "-t", "v1.0.0", "-n", "Initial",
             ]),
@@ -12518,6 +12593,7 @@ mod tests {
             &budget,
         );
         let up = cmd_gh(
+            &state,
             &args(&[
                 "release",
                 "upload",
@@ -12535,6 +12611,7 @@ mod tests {
         assert!(up.stdout.contains("✓ Uploaded assets to v1.0.0"));
 
         cmd_gh(
+            &state,
             &args(&["workflow", "run", "CI", "-R", "acme/ops"]),
             "",
             "/work",
@@ -12543,6 +12620,7 @@ mod tests {
             &budget,
         );
         let log_out = cmd_gh(
+            &state,
             &args(&["run", "view", "-R", "acme/ops", "--log"]),
             "",
             "/work",
@@ -12552,6 +12630,7 @@ mod tests {
         );
         assert!(log_out.stdout.contains("Completed workflow_dispatch"));
         let rerun = cmd_gh(
+            &state,
             &args(&["run", "rerun", "-R", "acme/ops"]),
             "",
             "/work",
@@ -12564,6 +12643,7 @@ mod tests {
 
     #[test]
     fn unit_op_read_file_attachment_preserves_exact_bytes_without_extra_newline() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         run_fuse_future(mkdir_fuse_path(
@@ -12593,6 +12673,7 @@ mod tests {
             }
         };
         cmd_op(
+            &state,
             &args(&["vault", "create", "Keys"]),
             "",
             &mut cwd,
@@ -12602,6 +12683,7 @@ mod tests {
             &mut noop,
         );
         cmd_op(
+            &state,
             &args(&[
                 "item",
                 "create",
@@ -12622,6 +12704,7 @@ mod tests {
             &mut noop,
         );
         let read_user = cmd_op(
+            &state,
             &args(&["read", "op://Keys/GatewayTLS/username"]),
             "",
             &mut cwd,
@@ -12632,6 +12715,7 @@ mod tests {
         );
         assert_eq!(read_user.stdout, "admin\n");
         let read_cert = cmd_op(
+            &state,
             &args(&["read", "op://Keys/GatewayTLS/cert"]),
             "",
             &mut cwd,
@@ -12645,6 +12729,7 @@ mod tests {
 
     #[test]
     fn unit_op_and_gh_cli_diagnostics_flags_and_alias_expansion() {
+        let state = OnceLock::new();
         let vfs = MemoryVfs::new().fuse();
         let budget = ExecutionBudget::default();
         let mut cwd = "/".to_string();
@@ -12660,6 +12745,7 @@ mod tests {
         // OP_BIOMETRIC_UNLOCK_ENABLED validation
         env.insert("OP_BIOMETRIC_UNLOCK_ENABLED".into(), "invalid".into());
         let bio_bad = cmd_op(
+            &state,
             &args(&["vault", "list"]),
             "",
             &mut cwd,
@@ -12677,6 +12763,7 @@ mod tests {
 
         // op static flag & operand validations
         let fmt_bad = cmd_op(
+            &state,
             &args(&["vault", "list", "--format", "xml"]),
             "",
             &mut cwd,
@@ -12692,6 +12779,7 @@ mod tests {
         );
 
         let ver_sub = cmd_op(
+            &state,
             &args(&["vault", "--version"]),
             "",
             &mut cwd,
@@ -12704,6 +12792,7 @@ mod tests {
         assert_eq!(ver_sub.stderr, "op: unknown flag: --version\n");
 
         let fm_bad = cmd_op(
+            &state,
             &args(&["read", "op://v/i/f", "--file-mode", "0o600"]),
             "",
             &mut cwd,
@@ -12716,6 +12805,7 @@ mod tests {
         assert_eq!(fm_bad.stderr, "op: invalid value for --file-mode\n");
 
         let unk_op = cmd_op(
+            &state,
             &args(&["unknowncmd"]),
             "",
             &mut cwd,
@@ -12728,11 +12818,12 @@ mod tests {
         assert_eq!(unk_op.stderr, "op: unknown command: unknowncmd\n");
 
         // gh unknown command, config validation, and alias expansion + loop detection
-        let unk_gh = cmd_gh(&args(&["unknowncmd"]), "", "/", &mut env, &vfs, &budget);
+        let unk_gh = cmd_gh(&state, &args(&["unknowncmd"]), "", "/", &mut env, &vfs, &budget);
         assert_eq!(unk_gh.exit_code, 1);
         assert_eq!(unk_gh.stderr, "unknown command \"unknowncmd\" for \"gh\"\n");
 
         let cfg_bad = cmd_gh(
+            &state,
             &args(&["config", "get", "badkey"]),
             "",
             "/",
@@ -12744,6 +12835,7 @@ mod tests {
         assert_eq!(cfg_bad.stderr, "could not find key \"badkey\"\n");
 
         cmd_gh(
+            &state,
             &args(&["alias", "set", "loop1", "loop2"]),
             "",
             "/",
@@ -12752,6 +12844,7 @@ mod tests {
             &budget,
         );
         cmd_gh(
+            &state,
             &args(&["alias", "set", "loop2", "loop1"]),
             "",
             "/",
@@ -12759,7 +12852,7 @@ mod tests {
             &vfs,
             &budget,
         );
-        let loop_res = cmd_gh(&args(&["loop1"]), "", "/", &mut env, &vfs, &budget);
+        let loop_res = cmd_gh(&state, &args(&["loop1"]), "", "/", &mut env, &vfs, &budget);
         assert_eq!(loop_res.exit_code, 1);
         assert_eq!(loop_res.stderr, "gh: alias expansion loop detected\n");
     }

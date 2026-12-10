@@ -14205,12 +14205,109 @@ fn parse_csplit_int(val: &str, signed: bool) -> Option<i64> {
     Some(if neg { -n } else { n })
 }
 
+struct SplitPiece<'a> {
+    fs: &'a dyn FuseFileSystem,
+    target: crate::vfs::fuse_runtime::FusePublicationTarget<'a>,
+    entry: crate::vfs::fuse::FuseEntry,
+}
+
+impl Drop for SplitPiece<'_> {
+    fn drop(&mut self) {
+        let _ = self.fs.forget(self.entry.ino, 1);
+    }
+}
+
+impl SplitPiece<'_> {
+    fn remove(&self, budget: &ExecutionBudget) -> Result<(), String> {
+        use crate::vfs::fuse::{FuseMutationOptions, FuseOptions, FuseRemoveOptions};
+        let expected = self.entry.stat.revision.clone().ok_or("ENOTSUP: output revision unavailable")?;
+        crate::vfs::fuse_runtime::run_fuse_future(self.fs.unlink(self.target.parent, &self.target.name, &FuseRemoveOptions {
+            expected: Some(expected),
+            mutation: FuseMutationOptions {
+                operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() },
+                ancestors: &self.target.ancestors, ..Default::default()
+            }, ..Default::default()
+        }))?;
+        Ok(())
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn publish_split_piece<'a>(
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    bytes: &[u8],
+    mode: u32,
+    follow: bool,
+    input: Option<&crate::vfs::fuse_runtime::FusePublicationTarget<'_>>,
+    previous: &[SplitPiece<'_>],
+) -> Result<SplitPiece<'a>, String> {
+    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+    let mut resolution = budget.fuse_path_options(path)?;
+    resolution.follow_final = follow;
+    let name = stream_string_to_bytes(path);
+    let target = resolve_fuse_publication_target(fs, &name, &resolution)?;
+    if !follow && target.canonical_path != name {
+        return Err("unsafe output directory identity".into());
+    }
+    if let Some(entry) = &target.entry {
+        if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+            return Err("Is a directory".into());
+        }
+        if entry.stat.metadata.mode & 0o170000 != 0o100000 {
+            return Err("output is not a regular file".into());
+        }
+        for (other, message) in input.into_iter().filter_map(|s| s.entry.as_ref()).map(|e| (e, "would overwrite input; aborting"))
+            .chain(previous.iter().map(|p| (&p.entry, "output aliases an earlier output; aborting"))) {
+            match fs.same_inode(entry.ino, other.ino, &resolution.operation)? {
+                Some(false) => {}
+                Some(true) => return Err(message.into()),
+                None => return Err("cannot establish distinct output identity".into()),
+            }
+        }
+    }
+    let expected = target.expected_revision()?;
+    let guards = input.map(|p| p.entry_binding()).transpose()?;
+    let mut ancestors = target.ancestors.clone();
+    if let Some(input) = input { ancestors.extend_from_slice(&input.ancestors); }
+    let options = FusePublicationOptions {
+        mutation: FuseMutationOptions {
+            operation: resolution.operation.clone(), ancestors: &ancestors, entries: guards.as_slice(), ..Default::default()
+        },
+        expected,
+        mode: Some(target.entry.as_ref().map_or(mode, |entry| entry.stat.metadata.mode & 0o7777)),
+        preserve_identity: target.entry.is_some(),
+        ..Default::default()
+    };
+    budget.add_output_bytes(bytes.len())?;
+    let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes)), &options))?;
+    Ok(SplitPiece { fs, target, entry: published.entry })
+}
+
+fn read_split_input<'a>(
+    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+) -> Result<(crate::vfs::fuse_runtime::FusePublicationTarget<'a>, Vec<u8>), String> {
+    let resolution = budget.fuse_path_options(path)?;
+    let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &stream_string_to_bytes(path), &resolution)?;
+    let entry = target.entry.as_ref().ok_or_else(|| format!("ENOENT: no such file or directory, stat '{path}'"))?;
+    if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+        return Err(format!("EISDIR: illegal operation on a directory '{path}'"));
+    }
+    if entry.stat.metadata.mode & 0o170000 != 0o100000 {
+        return Err("input is not a regular file".into());
+    }
+    let bytes = super::read_observed_file(fs, budget, entry, &resolution.operation)?;
+    Ok((target, bytes))
+}
+
 fn cmd_csplit(
     args: &[String],
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut quiet = false;
     let mut elide = false;
@@ -14528,23 +14625,14 @@ fn cmd_csplit(
     }
 
     let input_file = &operands[0];
-    let bytes = if input_file == "-" {
-        stream_string_to_bytes(stdin)
+    let (input, bytes) = if input_file == "-" {
+        (None, stream_string_to_bytes(stdin))
     } else {
-        let path = resolve_posix_path(cwd, input_file);
-        if fs.is_dir(&path) {
-            return err_out("csplit: read error: Is a directory\n", 1);
-        }
-        match fs.read_file(&path) {
-            Ok(bytes) => bytes,
-            Err(_) => {
-                return err_out(
-                    &format!(
-                        "csplit: cannot open '{input_file}' for reading: No such file or directory\n"
-                    ),
-                    1,
-                );
-            }
+        let path = absolute_operand(cwd, input_file);
+        match read_split_input(fs, budget, &path) {
+            Ok((target, bytes)) => (Some(target), bytes),
+            Err(error) if error.starts_with("EISDIR:") => return err_out("csplit: read error: Is a directory\n", 1),
+            Err(error) => return err_out(&format!("csplit: cannot open '{input_file}' for reading: {}\n", file_error_reason(&error)), 1),
         }
     };
     let lines: Vec<_> = bytes.split_inclusive(|&b| b == b'\n').collect();
@@ -14557,51 +14645,30 @@ fn cmd_csplit(
     let mut file_no = 0usize;
     let mut stdout = String::new();
 
-    let input_path = (input_file != "-").then(|| resolve_posix_path(cwd, input_file));
     let mut finish_piece = |piece: &mut Vec<u8>, open: &mut bool| -> Result<(), String> {
         if !*open {
             return Ok(());
         }
         *open = false;
         let fname = format!("{prefix}{}", suffix_fn(file_no));
-        let full = resolve_posix_path(cwd, &fname);
-        let version = fs.generation();
-        for (i, _) in full.match_indices('/').skip(1) {
-            match fs.lstat(&full[..i]) {
-                Ok(st) if st.kind == crate::vfs::VfsEntryKind::Directory => {}
-                Ok(_) => return Err("csplit: unsafe output directory identity\n".into()),
-                Err(_) => return Err(format!("csplit: {fname}: No such file or directory\n")),
-            }
-        }
-        if fs
-            .lstat(&full)
-            .is_ok_and(|st| st.kind != crate::vfs::VfsEntryKind::File)
-        {
-            return Err(format!("csplit: unsafe output file '{fname}'\n"));
-        }
-        let stamp = fs
-            .observe_publication(&full, version, crate::vfs::PublicationMode::Rollback)
-            .map_err(|e| format!("csplit: {fname}: {e}\n"))?;
-        let publication = fs
-            .publish_file(&full, piece, input_path.as_slice(), stamp.version)
-            .map_err(|e| match e.as_str() {
-                "INVALID_VALUE: Input and output VFS identities must be distinct" => {
-                    "csplit: output would overwrite the input file\n".into()
+        let full = absolute_operand(cwd, &fname);
+        let publication = publish_split_piece(fs, budget, &full, piece, 0o666, false, input.as_ref(), &[])
+            .map_err(|error| {
+                if error == "would overwrite input; aborting" {
+                    "csplit: output would overwrite the input file\n".to_owned()
+                } else if error == "output is not a regular file" {
+                    format!("csplit: unsafe output file '{fname}'\n")
+                } else if error.starts_with("ENOTSUP:") {
+                    "csplit: atomic output mutations are not supported\n".to_owned()
+                } else {
+                    format!("csplit: {fname}: {error}\n")
                 }
-                _ if e.starts_with("UNSUPPORTED_CAPABILITY:") => {
-                    "csplit: atomic output mutations are not supported\n".into()
-                }
-                _ => format!("csplit: {fname}: {e}\n"),
             })?;
         if elide && piece.is_empty() {
-            return match fs.remove_published(&full, publication) {
-                Ok(true) => Ok(()),
-                Ok(false) => Err("csplit: output changed before empty-file removal\n".into()),
-                Err(e) => Err(format!("csplit: {fname}: {e}\n")),
-            };
+            return publication.remove(budget).map_err(|error| format!("csplit: {fname}: {error}\n"));
         }
         file_no += 1;
-        created_files.push((full, publication, stamp));
+        created_files.push((full, publication));
         if !quiet {
             stdout.push_str(&format!("{}\n", piece.len()));
         }
@@ -14749,8 +14816,8 @@ fn cmd_csplit(
     }
     if let Some(err) = fail_msg {
         if !keep {
-            for (path, publication, _stamp) in created_files {
-                if let Err(e) = fs.remove_published(&path, publication) {
+            for (path, publication) in created_files {
+                if let Err(e) = publication.remove(budget) {
                     stderr.push_str(&format!("csplit: {path}: {e}\n"));
                 }
             }
@@ -19191,7 +19258,7 @@ fn cmd_split(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let max_files = env
         .get("\0limit_split_max_files")
@@ -19200,57 +19267,15 @@ fn cmd_split(
         Ok(p) => p,
         Err(msg) => return err_out(&msg, 1),
     };
-    let input_path = (parsed.input != "-").then(|| resolve_posix_path(cwd, &parsed.input));
-    let mut input_id = None;
-    let raw_bytes = if let Some(path) = &input_path {
-        if fs.is_dir(path) {
-            return err_out(
-                &format!("split: illegal operation on a directory '{path}'\n"),
-                1,
-            );
-        }
-        let read = || -> Result<_, String> {
-            if fs.supports_command_descriptor(path)
-                && let Some(handle) =
-                    fs.open_redirect_file(path, crate::vfs::RedirectAccess::Read, None)?
-            {
-                let st = handle.stat()?;
-                if st.mode & 0o170000 != 0o100000 {
-                    return Err("input is not a regular file".into());
-                }
-                let mut bytes = Vec::new();
-                let size = usize::try_from(st.size).map_err(|_| "EFBIG: file exceeds addressable memory")?;
-                while bytes.len() < size {
-                    let chunk = handle.read_at(bytes.len(), (size - bytes.len()).min(65536))?;
-                    if chunk.is_empty() {
-                        break;
-                    }
-                    bytes.extend_from_slice(&chunk);
-                }
-                Ok((st.identity, bytes))
-            } else {
-                let st = fs.stat(path)?;
-                if st.mode & 0o170000 != 0o100000 {
-                    return Err("input is not a regular file".into());
-                }
-                Ok((st.identity, fs.read_file(path)?))
-            }
-        };
-        match read() {
-            Ok((id, bytes)) => {
-                input_id = id;
-                bytes
-            }
-            Err(e) if !e.starts_with("ENOENT:") => return err_out(&format!("split: {e}\n"), 1),
-            Err(_) => {
-                return err_out(
-                    &format!("split: no such file or directory, stat '{path}'\n"),
-                    1,
-                );
-            }
+    let (input, raw_bytes) = if parsed.input != "-" {
+        let path = absolute_operand(cwd, &parsed.input);
+        match read_split_input(fs, budget, &path) {
+            Ok((target, bytes)) => (Some(target), bytes),
+            Err(e) if e.starts_with("ENOENT:") => return err_out(&format!("split: no such file or directory, stat '{path}'\n"), 1),
+            Err(e) => return err_out(&format!("split: {}\n", e.strip_prefix("EISDIR: ").unwrap_or(&e)), 1),
         }
     } else {
-        stream_string_to_bytes(stdin)
+        (None, stream_string_to_bytes(stdin))
     };
 
     let boundary = |index: usize, minimum: usize| {
@@ -19305,8 +19330,7 @@ fn cmd_split(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    let mut output_ids = BTreeSet::new();
-    let mut protected: Vec<_> = input_path.iter().cloned().collect();
+    let mut outputs = Vec::new();
     let mut offset = 0;
     let count = if parsed.mode == SplitMode::Chunks {
         parsed.size
@@ -19365,63 +19389,9 @@ fn cmd_split(
             Ok(n) => n,
             Err(msg) => return err_out(&msg, 1),
         };
-        let out_path = resolve_posix_path(cwd, &file_name);
-        let write = || -> Result<_, String> {
-            let entry = fs.access_path(&out_path, true)?;
-            let version = fs.generation();
-            match fs.lstat(&entry) {
-                Err(e) if e.starts_with("ENOENT:") => {
-                    fs.create_file(&entry, chunk, mode)?;
-                    return Ok(fs.lstat(&entry)?.identity);
-                }
-                Err(e) => return Err(e),
-                Ok(st) if st.kind == crate::vfs::VfsEntryKind::Directory => {
-                    return Err("Is a directory".into());
-                }
-                Ok(_) => {}
-            }
-            let check = |id: &Option<crate::vfs::EntryIdentity>| -> Result<(), String> {
-                if input_path.as_ref() == Some(&entry) || (id.is_some() && id == &input_id) {
-                    return Err("would overwrite input; aborting".into());
-                }
-                if output_ids.contains(id) && id.is_some() {
-                    return Err("output aliases an earlier output; aborting".into());
-                }
-                if (id.is_none() && !protected.is_empty())
-                    || (input_path.is_some() && input_id.is_none())
-                    || output_ids.contains(&None)
-                {
-                    return Err("cannot establish distinct output identity".into());
-                }
-                Ok(())
-            };
-            // Inspect the same open file that is later truncated, even if the path is replaced.
-            if fs.supports_command_descriptor(&entry) {
-                let handle = fs
-                    .open_redirect_file(&entry, crate::vfs::RedirectAccess::Write, None)?
-                    .ok_or("output is not a regular file")?;
-                let st = handle.stat()?;
-                if st.mode & 0o170000 != 0o100000 {
-                    return Err("output is not a regular file".into());
-                }
-                let id = st.identity;
-                check(&id)?;
-                handle.truncate_to(0)?;
-                handle.write_at(Some(0), chunk)?;
-                Ok(id)
-            } else {
-                let stamp =
-                    fs.observe_publication(&entry, version, crate::vfs::PublicationMode::Write)?;
-                check(&fs.lstat(&entry)?.identity)?;
-                fs.publish_file(&entry, chunk, &protected, stamp.version)?;
-                Ok(fs.lstat(&entry)?.identity)
-            }
-        };
-        match write() {
-            Ok(id) => {
-                output_ids.insert(id);
-                protected.push(out_path);
-            }
+        let out_path = absolute_operand(cwd, &file_name);
+        match publish_split_piece(fs, budget, &out_path, chunk, mode, true, input.as_ref(), &outputs) {
+            Ok(piece) => outputs.push(piece),
             Err(e) => {
                 return BuiltinOutcome {
                     stdout,

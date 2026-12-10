@@ -6631,6 +6631,90 @@ fn cmd_file(
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+    use crate::vfs::fuse_runtime::{
+        FuseRemovePathOptions, link_fuse_path, remove_fuse_path, rename_fuse_path,
+        setattr_fuse_path, symlink_fuse_path,
+    };
+
+    fn fixture_dir(fs: &dyn FuseFileSystem, path: &str) -> Result<(), String> {
+        run_fuse_future(mkdir_fuse_path(
+            fs,
+            &stream_string_to_bytes(path),
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .map(|_| ())
+    }
+
+    fn fixture_file(fs: &dyn FuseFileSystem, path: &str, bytes: &[u8]) -> Result<(), String> {
+        fixture_dir(fs, &crate::vfs::dirname_posix_path(path))?;
+        super::super::write_operand(
+            fs,
+            &ExecutionBudget::default(),
+            path,
+            bytes,
+            FuseCreateFlag::Write,
+        )
+    }
+
+    fn fixture_symlink(fs: &dyn FuseFileSystem, target: &str, path: &str) -> Result<(), String> {
+        run_fuse_future(symlink_fuse_path(
+            fs,
+            &stream_string_to_bytes(target),
+            &stream_string_to_bytes(path),
+            &Default::default(),
+        ))
+    }
+
+    fn fixture_hard_link(fs: &dyn FuseFileSystem, source: &str, path: &str) -> Result<(), String> {
+        run_fuse_future(link_fuse_path(
+            fs,
+            &stream_string_to_bytes(source),
+            &stream_string_to_bytes(path),
+            false,
+            &Default::default(),
+        ))
+    }
+
+    fn fixture_mode(fs: &dyn FuseFileSystem, path: &str, mode: u32) -> Result<(), String> {
+        run_fuse_future(setattr_fuse_path(
+            fs,
+            &stream_string_to_bytes(path),
+            &FuseAttributes {
+                mode: Some(mode),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .map(|_| ())
+    }
+
+    fn fixture_mtime(fs: &dyn FuseFileSystem, path: &str, millis: i64) -> Result<(), String> {
+        run_fuse_future(setattr_fuse_path(
+            fs,
+            &stream_string_to_bytes(path),
+            &FuseAttributes {
+                mtime_ns: Some(i128::from(millis) * 1_000_000),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .map(|_| ())
+    }
+
+    fn metadata(fs: &dyn FuseFileSystem, path: &str, follow: bool) -> Result<FileStat, String> {
+        operand_stat(fs, &ExecutionBudget::default(), path, follow).map(|stat| stat.metadata)
+    }
+
+    fn contents(fs: &dyn FuseFileSystem, path: &str) -> Result<Vec<u8>, String> {
+        collect_operand(fs, &ExecutionBudget::default(), path)
+    }
+
+    fn link_text(fs: &dyn FuseFileSystem, path: &str) -> Result<String, String> {
+        read_link_operand(fs, &ExecutionBudget::default(), path)
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -6638,12 +6722,12 @@ mod tests {
 
     #[test]
     fn access_time_belongs_to_the_inode_and_filesystem() {
-        let first = MemoryVfs::new();
-        let second = MemoryVfs::new();
+        let first = MemoryVfs::new().fuse();
+        let second = MemoryVfs::new().fuse();
         for fs in [&first, &second] {
-            fs.write_file("/clock", b"x").unwrap();
+            fixture_file(fs, "/clock", b"x").unwrap();
         }
-        first.hard_link("/clock", "/alias").unwrap();
+        fixture_hard_link(&first, "/clock", "/alias").unwrap();
         let touched = cmd_touch(
             &args(&["-a", "-t", "200001010000", "/clock"]),
             "/",
@@ -6652,31 +6736,33 @@ mod tests {
             &ExecutionBudget::default(),
         );
         assert_eq!(touched.exit_code, 0, "{}", touched.stderr);
-        let listing = |fs: &MemoryVfs, path| cmd_ls(&args(&["-lu", path]), "/", fs, &ExecutionBudget::default()).stdout;
+        let listing = |fs: &dyn FuseFileSystem, path| {
+            cmd_ls(&args(&["-lu", path]), "/", fs, &ExecutionBudget::default()).stdout
+        };
         assert_eq!(
-            second.stat("/clock").unwrap().atime_ms,
-            second.stat("/clock").unwrap().mtime_ms
+            metadata(&second, "/clock", true).unwrap().atime_ms,
+            metadata(&second, "/clock", true).unwrap().mtime_ms
         );
         assert!(listing(&first, "/alias").contains("2000-01-01 00:00"));
-        first.remove_one("/clock", false).unwrap();
-        first.write_file("/clock", b"new").unwrap();
+        run_fuse_future(remove_fuse_path(&first, b"/clock", &Default::default())).unwrap();
+        fixture_file(&first, "/clock", b"new").unwrap();
         assert_eq!(
-            first.stat("/clock").unwrap().atime_ms,
-            first.stat("/clock").unwrap().mtime_ms
+            metadata(&first, "/clock", true).unwrap().atime_ms,
+            metadata(&first, "/clock", true).unwrap().mtime_ms
         );
     }
 
     #[test]
     fn ls_directory_reads_are_lexical_even_without_a_sort_key() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/alpha", b"").unwrap();
-        fs.write_file("/\u{10000}", b"").unwrap();
-        fs.write_file("/\u{e000}", b"").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/alpha", b"").unwrap();
+        fixture_file(&fs, "/\u{10000}", b"").unwrap();
+        fixture_file(&fs, "/\u{e000}", b"").unwrap();
         assert_eq!(
             cmd_ls(&args(&["-U"]), "/", &fs, &ExecutionBudget::default()).stdout,
             "alpha\ndev\n\\360\\220\\200\\200\n\\356\\200\\200\n"
         );
-        fs.symlink(".", "/cycle").unwrap();
+        fixture_symlink(&fs, ".", "/cycle").unwrap();
         let result = cmd_ls(&args(&["-LR"]), "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             result.stderr,
@@ -6687,12 +6773,12 @@ mod tests {
 
     #[test]
     fn ls_long_rows_follow_links_only_when_requested() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/d/prog", &vec![0; 1025]).unwrap();
-        fs.chmod("/d/prog", 0o4755).unwrap();
-        fs.hard_link("/d/prog", "/d/also").unwrap();
-        fs.symlink("prog", "/d/link").unwrap();
-        fs.set_mtime("/d/prog", 0).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/d/prog", &vec![0; 1025]).unwrap();
+        fixture_mode(&fs, "/d/prog", 0o4755).unwrap();
+        fixture_hard_link(&fs, "/d/prog", "/d/also").unwrap();
+        fixture_symlink(&fs, "prog", "/d/link").unwrap();
+        fixture_mtime(&fs, "/d/prog", 0).unwrap();
         let ls = |flags, path| cmd_ls(&args(&[flags, path]), "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             ls("-lhFQ", "/d/prog").stdout,
@@ -6703,7 +6789,7 @@ mod tests {
             ls("-liL", "/d/link").stdout.split_once(' ').unwrap().0,
             ls("-i", "/d/also").stdout.split_once(' ').unwrap().0
         );
-        fs.symlink("absent", "/d/dangling").unwrap();
+        fixture_symlink(&fs, "absent", "/d/dangling").unwrap();
         let failed = ls("-lL", "/d");
         assert_eq!(
             (failed.stdout.as_str(), failed.stderr.as_str()),
@@ -6716,9 +6802,14 @@ mod tests {
 
     #[test]
     fn ls_rejects_unsupported_options_before_listing() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for ch in "sgonCxmkqNbH".chars() {
-            let result = cmd_ls(&[format!("-l{ch}"), "missing".into()], "/", &fs, &ExecutionBudget::default());
+            let result = cmd_ls(
+                &[format!("-l{ch}"), "missing".into()],
+                "/",
+                &fs,
+                &ExecutionBudget::default(),
+            );
             assert_eq!(
                 (result.exit_code, result.stdout.as_str(), result.stderr),
                 (2, "", format!("ls: invalid option -- '{ch}'\n"))
@@ -6729,26 +6820,32 @@ mod tests {
             "ls: --sort requires 'time' or 'size'\n"
         );
         assert_eq!(
-            cmd_ls(&args(&["--indicator-style="]), "/", &fs, &ExecutionBudget::default()).stderr,
+            cmd_ls(
+                &args(&["--indicator-style="]),
+                "/",
+                &fs,
+                &ExecutionBudget::default()
+            )
+            .stderr,
             "ls: ambiguous argument '' for '--indicator-style'\nValid arguments are:\n  - 'none'\n  - 'slash'\n  - 'file-type'\n  - 'classify'\nTry 'ls --help' for more information.\n"
         );
     }
 
     #[test]
     fn mv_preserves_file_identity_and_refuses_to_merge_existing_trees() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/from", b"one").unwrap();
-        fs.hard_link("/from", "/alias").unwrap();
-        fs.write_file("/to", b"two").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/from", b"one").unwrap();
+        fixture_hard_link(&fs, "/from", "/alias").unwrap();
+        fixture_file(&fs, "/to", b"two").unwrap();
         let result =
             try_run_fs_command("mv", &args(&["from", "to"]), "", "/", &BTreeMap::new(), &fs)
                 .unwrap();
         assert_eq!(result.exit_code, 0);
-        fs.write_file("/to", b"moved").unwrap();
-        assert_eq!(fs.read_file("/alias").unwrap(), b"moved");
+        fixture_file(&fs, "/to", b"moved").unwrap();
+        assert_eq!(contents(&fs, "/alias").unwrap(), b"moved");
 
-        fs.write_file("/tree/file", b"source").unwrap();
-        fs.write_file("/dir/tree/file", b"keep").unwrap();
+        fixture_file(&fs, "/tree/file", b"source").unwrap();
+        fixture_file(&fs, "/dir/tree/file", b"keep").unwrap();
         let result = try_run_fs_command(
             "mv",
             &args(&["tree", "dir"]),
@@ -6763,8 +6860,8 @@ mod tests {
             result.stderr,
             "mv: ENOTEMPTY: directory not empty, rename '/tree' -> '/dir/tree'\n"
         );
-        assert_eq!(fs.read_file("/tree/file").unwrap(), b"source");
-        assert_eq!(fs.read_file("/dir/tree/file").unwrap(), b"keep");
+        assert_eq!(contents(&fs, "/tree/file").unwrap(), b"source");
+        assert_eq!(contents(&fs, "/dir/tree/file").unwrap(), b"keep");
     }
 
     #[test]
@@ -6778,8 +6875,8 @@ mod tests {
             ("cp", vec!["-R", "", "/copy"]),
             ("cp", vec!["/w/a", ""]),
         ] {
-            let fs = MemoryVfs::new();
-            fs.write_file("/w/a", b"A").unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fixture_file(&fs, "/w/a", b"A").unwrap();
             let r =
                 try_run_fs_command(cmd, &args(&operands), "", "/w", &BTreeMap::new(), &fs).unwrap();
             assert_eq!(
@@ -6788,15 +6885,15 @@ mod tests {
                 "{cmd} {operands:?}"
             );
             assert_eq!(r.exit_code, 1);
-            assert_eq!(fs.read_file("/w/a").unwrap(), b"A");
-            assert!(!fs.exists("/copy"));
+            assert_eq!(contents(&fs, "/w/a").unwrap(), b"A");
+            assert!(!metadata(&fs, "/copy", false).is_ok());
         }
     }
 
     #[test]
     fn ln_rejects_incomplete_options_before_replacing_any_file() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/existing", b"keep").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/existing", b"keep").unwrap();
         for (argv, error) in [
             (
                 vec!["-sf", "new", "/existing", "-t"],
@@ -6825,23 +6922,23 @@ mod tests {
             let r = try_run_fs_command("ln", &args(&argv), "", "/", &BTreeMap::new(), &fs).unwrap();
             assert_eq!(r.exit_code, 2, "{argv:?}");
             assert_eq!(r.stderr, format!("ln: {error}\n"));
-            assert_eq!(fs.read_file("/existing").unwrap(), b"keep");
-            assert!(fs.lstat("/existing~").is_err());
+            assert_eq!(contents(&fs, "/existing").unwrap(), b"keep");
+            assert!(metadata(&fs, "/existing~", false).is_err());
         }
         let argv = ["--backup=numbered", "--backup", "-sf", "new", "/existing"];
         let r = try_run_fs_command("ln", &args(&argv), "", "/", &BTreeMap::new(), &fs).unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        assert_eq!(fs.read_file("/existing~").unwrap(), b"keep");
-        assert!(fs.lstat("/existing.~1~").is_err());
+        assert_eq!(contents(&fs, "/existing~").unwrap(), b"keep");
+        assert!(metadata(&fs, "/existing.~1~", false).is_err());
     }
 
     #[test]
     fn ln_uses_the_joined_child_for_every_phase_of_directory_replacement() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/tree/dir").unwrap();
-        fs.symlink("/tree/dir", "/alias").unwrap();
-        fs.write_file("/tree/src", b"untouched").unwrap();
-        fs.write_file("/src", b"source").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/tree/dir").unwrap();
+        fixture_symlink(&fs, "/tree/dir", "/alias").unwrap();
+        fixture_file(&fs, "/tree/src", b"untouched").unwrap();
+        fixture_file(&fs, "/src", b"source").unwrap();
         let r = try_run_fs_command(
             "ln",
             &args(&["-sf", "/src", "/alias/.."]),
@@ -6851,7 +6948,7 @@ mod tests {
             &fs,
         )
         .unwrap();
-        assert_eq!(fs.read_file("/tree/src").unwrap(), b"untouched");
+        assert_eq!(contents(&fs, "/tree/src").unwrap(), b"untouched");
         assert_eq!(
             r.stderr,
             "ln: EEXIST: source and destination are the same file '/src'\n"
@@ -6861,10 +6958,10 @@ mod tests {
 
     #[test]
     fn ln_can_replace_a_final_symlink_whose_target_cannot_be_traversed() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/file", b"keep").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/file", b"keep").unwrap();
         for (path, target) in [("/loop", "/loop"), ("/broken", "/file/child")] {
-            fs.symlink(target, path).unwrap();
+            fixture_symlink(&fs, target, path).unwrap();
             let r = try_run_fs_command(
                 "ln",
                 &args(&["-sb", "new", path]),
@@ -6875,15 +6972,15 @@ mod tests {
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            assert_eq!(fs.readlink(path).unwrap(), "new");
-            assert_eq!(fs.readlink(&format!("{path}~")).unwrap(), target);
+            assert_eq!(link_text(&fs, path).unwrap(), "new");
+            assert_eq!(link_text(&fs, &format!("{path}~")).unwrap(), target);
         }
     }
 
     #[test]
     fn ln_preserves_operand_order_when_the_destination_parent_is_missing() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/f", b"keep").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/f", b"keep").unwrap();
         for (args_list, error) in [
             (
                 vec!["", "/missing/x"],
@@ -6922,16 +7019,16 @@ mod tests {
                 .unwrap();
             assert_eq!(r.stderr, format!("ln: {error}\n"), "{args_list:?}");
             assert_eq!(r.exit_code, 1);
-            assert_eq!(fs.read_file("/f").unwrap(), b"keep");
-            assert!(!fs.exists("/missing"));
+            assert_eq!(contents(&fs, "/f").unwrap(), b"keep");
+            assert!(!metadata(&fs, "/missing", false).is_ok());
         }
     }
 
     #[test]
     fn ln_admits_all_symbolic_destinations_before_replacement_or_prompting() {
-        let fs = MemoryVfs::new();
-        fs.symlink("/dev/null", "/alias").unwrap();
-        fs.symlink("/dev", "/devices").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_symlink(&fs, "/dev/null", "/alias").unwrap();
+        fixture_symlink(&fs, "/dev", "/devices").unwrap();
         for (operands, destination) in [
             (vec!["-sf", "", "/dev/null"], "/dev/null"),
             (vec!["-si", "new", "/alias"], "/alias"),
@@ -6945,17 +7042,17 @@ mod tests {
                 r.stderr,
                 format!("ln: ENOTSUP: operation not supported, ln '{destination}'\n")
             );
-            assert_eq!(fs.readlink("/alias").unwrap(), "/dev/null");
-            assert!(fs.lstat("/dev/first").is_err());
-            assert!(fs.lstat("/dev/null~").is_err());
+            assert_eq!(link_text(&fs, "/alias").unwrap(), "/dev/null");
+            assert!(metadata(&fs, "/dev/first", false).is_err());
+            assert!(metadata(&fs, "/dev/null~", false).is_err());
         }
     }
 
     #[test]
     fn ln_does_not_unlink_or_back_up_files_for_an_empty_symbolic_source() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w").unwrap();
-        fs.write_file("/existing", b"keep").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/w").unwrap();
+        fixture_file(&fs, "/existing", b"keep").unwrap();
         for options in ["-sf", "-sb", "-si", "-srf"] {
             let r = try_run_fs_command(
                 "ln",
@@ -6970,8 +7067,8 @@ mod tests {
                 (r.exit_code, r.stderr.as_str()),
                 (1, "ln: ENOENT: no such file or directory ''\n")
             );
-            assert_eq!(fs.read_file("/existing").unwrap(), b"keep");
-            assert!(!fs.exists("/existing~"));
+            assert_eq!(contents(&fs, "/existing").unwrap(), b"keep");
+            assert!(!metadata(&fs, "/existing~", false).is_ok());
         }
         for dest in ["/out", "/existing"] {
             let r = try_run_fs_command(
@@ -6988,7 +7085,7 @@ mod tests {
                 (1, "ln: ENOENT: no such file or directory, symlink ''\n")
             );
         }
-        assert!(fs.lstat("/out").is_err());
+        assert!(metadata(&fs, "/out", false).is_err());
         let r = try_run_fs_command(
             "ln",
             &args(&["-sr", "", "/out"]),
@@ -6999,15 +7096,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.exit_code, 0);
-        assert_eq!(fs.readlink("/out").unwrap(), "w");
+        assert_eq!(link_text(&fs, "/out").unwrap(), "w");
     }
 
     #[test]
     fn mv_never_substitutes_the_working_directory_for_an_empty_operand() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/w/f", b"F").unwrap();
-        fs.write_file("/w/g", b"G").unwrap();
-        fs.mkdir_all("/target").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/w/f", b"F").unwrap();
+        fixture_file(&fs, "/w/g", b"G").unwrap();
+        fixture_dir(&fs, "/target").unwrap();
         for operands in [
             &["-T", "", "/out"][..],
             &["/w/f", ""],
@@ -7020,8 +7117,8 @@ mod tests {
                 (r.exit_code, r.stderr.as_str()),
                 (1, "mv: ENOENT: no such file or directory ''\n")
             );
-            assert_eq!(fs.read_file("/w/f").unwrap(), b"F");
-            assert!(!fs.exists("/out"));
+            assert_eq!(contents(&fs, "/w/f").unwrap(), b"F");
+            assert!(!metadata(&fs, "/out", false).is_ok());
         }
         let r = try_run_fs_command(
             "mv",
@@ -7040,15 +7137,15 @@ mod tests {
             r.stdout,
             "renamed 'g' -> '/target/g'\nrenamed 'f' -> '/target/f'\n"
         );
-        assert!(fs.is_dir("/w"));
-        assert_eq!(fs.read_file("/target/f").unwrap(), b"F");
+        assert!(metadata(&fs, "/w", true).is_ok_and(|st| st.kind == VfsEntryKind::Directory));
+        assert_eq!(contents(&fs, "/target/f").unwrap(), b"F");
     }
 
     #[test]
     fn mv_inspects_destination_components_before_interpreting_parent_paths() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/src", b"keep").unwrap();
-        fs.write_file("/tree/file", b"existing").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/src", b"keep").unwrap();
+        fixture_file(&fs, "/tree/file", b"existing").unwrap();
         for (path, error) in [
             (
                 "tree/missing/..",
@@ -7064,22 +7161,22 @@ mod tests {
                     .unwrap();
             assert_eq!(result.stderr, error);
             assert_eq!(result.exit_code, 1);
-            assert_eq!(fs.read_file("/src").unwrap(), b"keep");
+            assert_eq!(contents(&fs, "/src").unwrap(), b"keep");
         }
     }
 
     #[test]
     fn mv_dot_destination_matches_memory_directory_entry_lookup() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/src", b"keep").unwrap();
-        fs.mkdir_all("/tree").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/src", b"keep").unwrap();
+        fixture_dir(&fs, "/tree").unwrap();
         let args = args(&["src", "tree/."]);
         let plain = try_run_fs_command("mv", &args, "", "/", &BTreeMap::new(), &fs).unwrap();
         assert_eq!(
             plain.stderr,
             "mv: EINVAL: invalid argument, rename '/src' -> '/tree/.'\n"
         );
-        assert_eq!(fs.read_file("/src").unwrap(), b"keep");
+        assert_eq!(contents(&fs, "/src").unwrap(), b"keep");
 
         let repeated = try_run_fs_command(
             "mv",
@@ -7091,67 +7188,98 @@ mod tests {
         )
         .unwrap();
         assert_eq!(repeated.exit_code, 0, "{}", repeated.stderr);
-        fs.rename("/tree/src", "/src", false).unwrap();
-        fs.symlink("tree", "/link").unwrap();
+        run_fuse_future(rename_fuse_path(
+            &fs,
+            "/tree/src".as_bytes(),
+            "/src".as_bytes(),
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        fixture_symlink(&fs, "tree", "/link").unwrap();
         let linked = try_run_fs_command("mv", &args, "", "/", &BTreeMap::new(), &fs).unwrap();
         assert_eq!(linked.exit_code, 0, "{}", linked.stderr);
-        assert_eq!(fs.read_file("/tree/src").unwrap(), b"keep");
+        assert_eq!(contents(&fs, "/tree/src").unwrap(), b"keep");
     }
 
     #[test]
     fn mv_across_mounts_publishes_before_removal_and_keeps_other_names() {
-        use crate::vfs::MountVfs;
+        use crate::vfs::mount::{FuseMount, MountFuse};
         use std::sync::Arc;
-        let root = Arc::new(MemoryVfs::new());
-        let dest = Arc::new(MemoryVfs::new());
-        let fs = MountVfs::new(root.clone()).with_mount("/mnt", dest.clone());
-        root.write_file("/tree/file", b"source").unwrap();
-        root.hard_link("/tree/file", "/peer").unwrap();
-        root.chmod("/tree/file", 0o640).unwrap();
-        root.symlink("file", "/tree/link").unwrap();
-        dest.write_file("/dest", b"old").unwrap();
-        dest.hard_link("/dest", "/old-link").unwrap();
+        let root = Arc::new(MemoryVfs::new().fuse());
+        let dest_memory = MemoryVfs::new();
+        let dest = Arc::new(dest_memory.fuse());
+        let fs = MountFuse::new(vec![
+            FuseMount {
+                path: "/".into(),
+                core: root.clone(),
+                read_only: false,
+            },
+            FuseMount {
+                path: "/mnt".into(),
+                core: dest.clone(),
+                read_only: false,
+            },
+        ])
+        .unwrap();
+        fixture_file(root.as_ref(), "/tree/file", b"source").unwrap();
+        fixture_hard_link(root.as_ref(), "/tree/file", "/peer").unwrap();
+        fixture_mode(root.as_ref(), "/tree/file", 0o640).unwrap();
+        fixture_symlink(root.as_ref(), "file", "/tree/link").unwrap();
+        fixture_file(dest.as_ref(), "/dest", b"old").unwrap();
+        fixture_hard_link(dest.as_ref(), "/dest", "/old-link").unwrap();
         let mv = |args_in: &[&str]| {
             try_run_fs_command("mv", &args(args_in), "", "/", &BTreeMap::new(), &fs).unwrap()
         };
-        dest.chmod("/dest", 0o400).unwrap();
-        root.chmod("/peer", 0o200).unwrap();
+        fixture_mode(dest.as_ref(), "/dest", 0o400).unwrap();
+        fixture_mode(root.as_ref(), "/peer", 0o200).unwrap();
         let denied = mv(&["-b", "/peer", "/mnt/dest"]);
         assert_eq!(
             denied.stderr,
             "mv: EACCES: permission denied, openReadFile '/peer'\n"
         );
-        assert!(root.exists("/peer"));
-        assert_eq!(dest.read_file("/dest").unwrap(), b"old");
-        assert!(!dest.exists("/dest~"));
-        root.chmod("/peer", 0o640).unwrap();
+        assert!(metadata(root.as_ref(), "/peer", false).is_ok());
+        assert_eq!(contents(dest.as_ref(), "/dest").unwrap(), b"old");
+        assert!(!metadata(dest.as_ref(), "/dest~", false).is_ok());
+        fixture_mode(root.as_ref(), "/peer", 0o640).unwrap();
         let moved = mv(&["/peer", "/mnt/dest"]);
         assert_eq!(moved.exit_code, 0, "{}", moved.stderr);
-        assert!(!root.exists("/peer"));
-        assert_eq!(dest.read_file("/dest").unwrap(), b"source");
-        assert_eq!(dest.read_file("/old-link").unwrap(), b"old");
-        assert_eq!(dest.stat("/dest").unwrap().mode & 0o777, 0o640);
+        assert!(!metadata(root.as_ref(), "/peer", false).is_ok());
+        assert_eq!(contents(dest.as_ref(), "/dest").unwrap(), b"source");
+        assert_eq!(contents(dest.as_ref(), "/old-link").unwrap(), b"old");
+        assert_eq!(
+            metadata(dest.as_ref(), "/dest", true).unwrap().mode & 0o777,
+            0o640
+        );
 
-        dest.set_max_file_bytes(2);
+        dest_memory.set_max_file_bytes(2);
         assert_ne!(mv(&["/tree", "/mnt/new"]).exit_code, 0);
-        assert_eq!(root.read_file("/tree/file").unwrap(), b"source");
-        assert_eq!(dest.read_file("/new/file").unwrap(), b"");
-        assert!(!dest.exists("/new/link"));
-        dest.remove_path("/new").unwrap();
-        dest.set_max_file_bytes(64);
+        assert_eq!(contents(root.as_ref(), "/tree/file").unwrap(), b"source");
+        assert!(metadata(dest.as_ref(), "/new/file", false).unwrap_err().starts_with("ENOENT:"));
+        assert!(!metadata(dest.as_ref(), "/new/link", false).is_ok());
+        run_fuse_future(remove_fuse_path(
+            dest.as_ref(),
+            b"/new",
+            &FuseRemovePathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        dest_memory.set_max_file_bytes(64);
         let moved = mv(&["/tree", "/mnt/new"]);
         assert_eq!(moved.exit_code, 0, "{}", moved.stderr);
-        assert!(!root.exists("/tree"));
-        assert_eq!(dest.readlink("/new/link").unwrap(), "file");
-        assert_eq!(dest.read_file("/new/file").unwrap(), b"source");
+        assert!(!metadata(root.as_ref(), "/tree", false).is_ok());
+        assert_eq!(link_text(dest.as_ref(), "/new/link").unwrap(), "file");
+        assert_eq!(contents(dest.as_ref(), "/new/file").unwrap(), b"source");
     }
 
     #[test]
     fn mv_keeps_backup_aliases_and_restores_destination_when_rename_fails() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/from", b"new").unwrap();
-        fs.write_file("/to", b"old").unwrap();
-        fs.hard_link("/to", "/old-alias").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/from", b"new").unwrap();
+        fixture_file(&fs, "/to", b"old").unwrap();
+        fixture_hard_link(&fs, "/to", "/old-alias").unwrap();
         let result = try_run_fs_command(
             "mv",
             &args(&["-b", "from", "to"]),
@@ -7162,11 +7290,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(result.exit_code, 0);
-        fs.write_file("/to~", b"saved").unwrap();
-        assert_eq!(fs.read_file("/old-alias").unwrap(), b"saved");
+        fixture_file(&fs, "/to~", b"saved").unwrap();
+        assert_eq!(contents(&fs, "/old-alias").unwrap(), b"saved");
 
-        fs.write_file("/locked/file", b"keep").unwrap();
-        fs.chmod("/locked", 0o555).unwrap();
+        fixture_file(&fs, "/locked/file", b"keep").unwrap();
+        fixture_mode(&fs, "/locked", 0o555).unwrap();
         let failed = try_run_fs_command(
             "mv",
             &args(&["-b", "locked/file", "to"]),
@@ -7177,18 +7305,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(failed.exit_code, 1);
-        assert_eq!(fs.read_file("/to").unwrap(), b"new");
-        assert_eq!(fs.read_file("/locked/file").unwrap(), b"keep");
+        assert_eq!(contents(&fs, "/to").unwrap(), b"new");
+        assert_eq!(contents(&fs, "/locked/file").unwrap(), b"keep");
     }
 
     #[test]
     fn backup_selection_rejects_ambiguous_controls_and_increments_large_numbers() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let nines = "9".repeat(30);
-        fs.write_file("/src", b"NEW").unwrap();
-        fs.write_file("/dst", b"OLD").unwrap();
-        fs.write_file(&format!("/dst.~{nines}~"), b"earlier")
-            .unwrap();
+        fixture_file(&fs, "/src", b"NEW").unwrap();
+        fixture_file(&fs, "/dst", b"OLD").unwrap();
+        fixture_file(&fs, &format!("/dst.~{nines}~"), b"earlier").unwrap();
         for cmd in ["cp", "mv", "ln"] {
             let r = try_run_fs_command(
                 cmd,
@@ -7200,7 +7327,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(r.exit_code, 2);
-            assert_eq!(fs.read_file("/dst").unwrap(), b"OLD");
+            assert_eq!(contents(&fs, "/dst").unwrap(), b"OLD");
         }
         let r = try_run_fs_command(
             "cp",
@@ -7213,17 +7340,16 @@ mod tests {
         .unwrap();
         assert_eq!(r.exit_code, 0);
         assert_eq!(
-            fs.read_file(&format!("/dst.~1{}~", "0".repeat(30)))
-                .unwrap(),
+            contents(&fs, &format!("/dst.~1{}~", "0".repeat(30))).unwrap(),
             b"OLD"
         );
     }
 
     #[test]
     fn backup_aliases_must_remain_intact_when_the_destination_is_still_linked() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/src", b"NEW").unwrap();
-        fs.write_file("/dst", b"OLD").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/src", b"NEW").unwrap();
+        fixture_file(&fs, "/dst", b"OLD").unwrap();
         assert_eq!(
             try_run_fs_command(
                 "ln",
@@ -7248,16 +7374,16 @@ mod tests {
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
-            assert_eq!(fs.read_file("/dst~").unwrap(), b"OLD");
-            assert_eq!(fs.read_file("/dst").unwrap(), b"OLD");
+            assert_eq!(contents(&fs, "/dst~").unwrap(), b"OLD");
+            assert_eq!(contents(&fs, "/dst").unwrap(), b"OLD");
         }
     }
 
     #[test]
     fn backups_never_overwrite_the_source_and_retain_the_original_entry() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/file~", b"SOURCE").unwrap();
-        fs.write_file("/file", b"OLD").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/file~", b"SOURCE").unwrap();
+        fixture_file(&fs, "/file", b"OLD").unwrap();
         for cmd in ["ln", "cp"] {
             let result = try_run_fs_command(
                 cmd,
@@ -7269,11 +7395,11 @@ mod tests {
             )
             .unwrap();
             assert_eq!(result.exit_code, 1, "{cmd}");
-            assert_eq!(fs.read_file("/file~").unwrap(), b"SOURCE");
-            assert_eq!(fs.read_file("/file").unwrap(), b"OLD");
+            assert_eq!(contents(&fs, "/file~").unwrap(), b"SOURCE");
+            assert_eq!(contents(&fs, "/file").unwrap(), b"OLD");
         }
-        fs.symlink("file", "/alias").unwrap();
-        let before = fs.lstat("/alias").unwrap().identity;
+        fixture_symlink(&fs, "file", "/alias").unwrap();
+        let before = metadata(&fs, "/alias", false).unwrap().identity;
         let result = try_run_fs_command(
             "cp",
             &args(&["-b", "/file~", "/alias"]),
@@ -7284,10 +7410,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        assert_eq!(fs.lstat("/alias~").unwrap().identity, before);
-        assert_eq!(fs.readlink("/alias~").unwrap(), "file");
-        assert_eq!(fs.read_file("/file").unwrap(), b"OLD");
-        assert_eq!(fs.read_file("/alias").unwrap(), b"SOURCE");
+        assert_eq!(metadata(&fs, "/alias~", false).unwrap().identity, before);
+        assert_eq!(link_text(&fs, "/alias~").unwrap(), "file");
+        assert_eq!(contents(&fs, "/file").unwrap(), b"OLD");
+        assert_eq!(contents(&fs, "/alias").unwrap(), b"SOURCE");
     }
 
     #[test]
@@ -7341,10 +7467,10 @@ mod tests {
 
     #[test]
     fn touch_validates_parent_traversal_and_continues_after_failed_creates() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/w/file", b"keep").unwrap();
-        fs.mkdir_all("/w/real/sub").unwrap();
-        fs.symlink("real/sub", "/w/alias").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/w/file", b"keep").unwrap();
+        fixture_dir(&fs, "/w/real/sub").unwrap();
+        fixture_symlink(&fs, "real/sub", "/w/alias").unwrap();
         let touch = |argv: &[&str]| {
             try_run_fs_command("touch", &args(argv), "", "/w", &BTreeMap::new(), &fs).unwrap()
         };
@@ -7354,23 +7480,30 @@ mod tests {
             r.stderr,
             "touch: ENOENT: no such file or directory, writeFile '/w/absent/../wrong'\ntouch: ENOTDIR: not a directory, stat '/w/file/child'\n"
         );
-        assert!(!fs.exists("/w/wrong") && !fs.exists("/w/created") && !fs.exists("/w/absent"));
-        assert!(fs.exists("/w/real/created") && fs.exists("/w/after"));
+        assert!(
+            !metadata(&fs, "/w/wrong", false).is_ok()
+                && !metadata(&fs, "/w/created", false).is_ok()
+                && !metadata(&fs, "/w/absent", false).is_ok()
+        );
+        assert!(
+            metadata(&fs, "/w/real/created", false).is_ok()
+                && metadata(&fs, "/w/after", false).is_ok()
+        );
         assert_eq!(touch(&["-c", "absent/child"]).exit_code, 0);
         assert_eq!(touch(&["-c", "file/child"]).exit_code, 1);
-        fs.symlink("new", "/w/dangling").unwrap();
+        fixture_symlink(&fs, "new", "/w/dangling").unwrap();
         assert_eq!(touch(&["dangling"]).exit_code, 0);
-        assert_eq!(fs.readlink("/w/dangling").unwrap(), "new");
-        assert!(fs.exists("/w/new"));
+        assert_eq!(link_text(&fs, "/w/dangling").unwrap(), "new");
+        assert!(metadata(&fs, "/w/new", false).is_ok());
     }
 
     #[test]
     fn touch_no_dereference_checks_all_operands_before_changing_timestamps() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/w/file", b"keep").unwrap();
-        fs.set_mtime("/w/file", 12000).unwrap();
-        fs.symlink("file", "/w/link").unwrap();
-        fs.symlink("absent", "/w/dangling").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/w/file", b"keep").unwrap();
+        fixture_mtime(&fs, "/w/file", 12000).unwrap();
+        fixture_symlink(&fs, "file", "/w/link").unwrap();
+        fixture_symlink(&fs, "absent", "/w/dangling").unwrap();
         let touch = |argv: &[&str]| {
             try_run_fs_command("touch", &args(argv), "", "/w", &BTreeMap::new(), &fs).unwrap()
         };
@@ -7385,15 +7518,15 @@ mod tests {
                 r.stderr,
                 format!("touch: ENOTSUP: symlink timestamps are unavailable, touch '/w/{path}'\n")
             );
-            assert_eq!(fs.stat("/w/file").unwrap().mtime_ms, 12000.0);
+            assert_eq!(metadata(&fs, "/w/file", true).unwrap().mtime_ms, 12000.0);
             for name in ["/w/before", "/w/after", "/w/absent"] {
-                assert!(!fs.exists(name));
+                assert!(!metadata(&fs, name, false).is_ok());
             }
         }
         assert_eq!(touch(&["-h", "-r", "link", "copy"]).exit_code, 0);
         assert_eq!(
-            fs.stat("/w/copy").unwrap().mtime_ms,
-            fs.lstat("/w/link").unwrap().mtime_ms
+            metadata(&fs, "/w/copy", true).unwrap().mtime_ms,
+            metadata(&fs, "/w/link", false).unwrap().mtime_ms
         );
         assert_eq!(
             touch(&["-h", "-r", "missing", "copy"]).stderr,
@@ -7438,14 +7571,14 @@ mod tests {
 
     #[test]
     fn link_operands_check_each_parent_before_dot_dot_and_keep_relative_link_text() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/w/file", b"OUTER").unwrap();
-        fs.write_file("/w/real/file", b"INNER").unwrap();
-        fs.mkdir_all("/w/real/sub").unwrap();
-        fs.symlink("real/sub", "/w/alias").unwrap();
-        fs.write_file("/w/dst", b"KEEP").unwrap();
-        fs.mkdir_all("/w/private").unwrap();
-        fs.chmod("/w/private", 0o400).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/w/file", b"OUTER").unwrap();
+        fixture_file(&fs, "/w/real/file", b"INNER").unwrap();
+        fixture_dir(&fs, "/w/real/sub").unwrap();
+        fixture_symlink(&fs, "real/sub", "/w/alias").unwrap();
+        fixture_file(&fs, "/w/dst", b"KEEP").unwrap();
+        fixture_dir(&fs, "/w/private").unwrap();
+        fixture_mode(&fs, "/w/private", 0o400).unwrap();
         let run = |argv: &[&str]| {
             try_run_fs_command("ln", &args(argv), "", "/w", &BTreeMap::new(), &fs).unwrap()
         };
@@ -7457,22 +7590,23 @@ mod tests {
             run(&["-sf", "file", "missing/../dst"]).stderr,
             "ln: ENOENT: no such file or directory, symlink '/w/missing/../dst'\n"
         );
-        assert_eq!(fs.read_file("/w/dst").unwrap(), b"KEEP");
+        assert_eq!(contents(&fs, "/w/dst").unwrap(), b"KEEP");
         assert_eq!(run(&["-Pf", "alias/../file", "out"]).exit_code, 0);
-        assert_eq!(fs.read_file("/w/out").unwrap(), b"INNER");
+        assert_eq!(contents(&fs, "/w/out").unwrap(), b"INNER");
         assert_eq!(run(&["-srf", "alias/../file", "dst"]).exit_code, 0);
-        assert_eq!(fs.readlink("/w/dst").unwrap(), "real/file");
+        assert_eq!(link_text(&fs, "/w/dst").unwrap(), "real/file");
         assert_eq!(run(&["-srfT", "alias/../file", "alias"]).exit_code, 0);
-        assert_eq!(fs.readlink("/w/alias").unwrap(), "real/file");
+        assert_eq!(link_text(&fs, "/w/alias").unwrap(), "real/file");
     }
 
     #[test]
     fn hard_links_share_inodes_without_interpreting_symbolic_link_text() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/file", b"data").unwrap();
-        fs.symlink("__hardlink__:/file", "/literal").unwrap();
-        assert_eq!(fs.readlink("/literal").unwrap(), "__hardlink__:/file");
-        fs.symlink("file", "/src").unwrap();
+        let memory = MemoryVfs::new();
+        let fs = memory.fuse();
+        fixture_file(&fs, "/file", b"data").unwrap();
+        fixture_symlink(&fs, "__hardlink__:/file", "/literal").unwrap();
+        assert_eq!(link_text(&fs, "/literal").unwrap(), "__hardlink__:/file");
+        fixture_symlink(&fs, "file", "/src").unwrap();
         let result = try_run_fs_command(
             "ln",
             &args(&["-P", "/src", "/alias"]),
@@ -7484,21 +7618,29 @@ mod tests {
         .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
-            fs.lstat("/src").unwrap().identity,
-            fs.lstat("/alias").unwrap().identity
+            metadata(&fs, "/src", false).unwrap().identity,
+            metadata(&fs, "/alias", false).unwrap().identity
         );
-        fs.rename("/src", "/alias", false).unwrap();
+        run_fuse_future(rename_fuse_path(
+            &fs,
+            "/src".as_bytes(),
+            "/alias".as_bytes(),
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
         for p in ["/src", "/alias"] {
-            assert_eq!(fs.readlink(p).unwrap(), "file");
+            assert_eq!(link_text(&fs, p).unwrap(), "file");
         }
-        let snapshot = fs.export_entries().unwrap();
-        let other = MemoryVfs::new();
-        other.replace_entries(&snapshot).unwrap();
+        let snapshot = memory.export_entries().unwrap();
+        let restored = MemoryVfs::new();
+        restored.replace_entries(&snapshot).unwrap();
+        let other = restored.fuse();
         assert_eq!(
-            other.lstat("/src").unwrap().identity,
-            other.lstat("/alias").unwrap().identity
+            metadata(&other, "/src", false).unwrap().identity,
+            metadata(&other, "/alias", false).unwrap().identity
         );
-        assert_eq!(other.readlink("/literal").unwrap(), "__hardlink__:/file");
+        assert_eq!(link_text(&other, "/literal").unwrap(), "__hardlink__:/file");
     }
 
     #[test]
@@ -7645,10 +7787,10 @@ mod tests {
 
     #[test]
     fn logical_ln_resolves_source_before_removing_or_backing_up_any_name() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/file", b"KEEP").unwrap();
-        fs.symlink("file", "/alias").unwrap();
-        fs.symlink("absent", "/dang").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/file", b"KEEP").unwrap();
+        fixture_symlink(&fs, "file", "/alias").unwrap();
+        fixture_symlink(&fs, "absent", "/dang").unwrap();
         let run = |argv: &[&str]| {
             try_run_fs_command("ln", &args(argv), "", "/", &BTreeMap::new(), &fs).unwrap()
         };
@@ -7661,17 +7803,17 @@ mod tests {
                 run(&[opt, "/dang", "/file"]).stderr,
                 "ln: ENOENT: no such file or directory, realpath '/dang'\n"
             );
-            assert_eq!(fs.read_file("/file").unwrap(), b"KEEP");
-            assert!(fs.lstat("/file~").is_err());
+            assert_eq!(contents(&fs, "/file").unwrap(), b"KEEP");
+            assert!(metadata(&fs, "/file~", false).is_err());
         }
         assert_eq!(run(&["-Lb", "/alias", "/alias"]).exit_code, 0);
-        assert_eq!(fs.readlink("/alias~").unwrap(), "file");
+        assert_eq!(link_text(&fs, "/alias~").unwrap(), "file");
         assert_eq!(
-            fs.lstat("/alias").unwrap().identity,
-            fs.lstat("/file").unwrap().identity
+            metadata(&fs, "/alias", false).unwrap().identity,
+            metadata(&fs, "/file", false).unwrap().identity
         );
         assert_eq!(run(&["-Pf", "/file", "/alias"]).exit_code, 0);
-        assert_eq!(fs.read_file("/alias").unwrap(), b"KEEP");
+        assert_eq!(contents(&fs, "/alias").unwrap(), b"KEEP");
     }
 
     #[test]
@@ -7747,10 +7889,10 @@ mod tests {
 
     #[test]
     fn interactive_move_and_removal_label_the_actual_operand_on_one_line() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/source", b"new").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/source", b"new").unwrap();
         let name = "é\n\x1b";
-        fs.write_file(&format!("/{name}"), b"old").unwrap();
+        fixture_file(&fs, &format!("/{name}"), b"old").unwrap();
         let run = |cmd, a: &[&str]| {
             try_run_fs_command(cmd, &args(a), "y\n", "/", &BTreeMap::new(), &fs).unwrap()
         };
@@ -7780,7 +7922,7 @@ mod tests {
                 r"rm: remove regular file '\303\251\n\033'? "
             )
         );
-        assert!(!fs.exists(&format!("/{name}")));
+        assert!(metadata(&fs, &format!("/{name}"), false).is_err());
     }
 
     #[test]
@@ -7998,14 +8140,13 @@ mod tests {
 
     #[test]
     fn unit_fs_commands_mkdir_cp_mv_ln_readlink_realpath_file_stat() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let env = BTreeMap::new();
 
         let mkdir_out =
             try_run_fs_command("mkdir", &args(&["-p", "/work/sub"]), "", "/", &env, &vfs).unwrap();
         assert_eq!(mkdir_out.exit_code, 0);
-        vfs.write_file("/work/sub/data.txt", b"hello world\n")
-            .unwrap();
+        fixture_file(&vfs, "/work/sub/data.txt", b"hello world\n").unwrap();
 
         let cp_out = try_run_fs_command(
             "cp",
@@ -8017,7 +8158,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cp_out.exit_code, 0);
-        assert_eq!(vfs.read_file("/work/copy.txt").unwrap(), b"hello world\n");
+        assert_eq!(contents(&vfs, "/work/copy.txt").unwrap(), b"hello world\n");
 
         let ln_out = try_run_fs_command(
             "ln",
@@ -8055,9 +8196,9 @@ mod tests {
 
     #[test]
     fn chmod_validates_all_options_before_mutating_operands() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/private", b"data").unwrap();
-        fs.chmod("/private", 0o600).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/private", b"data").unwrap();
+        fixture_mode(&fs, "/private", 0o600).unwrap();
         for (argv, reason) in [
             (vec!["-fZ", "777", "/private"], "invalid option -- 'Z'"),
             (
@@ -8082,20 +8223,26 @@ mod tests {
                 "ENOENT: no such file or directory, stat '/absent'",
             ),
         ] {
-            let r = cmd_chmod(&args(&argv), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+            let r = cmd_chmod(
+                &args(&argv),
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            );
             assert_eq!(
                 (r.exit_code, r.stderr),
                 (1, format!("chmod: {reason}\n")),
                 "{argv:?}"
             );
-            assert_eq!(fs.stat("/private").unwrap().mode & 0o777, 0o600);
+            assert_eq!(metadata(&fs, "/private", true).unwrap().mode & 0o777, 0o600);
         }
     }
 
     #[test]
     fn unit_chmod_touch_rm_du_and_tree() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/dir").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fixture_dir(&vfs, "/work/dir").unwrap();
         let env = BTreeMap::new();
 
         assert_eq!(
@@ -8111,7 +8258,7 @@ mod tests {
             .exit_code,
             0
         );
-        assert!(vfs.exists("/work/dir/f.txt"));
+        assert!(metadata(&vfs, "/work/dir/f.txt", false).is_ok());
 
         assert_eq!(
             try_run_fs_command(
@@ -8126,7 +8273,10 @@ mod tests {
             .exit_code,
             0
         );
-        assert_eq!(vfs.stat("/work/dir/f.txt").unwrap().mode & 0o777, 0o755);
+        assert_eq!(
+            metadata(&vfs, "/work/dir/f.txt", true).unwrap().mode & 0o777,
+            0o755
+        );
 
         let tree_out =
             try_run_fs_command("tree", &args(&["/work"]), "", "/work", &env, &vfs).unwrap();
@@ -8139,17 +8289,23 @@ mod tests {
                 .exit_code,
             0
         );
-        assert!(!vfs.exists("/work/dir"));
+        assert!(!metadata(&vfs, "/work/dir", false).is_ok());
     }
 
     #[test]
     fn stat_walks_the_operand_before_applying_dot_dot_or_a_trailing_slash() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w/d/inner").unwrap();
-        fs.write_file("/w/d/f", b"f").unwrap();
-        fs.symlink("d/inner", "/w/link").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/w/d/inner").unwrap();
+        fixture_file(&fs, "/w/d/f", b"f").unwrap();
+        fixture_symlink(&fs, "d/inner", "/w/link").unwrap();
         let run = |opt: &str, name: &str| {
-            cmd_stat(&args(&[opt, "%F", name]), "/w", &BTreeMap::new(), &fs, &ExecutionBudget::default())
+            cmd_stat(
+                &args(&[opt, "%F", name]),
+                "/w",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
         };
         assert_eq!(run("-c", "link/../f").stdout, "regular file\n");
         assert_eq!(run("-c", "link/").stdout, "directory\n");
@@ -8169,8 +8325,8 @@ mod tests {
 
     #[test]
     fn stat_printf_preserves_raw_bytes_and_pads_truncated_names_by_byte_length() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/é", b"a").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/é", b"a").unwrap();
         let got = cmd_stat(
             &args(&["--printf", r"\377\x80\000%3.1n|%-3.1n", "é"]),
             "/",
@@ -8187,9 +8343,18 @@ mod tests {
 
     #[test]
     fn terse_stat_marks_unknown_fields_and_defers_to_explicit_formats() {
-        let fs = MemoryVfs::new();
-        fs.set_devices(crate::vfs::memory::Devices::Null);
-        let run = |opts: &[&str]| cmd_stat(&args(opts), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        let memory = MemoryVfs::new();
+        memory.set_devices(crate::vfs::memory::Devices::Null);
+        let fs = memory.fuse();
+        let run = |opts: &[&str]| {
+            cmd_stat(
+                &args(opts),
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+        };
         assert_eq!(
             run(&["--terse", "/dev/null"]).stdout,
             "/dev/null 0 0 21b6 0 0 0 1 1 ? ? 0 0 0 0 ?\n"
@@ -8207,7 +8372,7 @@ mod tests {
 
     #[test]
     fn stat_validates_options_before_inspecting_files() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (options, reason) in [
             (
                 vec!["/missing", "--format"],
@@ -8220,7 +8385,13 @@ mod tests {
                 "unrecognized option '--cached=no'",
             ),
         ] {
-            let got = cmd_stat(&args(&options), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+            let got = cmd_stat(
+                &args(&options),
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            );
             assert_eq!(
                 (got.exit_code, got.stdout, got.stderr),
                 (1, String::new(), format!("stat: {reason}\n"))
@@ -8238,7 +8409,7 @@ mod tests {
 
     #[test]
     fn stat_rejects_invalid_or_oversized_directives_before_formatting() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (opt, fmt, reason) in [
             ("-c", "%é", "invalid stat format directive"),
             ("-f", "%é", "unsupported BSD stat format: %é"),
@@ -8256,7 +8427,13 @@ mod tests {
             ("-c", "%", "invalid stat format directive"),
             ("-c", "%q", "ENOTSUP: unsupported stat format: %q"),
         ] {
-            let got = cmd_stat(&args(&[opt, fmt, "/"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+            let got = cmd_stat(
+                &args(&[opt, fmt, "/"]),
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            );
             assert_eq!(
                 (got.exit_code, got.stdout, got.stderr),
                 (1, String::new(), format!("stat: {reason}\n"))
@@ -8266,11 +8443,19 @@ mod tests {
 
     #[test]
     fn df_checks_path_components_before_selecting_a_mount() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/w/tree/dir").unwrap();
-        fs.write_file("/w/tree/file", b"x").unwrap();
-        fs.symlink("tree/dir", "/w/link").unwrap();
-        let run = |p: &str| cmd_df(&args(&["--output=target", p]), "/w", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/w/tree/dir").unwrap();
+        fixture_file(&fs, "/w/tree/file", b"x").unwrap();
+        fixture_symlink(&fs, "tree/dir", "/w/link").unwrap();
+        let run = |p: &str| {
+            cmd_df(
+                &args(&["--output=target", p]),
+                "/w",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+        };
         for (path, reason) in [
             ("/proc/", "No such file or directory"),
             ("tree/file/.", "Not a directory"),
@@ -8288,9 +8473,9 @@ mod tests {
 
     #[test]
     fn unit_mktemp_df_rmdir_mv_and_stat_format() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/tmp").unwrap();
-        vfs.mkdir_all("/work/empty").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fixture_dir(&vfs, "/tmp").unwrap();
+        fixture_dir(&vfs, "/work/empty").unwrap();
         let env = BTreeMap::new();
 
         let mkt = try_run_fs_command(
@@ -8304,7 +8489,7 @@ mod tests {
         .unwrap();
         assert_eq!(mkt.exit_code, 0);
         let created_dir = mkt.stdout.trim();
-        assert!(vfs.exists(created_dir));
+        assert!(metadata(&vfs, created_dir, false).is_ok());
 
         let df = try_run_fs_command("df", &args(&["-h"]), "", "/work", &env, &vfs).unwrap();
         assert_eq!(df.exit_code, 0);
@@ -8313,10 +8498,9 @@ mod tests {
         let rmdir =
             try_run_fs_command("rmdir", &args(&["/work/empty"]), "", "/work", &env, &vfs).unwrap();
         assert_eq!(rmdir.exit_code, 0);
-        assert!(!vfs.exists("/work/empty"));
+        assert!(!metadata(&vfs, "/work/empty", false).is_ok());
 
-        vfs.write_file("/work/mod.wasm", b"\x00asm\x01\x00\x00\x00")
-            .unwrap();
+        fixture_file(&vfs, "/work/mod.wasm", b"\x00asm\x01\x00\x00\x00").unwrap();
         let f_wasm = try_run_fs_command(
             "file",
             &args(&["-b", "/work/mod.wasm"]),
@@ -8332,10 +8516,10 @@ mod tests {
 
     #[test]
     fn unit_install_symbolic_chmod_chained_symlinks_and_realpath_relative() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/a/b").unwrap();
-        vfs.mkdir_all("/work/c/d").unwrap();
-        vfs.write_file("/work/a/b/file.txt", b"hello\n").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fixture_dir(&vfs, "/work/a/b").unwrap();
+        fixture_dir(&vfs, "/work/c/d").unwrap();
+        fixture_file(&vfs, "/work/a/b/file.txt", b"hello\n").unwrap();
         let env = BTreeMap::new();
 
         let ln1 = try_run_fs_command(
@@ -8373,7 +8557,7 @@ mod tests {
         assert_eq!(rp.exit_code, 0);
         assert_eq!(rp.stdout, "../../a/b/file.txt\n");
 
-        vfs.mkdir_all("/work/opt/bin").unwrap();
+        fixture_dir(&vfs, "/work/opt/bin").unwrap();
         let cp = try_run_fs_command(
             "cp",
             &args(&["/work/a/b/file.txt", "/work/opt/bin/run"]),
@@ -8409,44 +8593,44 @@ mod tests {
 
     #[test]
     fn unit_file_binary_signatures_and_char_device_classification() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fixture_dir(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
         // BMP (header size 40 at offset 14)
         let mut bmp = vec![0u8; 26];
         bmp[0..2].copy_from_slice(b"BM");
         bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
-        vfs.write_file("/work/pic.bmp", &bmp).unwrap();
+        fixture_file(&vfs, "/work/pic.bmp", &bmp).unwrap();
 
         // ICO (00 00 01 00, count 1 at offset 4)
         let mut ico = vec![0u8; 22];
         ico[0..6].copy_from_slice(&[0, 0, 1, 0, 1, 0]);
-        vfs.write_file("/work/app.ico", &ico).unwrap();
+        fixture_file(&vfs, "/work/app.ico", &ico).unwrap();
 
         // RAR v5 (Rar!\x1a\x07\x01\x00 + 8 bytes)
         let mut rar = vec![0u8; 16];
         rar[0..8].copy_from_slice(b"Rar!\x1a\x07\x01\x00");
-        vfs.write_file("/work/arch.rar", &rar).unwrap();
+        fixture_file(&vfs, "/work/arch.rar", &rar).unwrap();
 
         // ELF 64-bit shared object (class=2, data=1, version=1, type=3 at offset 16)
         let mut elf = vec![0u8; 64];
         elf[0..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
         elf[16..18].copy_from_slice(&3u16.to_le_bytes());
-        vfs.write_file("/work/lib.so", &elf).unwrap();
+        fixture_file(&vfs, "/work/lib.so", &elf).unwrap();
 
         // PE executable (MZ, PE offset 64 at 60..64, PE\0\0 at 64..68, total >= 88 bytes)
         let mut pe = vec![0u8; 88];
         pe[0..2].copy_from_slice(b"MZ");
         pe[60..64].copy_from_slice(&64u32.to_le_bytes());
         pe[64..68].copy_from_slice(b"PE\x00\x00");
-        vfs.write_file("/work/app.exe", &pe).unwrap();
+        fixture_file(&vfs, "/work/app.exe", &pe).unwrap();
 
         // OLE Compound Document (512 bytes, magic at 0..8, FE FF at 28..30)
         let mut ole = vec![0u8; 512];
         ole[0..8].copy_from_slice(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
         ole[28..30].copy_from_slice(&[0xfe, 0xff]);
-        vfs.write_file("/work/legacy.doc", &ole).unwrap();
+        fixture_file(&vfs, "/work/legacy.doc", &ole).unwrap();
 
         let desc = try_run_fs_command(
             "file",
@@ -8548,11 +8732,12 @@ mod tests {
 
     #[test]
     fn du_excludes_children_and_explicit_operands_before_lookup() {
-        let (mut shell, fs) = crate::Shell::with_memory_fs();
-        fs.mkdir_all("/tree/sub").unwrap();
-        fs.write_file("/tree/a", b"abc").unwrap();
-        fs.write_file("/tree/sub/b", b"12345").unwrap();
-        fs.write_file("/tree/b.skip", b"0123456789").unwrap();
+        let (mut shell, memory) = crate::Shell::with_memory_fs();
+        let fs = memory.fuse();
+        fixture_dir(&fs, "/tree/sub").unwrap();
+        fixture_file(&fs, "/tree/a", b"abc").unwrap();
+        fixture_file(&fs, "/tree/sub/b", b"12345").unwrap();
+        fixture_file(&fs, "/tree/b.skip", b"0123456789").unwrap();
         shell.set_limits(crate::ShellLimits {
             max_filesystem_operations: 2,
             ..Default::default()
@@ -8575,12 +8760,13 @@ mod tests {
 
     #[test]
     fn du_apparent_directories_are_zero_and_final_symlinks_use_own_length() {
-        let (mut shell, fs) = crate::Shell::with_memory_fs();
-        fs.mkdir_all("/tree/sub").unwrap();
-        fs.write_file("/tree/a", b"abc").unwrap();
-        fs.write_file("/tree/sub/b", b"12345").unwrap();
-        fs.symlink("tree", "/link").unwrap();
-        fs.symlink("absent", "/broken").unwrap();
+        let (mut shell, memory) = crate::Shell::with_memory_fs();
+        let fs = memory.fuse();
+        fixture_dir(&fs, "/tree/sub").unwrap();
+        fixture_file(&fs, "/tree/a", b"abc").unwrap();
+        fixture_file(&fs, "/tree/sub/b", b"12345").unwrap();
+        fixture_symlink(&fs, "tree", "/link").unwrap();
+        fixture_symlink(&fs, "absent", "/broken").unwrap();
         let result = shell.exec("du -bc tree link broken").unwrap();
         assert_eq!(result.exit_code, 0);
         assert_eq!(
@@ -8592,11 +8778,12 @@ mod tests {
 
     #[test]
     fn du_charges_one_operation_per_metadata_lookup_listing_and_exclusion_read() {
-        let (mut shell, fs) = crate::Shell::with_memory_fs();
-        fs.mkdir_all("/d").unwrap();
-        fs.write_file("/d/f", b"abc").unwrap();
-        fs.write_file("/exclude", b"absent").unwrap();
-        fs.symlink("/d", "/link").unwrap();
+        let (mut shell, memory) = crate::Shell::with_memory_fs();
+        let fs = memory.fuse();
+        fixture_dir(&fs, "/d").unwrap();
+        fixture_file(&fs, "/d/f", b"abc").unwrap();
+        fixture_file(&fs, "/exclude", b"absent").unwrap();
+        fixture_symlink(&fs, "/d", "/link").unwrap();
         for (script, required) in [
             ("du -b /d/f", 1),
             ("du -Lab /link", 4),
@@ -8623,10 +8810,10 @@ mod tests {
 
     #[test]
     fn du_resolves_operands_in_order_and_skips_empty_names() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/t/d").unwrap();
-        fs.write_file("/t/data", b"abc").unwrap();
-        fs.symlink("/t/d", "/s").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/t/d").unwrap();
+        fixture_file(&fs, "/t/data", b"abc").unwrap();
+        fixture_symlink(&fs, "/t/d", "/s").unwrap();
         let result = cmd_du(
             &args(&["-abc", "", "/missing/../t/data", "/t/data/", "/s/../data"]),
             "/",
@@ -8648,11 +8835,19 @@ mod tests {
 
     #[test]
     fn du_reports_incomplete_subtrees_and_detects_directory_cycles() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/d").unwrap();
-        fs.write_file("/d/f", b"abc").unwrap();
-        fs.symlink(".", "/d/loop").unwrap();
-        let run = |flags| cmd_du(&args(&[flags, "/d"]), "/", &Default::default(), &fs, &ExecutionBudget::default());
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/d").unwrap();
+        fixture_file(&fs, "/d/f", b"abc").unwrap();
+        fixture_symlink(&fs, ".", "/d/loop").unwrap();
+        let run = |flags| {
+            cmd_du(
+                &args(&[flags, "/d"]),
+                "/",
+                &Default::default(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+        };
         let allocated = run("-ac");
         assert_eq!(allocated.exit_code, 1);
         assert_eq!(allocated.stdout, "");
@@ -8675,31 +8870,52 @@ mod tests {
     fn du_uses_host_allocation_for_regular_files() {
         use std::os::unix::fs::MetadataExt;
         let root = env!("CARGO_MANIFEST_DIR");
-        let fs = crate::vfs::RealVfs::new(root).unwrap();
+        let fs = crate::vfs::real::RealFuse::open(root, &Default::default()).unwrap();
         let allocated = std::fs::metadata(std::path::Path::new(root).join("Cargo.toml"))
             .unwrap()
             .blocks()
             * 512;
-        let result = cmd_du(&args(&["-B1", "Cargo.toml"]), "/", &Default::default(), &fs, &ExecutionBudget::default());
+        let result = cmd_du(
+            &args(&["-B1", "Cargo.toml"]),
+            "/",
+            &Default::default(),
+            &fs,
+            &ExecutionBudget::default(),
+        );
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout, format!("{allocated}\tCargo.toml\n"));
     }
 
     #[test]
     fn mkdir_verbose_uses_the_memory_directory_index_for_dot_operands() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/dir").unwrap();
-        let out = cmd_mkdir(&args(&["-pv", "/dir/."]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/dir").unwrap();
+        let out = cmd_mkdir(
+            &args(&["-pv", "/dir/."]),
+            "/",
+            &BTreeMap::new(),
+            &fs,
+            &ExecutionBudget::default(),
+        );
         assert_eq!(out.stdout, "mkdir: created directory '/dir/.'\n");
         assert_eq!(out.exit_code, 0);
     }
 
     #[test]
     fn mkdir_queries_the_default_device_view_before_creating_with_an_implicit_mode() {
-        let fs = MemoryVfs::new();
-        fs.set_devices(crate::vfs::memory::Devices::Null);
-        fs.symlink("/nowhere", "/alias").unwrap();
-        let run = |a: &[&str]| cmd_mkdir(&args(a), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        let memory = MemoryVfs::new();
+        memory.set_devices(crate::vfs::memory::Devices::Null);
+        let fs = memory.fuse();
+        fixture_symlink(&fs, "/nowhere", "/alias").unwrap();
+        let run = |a: &[&str]| {
+            cmd_mkdir(
+                &args(a),
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+        };
         assert_eq!(
             run(&["/missing/child"]).stderr,
             "mkdir: ENOENT: no such file or directory, lstat '/missing'\n"
@@ -8708,53 +8924,66 @@ mod tests {
             run(&["-p", "/new//child"]).stderr,
             "mkdir: EISDIR: illegal operation on a directory '/new/'\n"
         );
-        assert!(!fs.exists("/new"));
+        assert!(!metadata(&fs, "/new", false).is_ok());
         assert_eq!(
             run(&["-pm", "700", "/missing/../out"]).stderr,
             "mkdir: ENOENT: no such file or directory, lstat '/missing'\n"
         );
-        assert!(!fs.exists("/missing"));
+        assert!(!metadata(&fs, "/missing", false).is_ok());
         assert_eq!(run(&["-pm", "700", "/new//child"]).exit_code, 0);
-        assert!(fs.is_dir("/new/child"));
+        assert!(
+            metadata(&fs, "/new/child", true).is_ok_and(|st| st.kind == VfsEntryKind::Directory)
+        );
     }
 
     #[test]
     fn mkdir_walks_the_operand_before_resolving_parent_components() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/dir/child").unwrap();
-        fs.symlink("/dir/child", "/alias").unwrap();
-        let run = |a: &[&str]| cmd_mkdir(&args(a), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        let fs = MemoryVfs::new().fuse();
+        fixture_dir(&fs, "/dir/child").unwrap();
+        fixture_symlink(&fs, "/dir/child", "/alias").unwrap();
+        let run = |a: &[&str]| {
+            cmd_mkdir(
+                &args(a),
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+        };
         let r = run(&["/alias/../out"]);
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        assert!(fs.is_dir("/dir/out"));
-        assert!(!fs.exists("/out"));
+        assert!(metadata(&fs, "/dir/out", true).is_ok_and(|st| st.kind == VfsEntryKind::Directory));
+        assert!(!metadata(&fs, "/out", false).is_ok());
 
-        fs.write_file("/file", b"x").unwrap();
+        fixture_file(&fs, "/file", b"x").unwrap();
         let r = run(&["-pv", "/new/../file/child"]);
         assert_eq!(
             r.stderr,
             "mkdir: ENOTDIR: not a directory, mkdir '/new/../file/child'\n"
         );
         assert_eq!(r.stdout, "");
-        assert!(fs.is_dir("/new"));
+        assert!(metadata(&fs, "/new", true).is_ok_and(|st| st.kind == VfsEntryKind::Directory));
 
-        fs.symlink("/absent", "/dead").unwrap();
+        fixture_symlink(&fs, "/absent", "/dead").unwrap();
         let r = run(&["-pvm", "500", "/dead/out"]);
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
             r.stdout,
             "mkdir: created directory '/dead'\nmkdir: created directory '/dead/out'\n"
         );
-        assert_eq!(fs.lstat("/absent").unwrap().mode & 0o777, 0o755);
-        assert_eq!(fs.lstat("/absent/out").unwrap().mode & 0o777, 0o500);
+        assert_eq!(metadata(&fs, "/absent", false).unwrap().mode & 0o777, 0o755);
+        assert_eq!(
+            metadata(&fs, "/absent/out", false).unwrap().mode & 0o777,
+            0o500
+        );
     }
 
     #[test]
     fn unit_fs_diagnostics_help_version_and_validation_match_typescript() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/dir").unwrap();
-        vfs.write_file("/work/dir/inside.txt", b"hi\n").unwrap();
-        vfs.write_file("/work/f.txt", b"hello\n").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fixture_dir(&vfs, "/work/dir").unwrap();
+        fixture_file(&vfs, "/work/dir/inside.txt", b"hi\n").unwrap();
+        fixture_file(&vfs, "/work/f.txt", b"hello\n").unwrap();
         let env = BTreeMap::new();
 
         // ls invalid option & missing path

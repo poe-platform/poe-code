@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { seedFiles, readText } from "../../test/native-files.js";
 
 const { extractBlock } = await import("./extract-block.js");
 const { run } = await import("../run.js");
@@ -15,8 +11,9 @@ const { lint } = await import("../lint/index.js");
 const { createSink } = await import("../../test/sinks.js");
 
 describe("multiple executable Markdown blocks", () => {
-  beforeEach(() => vol.reset());
-  afterEach(() => vi.restoreAllMocks());
+  let adapter: ReturnType<typeof createMemoryFuseFileSystem>;
+  beforeEach(() => { adapter = createMemoryFuseFileSystem(); });
+  afterEach(async () => { vi.restoreAllMocks(); await adapter.destroy(); });
 
   it.each(["\n", "\r\n", "\r"])(
     "preserves offsets and executes every block with %j",
@@ -58,7 +55,7 @@ describe("multiple executable Markdown blocks", () => {
     "reports original unclosed-fence lines through %s",
     async (entryPoint) => {
       const filepath = "/repo/unclosed-frontmatter.md";
-      vol.fromJSON({
+      await seedFiles(adapter, {
         [filepath]: [
           "---",
           "kind: pipeline",
@@ -73,14 +70,14 @@ describe("multiple executable Markdown blocks", () => {
       });
       const message = "Unclosed ajs fenced block opened at line 8.";
       if (entryPoint === "sdk") {
-        await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toThrow(message);
+        await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toThrow(message);
       } else {
         const stderr = createSink();
         const stdout = createSink();
         const exitCode =
           entryPoint === "cli"
-            ? await runCli([filepath], { stderr, stdout })
-            : await runExampleFile(filepath, { stderr, stdout });
+            ? await runCli([filepath], { adapter, stderr, stdout })
+            : await runExampleFile(filepath, { adapter, stderr, stdout });
         expect(exitCode).not.toBe(0);
         expect(stderr.output()).toContain(message);
         expect(stdout.output()).toBe("");
@@ -90,7 +87,7 @@ describe("multiple executable Markdown blocks", () => {
 
   it.each(["\n", "\r\n", "\r"])("preserves SDK hashbang line offsets with %j", async (newline) => {
     const filepath = "/repo/hashbang.md";
-    vol.fromJSON({
+    await seedFiles(adapter, {
       [filepath]: [
         "```js",
         "#!/usr/bin/env node",
@@ -101,7 +98,7 @@ describe("multiple executable Markdown blocks", () => {
         "~~~"
       ].join(newline)
     });
-    await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+    await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
       diagnostics: expect.arrayContaining([
         expect.objectContaining({ filename: filepath, line: 6 })
       ])
@@ -112,7 +109,7 @@ describe("multiple executable Markdown blocks", () => {
     "runs all blocks through the %s entry point",
     async (entryPoint) => {
       const filepath = "/repo/multiple.md";
-      vol.fromJSON({
+      await seedFiles(adapter, {
         [filepath]: [
           "```js",
           "const value = 40;",
@@ -126,15 +123,15 @@ describe("multiple executable Markdown blocks", () => {
       const stdout = createSink();
       const stderr = createSink();
       if (entryPoint === "sdk") {
-        expect(await runHarness(filepath, { modulesFor: () => ({}) })).toMatchObject({
+        expect(await runHarness(filepath, { adapter, modulesFor: () => ({}) })).toMatchObject({
           ok: true,
           returnValue: 42
         });
       } else {
         const exitCode =
           entryPoint === "cli"
-            ? await runCli([filepath], { stdout, stderr })
-            : await runExampleFile(filepath, { stdout, stderr });
+            ? await runCli([filepath], { adapter, stdout, stderr })
+            : await runExampleFile(filepath, { adapter, stdout, stderr });
         expect(stderr.output()).toBe("");
         expect(exitCode).toBe(0);
         expect(JSON.parse(stdout.output())).toMatchObject({ ok: true, returnValue: 42 });
@@ -165,17 +162,17 @@ describe("multiple executable Markdown blocks", () => {
           "~~~",
           "Tail"
         ].join("\r\n");
-      vol.fromJSON({ [filepath]: markdown });
+      await seedFiles(adapter, { [filepath]: markdown });
       const stdout = createSink();
       const stderr = createSink();
       const exitCode =
         entryPoint === "cli"
-          ? await runCli(["--fix", filepath], { stdout, stderr })
-          : await runExampleFile(filepath, { fix: true, stdout, stderr });
+          ? await runCli(["--fix", filepath], { adapter, stdout, stderr })
+          : await runExampleFile(filepath, { adapter, fix: true, stdout, stderr });
       expect(stderr.output()).toBe("");
       expect(exitCode).toBe(0);
       expect(JSON.parse(stdout.output())).toMatchObject({ ok: true, returnValue: "before" });
-      expect(vol.readFileSync(filepath, "utf8")).toBe(
+      expect(await readText(adapter, filepath)).toBe(
         markdown.replace('`${"before"}`', 'String("before")').replace("`${value}`", "String(value)")
       );
     }
@@ -184,12 +181,12 @@ describe("multiple executable Markdown blocks", () => {
   it("returns only applied fixes and leaves excluded source ranges untouched", () => {
     const source = 'const value = `${"before"}`; return `${value}`;';
     const secondStart = source.lastIndexOf("`${");
-    const result = lint(source, { fix: true, fixRanges: [[secondStart, source.length]] });
+    const result = lint(source, { adapter, fix: true, fixRanges: [[secondStart, source.length]] });
     expect(result.fixed).toBe('const value = `${"before"}`; return String(value);');
     expect(result.fixes).toEqual([
       { range: [secondStart, source.length - 1], replacement: "String(value)" }
     ]);
-    expect(lint(source, { fix: true, fixRanges: [] }).fixed).toBe(source);
+    expect(lint(source, { adapter, fix: true, fixRanges: [] }).fixed).toBe(source);
   });
 
   it.each([1, 8, 64])(
@@ -232,7 +229,7 @@ describe("multiple executable Markdown blocks", () => {
     "rejects malformed later blocks before effects through %s",
     async (entryPoint) => {
       const filepath = "/repo/unclosed.md";
-      vol.fromJSON({
+      await seedFiles(adapter, {
         [filepath]: [
           "```js",
           'console.log("unexpected effect");',
@@ -243,7 +240,7 @@ describe("multiple executable Markdown blocks", () => {
       });
       if (entryPoint === "sdk") {
         const modulesFor = vi.fn(() => ({}));
-        await expect(runHarness(filepath, { modulesFor })).rejects.toThrow(
+        await expect(runHarness(filepath, { adapter, modulesFor })).rejects.toThrow(
           "Unclosed ajs fenced block opened at line 4."
         );
         expect(modulesFor).not.toHaveBeenCalled();
@@ -252,8 +249,8 @@ describe("multiple executable Markdown blocks", () => {
         const stderr = createSink();
         const exitCode =
           entryPoint === "cli"
-            ? await runCli([filepath], { stdout, stderr })
-            : await runExampleFile(filepath, { stdout, stderr });
+            ? await runCli([filepath], { adapter, stdout, stderr })
+            : await runExampleFile(filepath, { adapter, stdout, stderr });
         expect(exitCode).not.toBe(0);
         expect(stderr.output()).toContain("Unclosed ajs fenced block opened at line 4.");
         expect(stdout.output()).toBe("");
@@ -269,7 +266,7 @@ describe("multiple executable Markdown blocks", () => {
     "maps later diagnostics to original lines through $entryPoint with $newline",
     async ({ entryPoint, newline }) => {
       const filepath = "/repo/diagnostics.md";
-      vol.fromJSON({
+      await seedFiles(adapter, {
         [filepath]: [
           "---",
           "kind: pipeline",
@@ -286,7 +283,7 @@ describe("multiple executable Markdown blocks", () => {
         ].join(newline)
       });
       if (entryPoint === "sdk") {
-        await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+        await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
           diagnostics: expect.arrayContaining([
             expect.objectContaining({ filename: filepath, line: 11 })
           ])
@@ -296,8 +293,8 @@ describe("multiple executable Markdown blocks", () => {
         const stdout = createSink();
         const exitCode =
           entryPoint === "cli"
-            ? await runCli([filepath], { stderr, stdout })
-            : await runExampleFile(filepath, { stderr, stdout });
+            ? await runCli([filepath], { adapter, stderr, stdout })
+            : await runExampleFile(filepath, { adapter, stderr, stdout });
         expect(exitCode).not.toBe(0);
         expect(stderr.output()).toContain(`${filepath}:11:`);
         expect(stdout.output()).toBe("");
@@ -319,22 +316,22 @@ describe("multiple executable Markdown blocks", () => {
         "value}`;",
         "~~~"
       ].join("\n");
-      vol.fromJSON({ [filepath]: markdown });
+      await seedFiles(adapter, { [filepath]: markdown });
       const stderr = createSink();
       const stdout = createSink();
       const exitCode =
         entryPoint === "cli"
-          ? await runCli(["--fix", filepath], { stderr, stdout })
-          : await runExampleFile(filepath, { fix: true, stderr, stdout });
+          ? await runCli(["--fix", filepath], { adapter, stderr, stdout })
+          : await runExampleFile(filepath, { adapter, fix: true, stderr, stdout });
       expect(exitCode).toBe(0);
       expect(JSON.parse(stdout.output())).toMatchObject({ ok: true, returnValue: "value" });
-      expect(vol.readFileSync(filepath, "utf8")).toBe(markdown);
+      expect(await readText(adapter, filepath)).toBe(markdown);
       const extracted = extractBlock(markdown);
       const fixRanges = extracted.ranges.map(([start, end]): readonly [number, number] => [
         start - extracted.startOffset,
         end - extracted.startOffset
       ]);
-      const lintResult = lint(extracted.source, { fix: true, fixRanges });
+      const lintResult = lint(extracted.source, { adapter, fix: true, fixRanges });
       expect(lintResult.fixes).toEqual([]);
       expect(lintResult.diagnostics).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: "AS-NEEDLESS-TEMPLATE" })])

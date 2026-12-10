@@ -127,13 +127,13 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     const filename = fileURLToPath(new URL("./optional-consumer.ts", import.meta.url));
     const source = [
       'import { Shell, CommandRegistry } from "@poe-platform/safe-bash";',
-      'import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";',
+      'import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";',
       'import { createYesCommand, yesCommands, createShufCommand, shufCommands } from "../../dist/optional.js";',
       'import { createTruncateCommand, truncateCommands } from "../../dist/optional.js";',
       'import { createInstallCommand, installCommands, type InstallCommandsOptions, type InstallModeRequest, type InstallContextRequest } from "../../dist/optional.js";',
       'import { createYqCommand, yqCommands, type YqCommandsOptions, type YqLimits } from "../../dist/optional.js";',
       'import { createDdCommand, ddCommands, type DdCommandsOptions, type DdFileOpener, type DdFileRequest, type DdFileHandle } from "../../dist/optional.js";',
-      'import type { YesCommandOptions, YesCommandsOptions, CmpCommandsOptions, CmpLimits, ShufCommandsOptions, TruncateCommandsOptions, DeviceFileSystem } from "../../dist/optional.js";',
+      'import type { YesCommandOptions, YesCommandsOptions, CmpCommandsOptions, CmpLimits, ShufCommandsOptions, TruncateCommandsOptions } from "../../dist/optional.js";',
       'import { trapExtension, type TrapExtensionOptions, type TrapSignalHost, type ShellExtension } from "../../dist/optional.js";',
       'import { readExtension, type ReadExtensionOptions } from "../../dist/optional.js";',
       'import { jobsExtension, type PreparedShellChild, type ShellChildPreparation, type ShellListTerminatorContext, type ShellListTerminatorHook, type ShellSpecialParameterHook } from "../../dist/optional.js";',
@@ -141,7 +141,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       'const yesOptions: YesCommandOptions = {}; const yesPluginOptions: YesCommandsOptions = {};',
       'const cmpOptions: CmpCommandsOptions = {}; const cmpLimits: Partial<CmpLimits> = {};',
       'const shufOptions: ShufCommandsOptions = {}; const truncateOptions: TruncateCommandsOptions = {};',
-      'type Devices = DeviceFileSystem;',
+      'type Devices = FuseFileSystem;',
       'const signalHost: TrapSignalHost = { subscribe(deliver, scope) { const accepted: boolean = deliver("USR1"); const owner: object = scope; return () => {}; } };',
       'const trapOptions: TrapExtensionOptions = { signalNames: { SIGUSR1: 30, SIGUSR2: 31 }, signalHost }; const trap: ShellExtension = trapExtension(trapOptions);',
       'const readOptions: ReadExtensionOptions = { nonTerminalInput: true }; const read: ShellExtension = readExtension(readOptions);',
@@ -208,6 +208,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
     } });
     try {
       await assert.rejects(shell.exec("counted"), error => error instanceof published.ShellLimitError && error.limit === "maxOutputBytes");
+      core.release = release;
       assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(255, 0, 66));
       assert.equal(writes, 2);
       assert.equal(closes, 1);
@@ -242,7 +243,7 @@ describe("explicit coherent optional build", { skip: selected === undefined ? "R
       const result = await shell.exec("truncate -o -s 1 /blocks");
       assert.equal(result.exitCode, 0, result.stderr);
       const stat = await statFusePath(fs, "/blocks");
-      assert.equal(stat.ioBlockSize, 65536);
+      assert.equal(stat.ioBlockSize, 65536n);
       assert.equal(stat.size, stat.ioBlockSize);
     } finally { await shell.dispose(); }
   });

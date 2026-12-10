@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
+import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createFuseFileSystem } from "./fuse-bridge.js";
 import { createFuseImports } from "./fuse-driver.js";
 import { bindExternalFs } from "./fuse-host.js";
@@ -66,6 +67,8 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     assert.equal(a.ino, b.ino);
     assert.equal(a.attr.size, 3n);
     const fh = await fs.open(a.ino);
+    await assert.rejects(fs.read(a.ino, fh, -1n, 2), error => error instanceof FsError && error.code === "EINVAL");
+    await assert.rejects(fs.read(a.ino, fh, 0n, 2 ** 32), error => error instanceof FsError && error.code === "EINVAL");
     await fs.forget(a.ino, 2);
     assert.deepEqual(await fs.read(a.ino, fh, 1n, 2), Uint8Array.of(0,42));
     await fs.release(a.ino, fh);
@@ -81,9 +84,56 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     assert.equal(done.value.attr.size, 2n);
     await remote("forget", [done.value.ino, 1]);
     assert.deepEqual(await readFuseFile(backing, "/published"), Uint8Array.of(0,255));
+    const names = ["volume1", "volume2"].map(value => new TextEncoder().encode(value));
+    const files = names.map((name, source) => ({ parent: nativeRoot, name, source, expected: null }));
+    const batch = await remote("publishBatchBegin", [files, {}]);
+    const pulled = new Set();
+    let status = batch.status;
+    while (status.tag < 2) {
+      const index = status.index;
+      assert.ok(index === 0 || index === 1);
+      const step = status.tag === 1 ? { tag: 2 } : pulled.has(index) ? { tag: 1 }
+        : { tag: 0, chunk: Uint8Array.of(255, index) };
+      pulled.add(index);
+      status = await remote("publishBatchStep", [batch.stream, index, step]);
+    }
+    assert.equal(status.tag, 2);
+    assert.deepEqual(status.value.map(entry => entry.attr.size), [2n, 2n]);
+    for (const entry of status.value) await remote("forget", [entry.ino, 1]);
+    assert.deepEqual(await readFuseFile(backing, "/volume1"), Uint8Array.of(255, 0));
+    assert.deepEqual(await readFuseFile(backing, "/volume2"), Uint8Array.of(255, 1));
+
   } finally { await fs.destroy(); await close(); }
   try {
     assert.ok(!called.includes("destroy"));
     assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(255,0,42));
   } finally { await backing.destroy(); }
+});
+
+test("the supplied device view routes the whole batch before any file source opens", async () => {
+  const memory = createMemoryFuseFileSystem();
+  const refused = new Error("backing admission");
+  const name = new TextEncoder().encode("volume");
+  const nullName = new TextEncoder().encode("null");
+  let requests = 0, pulls = 0;
+  const source = { [Symbol.asyncIterator]() { pulls++; throw new Error("unexpected pull"); } };
+  memory.publishBatch = async (files, options) => {
+    requests++;
+    assert.equal(files[0].parent, memory.root);
+    assert.equal(files[0].source, source);
+    assert.deepEqual(files[0].name, name);
+    assert.equal(options.entries[0].parent, memory.root);
+    throw refused;
+  };
+  const view = createDeviceFuseFileSystem(memory, undefined, "null");
+  const dev = await view.lookup(view.root, new TextEncoder().encode("dev"));
+  const file = { parent: view.root, name, expected: null, source };
+  const guards = { entries: [{ parent: view.root, name, expected: null }] };
+  try {
+    await assert.rejects(view.publishBatch([file, { ...file, parent: dev.ino, name: nullName }], guards), e => e.code === "EBUSY");
+    assert.equal(requests, 0);
+    await assert.rejects(view.publishBatch([file], guards), e => e === refused);
+    assert.equal(requests, 1);
+    assert.equal(pulls, 0);
+  } finally { await view.forget(dev.ino, 1); await view.destroy(); await memory.destroy(); }
 });

@@ -13,7 +13,7 @@
   "entries": [
     {
       "path": "tests/plugins/qualified-current-release/current-shell-parse-limits.mts",
-      "sha256": "71e6d807cf4f0b2d015a2cd6b944816a5b26e79a272687b92bee4569bf9e8351",
+      "sha256": "143bc009d3a098804544b1a2aaf744c45cf68e86d02e02ac43ad2566b97860fb",
       "classification": "current",
       "group": "shell-parse-limits-public",
       "reason": "Maintained public shell parse-admission consumer; strict declarations and emitted runtime.",
@@ -166,7 +166,7 @@
     },
     {
       "path": "tests/commands/grep-aliases/consumer.mts",
-      "sha256": "4b8028bf709e6b73eea7f91e30cf2fd4b45e7709455f0209612b1b6978f995ac",
+      "sha256": "0f356e2d1f668d3245fba7507e61cd39c66ff0bb8d442b4d934e321ef7563757",
       "classification": "current",
       "group": "grep-aliases-public",
       "reason": "Maintained actual public consumer; strict same-package declarations and emitted runtime, not historical exclusion.",
@@ -175,7 +175,7 @@
     },
     {
       "path": "tests/commands/network-zero-caps-review/consumer.mts",
-      "sha256": "6e7cf339e0414a58c68cb46e95bcc4a59a349c94d346c8389f9b5445c75a87a1",
+      "sha256": "9cbce26b64c7d49be361f8f7bbda94d8b193fdefe80be9eece3d7348bceab7c3",
       "classification": "current",
       "group": "network-zero-caps-public",
       "reason": "Maintained actual public consumer; strict same-package declarations and emitted runtime, not historical exclusion.",
@@ -208,7 +208,7 @@
     },
     {
       "path": "tests/commands/regex-execution/continuation/package-consumer.mts",
-      "sha256": "7e27be9c20ee8fd7413e60c4424221520a1856ddfe2b8b80d19d1c1443eea4b3",
+      "sha256": "5f9f7a9647903612e257d119f395c0f0bcae00c4960b51504051dd2e54b9ee1e",
       "classification": "current",
       "group": "regex-continuation",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -217,7 +217,7 @@
     },
     {
       "path": "tests/commands/regex-execution/followup/product-consumer.mts",
-      "sha256": "98002da21b35415d69181b33fed9a2011a8dea758fd63407d0e17a8d488bb36d",
+      "sha256": "4a41d0f38ee1e84a2ba99a12859371c82ea63f7210e399e0c8cca6505d82ffc4",
       "classification": "current",
       "group": "regex-followup",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -226,7 +226,7 @@
     },
     {
       "path": "tests/commands/regex-execution/package-consumer.mts",
-      "sha256": "a3d27cd3208a139758543299cfb1646ce27786d978f0cb7afa515f86b237f1f2",
+      "sha256": "6501d02badde9d0ba917474bded86091311bf6443fe0818484426a9c03c0b174",
       "classification": "current",
       "group": "regex",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -329,7 +329,7 @@
     },
     {
       "path": "tests/commands/time-env-stress/fraction-independent/packed/public-negative.mts",
-      "sha256": "1edc12f034e43292c8332997a0793fe5dedeecc7d81b2696aeea5057670f70af",
+      "sha256": "8e3a03be35c1f4f9d36e5b505a2a623b4030ed94c875b574354752be0b791d04",
       "classification": "negative-types",
       "group": "time-env-public-negative",
       "reason": "Intentional invalid API uses. Positive paired consumer must compile/run first; exact diagnostic text/line/column/count checked against original capture. Never a source compilation pass.",
@@ -338,7 +338,7 @@
     },
     {
       "path": "tests/commands/time-env-stress/fraction-independent/packed/public-positive.mts",
-      "sha256": "7aea50f6aa8cfbcd54f686a9b7f8741500dabd3f3cb423ffbafbcbc53c2982f4",
+      "sha256": "2456b53d2a3790efb25ca611b48e0356018014b901f676d97d944d3e7cc62b5a",
       "classification": "current",
       "group": "time-env-public",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -1860,7 +1860,7 @@
     },
     {
       "path": "tests/integration/stream-inspection-public-author/consumer.mts",
-      "sha256": "02227d955901b365ea76818f12616ce59a3b81bc3eb9379ccb704bb99cde4713",
+      "sha256": "4f0aa47e04102f721158f4588bd55af8c30195616d43ad0403673c0c072ad1da",
       "classification": "current",
       "group": "stream-inspection",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -1869,7 +1869,7 @@
     },
     {
       "path": "tests/plugins/qualified-current-release/current-column.mts",
-      "sha256": "c74ed7b2dd94ca0bbd236db5f7a2f843f082313aa673fa69abf4ca99a8c13f3a",
+      "sha256": "f80551a0f8f2338a6179ea790c423f9254fc6545072dcb70105695a3fde0ee4f",
       "classification": "current",
       "group": "column-public",
       "reason": "Maintained actual public consumer; strict same-package declarations and emitted runtime, not historical exclusion.",
@@ -1878,7 +1878,7 @@
     },
     {
       "path": "tests/plugins/qualified-current-release/du-leaf.mts",
-      "sha256": "c141a7c1877d033b6e38b4251eab67e807c56307d16cd665b015f6e73d12ea0f",
+      "sha256": "cb07d475ce80eaef07ed542dc6b6bbd58ffd247441c102f480d01e4091bc47c9",
       "classification": "current",
       "group": "du-leaf",
       "reason": "maintained internal DU leaf declarations, VFS execution and limits; not a public export/default acceptance",
@@ -1887,7 +1887,7 @@
     },
     {
       "path": "tests/plugins/stream-five-fixture-migration/public-options.mts",
-      "sha256": "08ed67a1861bf424c2354e5a0dc3a12727245d90d7b34c898f853211e1ea58eb",
+      "sha256": "803de548144804f914db0269bc7382b958e73115a53dff55b49d0ee3cc8f39a3",
       "classification": "current",
       "group": "stream-five",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -1904,7 +1904,7 @@
     },
     {
       "path": "tests/shell-stress/env-split-validity/public-types.mts",
-      "sha256": "1e3363f9dd73614f3b5b3b31eac4341f7d72a6f203da82c0700256e62b3793dc",
+      "sha256": "374bc928fcf2f79025ccd906eed13f26e92a0fc39170ec2f054c2a48298f0582",
       "classification": "current",
       "group": "env-split-public-types",
       "reason": "Maintained current declaration-only proof; run-v2 invokes tsc, not this fixture as runtime. No runtime acceptance inferred.",
@@ -1921,7 +1921,7 @@
     },
     {
       "path": "tests/stress/regex-execution/production-continuation-review/package-consumer.mts",
-      "sha256": "f885b55a6a280729b109084ae36885167135f3e753052f98aa01b4f206dd39cc",
+      "sha256": "2d219786395cd6e1f0d9fa95e632ed5a7cab64a2dcf4d640d5545344eb0c764c",
       "classification": "current",
       "group": "regex-production-continuation",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -1930,7 +1930,7 @@
     },
     {
       "path": "tests/stress/regex-execution/production-review/package-consumer.mts",
-      "sha256": "b2d369407771c8f6760adff58fa2eff193879f1932c545870831a7d19fd84675",
+      "sha256": "6a967fbb3d1e422e8b971dd8f037378d3e90cb3ed0877f3f5f770a7257396003",
       "classification": "current",
       "group": "regex-production",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",

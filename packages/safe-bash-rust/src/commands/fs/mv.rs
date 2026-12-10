@@ -1,5 +1,465 @@
 use super::*;
 
+use crate::vfs::fuse::{
+    FuseAncestorBinding, FuseAtomicCondition, FuseAtomicObservation, FuseInode, FuseMkdirOptions,
+};
+
+struct MoveNode {
+    parent: Option<usize>,
+    name: Vec<u8>,
+    source: FuseEntry,
+    link: Option<Vec<u8>>,
+    destination: Option<FuseEntry>,
+}
+
+// The source and destination walks keep all directories and entries alive until
+// the last conditional removal. A name is always interpreted at its held parent.
+fn move_binding(
+    tree: &[MoveNode],
+    index: usize,
+    root: &FusePublicationTarget<'_>,
+    destination: bool,
+) -> (FuseInode, Vec<u8>, Vec<FuseAncestorBinding>) {
+    let mut ancestors = Vec::new();
+    let mut child = index;
+    while let Some(parent) = tree[child].parent {
+        let directory = &tree[parent];
+        let entry = if destination {
+            directory.destination.as_ref().unwrap()
+        } else {
+            &directory.source
+        };
+        let (ino, name) = if let Some(grandparent) = directory.parent {
+            let gp = &tree[grandparent];
+            (
+                if destination {
+                    gp.destination.as_ref().unwrap().ino
+                } else {
+                    gp.source.ino
+                },
+                directory.name.clone(),
+            )
+        } else {
+            (root.parent, root.name.clone())
+        };
+        ancestors.push(FuseAncestorBinding {
+            parent: ino,
+            name,
+            ino: entry.ino,
+        });
+        child = parent;
+    }
+    ancestors.reverse();
+    let mut chain = root.ancestors.clone();
+    chain.extend(ancestors);
+    match tree[index].parent {
+        Some(parent) => (
+            if destination {
+                tree[parent].destination.as_ref().unwrap().ino
+            } else {
+                tree[parent].source.ino
+            },
+            tree[index].name.clone(),
+            chain,
+        ),
+        None => (root.parent, root.name.clone(), chain),
+    }
+}
+
+fn observe_move_binding(
+    fs: &dyn FuseFileSystem,
+    entry: &FuseEntryBinding,
+    ancestors: &[FuseAncestorBinding],
+    local_ancestors: &mut Vec<FuseAncestorBinding>,
+) -> Result<Vec<FuseAtomicObservation>, String> {
+    let mut observations = vec![fs.observe(FuseAtomicCondition::Entry(entry))?];
+    for ancestor in ancestors {
+        match fs.observe(FuseAtomicCondition::Ancestor(ancestor)) {
+            Ok(observation) => observations.push(observation),
+            // Mount routing validates immutable mount boundaries on the operation
+            // itself. A mutable cross-storage ancestor must have an observation.
+            Err(error) if error.starts_with("EXDEV:") => local_ancestors.push(ancestor.clone()),
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(observations)
+}
+
+fn move_across_devices(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    src: &str,
+    dst: &str,
+    from: &FusePublicationTarget<'_>,
+    to: &FusePublicationTarget<'_>,
+    existing: Option<&FuseEntry>,
+) -> Result<(), String> {
+    let controls = FuseOptions {
+        cancel: Some(&budget.cancel_token),
+        ..Default::default()
+    };
+    let source = from.entry.as_ref().ok_or("ENOENT: move source is absent")?;
+    let owner = fs.getattr(to.parent, None, &controls)?;
+    if !owner.atomic_publication
+        || !fs
+            .getattr(from.parent, None, &controls)?
+            .conditional_removal
+    {
+        return Err(format!(
+            "ENOTSUP: cross-device move requires conditional publication and removal '{src}' -> '{dst}'"
+        ));
+    }
+    let directory = source.stat.metadata.kind == VfsEntryKind::Directory;
+    if let Some(existing) = existing {
+        match fs.same_inode(source.ino, existing.ino, &controls)? {
+            Some(false) => (),
+            Some(true) => {
+                return Err(format!(
+                    "EINVAL: source and destination are the same '{dst}'"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "ENOTSUP: cross-device destination identity unavailable '{dst}'"
+                ));
+            }
+        }
+        if directory != (existing.stat.metadata.kind == VfsEntryKind::Directory) {
+            return Err(format!(
+                "{} '{dst}'",
+                if directory {
+                    "ENOTDIR: not a directory"
+                } else {
+                    "EISDIR: illegal operation on a directory"
+                }
+            ));
+        }
+        expected_revision(Some(existing))?;
+    }
+    let listing = |entry: &FuseEntry| {
+        let mut options = budget.fuse_path_options(".")?;
+        options.root = Some(entry.ino);
+        read_fuse_directory(
+            fs,
+            b".",
+            &FuseReadDirectoryOptions {
+                resolution: options,
+                max_entries: Some(budget.limits.max_memory_bytes / std::mem::size_of::<MoveNode>()),
+                max_bytes: Some(budget.limits.max_memory_bytes),
+            },
+        )
+    };
+    if directory {
+        for ancestor in
+            std::iter::once(to.parent).chain(to.ancestors.iter().map(|binding| binding.parent))
+        {
+            match fs.same_inode(source.ino, ancestor, &controls)? {
+                Some(false) => (),
+                Some(true) => {
+                    return Err(format!(
+                        "EINVAL: cannot move a directory into itself '{dst}'"
+                    ));
+                }
+                None => {
+                    return Err(format!(
+                        "ENOTSUP: destination ancestry lacks native identity '{dst}'"
+                    ));
+                }
+            }
+        }
+        if let Some(existing) = existing
+            && !listing(existing)?.is_empty()
+        {
+            return Err(format!("ENOTEMPTY: directory not empty '{dst}'"));
+        }
+    }
+
+    let mut refs = Vec::new();
+    let result = (|| {
+        let mut tree: Vec<MoveNode> = Vec::new();
+        let mut pending: Vec<(Option<usize>, Vec<u8>, usize)> = vec![(None, Vec::new(), 0)];
+        let mut retained_bytes = std::mem::size_of::<MoveNode>();
+        while let Some((parent, name, depth)) = pending.pop() {
+            let entry = if let Some(p) = parent {
+                budget.tick_fs_op()?;
+                let entry = fs.lookup(tree[p].source.ino, &name, &controls)?;
+                refs.push(entry.ino);
+                entry
+            } else {
+                source.clone()
+            };
+            expected_revision(Some(&entry))?;
+            let mut link = None;
+            match entry.stat.metadata.kind {
+                VfsEntryKind::Directory => {
+                    if !entry.stat.conditional_removal {
+                        return Err(format!(
+                            "ENOTSUP: conditional child removal unavailable '{src}'"
+                        ));
+                    }
+                    let mut children = listing(&entry)?;
+                    children.sort_by(|a, b| a.name.cmp(&b.name));
+                    for child in children.into_iter().rev() {
+                        if depth >= budget.limits.max_pathname_components {
+                            return Err(format!("ENAMETOOLONG: move source is too deep '{src}'"));
+                        }
+                        retained_bytes = retained_bytes
+                            .saturating_add(std::mem::size_of::<MoveNode>())
+                            .saturating_add(child.name.len());
+                        if retained_bytes > budget.limits.max_memory_bytes {
+                            return Err("EFBIG: move tree exceeds memory limit".into());
+                        }
+                        pending.push((Some(tree.len()), child.name, depth + 1));
+                    }
+                }
+                VfsEntryKind::File
+                    if entry.stat.metadata.size > budget.limits.max_input_bytes as u64 =>
+                {
+                    return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxInputBytes",
+                        budget.limits.max_input_bytes,
+                    )));
+                }
+                VfsEntryKind::File => (),
+                VfsEntryKind::Symlink => {
+                    budget.tick_fs_op()?;
+                    let bytes = fs.readlink(entry.ino, &controls)?;
+                    retained_bytes = retained_bytes.saturating_add(bytes.len());
+                    if retained_bytes > budget.limits.max_memory_bytes {
+                        return Err("EFBIG: move tree exceeds memory limit".into());
+                    }
+                    link = Some(bytes);
+                }
+                _ => {
+                    return Err(format!(
+                        "ENOTSUP: unsupported cross-device move source '{src}'"
+                    ));
+                }
+            }
+            tree.push(MoveNode {
+                parent,
+                name,
+                source: entry,
+                link,
+                destination: None,
+            });
+        }
+
+        for index in 0..tree.len() {
+            let node = &tree[index];
+            let (sp, sn, sa) = move_binding(&tree, index, from, false);
+            let (dp, dn, mut da) = move_binding(&tree, index, to, true);
+            let sb = FuseEntryBinding {
+                parent: sp,
+                name: sn,
+                expected: expected_revision(Some(&node.source))?,
+            };
+            let observations = observe_move_binding(fs, &sb, &sa, &mut da)?;
+            let mutation = FuseMutationOptions {
+                operation: controls.clone(),
+                ancestors: &da,
+                observations: &observations,
+                ..Default::default()
+            };
+            let previous = if index == 0 { existing } else { None };
+            let parent_attr = fs.getattr(dp, None, &controls)?;
+            budget.tick_fs_op()?;
+            let published = if node.source.stat.metadata.kind == VfsEntryKind::Directory {
+                if let Some(previous) = previous {
+                    let binding = FuseEntryBinding {
+                        parent: dp,
+                        name: dn,
+                        expected: expected_revision(Some(previous))?,
+                    };
+                    fs.check_entries(&FuseMutationOptions {
+                        entries: std::slice::from_ref(&binding),
+                        ..mutation
+                    })?;
+                    tree[index].destination = Some(previous.clone());
+                    continue;
+                }
+                run_fuse_future(fs.mkdir(
+                    dp,
+                    &dn,
+                    parent_attr.permissions.then_some(0o700),
+                    &FuseMkdirOptions {
+                        expected: FuseExpected::Absent,
+                        mutation,
+                        ..Default::default()
+                    },
+                ))?
+                .entry
+            } else {
+                if !parent_attr.atomic_publication {
+                    return Err(format!(
+                        "ENOTSUP: conditional publication unavailable '{dst}'"
+                    ));
+                }
+                let publication = FusePublicationOptions {
+                    mutation,
+                    expected: expected_revision(previous)?,
+                    max_bytes: Some(budget.limits.max_input_bytes as u64),
+                    mode: parent_attr
+                        .permissions
+                        .then_some(node.source.stat.metadata.mode & 0o7777),
+                    atime_ns: node.source.stat.atime_ns,
+                    mtime_ns: node.source.stat.mtime_ns,
+                    ..Default::default()
+                };
+                if let Some(link) = &node.link {
+                    run_fuse_future(fs.publish_symlink(dp, &dn, link, &publication))?
+                } else {
+                    let bytes = super::cp::open_copy_source(fs, &node.source, budget)?;
+                    run_fuse_future(fs.publish(dp, &dn, bytes, &publication))?.entry
+                }
+            };
+            refs.push(published.ino);
+            tree[index].destination = Some(published);
+        }
+
+        for index in (0..tree.len()).rev() {
+            let node = &tree[index];
+            if node.source.stat.metadata.kind != VfsEntryKind::Directory {
+                continue;
+            }
+            let published = node.destination.as_ref().unwrap();
+            let (parent, name, mut ancestors) = move_binding(&tree, index, to, true);
+            ancestors.push(FuseAncestorBinding {
+                parent,
+                name,
+                ino: published.ino,
+            });
+            budget.tick_fs_op()?;
+            let attr = run_fuse_future(
+                fs.setattr(
+                    published.ino,
+                    &FuseAttributes {
+                        mode: published
+                            .stat
+                            .permissions
+                            .then_some(node.source.stat.metadata.mode & 0o7777),
+                        atime_ns: node.source.stat.atime_ns,
+                        mtime_ns: node.source.stat.mtime_ns,
+                        ..Default::default()
+                    },
+                    None,
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: controls.clone(),
+                            ancestors: &ancestors,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                ),
+            )?;
+            tree[index].destination.as_mut().unwrap().stat = attr;
+        }
+        // Check the full source snapshot before any source binding is destroyed.
+        for (index, node) in tree.iter().enumerate() {
+            let (parent, name, ancestors) = move_binding(&tree, index, from, false);
+            let binding = FuseEntryBinding {
+                parent,
+                name,
+                expected: expected_revision(Some(&node.source))?,
+            };
+            budget.tick_fs_op()?;
+            fs.check_entries(&FuseMutationOptions {
+                operation: controls.clone(),
+                entries: std::slice::from_ref(&binding),
+                ancestors: &ancestors,
+                ..Default::default()
+            })?;
+        }
+
+        for index in (0..tree.len()).rev() {
+            let node = &tree[index];
+            let (sp, sn, mut sa) = move_binding(&tree, index, from, false);
+            let (dp, dn, da) = move_binding(&tree, index, to, true);
+            let dest = FuseEntryBinding {
+                parent: dp,
+                name: dn,
+                expected: expected_revision(node.destination.as_ref())?,
+            };
+            let observations = observe_move_binding(fs, &dest, &da, &mut sa)?;
+            let parent_index = node.parent;
+            let mut entries = Vec::new();
+            if let Some(p) = parent_index {
+                let (parent, name, _) = move_binding(&tree, p, from, false);
+                entries.push(FuseEntryBinding {
+                    parent,
+                    name,
+                    expected: expected_revision(Some(&tree[p].source))?,
+                });
+            }
+            let mut aliases = Vec::new();
+            if node
+                .source
+                .stat
+                .metadata
+                .nlink
+                .is_some_and(|count| count > 1)
+                && node.source.stat.metadata.kind != VfsEntryKind::Directory
+            {
+                for (i, other) in tree[..index].iter().enumerate() {
+                    if other.source.stat.revision == node.source.stat.revision
+                        && fs.same_inode(node.source.ino, other.source.ino, &controls)?
+                            == Some(true)
+                    {
+                        aliases.push(i);
+                    }
+                }
+            }
+            let removal = FuseRemoveOptions {
+                expected: expected_revision(Some(&node.source))?,
+                return_receipt: parent_index.is_some() || !aliases.is_empty(),
+                mutation: FuseMutationOptions {
+                    operation: controls.clone(),
+                    entries: &entries,
+                    ancestors: &sa,
+                    observations: &observations,
+                },
+            };
+            budget.tick_fs_op()?;
+            let receipt = if node.source.stat.metadata.kind == VfsEntryKind::Directory {
+                run_fuse_future(fs.rmdir(sp, &sn, &removal))?
+            } else {
+                run_fuse_future(fs.unlink(sp, &sn, &removal))?
+            };
+            if removal.return_receipt {
+                let receipt = receipt
+                    .ok_or("EIO: move source removal did not return the requested receipt")?;
+                if !aliases.is_empty()
+                    && (receipt.entry.revision.is_none()
+                        || receipt.entry.revision == node.source.stat.revision
+                        || receipt.entry.metadata.nlink
+                            != node
+                                .source
+                                .stat
+                                .metadata
+                                .nlink
+                                .and_then(|n| n.checked_sub(1))
+                        || receipt.entry.metadata.size != node.source.stat.metadata.size
+                        || receipt.entry.mtime_ns != node.source.stat.mtime_ns
+                        || receipt.entry.metadata.mode != node.source.stat.metadata.mode)
+                {
+                    return Err("EIO: invalid hardlink removal receipt".into());
+                }
+                for alias in aliases {
+                    tree[alias].source.stat = receipt.entry.clone();
+                }
+                if let Some(p) = parent_index {
+                    tree[p].source.stat = receipt.parent;
+                }
+            }
+        }
+        Ok(())
+    })();
+    refs.into_iter().rev().fold(result, |result, ino| {
+        combine_cleanup(result, fs.forget(ino, 1))
+    })
+}
+
 fn admit_rename(
     fs: &dyn FuseFileSystem,
     path: &str,

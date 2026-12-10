@@ -1,6 +1,7 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -25,8 +26,8 @@ for (const operation of cancellableOperations) test(`retained output ${operation
   const reasons = [false, 0, "", null];
   const outcomes: unknown[] = [];
   for (const reason of reasons) {
-    const fs = createMemoryFileSystem();
-    const context = { fs: fs.fuse!, signal: new AbortController().signal };
+    const fs = createMemoryFuseFileSystem();
+    const context = { fs: fs, signal: new AbortController().signal };
     const canonical = await openCommandFile(context, "/canonical", { flag: "w" });
     const target = await openFileOutput(context, "/out", { flag: "w" });
     assert.ok(target.descriptor);
@@ -53,22 +54,22 @@ const operations: { name: string; invoke(descriptor: CommandFileDescriptor): Pro
 
 for (const closing of ["finish", "registered cleanup"]) for (const operation of operations) {
   test(`retained output closes exposed ${operation.name} admission during ${closing}, without cancelling admitted sink bytes`, async () => {
-    const backing = createMemoryFileSystem();
+    const backing = createMemoryFuseFileSystem();
     const entered = deferred(), release = deferred();
     const cleanups: InvocationCleanup[] = [];
     let closes = 0, calls = 0, charged = 0;
     const requests: number[] = [];
-    const fs: NonNullable<typeof backing.fuse> = {
-      ...backing.fuse!,
+    const fs: typeof backing = {
+      ...backing,
       async write(ino, fh, position, bytes, forwarded) {
         assert.ok(cleanups.length > 0);
         calls++;
         requests.push(bytes.length);
         if (calls === 1) { entered.resolve(); await release.promise; }
-        assert.ok(backing.fuse!.write);
-        return backing.fuse!.write(ino, fh, position, calls === 1 ? bytes.subarray(0, Math.max(1, bytes.length - 1)) : bytes, forwarded);
+        assert.ok(backing.write);
+        return backing.write(ino, fh, position, calls === 1 ? bytes.subarray(0, Math.max(1, bytes.length - 1)) : bytes, forwarded);
       },
-      async release(ino, fh) { closes++; await backing.fuse!.release(ino, fh); },
+      async release(ino, fh) { closes++; await backing.release(ino, fh); },
     };
     const context = {
       fs, signal: new AbortController().signal,
@@ -98,7 +99,7 @@ for (const closing of ["finish", "registered cleanup"]) for (const operation of 
       const outcome = await late;
       assert.equal(outcome.rejected, true, `Exposed descriptor ${operation.name} was admitted after ${closing}`);
       assert.ok(outcome.reason instanceof FsError && outcome.reason.code === "EBADF");
-      assert.deepEqual(await backing.readFile("/out"), input);
+      assert.deepEqual(await readFuseFile(backing, "/out"), input);
       assert.equal(charged, input.length);
       assert.ok(requests.every(length => length <= 65536));
       assert.equal(calls, 2);

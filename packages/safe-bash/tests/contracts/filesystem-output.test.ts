@@ -1,7 +1,8 @@
+import { createDeviceFuseFileSystem, createMountFuseFileSystem, readFuseFile, scopeFuseFileSystem, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, createReadOnlyFileSystem, withFileSystemQuota, FileSystemQuotaError, type FuseFileSystem } from "poe-code/safe-fs";
-import { createDeviceFuseFileSystem, createMountFuseFileSystem, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, createQuotaFuseFileSystem, FileSystemQuotaError, type FuseFileSystem } from "poe-code/safe-fs";
+
 import { FsError, type InvocationCleanup } from "../../src/contracts/index.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
 
@@ -12,8 +13,8 @@ function deferred() {
 }
 
 function filesystem(hooks: (native: FuseFileSystem) => Partial<FuseFileSystem>) {
-  const backing = createMemoryFileSystem();
-  const native = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const native = backing;
   const overrides = hooks(native);
   const fs = new Proxy(native, { get(target, key) {
     if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
@@ -108,7 +109,7 @@ test("concurrent native sink writes preserve invocation order", async () => {
   const target = await openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag: "w" });
   await Promise.all([target.sink.write(Uint8Array.of(1)), target.sink.write(Uint8Array.of(2))]);
   await target.finish();
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1, 2));
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1, 2));
 });
 
 for (const flag of ["w", "a", "wx"] as const) test(`native ${flag} creation forwards initial mode with cleanup enrolled first`, async () => {
@@ -123,8 +124,8 @@ for (const flag of ["w", "a", "wx"] as const) test(`native ${flag} creation forw
   await target.sink.write(Uint8Array.of(0, 255, 1));
   await target.finish();
   await cleanup!();
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(0, 255, 1));
-  assert.equal((await backing.stat("/out")).mode & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(0, 255, 1));
+  assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o600);
 });
 
 test("exclusive collisions preserve bytes and mode without probing target write access", async () => {
@@ -132,16 +133,16 @@ test("exclusive collisions preserve bytes and mode without probing target write 
     if (ino !== native.root) assert.notEqual(mask & 2, 2, "exclusive collision must not require target write access");
     await native.access(ino, mask, options);
   } }));
-  await backing.writeFile("/out", Uint8Array.of(7, 8), { mode: 0o444 });
+  await writeFuseFile(backing, "/out", Uint8Array.of(7, 8), { mode: 0o444 });
   await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag: "wx", mode: 0o600 }), { code: "EEXIST" });
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(7, 8));
-  assert.equal((await backing.stat("/out")).mode & 0o777, 0o444);
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(7, 8));
+  assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o444);
 });
 
 for (const flag of ["w", "a", "wx"] as const) test(`missing native create refuses ${flag} before mutation`, async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   let mutations = 0;
-  const fs = new Proxy(backing.fuse!, { get(target, key) {
+  const fs = new Proxy(backing, { get(target, key) {
     if (key === "create") return undefined;
     if (key === "write" || key === "append" || key === "setattr") return () => { mutations++; assert.fail("unavailable creation"); };
     const member: unknown = Reflect.get(target, key, target);
@@ -149,15 +150,15 @@ for (const flag of ["w", "a", "wx"] as const) test(`missing native create refuse
   } });
   await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag }), { code: "ENOTSUP" });
   assert.equal(mutations, 0);
-  await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
 });
 
 for (const flag of ["w", "a", "wx"] as const) for (const existing of [false, true]) test(`missing native ${flag === "a" ? "append" : "write"} refuses ${flag} before acquisition, existing ${existing}`, async () => {
-  const backing = createMemoryFileSystem();
-  if (existing) await backing.writeFile("/out", Uint8Array.of(7, 8), { mode: 0o640 });
+  const backing = createMemoryFuseFileSystem();
+  if (existing) await writeFuseFile(backing, "/out", Uint8Array.of(7, 8), { mode: 0o640 });
   let attempts = 0;
   const missing = flag === "a" ? "append" : "write";
-  const fs = new Proxy(backing.fuse!, { get(target, key) {
+  const fs = new Proxy(backing, { get(target, key) {
     if (key === missing) return undefined;
     if (["create", "open", "write", "append", "setattr"].includes(String(key))) return () => { attempts++; assert.fail("unsupported output acquired or mutated a file"); };
     const member: unknown = Reflect.get(target, key, target);
@@ -166,9 +167,9 @@ for (const flag of ["w", "a", "wx"] as const) for (const existing of [false, tru
   await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag }), { code: "ENOTSUP" });
   assert.equal(attempts, 0);
   if (existing) {
-    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(7, 8));
-    assert.equal((await backing.stat("/out")).mode & 0o777, 0o640);
-  } else await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(7, 8));
+    assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o640);
+  } else await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
 });
 
 test("exclusive ENOTSUP never retries creation", async () => {
@@ -199,29 +200,29 @@ test("exclusive output charges counted budget before payload consumption", async
 });
 
 test("exclusive native output keeps quota enforcement", async () => {
-  const backing = createMemoryFileSystem();
-  const fs = withFileSystemQuota(backing, { maxBytes: 2 }).fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const fs = createQuotaFuseFileSystem(backing, { maxBytes: 2 });
   const context = { fs, signal: new AbortController().signal };
   const target = await openFileOutput(context, "/out", { flag: "wx", mode: 0o600 });
   await target.sink.write(Uint8Array.of(1, 2));
   await target.finish();
-  assert.equal((await backing.stat("/out")).mode & 0o777, 0o600);
+  assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o600);
   const excessive = await openFileOutput(context, "/extra", { flag: "wx", mode: 0o600 });
   await assert.rejects(excessive.sink.write(Uint8Array.of(3)), FileSystemQuotaError);
   await assert.rejects(excessive.finish(), FileSystemQuotaError);
   await excessive.abort(new Error("finished failed output"));
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1, 2));
-  assert.equal((await backing.stat("/extra")).size, 0);
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1, 2));
+  assert.equal((await statFusePath(backing, "/extra")).size, 0n);
 });
 
 for (const wrapper of ["device", "mount", "scoped"] as const) for (const flag of ["w", "a", "wx"] as const) for (const existing of [false, true]) {
   test(`${wrapper} rejects missing ${flag === "a" ? "append" : "write"} at selected native core before mutation, existing ${existing}`, async () => {
-    const backing = createMemoryFileSystem();
-    if (existing) await backing.writeFile("/out", Uint8Array.of(7, 8));
+    const backing = createMemoryFuseFileSystem();
+    if (existing) await writeFuseFile(backing, "/out", Uint8Array.of(7, 8));
     let acquired = 0;
-    const native = { ...backing.fuse!,
-      async open(...args: Parameters<FuseFileSystem["open"]>) { acquired++; return backing.fuse!.open(...args); },
-      async create(...args: Parameters<NonNullable<FuseFileSystem["create"]>>) { acquired++; return backing.fuse!.create!(...args); },
+    const native = { ...backing,
+      async open(...args: Parameters<FuseFileSystem["open"]>) { acquired++; return backing.open(...args); },
+      async create(...args: Parameters<NonNullable<FuseFileSystem["create"]>>) { acquired++; return backing.create!(...args); },
     };
     delete native[flag === "a" ? "append" : "write"];
     const fs = wrapper === "device" ? createDeviceFuseFileSystem(native)
@@ -230,29 +231,29 @@ for (const wrapper of ["device", "mount", "scoped"] as const) for (const flag of
     try {
       await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag }), { code: wrapper === "device" && existing && flag === "wx" ? "EEXIST" : "ENOTSUP" });
       assert.equal(acquired, 0);
-      if (existing) assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(7, 8));
-      else await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+      if (existing) assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(7, 8));
+      else await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
     } finally { await fs.destroy(); }
   });
 }
 
 for (const flag of ["w", "a", "wx"] as const) test(`read-only output preserves EROFS over absent backing writer for ${flag}`, async () => {
-  const backing = createMemoryFileSystem();
-  delete backing.fuse!.write;
-  delete backing.fuse!.append;
-  const fs = scopeFuseFileSystem(createReadOnlyFileSystem(backing).fuse!, () => {}, new AbortController().signal);
+  const backing = createMemoryFuseFileSystem();
+  delete backing.write;
+  delete backing.append;
+  const fs = scopeFuseFileSystem(createReadOnlyFuseFileSystem(backing), () => {}, new AbortController().signal);
   try {
     await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag }), { code: "EROFS" });
-    await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
   } finally { await fs.destroy(); }
 });
 
 for (const wrapper of ["device", "mount", "scoped"] as const) test(`${wrapper} rejects invalid requested payload operations before acquisition`, async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   let acquired = 0;
-  const native = { ...backing.fuse!,
-    async open(...args: Parameters<FuseFileSystem["open"]>) { acquired++; return backing.fuse!.open(...args); },
-    async create(...args: Parameters<NonNullable<FuseFileSystem["create"]>>) { acquired++; return backing.fuse!.create!(...args); },
+  const native = { ...backing,
+    async open(...args: Parameters<FuseFileSystem["open"]>) { acquired++; return backing.open(...args); },
+    async create(...args: Parameters<NonNullable<FuseFileSystem["create"]>>) { acquired++; return backing.create!(...args); },
   };
   const fs = wrapper === "device" ? createDeviceFuseFileSystem(native)
     : wrapper === "mount" ? createMountFuseFileSystem([{ path: "/", core: native, readOnly: false }])
@@ -261,6 +262,6 @@ for (const wrapper of ["device", "mount", "scoped"] as const) test(`${wrapper} r
     await assert.rejects(async () => fs.open(fs.root, { writeOperation: "destroy" as never }), { code: "EINVAL" });
     await assert.rejects(async () => fs.create!(fs.root, new TextEncoder().encode("out"), { flag: "w", writeOperation: "destroy" as never }), { code: "EINVAL" });
     assert.equal(acquired, 0);
-    await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
   } finally { await fs.destroy(); }
 });

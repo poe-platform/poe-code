@@ -1,6 +1,7 @@
+import { setattrFusePath, readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry, FsError } from "../../src/contracts/index.js";
 import { openFileOutput } from "../../src/contracts/filesystem-output.js";
 import { Shell } from "../../src/shell/index.js";
@@ -12,8 +13,8 @@ function deferred() {
 }
 
 for (const flag of ["w", "a"] as const) for (const chunkSize of [1, 8]) test(`native output retains one handle: ${flag}, 32 bytes/${chunkSize}`, async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   let creates = 0, writes = 0, releases = 0;
   const create = fs.create!.bind(fs), write = fs.write!.bind(fs), append = fs.append!.bind(fs), release = fs.release.bind(fs);
   fs.create = async (...args) => { creates++; return create(...args); };
@@ -31,12 +32,12 @@ for (const flag of ["w", "a"] as const) for (const chunkSize of [1, 8]) test(`na
   assert.equal(creates, 1);
   assert.equal(releases, 1);
   assert.equal(writes, 32 / chunkSize);
-  assert.deepEqual(await memory.readFile("/out"), Uint8Array.from({ length: 32 }, (_, index) => index));
+  assert.deepEqual(await readFuseFile(memory, "/out"), Uint8Array.from({ length: 32 }, (_, index) => index));
 });
 
 for (const reason of [new FsError("ENOTSUP"), undefined, null, false, 0, "", NaN]) test(`native failure never replays or changes identity: ${String(reason)}`, async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   const release = deferred(), entered = deferred();
   const write = fs.write!.bind(fs);
   let writes = 0, joined = false;
@@ -59,12 +60,12 @@ for (const reason of [new FsError("ENOTSUP"), undefined, null, false, 0, "", NaN
   await assert.rejects(target.finish(), error => Object.is(error, reason));
   assert.equal(joined, true);
   assert.equal(writes, 1);
-  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(65));
+  assert.deepEqual(await readFuseFile(memory, "/out"), Uint8Array.of(65));
 });
 
 test("native acknowledgment preserves backpressure and producer reuse", async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   const entered = deferred(), release = deferred();
   const write = fs.write!.bind(fs);
   fs.write = async (...args) => { entered.resolve(); await release.promise; return write(...args); };
@@ -79,12 +80,12 @@ test("native acknowledgment preserves backpressure and producer reuse", async ()
   await writing;
   borrowed.fill(1);
   await target.finish();
-  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(0, 255, 128));
+  assert.deepEqual(await readFuseFile(memory, "/out"), Uint8Array.of(0, 255, 128));
 });
 
 for (const chunkSize of [1, 8]) test(`Memory Shell uses no per-chunk pathname or EOF probes: 32/${chunkSize}`, async () => {
-  const memory = new MemoryFileSystem();
-  const native = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const native = memory;
   const calls = { lookup: 0, getattr: 0, seekEnd: 0, write: 0, append: 0, create: 0 };
   const fs = new Proxy(native, { get(target, key) {
     const member: unknown = Reflect.get(target, key, target);
@@ -112,30 +113,30 @@ for (const chunkSize of [1, 8]) test(`Memory Shell uses no per-chunk pathname or
     assert.equal(result.stdout, "");
     assert.equal(calls.create, 1);
   } finally { await shell.dispose(); }
-  assert.deepEqual(await memory.readFile("/out"), new Uint8Array(32).fill(65));
+  assert.deepEqual(await readFuseFile(memory, "/out"), new Uint8Array(32).fill(65));
 });
 
 for (const flag of [">", ">>"]) test(`actual Shell ${flag} descriptor pins its resource and respects external append/truncate`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encode = (text: string) => new TextEncoder().encode(text);
-  await fs.writeFile("/out", encode("seed"));
+  await writeFuseFile(fs, "/out", encode("seed"));
   const commands = new CommandRegistry([{ name: "interleave", async execute(context) {
     await context.stdout.write(encode("ab"));
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), flag === ">" ? "ab" : "seedab");
-    await fs.appendFile("/out", encode("XY"));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), flag === ">" ? "ab" : "seedab");
+    await writeFuseFile(fs, "/out", encode("XY"), {flag:'a'});
     await context.stdout.write(encode("c"));
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), flag === ">" ? "abcY" : "seedabXYc");
-    await fs.truncate("/out", 1);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), flag === ">" ? "abcY" : "seedabXYc");
+    await setattrFusePath(fs, "/out", { size: 1n });
     await context.stdout.write(encode("d"));
-    assert.deepEqual(await fs.readFile("/out"), flag === ">" ? Uint8Array.of(97, 0, 0, 100) : encode("sd"));
-    await fs.rename("/out", "/old");
-    await fs.writeFile("/out", encode("replacement"));
+    assert.deepEqual(await readFuseFile(fs, "/out"), flag === ">" ? Uint8Array.of(97, 0, 0, 100) : encode("sd"));
+    await renameFusePath(fs, "/out", "/old");
+    await writeFuseFile(fs, "/out", encode("replacement"));
     await context.stdout.write(encode("e"));
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "replacement");
-    assert.deepEqual(await fs.readFile("/old"), flag === ">" ? Uint8Array.of(97, 0, 0, 100, 101) : encode("sde"));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "replacement");
+    assert.deepEqual(await readFuseFile(fs, "/old"), flag === ">" ? Uint8Array.of(97, 0, 0, 100, 101) : encode("sde"));
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   try {
     const result = await shell.exec(`interleave ${flag} /out`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -144,20 +145,20 @@ for (const flag of [">", ">>"]) test(`actual Shell ${flag} descriptor pins its r
 });
 
 test("actual Shell descriptor duplicates share offsets while nested opens retain independent offsets", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/out", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", new Uint8Array());
   const commands = new CommandRegistry([{ name: "put", async execute(context) { await context.stdout.write(new TextEncoder().encode(context.args[0])); return { exitCode: 0 }; } }]);
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   try {
     const result = await shell.exec("{ put abc >&3; put XY > /out; put Z >&4; } 3> /out 4>&3");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(88, 89, 0, 90));
+    assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(88, 89, 0, 90));
   } finally { await shell.dispose(); }
 });
 
 
 for (const reason of [new FsError("EPIPE"), false, 0]) test(`native writer failure closes downstream capability: ${String(reason)}`, async () => {
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   fs.write = async () => { throw reason; };
   const target = await openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag: "w" });
   await assert.rejects(target.sink.write(Uint8Array.of(65)), error => error === reason);

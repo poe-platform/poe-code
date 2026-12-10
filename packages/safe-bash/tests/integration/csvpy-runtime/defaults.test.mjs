@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {test as it} from "node:test";
 import assert from "node:assert/strict";
 import {Shell} from "../../../src/shell/index.js";
-import {MemoryFileSystem} from "../../../src/fs/memory/index.js";
+import {createMemoryFuseFileSystem} from "../../../src/fs/memory/index.js";
 import {csvkitCommands} from "../../../src/commands/csvkit/index.js";
 
 it("provides a real persistent Python console and Agate table by default", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/résumé.csv", new TextEncoder().encode("id,name,score,city\n1,alice,95,nyc\n2,bob,82,sf\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/résumé.csv", new TextEncoder().encode("id,name,score,city\n1,alice,95,nyc\n2,bob,82,sf\n"));
   const shell = new Shell({fs}).use(csvkitCommands());
   try {
     const result = await shell.exec("csvpy --agate /résumé.csv", {stdin: 'import agate\nprint(isinstance(table, agate.Table))\nprint(table.aggregate(agate.Mean("score")))\nprint(table.where(lambda row: row["score"] > 90).rows[0]["name"])\n'});
@@ -23,8 +24,8 @@ for (const [option, expression, expected] of [
   ['', 'print(next(reader)); print(next(reader)); print(reader.dialect.delimiter, reader.dialect.quotechar, reader.dialect.quoting)', "['name', 'score']"],
   ['--dict', 'print(next(reader))', "{'name': 'alice', 'score': '95'}"]
 ]) it(`provides the default csvpy ${option || 'reader'} console`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/data.csv', new TextEncoder().encode('name,score\nalice,95\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/data.csv', new TextEncoder().encode('name,score\nalice,95\n'));
   const shell = new Shell({fs}).use(csvkitCommands());
   try {
     const result = await shell.exec(`csvpy ${option} /data.csv`, {stdin: expression + '\n'});
@@ -36,8 +37,8 @@ for (const [option, expression, expected] of [
 });
 
 it('enforces the default interpreter work budget', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/data.csv', new TextEncoder().encode('name\nalice\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/data.csv', new TextEncoder().encode('name\nalice\n'));
   const shell = new Shell({fs}).use(csvkitCommands({limits: {maxInterpreterWork: 1}}));
   try {
     const result = await shell.exec('csvpy --agate /data.csv');
@@ -48,8 +49,8 @@ it('enforces the default interpreter work budget', async () => {
 });
 
 it('cancels a running Python loop and retires its worker', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/data.csv', new TextEncoder().encode('name\nalice\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/data.csv', new TextEncoder().encode('name\nalice\n'));
   const shell = new Shell({fs}).use(csvkitCommands());
   const controller = new AbortController();
   const reason = new Error('cancel running Python');

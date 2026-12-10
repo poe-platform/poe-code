@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // Explicit source-only suite: XAN is not publicly exported or registered by default.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Shell } from '../../src/shell/index.ts';
-import { createMemoryFileSystem } from '../../src/fs/memory/index.ts';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.ts';
 import { xanCommands } from '../../src/commands/xan/index.ts';
 async function run(options, data = 'name,n\nAda,1\nGrace,2\n') {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/data', new TextEncoder().encode(data));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/data', new TextEncoder().encode(data));
   const shell = new Shell({fs, cwd:'/'}).use(xanCommands());
   try { return await shell.exec(`xan slice ${options} data`); }
   finally { await shell.dispose(); }
@@ -44,8 +45,8 @@ test('no-header raw mode never parses the CSV payload', async () => {
   assert.equal(result.stdout, 'a"b,c');
 });
 test('raw mode enforces its invocation output budget', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/data', new TextEncoder().encode('x'.repeat(100)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/data', new TextEncoder().encode('x'.repeat(100)));
   const shell = new Shell({fs,cwd:'/'}).use(xanCommands({limits:{maxOutputBytes:10}}));
   try {
     const result = await shell.exec('xan slice -n --raw -B0 --end-byte=100 data');
@@ -54,14 +55,13 @@ test('raw mode enforces its invocation output budget', async () => {
   } finally { await shell.dispose(); }
 });
 test('byte slicing works across one-byte producer chunks and closes streams', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const data = new TextEncoder().encode('name,n\nAda,1\nGrace,2\n');
-  await fs.writeFile('/data', data);
+  await writeFuseFile(fs, '/data', data);
   let closed = 0;
-  fs.readStream = () => (async function* () {
-    try { for (const byte of data) yield new Uint8Array([byte]); }
-    finally { closed++; }
-  })();
+  const read = fs.read.bind(fs), release = fs.release.bind(fs);
+  fs.read = (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, 1), options);
+  fs.release = async (...args) => { await release(...args); closed++; };
   const shell = new Shell({fs,cwd:'/'}).use(xanCommands());
   try {
     const result = await shell.exec('xan slice --raw -B7 --end-byte=14 data');

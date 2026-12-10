@@ -255,8 +255,10 @@ pub(super) fn decode(bytes: &[u8], limit: usize) -> Result<Raster, &'static str>
 
 #[cfg(test)]
 mod tests {
+    use crate::vfs::fuse_runtime as fuse_io;
+
     use super::*;
-    use crate::vfs::{MemoryVfs, SafeBashFs};
+    use crate::vfs::{MemoryVfs};
 
     // Pillow/libwebp controls, independently decoded with libwebp:
     // lossy: every pixel [231, 39, 81, 255]; lossless: [230, 40, 80, 255].
@@ -283,13 +285,13 @@ mod tests {
     }
 
     fn rejects_without_publication(bytes: &[u8]) {
-        let fs = MemoryVfs::new();
-        fs.write_file("/source.webp", bytes).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.webp", bytes, &Default::default())).unwrap();
         assert_ne!(convert(&fs).exit_code, 0, "input: {bytes:?}");
-        assert!(fs.read_file("/result.png").is_err());
-        fs.write_file("/result.png", b"existing image").unwrap();
+        assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/result.png", &Default::default())).is_err());
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/result.png", b"existing image", &Default::default())).unwrap();
         assert_ne!(convert(&fs).exit_code, 0, "input: {bytes:?}");
-        assert_eq!(fs.read_file("/result.png").unwrap(), b"existing image");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/result.png", &Default::default())).unwrap(), b"existing image");
     }
 
     #[test]
@@ -300,10 +302,10 @@ mod tests {
 
     #[test]
     fn webp_lossless_matches_independent_pixels() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/source.webp", LOSSLESS).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.webp", LOSSLESS, &Default::default())).unwrap();
         assert_eq!(convert(&fs).exit_code, 0);
-        let im = Raster::decode(&fs.read_file("/result.png").unwrap(), 4096).unwrap();
+        let im = Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/result.png", &Default::default())).unwrap(), 4096).unwrap();
         assert_eq!((im.width, im.height), (8, 6));
         assert_eq!(im.pixels, vec![[230, 40, 80, 255]; 48]);
     }

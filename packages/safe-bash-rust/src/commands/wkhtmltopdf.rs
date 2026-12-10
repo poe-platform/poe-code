@@ -120,7 +120,7 @@ pub(super) fn wkhtmltopdf(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
     batch_job: bool,
 ) -> BuiltinOutcome {
     let mut read_jobs = false;
@@ -453,7 +453,7 @@ pub(super) fn wkhtmltopdf(
         };
     }
     if read_jobs && !batch_job {
-        return run_batch(args, stdin, cwd, fs);
+        return run_batch(args, stdin, cwd, fs, budget);
     }
     if pos_args.len() < 2 {
         return err_out(
@@ -488,22 +488,53 @@ pub(super) fn wkhtmltopdf(
     doc.page_h = ph;
     doc.title = title_opt.clone().unwrap_or_default();
     let out_arg = pos_args.pop().unwrap().path;
-    let output_version = if out_arg == "-" {None} else {
-        match fs.observe_publication(&resolve_posix_path(cwd,out_arg),fs.generation(),crate::vfs::PublicationMode::Write) {
-            Ok(stamp)=>Some(stamp),Err(e)=>return err_out(&format!("wkhtmltopdf: {e}\n"),1)
+    use crate::vfs::fuse::{FuseAtomicCondition, FuseMutationOptions, FusePublicationOptions};
+    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+    let mut output_target = if out_arg == "-" { None } else {
+        let path = crate::vfs::path::absolute_operand(cwd, out_arg);
+        let target = budget.fuse_path_options(&path).and_then(|mut resolution| {
+            resolution.follow_final = false;
+            resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)
+        });
+        match target {
+            Ok(target) if target.entry.as_ref().is_none_or(|entry| entry.stat.metadata.kind == crate::vfs::VfsEntryKind::File) => Some(target),
+            Ok(_) => return err_out("wkhtmltopdf: output must be a regular file\n", 1),
+            Err(error) => return err_out(&format!("wkhtmltopdf: {error}\n"), 1),
         }
     };
+    let mut input_files = Vec::new();
+    let mut observations = Vec::new();
     for source in &mut pos_args {
         let src = source.path;
         let raw_html = if src == "-" {
             Some(stdin.to_owned())
         } else {
-            fs.read_file(&resolve_posix_path(cwd, src))
-                .ok()
-                .map(|b| String::from_utf8_lossy(&b).into_owned())
+            let path = crate::vfs::path::absolute_operand(cwd, src);
+            let result = budget.fuse_path_options(&path).and_then(|resolution| {
+                let (file, bytes) = read_media_file(fs, budget, &path, &resolution)?;
+                if let Some(target) = &output_target {
+                    if let Some(entry) = &target.entry {
+                        if fs.same_inode(file.path.entry.ino, entry.ino, &resolution.operation)? != Some(false) {
+                            return Err("EINVAL: output must be distinct from input".into());
+                        }
+                    }
+                    let expected = file.path.entry.stat.revision.as_ref().ok_or("ENOTSUP: input revision unavailable")?;
+                    observations.push(fs.observe(FuseAtomicCondition::Revision { ino: file.path.entry.ino, expected })?);
+                    for ancestor in &file.path.ancestors {
+                        observations.push(fs.observe(FuseAtomicCondition::Ancestor(ancestor))?);
+                    }
+                }
+                input_files.push(file);
+                Ok(String::from_utf8_lossy(&bytes).into_owned())
+            });
+            match result {
+                Ok(text) => Some(text),
+                Err(error) if error.starts_with("ENOENT:") => None,
+                Err(error) => return err_out(&format!("wkhtmltopdf: {error}\n"), 1),
+            }
         };
         let Some(mut raw_html) = raw_html else {
-            let full = resolve_posix_path(cwd, src);
+            let full = crate::vfs::path::absolute_operand(cwd, src);
             if out_arg == "-" {
                 return err_out(
                     &format!(
@@ -568,7 +599,7 @@ pub(super) fn wkhtmltopdf(
                 let dir = if source.path == "-" {
                     cwd.to_owned()
                 } else {
-                    crate::vfs::dirname_posix_path(&resolve_posix_path(cwd, source.path))
+                    crate::vfs::dirname_posix_path(&crate::vfs::path::absolute_operand(cwd, source.path))
                 };
                 for html in split_html_pages(&page.html) {
                     if outline && !source.cover {
@@ -580,7 +611,7 @@ pub(super) fn wkhtmltopdf(
                     doc.pages.push(PdfPage {
                         rot: 0,
                         text: strip_html_tags(&html),
-                        images: extract_html_images(&html, &dir, fs),
+                        images: extract_html_images(&html, &dir, fs, budget),
                         urls: extract_html_urls(&html),
                         html,
                     });
@@ -626,19 +657,32 @@ pub(super) fn wkhtmltopdf(
     if out_arg == "-" {
         return ok_out(&crate::vfs::bytes_to_stream_string(&serialized));
     }
-    let dst = resolve_posix_path(cwd, out_arg);
-    let inputs = pos_args
-        .iter()
-        .filter(|s| s.path != "-")
-        .map(|s| resolve_posix_path(cwd, s.path))
-        .collect::<Vec<_>>();
-    if let Err(message) = fs.publish_file(&dst, &serialized, &inputs, output_version.as_ref().unwrap().version) {
+    let target = output_target.as_mut().unwrap();
+    let result = (|| -> Result<(), String> {
+        budget.add_output_bytes(serialized.len())?;
+        let options = FusePublicationOptions {
+            mutation: FuseMutationOptions {
+                operation: crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() },
+                ancestors: &target.ancestors, observations: &observations, ..Default::default()
+            },
+            expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+            mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
+            max_bytes: Some(budget.limits.max_output_bytes),
+            ..Default::default()
+        };
+        run_fuse_future(fs.publish(target.parent, &target.name,
+            Box::new(crate::commands::FuseBytesSource::new(&serialized)), &options))?;
+        Ok(())
+    })();
+    let cleanup = target.forget();
+    let input_cleanup = input_files.iter_mut().try_for_each(|file| file.release(&Default::default()));
+    if let Err(message) = result.and(cleanup).and(input_cleanup) {
         return err_out(&format!("wkhtmltopdf: {message}\n"), 1);
     }
     ok_out("")
 }
 
-fn run_batch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn run_batch(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let bytes = crate::vfs::stream_string_to_bytes(stdin);
     let Ok(jobs) = std::str::from_utf8(&bytes) else {
         return err_out(
@@ -678,7 +722,7 @@ fn run_batch(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         if !token.is_empty() {
             argv.push(token);
         }
-        let job = wkhtmltopdf(&argv, "", cwd, fs, true);
+        let job = wkhtmltopdf(&argv, "", cwd, fs, budget, true);
         let bytes: usize = job
             .stdout
             .chars()

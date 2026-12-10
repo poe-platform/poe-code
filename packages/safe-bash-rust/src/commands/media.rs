@@ -631,65 +631,95 @@ fn exiftool_shift_error(key: &str, value: &str) -> Option<&'static str> {
     (!numeric).then_some("Shift value for XMP-xmp:Title is not a number")
 }
 
-fn publish_magick_output(fs: &dyn SafeBashFs, path: &str, bytes: &[u8]) -> Result<(), String> {
-    use crate::vfs::{VfsEntryKind, dirname_posix_path};
-    let version = fs.generation();
-    let mut target = path.to_owned();
-    for _ in 0..=40 {
-        let parent = dirname_posix_path(&target);
-        let stat = fs.stat(&parent)?;
-        if stat.kind != VfsEntryKind::Directory {
-            return Err(format!("ENOTDIR: not a directory, lstat '{target}'"));
+// Keep the input handle alive until dependent publication has completed.
+fn read_media_file<'a>(
+    fs: &'a dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+    path: &str,
+    resolution: &crate::vfs::fuse_runtime::ResolveFusePathOptions<'_>,
+) -> Result<(crate::vfs::fuse_runtime::OpenedFuseFile<'a>, Vec<u8>), String> {
+    use crate::vfs::fuse::{FuseAccess, FuseOpenOptions};
+    use crate::vfs::fuse_runtime::{open_fuse_file, run_fuse_future};
+    let mut file = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(path), &FuseOpenOptions {
+        access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
+    }, resolution))?;
+    let result = (|| {
+        let stat = &file.path.entry.stat.metadata;
+        if stat.kind != crate::vfs::VfsEntryKind::File || stat.mode & 0o170000 != 0o100000 {
+            return Err("Only regular VFS files are admitted".into());
         }
-        if let Ok(entry) = fs.lstat(&target) {
-            match entry.kind {
-                VfsEntryKind::Symlink => {
-                    target = resolve_posix_path(&parent, &fs.readlink(&target)?);
-                    continue;
-                }
-                VfsEntryKind::Directory => {
-                    return Err(format!(
-                        "EISDIR: illegal operation on a directory, writeFile '{target}'"
-                    ));
-                }
-                VfsEntryKind::File => {}
-                VfsEntryKind::Character | VfsEntryKind::Fifo | VfsEntryKind::Socket => {
-                    return Err("ENOTSUP: special inode image publication unavailable".into());
-                }
+        let limit = budget.limits.max_input_bytes;
+        if stat.size as u64 > limit as u64 {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
+        }
+        let mut bytes = Vec::new();
+        loop {
+            budget.check_cancelled()?;
+            let chunk = fs.read(file.path.entry.ino, file.fh, bytes.len() as u64,
+                65536.min(limit.saturating_sub(bytes.len()).saturating_add(1)), &resolution.operation)?;
+            if chunk.is_empty() { break; }
+            if chunk.len() > limit.saturating_sub(bytes.len()) {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
             }
+            bytes.extend_from_slice(&chunk);
         }
-        if stat.mode & 0o300 != 0o300 {
-            return Err(format!("EACCES: permission denied, writeFile '{target}'"));
-        }
-        let stamp = fs.observe_publication(&target, version, crate::vfs::PublicationMode::Write)?;
-        return match fs.publish_file(&target, bytes, &[], stamp.version) {
-            Ok(_) => Ok(()),
-            Err(e) if e.starts_with("UNSUPPORTED_CAPABILITY:") => fs.write_file(&target, bytes),
-            Err(e) => Err(e),
-        };
+        Ok(bytes)
+    })();
+    match result {
+        Ok(bytes) => Ok((file, bytes)),
+        Err(error) => match file.release(&Default::default()) {
+            Ok(()) => Err(error),
+            Err(cleanup) => Err(format!("{error}; file cleanup failed: {cleanup}")),
+        },
     }
-    Err(format!(
-        "ELOOP: too many symbolic links encountered, writeFile '{path}'"
-    ))
 }
 
-fn write_regular_output(fs: &dyn SafeBashFs, cwd: &str, name: &str, bytes: &[u8]) -> bool {
-    let path = resolve_posix_path(cwd, name);
-    fs.is_dir(&crate::vfs::dirname_posix_path(&path))
-        && !fs.lstat(&path).is_ok_and(|st| {
+fn publish_media_output(
+    fs: &dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+    path: &str,
+    bytes: &[u8],
+    preserve_identity: bool,
+) -> Result<(), String> {
+    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+    let resolution = budget.fuse_path_options(path)?;
+    let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)?;
+    if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
+        return Err("EISDIR: image publication requires a regular file".into());
+    }
+    budget.add_output_bytes(bytes.len())?;
+    let options = FusePublicationOptions {
+        mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
+        expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+        mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
+        preserve_identity: preserve_identity && target.entry.is_some(),
+        max_bytes: Some(budget.limits.max_output_bytes),
+        ..Default::default()
+    };
+    let result = run_fuse_future(fs.publish(target.parent, &target.name,
+        Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
+    let cleanup = target.forget();
+    result.and(cleanup).map(|_| ())
+}
+
+fn write_regular_output(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, cwd: &str, name: &str, bytes: &[u8]) -> bool {
+    let path = crate::vfs::path::absolute_operand(cwd, name);
+    crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&path), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        && !crate::commands::operand_stat(fs, budget, &path, false).map(|s| s.metadata).is_ok_and(|st| {
             st.kind != crate::vfs::VfsEntryKind::File || st.mode & 0o170000 == 0o020000
         })
-        && fs.write_file(&path, bytes).is_ok()
+        && crate::commands::archive::publish_media_output(fs, budget, &path, bytes, true).is_ok()
 }
 
 fn write_copied_pdf(
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
     cwd: &str,
     name: &str,
     bytes: &[u8],
     status: i32,
 ) -> BuiltinOutcome {
-    if !write_regular_output(fs, cwd, name, bytes) {
+    if !write_regular_output(fs, budget, cwd, name, bytes) {
         return err_out(&format!("I/O Error: Couldn't open file '{name}'\n"), status);
     }
     ok_out("")
@@ -1126,7 +1156,7 @@ fn extract_html_urls(html: &str) -> Vec<String> {
     urls
 }
 
-fn extract_html_images(html: &str, base_dir: &str, fs: &dyn SafeBashFs) -> Vec<(u32, u32, String)> {
+fn extract_html_images(html: &str, base_dir: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> Vec<(u32, u32, String)> {
     let mut imgs = Vec::new();
     let mut rest = html;
     while let Some(pos) = rest.find("<img") {
@@ -1177,8 +1207,8 @@ fn extract_html_images(html: &str, base_dir: &str, fs: &dyn SafeBashFs) -> Vec<(
                         }
                     }
                 } else {
-                    let full = resolve_posix_path(base_dir, src);
-                    if let Ok(b) = fs.read_file(&full) {
+                    let full = crate::vfs::path::absolute_operand(base_dir, src);
+                    if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
                         let m = read_image_meta(&b, &full);
                         w = m.w;
                         h = m.h;
@@ -1474,7 +1504,7 @@ impl MediaDoc {
     }
 }
 
-fn parse_rtf_paragraphs(rtf: &str, fs: &dyn SafeBashFs) -> Vec<String> {
+fn parse_rtf_paragraphs(rtf: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> Vec<String> {
     let res = crate::commands::structured::try_run_structured_command(
         "unrtf",
         &["--text".to_string()],
@@ -1482,6 +1512,7 @@ fn parse_rtf_paragraphs(rtf: &str, fs: &dyn SafeBashFs) -> Vec<String> {
         "/",
         &BTreeMap::new(),
         fs,
+        budget,
     );
     let txt = res.map(|o| o.stdout).unwrap_or_default();
     txt.lines()
@@ -1585,7 +1616,7 @@ fn parse_markdown_pipe_table_rows(source: &str) -> Vec<Vec<String>> {
 fn read_office_source(
     format: &str,
     bytes: &[u8],
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
     numeric: Option<&mut std::collections::BTreeSet<(usize, usize)>>,
     output_format: &str,
 ) -> Result<(Vec<String>, Option<Vec<Vec<String>>>), String> {
@@ -1604,7 +1635,7 @@ fn read_office_source(
         let rows = office::read_xlsx_text(
             bytes,
             matches!(output_format, "csv" | "html"),
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         )
         .map_err(|error| format!("Error: conversion failed: {error}\n"))?;
         return Ok((rows.iter().map(|r| r.join("\t")).collect(), Some(rows)));
@@ -1623,7 +1654,7 @@ fn read_office_source(
     }
     let text = String::from_utf8_lossy(bytes);
     if format == "rtf" || text.trim_start().starts_with("{\\rtf") {
-        return Ok((parse_rtf_paragraphs(&text, fs), None));
+        return Ok((parse_rtf_paragraphs(&text, fs, budget), None));
     }
     if format == "html" || format == "htm" {
         let stripped = strip_html_tags(&text);
@@ -3204,7 +3235,7 @@ fn run_audio_info(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut flag: Option<&str> = None;
     let mut files: Vec<&str> = Vec::new();
@@ -3231,8 +3262,8 @@ fn run_audio_info(
         let data = if file == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, file);
-            if fs.is_dir(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, file);
+            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                 return err_out(
                     &format!(
                         "{prefix}: EISDIR: illegal operation on a directory, readFile '{full}'\n"
@@ -3240,7 +3271,7 @@ fn run_audio_info(
                     1,
                 );
             }
-            let Ok(b) = fs.read_file(&full) else {
+            let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
                 return err_out(
                     &format!("{prefix}: ENOENT: no such file or directory, readFile '{full}'\n"),
                     1,
@@ -4665,21 +4696,22 @@ fn read_media_stdin(stdin: &mut super::CommandInput) -> Result<Vec<u8>, String> 
     Ok(bytes)
 }
 
-fn write_ffmpeg_output(fs: &dyn SafeBashFs, path: &str, bytes: &[u8]) -> Result<(), String> {
+fn write_ffmpeg_output(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, path: &str, bytes: &[u8]) -> Result<(), String> {
     let parent = crate::vfs::dirname_posix_path(path);
-    if !fs.is_dir(&parent) {
-        let reason = if fs.exists(&parent) {
+    if !crate::commands::operand_stat(fs, budget, &parent, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+        let reason = if crate::commands::operand_stat(fs, budget, &parent, true).is_ok() {
             "ENOTDIR: not a directory"
         } else {
             "ENOENT: no such file or directory"
         };
         return Err(format!("{reason}, writeFile '{path}'"));
     }
-    fs.write_file(path, bytes)
+    crate::commands::archive::publish_media_output(fs, budget, path, bytes, true)
 }
 
 struct Hls<'a> {
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &'a crate::ExecutionBudget,
     cwd: &'a str,
     dir: &'a str,
     pattern: Option<&'a str>,
@@ -4687,16 +4719,16 @@ struct Hls<'a> {
     fmp4: bool,
 }
 
-fn write_streaming_file(fs: &dyn SafeBashFs, path: &str, bytes: &[u8]) -> Result<(), String> {
+fn write_streaming_file(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, path: &str, bytes: &[u8]) -> Result<(), String> {
     let dir = crate::vfs::dirname_posix_path(path);
-    fs.mkdir_all(&dir).map_err(|e| {
+    budget.fuse_path_options(&dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ()).map_err(|e| {
         if e.starts_with("ENOTDIR:") {
             format!("ENOTDIR: not a directory, stat '{dir}'")
         } else {
             e
         }
     })?;
-    write_ffmpeg_output(fs, path, bytes).map_err(|e| e.replacen(", open '", ", writeFile '", 1))
+    write_ffmpeg_output(fs, budget, path, bytes).map_err(|e| e.replacen(", open '", ", writeFile '", 1))
 }
 
 enum MediaInput {
@@ -4767,42 +4799,42 @@ fn cmd_media_doc(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     match cmd {
-        "ffmpeg" => cmd_ffmpeg(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs),
-        "ffprobe" => cmd_ffprobe(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs),
-        "soffice" | "libreoffice" => cmd_soffice(args, cwd, fs),
-        "wkhtmltopdf" => wkhtmltopdf::wkhtmltopdf(args, stdin, cwd, fs, false),
-        "pdfunite" => cmd_pdfunite(args, cwd, fs),
-        "pdfseparate" => cmd_pdfseparate(args, cwd, fs),
-        "qpdf" => cmd_qpdf(args, stdin, cwd, fs),
-        "pdftk" => cmd_pdftk(args, stdin, cwd, fs),
-        "pdfdetach" => cmd_pdfdetach(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs),
-        "pdfinfo" => cmd_pdfinfo(args, stdin, cwd, fs),
-        "pdffonts" => cmd_pdffonts(args, stdin, cwd, fs),
-        "pdftotext" => cmd_pdftotext(args, stdin, cwd, fs),
-        "pdftohtml" => cmd_pdftohtml(args, stdin, cwd, fs),
-        "pdftoppm" | "pdftocairo" => cmd_pdftoppm(cmd, args, stdin, cwd, fs),
-        "pdfimages" => cmd_pdfimages(args, stdin, cwd, fs),
-        "magick" | "convert" | "mogrify" => cmd_magick(cmd, args, stdin, cwd, fs),
-        "composite" => cmd_composite(cmd, args, cwd, fs),
-        "montage" => cmd_montage(args, cwd, fs),
-        "compare" => cmd_compare(args, cwd, fs),
-        "identify" => cmd_identify(args, stdin, cwd, fs),
-        "sips" => cmd_sips(args, cwd, fs),
-        "exiftool" => cmd_exiftool(args, stdin, cwd, fs),
-        "diffpdf" | "pdfdiff" => cmd_diffpdf(cmd, args, cwd, fs),
-        "svgo" => cmd_svgo(args, stdin, cwd, fs),
-        "rsvg-convert" => cmd_rsvg_convert(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs),
-        "soxi" => cmd_soxi(args, stdin, cwd, fs),
-        "sox" => cmd_sox(args, stdin, cwd, fs),
-        "qrencode" => cmd_qrencode(args, stdin, cwd, fs),
+        "ffmpeg" => cmd_ffmpeg(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
+        "ffprobe" => cmd_ffprobe(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
+        "soffice" | "libreoffice" => cmd_soffice(args, cwd, fs, budget),
+        "wkhtmltopdf" => wkhtmltopdf::wkhtmltopdf(args, stdin, cwd, fs, budget, false),
+        "pdfunite" => cmd_pdfunite(args, cwd, fs, budget),
+        "pdfseparate" => cmd_pdfseparate(args, cwd, fs, budget),
+        "qpdf" => cmd_qpdf(args, stdin, cwd, fs, budget),
+        "pdftk" => cmd_pdftk(args, stdin, cwd, fs, budget),
+        "pdfdetach" => cmd_pdfdetach(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
+        "pdfinfo" => cmd_pdfinfo(args, stdin, cwd, fs, budget),
+        "pdffonts" => cmd_pdffonts(args, stdin, cwd, fs, budget),
+        "pdftotext" => cmd_pdftotext(args, stdin, cwd, fs, budget),
+        "pdftohtml" => cmd_pdftohtml(args, stdin, cwd, fs, budget),
+        "pdftoppm" | "pdftocairo" => cmd_pdftoppm(cmd, args, stdin, cwd, fs, budget),
+        "pdfimages" => cmd_pdfimages(args, stdin, cwd, fs, budget),
+        "magick" | "convert" | "mogrify" => cmd_magick(cmd, args, stdin, cwd, fs, budget),
+        "composite" => cmd_composite(cmd, args, cwd, fs, budget),
+        "montage" => cmd_montage(args, cwd, fs, budget),
+        "compare" => cmd_compare(args, cwd, fs, budget),
+        "identify" => cmd_identify(args, stdin, cwd, fs, budget),
+        "sips" => cmd_sips(args, cwd, fs, budget),
+        "exiftool" => cmd_exiftool(args, stdin, cwd, fs, budget),
+        "diffpdf" | "pdfdiff" => cmd_diffpdf(cmd, args, cwd, fs, budget),
+        "svgo" => cmd_svgo(args, stdin, cwd, fs, budget),
+        "rsvg-convert" => cmd_rsvg_convert(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
+        "soxi" => cmd_soxi(args, stdin, cwd, fs, budget),
+        "sox" => cmd_sox(args, stdin, cwd, fs, budget),
+        "qrencode" => cmd_qrencode(args, stdin, cwd, fs, budget),
         _ => ok_out(""),
     }
 }
 
-pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() {
         return err_out(&format_ffmpeg_introspection("-h", "ffmpeg").unwrap_or_default(), 1);
     }
@@ -5117,14 +5149,14 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         None => return err_out("ffmpeg: must specify an output file\n", 1),
     };
     let out_lower = out_rel.to_ascii_lowercase();
-    let out_full = resolve_posix_path(cwd, &out_rel);
+    let out_full = crate::vfs::path::absolute_operand(cwd, &out_rel);
     let stdout = matches!(out_rel.as_str(), "-" | "pipe:" | "pipe:1" | "/dev/stdout" | "/dev/fd/1");
     if !overwrite && !stdout && output_format != Some("null") {
         let parent=crate::vfs::dirname_posix_path(&out_full);
-        if fs.exists(&parent) && !fs.is_dir(&parent) {
+        if crate::commands::operand_stat(fs, budget, &parent, true).is_ok() && !crate::commands::operand_stat(fs, budget, &parent, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out(&format!("ffmpeg: ENOTDIR: not a directory, stat '{out_full}'\n"),1);
         }
-        match fs.stat(&out_full) {
+        match crate::commands::operand_stat(fs, budget, &out_full, true).map(|s| s.metadata) {
             Ok(_) => return err_out(&format!("File '{out_rel}' already exists. Exiting.\n"), 1),
             Err(reason) if !reason.starts_with("ENOENT:") => return err_out(&format!("ffmpeg: {reason}\n"),1),
             Err(_) => {}
@@ -5164,7 +5196,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     if muxer == Some("ico") && video_codec != Some("png") { return err_out("ffmpeg: ICO output requires -c:v png\n", 1); }
     let subtitle_output = matches!(muxer, Some("srt" | "webvtt" | "lrc" | "ass" | "microdvd" | "ttml"));
     let audio_graph=match ffmpeg_audio_graph::Graph::parse(&fc_flag) {Ok(graph)=>graph,Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)};
-    let mut input_reader = ffmpeg_input::Reader {fs, cwd, stdin: &mut stdin, auto_convert: true, safe: true, warnings: String::new(), diagnostics: String::new()};
+    let mut input_reader = ffmpeg_input::Reader {fs, budget, cwd, stdin: &mut stdin, auto_convert: true, safe: true, warnings: String::new(), diagnostics: String::new()};
     let mut sources = Vec::new();
     if input_sseof.iter().any(Option::is_some) || movie_output || subtitle_output || audio_output || muxer==Some("image2") && video_copy || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null")) || frame_output || input_formats.iter().flatten().any(|name|media_format::by_name(name).is_some_and(|id|matches!(id,"caf"|"aiff"|"au"|"voc"|"ircam"|"nistsphere")||ffmpeg_pcm::Format::parse(id).is_some())){
         let composition=if inputs.len()>=2 {mp4::mux::Composition::parse(&fc_flag)}else{None};
@@ -5175,7 +5207,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let generator = (frame_output && input_format==Some("lavfi")).then(||lavfi::Video::parse(source)).flatten();
         let start=ss_opt.unwrap_or(0.).max(0.);
         let end=to_opt.or_else(||t_opt.map(|t|start+t));
-        let limit=fs.max_input_bytes();
+        let limit=budget.limits.max_input_bytes;
         let mut remaining=limit;
         let retain=(composition.is_some() || frame_output || !vf_flags.is_empty() || size_opt.is_some() || !video_sync_options.is_empty() || vframes_opt.is_some() || ss_opt.is_some() || end.is_some(),audio_output || matches!(muxer,Some("wav"|"w64")) || audio_codec.is_some_and(|codec|codec.starts_with("pcm_")) || matches!(audio_codec,None|Some("aac")) && matches!(muxer,Some("mp4"|"mov"|"mkv"|"mpegts"|"flv")));
         for (i,path) in inputs.iter().enumerate(){
@@ -5212,7 +5244,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let still_input=format==Some("image2") && supported;
         let remux_inputs=sources.len()==inputs.len() && sources.iter().all(MediaInput::remuxable);
         if chapter_input.is_some_and(|n| n >= 0 && n as usize >= inputs.len()) {
-            if !stdout && let Err(e)=write_ffmpeg_output(fs,&out_full,&[]) {return err_out(&format!("ffmpeg: {e}\n"),1);}
+            if !stdout && let Err(e)=write_ffmpeg_output(fs, budget,&out_full,&[]) {return err_out(&format!("ffmpeg: {e}\n"),1);}
             return err_out(&format!("ffmpeg: Invalid input file index {} in chapter mapping.\n",chapter_input.unwrap()),234);
         }
         if still_input && (bytes.starts_with(b"qoif") || netpbm::signature(bytes) || exr::signature(bytes)) && video_copy && inputs.len()==1 && muxer==Some("image2") {
@@ -5244,12 +5276,12 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 total+=data.len();
                 if let Some((a,b,width))=sequence {
                     let path=format!("{}{:0width$}{}",&out_rel[..a],output_start+number as u64,&out_rel[b..]);
-                    if let Err(e)=write_ffmpeg_output(fs,&resolve_posix_path(cwd,&path),data){return err_out(&format!("ffmpeg: {e}\n"),1);}
+                    if let Err(e)=write_ffmpeg_output(fs, budget,&crate::vfs::path::absolute_operand(cwd,&path),data){return err_out(&format!("ffmpeg: {e}\n"),1);}
                 }else{output.extend_from_slice(data);}
                 if sequence.is_none() && output_format!=Some("image2pipe") {break;}
             }
             if stdout {return ok_out(&crate::vfs::bytes_to_stream_string(&output));}
-            if sequence.is_none() && let Err(e)=write_ffmpeg_output(fs,&out_full,&output){return err_out(&format!("ffmpeg: {e}\n"),1);}
+            if sequence.is_none() && let Err(e)=write_ffmpeg_output(fs, budget,&out_full,&output){return err_out(&format!("ffmpeg: {e}\n"),1);}
             return ok_out("");
         }
         if format == Some("apng") && video_copy && inputs.len() == 1 {
@@ -5270,7 +5302,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                         if number>0 {return err_out("ffmpeg: Cannot write more than one file with the same name. Use a numbered pattern or -update 1.\n",234);}
                         out_rel.clone()
                     };
-                    if let Err(e)=write_ffmpeg_output(fs,&resolve_posix_path(cwd,&path),packet) {return err_out(&format!("ffmpeg: {e}\n"),1);}
+                    if let Err(e)=write_ffmpeg_output(fs, budget,&crate::vfs::path::absolute_operand(cwd,&path),packet) {return err_out(&format!("ffmpeg: {e}\n"),1);}
                 }
                 return ok_out(&crate::vfs::bytes_to_stream_string(&output));
             }
@@ -5290,7 +5322,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                         if image.data.len().checked_mul(count).is_none_or(|n| n > limit) { return err_out("ffmpeg: output byte limit exceeded\n", 1); }
                         return ok_out(&crate::vfs::bytes_to_stream_string(&image.data.repeat(count)));
                     }
-                    if let Err(e) = write_ffmpeg_output(fs, &out_full, image.data) { return err_out(&format!("ffmpeg: {e}\n"), 1); }
+                    if let Err(e) = write_ffmpeg_output(fs, budget, &out_full, image.data) { return err_out(&format!("ffmpeg: {e}\n"), 1); }
                     return if count > 1 { err_out("ffmpeg: Cannot write more than one file with the same name. Use a numbered pattern or -update 1.\n", 234) } else { ok_out("") };
                 }
                 return err_out("ffmpeg: No video packet in the requested presentation interval\n", 1);
@@ -5344,12 +5376,12 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             let mut output=Vec::new();let mut total=0usize;let mut index=output_start;
             let result=exr::render_float(bytes,opts,input_times[0],if image_format==Some("exr"){Some("exr")}else{pixel_format},|data|{
                 if data.len()>limit.saturating_sub(total){return Err("output byte limit exceeded".into());}total+=data.len();
-                if let Some((a,b,width))=sequence {let path=format!("{}{index:0width$}{}",&out_rel[..a],&out_rel[b..]);index+=1;write_ffmpeg_output(fs,&resolve_posix_path(cwd,&path),data)?;}else{output.extend_from_slice(data);}Ok(())
+                if let Some((a,b,width))=sequence {let path=format!("{}{index:0width$}{}",&out_rel[..a],&out_rel[b..]);index+=1;write_ffmpeg_output(fs, budget,&crate::vfs::path::absolute_operand(cwd,&path),data)?;}else{output.extend_from_slice(data);}Ok(())
             });
             if let Err(e)=result{return err_out(&format!("ffmpeg: {e}\n"),1);}
             if single && total==0{return ok_out("");}
             if stdout{return ok_out(&crate::vfs::bytes_to_stream_string(&output));}
-            if sequence.is_none() && let Err(e)=write_ffmpeg_output(fs,&out_full,&output){return err_out(&format!("ffmpeg: {e}\n"),1);}
+            if sequence.is_none() && let Err(e)=write_ffmpeg_output(fs, budget,&out_full,&output){return err_out(&format!("ffmpeg: {e}\n"),1);}
             return ok_out("");
         }
         if muxer==Some("rawvideo") && pixel_format.is_some_and(|f|f.contains("f16")||f.contains("f32")){return err_out("ffmpeg: Float video output requires EXR input\n",1);}
@@ -5371,14 +5403,14 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                     total+=data.len();
                     if let Some((a,b,width))=sequence {
                         let path=format!("{}{index:0width$}{}",&out_rel[..a],&out_rel[b..]);index+=1;
-                        write_ffmpeg_output(fs,&resolve_posix_path(cwd,&path),data)?;
+                        write_ffmpeg_output(fs, budget,&crate::vfs::path::absolute_operand(cwd,&path),data)?;
                     }else{output.extend_from_slice(data);}
                     Ok(())
                 });
                 if let Err(e)=result{return err_out(&format!("ffmpeg: {e}\n"),1);}
                 if pgm && total==0 && output_format!=Some("image2pipe"){return ok_out("");}
                 if stdout{return ok_out(&crate::vfs::bytes_to_stream_string(&output));}
-                if sequence.is_none() && let Err(e)=write_ffmpeg_output(fs,&out_full,&output){return err_out(&format!("ffmpeg: {e}\n"),1);}
+                if sequence.is_none() && let Err(e)=write_ffmpeg_output(fs, budget,&out_full,&output){return err_out(&format!("ffmpeg: {e}\n"),1);}
                 return ok_out("");
             }
         }
@@ -5386,10 +5418,10 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let mut decoded=mp4::mux::DecodedConcat::new(!strip_video && (sources.iter().any(|s| matches!(s, MediaInput::Bytes("apng"|"ico", _))) || frame_output || !vf_flags.is_empty() || vframes_opt.is_some() || ss_opt.is_some() || end.is_some()),!strip_audio && retain.1);
         let output_container=if muxer==Some("mkv") && matches!(format,Some("mkv"|"webm")) && mp4::mkv_input::webm_header(bytes) {"webm"}else{muxer.unwrap_or(if frame_output {"rawvideo"} else {""})};
         let out_dir = crate::vfs::dirname_posix_path(&out_full);
-        let hls = (muxer == Some("hls")).then_some(Hls { fs, cwd, dir: &out_dir, time: hls_time, pattern: hls_pattern, fmp4: hls_fmp4 });
+        let hls = (muxer == Some("hls")).then_some(Hls { fs, budget, cwd, dir: &out_dir, time: hls_time, pattern: hls_pattern, fmp4: hls_fmp4 });
         let subtitle_decode = std::cell::RefCell::new((false, String::new()));
         if muxer==Some("aiff") {for (key,_) in &mut meta_tags {key.make_ascii_lowercase();}}
-        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:fs.max_input_bytes()};
+        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:budget.limits.max_input_bytes};
         // Cutting a graph first materializes its decoded frames as AVC. Let the
         // packet slicer handle keyframes, partial samples, and edit lists.
         let graph_movie;
@@ -5410,8 +5442,8 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             }
         } else if frame_output && (inputs.len()==1 && supported || remux_inputs) {
             let seek=input_times[0];
-            let limit=fs.max_input_bytes();
-            let result=frame_output::render(fs,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(args.windows(2).rev().find(|p|p[0]=="-pix_fmt").map(|p|p[1].as_str()),bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
+            let limit=budget.limits.max_input_bytes;
+            let result=frame_output::render(fs, budget,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(args.windows(2).rev().find(|p|p[0]=="-pix_fmt").map(|p|p[1].as_str()),bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
                 let frames=if image_format.is_some() && image_format!=Some("gif") && muxer!=Some("rawvideo") && !sequence{Some(vframes_opt.unwrap_or(1).min(1))}else{vframes_opt};
                 if real_mp4 || inputs.len()>1 || muxer==Some("rawvideo") && !maps.is_empty() || sources[0].decoded().is_some() || remux.concat.is_some() || matches!(format,Some("nut"|"apng"|"ico"|"mpegts"|"avi"|"wav"|"w64"|"y4m"|"gif"|"flv"|"mkv"|"webm")) || (real_mp4 || still_input || generator.is_some()) && seek.loops>0 {
                     return mp4::mux::render_mapped(sources,&remux,frames,sequence,emit);
@@ -5442,7 +5474,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         } else if (movie_output || subtitle_output || audio_output || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null"))) && remux_inputs {
             match mp4::mux::remux(sources,remux,0,&mut resources){Ok(b)=>Some(b),Err(e)=>{
                 let raw_copy_error=sources.iter().any(|s|matches!(s,MediaInput::Bytes("aiff",_))) && (e.contains("muxer supports only codec") || e=="QuickTime IMA stream copy requires AIFF output") && muxer.is_some_and(|f|ffmpeg_pcm::Format::parse(f).is_some());
-                if raw_copy_error && !stdout {if let Err(e)=fs.write_file(&out_full,&[]) {return err_out(&format!("ffmpeg: {e}\n"),1);}}
+                if raw_copy_error && !stdout {if let Err(e)=crate::commands::archive::publish_media_output(fs, budget, &out_full, &[], true) {return err_out(&format!("ffmpeg: {e}\n"),1);}}
                 return err_out(&format!("ffmpeg: {e}\n"),if raw_copy_error || e.starts_with("Invalid stream specifier") || e.starts_with("Invalid value specified for fps_mode") || e.starts_with("Invalid framerate") || e.contains("This is contradictory") {234}else if e=="Automatic encoder selection failed" || e.starts_with("Unknown encoder") {8}else if e==jacosub::HEADER_ERROR {244}else if e==sami::TIMESTAMP_ERROR {176}else if e=="Subtitle frame rate out of range" {222}else if e=="Invalid subtitle frame rate" {234}else if e=="Invalid data found when processing input" {183}else if e==mp4::mux::AUDIO_COPY_FILTER_ERROR || e==lrc::MATROSKA_CODEC_ERROR {218}else if e==ffmpeg_pcm::STREAMS_ERROR || e==lrc::NO_STREAM || e==lrc::COPY_WEBVTT || e==lrc::MUX_ERROR || e==lrc::DURATION_ERROR {234}else{1})}}
         } else {None};
         if output.is_none() && sources.iter().any(|source| matches!(source, MediaInput::Bytes(format, _) if ffmpeg_pcm::Format::parse(format).is_some())) {
@@ -5468,15 +5500,15 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             let mut result = if muxer==Some("null") || matches!(muxer,Some("apng"|"ico")) && vframes_opt==Some(0) { ok_out("") }
             else if matches!(muxer, Some("dash" | "hls")) {
                 for (name, bytes) in resources {
-                    if let Err(e) = write_streaming_file(fs, &resolve_posix_path(&out_dir, &name), &bytes) {
+                    if let Err(e) = write_streaming_file(fs, budget, &crate::vfs::path::absolute_operand(&out_dir, &name), &bytes) {
                         return err_out(&format!("{diagnostics}ffmpeg: {e}\n"),1);
                     }
                 }
-                match write_streaming_file(fs, &out_full, &output) {
+                match write_streaming_file(fs, budget, &out_full, &output) {
                     Ok(()) => ok_out(""), Err(e) => err_out(&format!("ffmpeg: {e}\n"),1)
                 }
             } else if stdout { ok_out(&crate::vfs::bytes_to_stream_string(&output)) }
-            else { match write_ffmpeg_output(fs,&out_full,&output) {
+            else { match write_ffmpeg_output(fs, budget,&out_full,&output) {
                 Ok(()) => ok_out(""), Err(reason) => err_out(&format!("ffmpeg: {reason}\n"),1),
             } };
             result.stderr.insert_str(0, &diagnostics);
@@ -5509,8 +5541,8 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             let mut idx = 1usize;
             while idx <= 100 {
                 let Some(name) = format_printf_num(inp, idx, Some('0')) else { return err_out("ffmpeg: image sequence filename is too long\n", 1); };
-                let candidate = resolve_posix_path(cwd, &name);
-                if let Ok(b) = fs.read_file(&candidate) {
+                let candidate = crate::vfs::path::absolute_operand(cwd, &name);
+                if let Ok(b) = crate::commands::collect_operand(fs, budget, &candidate) {
                     if idx == 1 {
                         let im = read_image_meta(&b, &candidate);
                         doc.width = im.w;
@@ -5529,12 +5561,12 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             doc.duration = (doc.nb_frames as f64) / (doc.fps.max(1) as f64);
             parsed_input_docs.push(doc.clone());
         } else {
-            let full_in = resolve_posix_path(cwd, inp);
+            let full_in = crate::vfs::path::absolute_operand(cwd, inp);
             input_reader.auto_convert=input_auto_convert[source_idx];
             input_reader.safe=input_safe[source_idx];
             let input = match prior {
                 Some(input) => input,
-                None => match input_reader.load(inp, input_formats[source_idx], image_options[source_idx], fs.max_input_bytes(), (false,false), 0) {
+                None => match input_reader.load(inp, input_formats[source_idx], image_options[source_idx], budget.limits.max_input_bytes, (false,false), 0) {
                     Ok((input,_)) => input, Err(e) => return err_out(&format!("ffmpeg: {}\n", e.message), e.status),
                 },
             };
@@ -5686,7 +5718,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 (cid + 1) * 1000
             ));
         }
-        let _ = fs.write_file(&out_full, ffmeta.as_bytes());
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, ffmeta.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
         return ok_out("");
     }
     if matches!(muxer, Some("dash" | "hls")) {
@@ -5694,11 +5726,11 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     }
     if out_lower.ends_with(".vtt") {
         let vtt = format!("WEBVTT\n\n{}", doc.subtitles.replace(',', "."));
-        let _ = fs.write_file(&out_full, vtt.as_bytes());
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, vtt.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
         return ok_out("");
     }
     if out_lower.ends_with(".srt") {
-        let _ = fs.write_file(&out_full, doc.subtitles.as_bytes());
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, doc.subtitles.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
         return ok_out("");
     }
     if out_lower.ends_with(".png") {
@@ -5713,11 +5745,11 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         if out_rel.contains('%') {
             for idx in 1..=(doc.nb_frames as usize) {
                 let Some(name) = format_printf_num(&out_rel, idx, Some('0')) else { return err_out("ffmpeg: image sequence filename is too long\n", 1); };
-                let p = resolve_posix_path(cwd, &name);
-                let _ = fs.write_file(&p, &bytes);
+                let p = crate::vfs::path::absolute_operand(cwd, &name);
+                if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &p, &bytes, true) { return err_out(&format!("{error}\n"), 1); }
             }
         } else {
-            let _ = fs.write_file(&out_full, &bytes);
+            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &bytes, true) { return err_out(&format!("{error}\n"), 1); }
         }
         return ok_out("");
     }
@@ -5732,11 +5764,11 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         doc.codec_name = "h264".to_string();
         doc.format_name = "mp4".to_string();
     }
-    let _ = fs.write_file(&out_full, &doc.serialize());
+    if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &doc.serialize(), true) { return err_out(&format!("{error}\n"), 1); }
     ok_out("")
 }
 
-pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() {
         return err_out(
             "Simple multimedia streams analyzer\nusage: ffprobe [OPTIONS] INPUT_FILE\n",
@@ -5908,18 +5940,18 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
         let bytes = match read_media_stdin(&mut stdin) { Ok(bytes) => bytes, Err(error) => return ffprobe_err(&error) };
         (bytes, "pipe:0".to_string())
     } else if let Some(paths) = name.strip_prefix("concat:") {
-        match ffmpeg_input::concat_bytes(fs, cwd, paths, fs.max_input_bytes()) {
+        match ffmpeg_input::concat_bytes(fs, budget, cwd, paths, budget.limits.max_input_bytes) {
             Ok(bytes) => (bytes, name.to_owned()),
             Err(error) => return ffprobe_err(&error.message),
         }
     } else {
-        let full = resolve_posix_path(cwd, name);
-        if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, name);
+        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return ffprobe_err(&format!(
                 "EISDIR: illegal operation on a directory, openReadFile '{full}'"
             ));
         }
-        match fs.read_file(&full) {
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(b) => (b, full),
             Err(_) => {
                 return ffprobe_err(&format!(
@@ -5935,7 +5967,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
         Ok(detected) => detected,
         Err(reason) => {
             let mut result = ffprobe_err(reason);
-            let opts = media_probe::ProbeOptions {show:std::collections::BTreeSet::new(), entries:Some(Default::default()), select:None, counts:(false,false), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
+            let opts = media_probe::ProbeOptions {show:std::collections::BTreeSet::new(), entries:Some(Default::default()), select:None, counts:(false,false), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
             result.stdout = media_probe::report(opts, |_| Box::new(std::iter::empty())).unwrap_or_default();
             return result;
         }
@@ -5949,8 +5981,8 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     if matches!(container, "srt" | "webvtt" | "lrc" | "vplayer" | "stl" | "aqtitle" | "microdvd" | "jacosub" | "sami" | "realtext" | "subviewer" | "subviewer1" | "pjs" | "mpl2" | "ass") {
         let score = if explicit_format == Some(container) { 0 } else if matches!(container, "srt" | "webvtt") { 100 } else if container == "ass" { ass::score(&raw_bytes) } else if container != "lrc" { text_subtitles::score(container, &raw_bytes) } else { lrc::score(&raw_bytes) };
         let score = if matches!(container, "aqtitle" | "realtext" | "sami") && explicit_format != Some(container) { score.max(1) } else { score };
-        let mut opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
-        let doc = if matches!(container, "srt" | "webvtt") { subtitles::read(&raw_bytes, container == "webvtt", &mut fs.max_input_bytes()) } else if container == "ass" { ass::read(&raw_bytes, &mut fs.max_input_bytes()) } else if container != "lrc" { text_subtitles::read(container, &raw_bytes, &mut fs.max_input_bytes(), subtitle_rate) } else { lrc::Document::read(&raw_bytes, &mut fs.max_input_bytes()) };
+        let mut opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
+        let doc = if matches!(container, "srt" | "webvtt") { subtitles::read(&raw_bytes, container == "webvtt", &mut { budget.limits.max_input_bytes }) } else if container == "ass" { ass::read(&raw_bytes, &mut { budget.limits.max_input_bytes }) } else if container != "lrc" { text_subtitles::read(container, &raw_bytes, &mut { budget.limits.max_input_bytes }, subtitle_rate) } else { lrc::Document::read(&raw_bytes, &mut { budget.limits.max_input_bytes }) };
         let doc = match doc {
             Ok(doc) => doc,
             Err(reason) => {
@@ -5966,71 +5998,71 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
         };
     }
     if container == "au" {
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
-        return match au::Document::read(&raw_bytes,fs.max_input_bytes()).and_then(|doc|doc.report(name,!from_stdin,opts)) {
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
+        return match au::Document::read(&raw_bytes,budget.limits.max_input_bytes).and_then(|doc|doc.report(name,!from_stdin,opts)) {
             Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(reason),
         };
     }
     if container == "apng" {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match apng::report(&raw_bytes,name,fs.max_input_bytes(),opts) {Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(reason)};
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match apng::report(&raw_bytes,name,budget.limits.max_input_bytes,opts) {Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(reason)};
     }
     if container == "ico" {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match ico::report(&raw_bytes,name,fs.max_input_bytes(),opts) { Ok(output)=>ok_out(&output), Err(reason)=>ffprobe_err(reason) };
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match ico::report(&raw_bytes,name,budget.limits.max_input_bytes,opts) { Ok(output)=>ok_out(&output), Err(reason)=>ffprobe_err(reason) };
     }
     if matches!(container, "latm" | "amr" | "ac3") {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
         let score=if explicit_format.and_then(media_format::by_name)==Some(container) {0}else if container=="amr" {100}else{51};
-        return match elementary_audio::Document::read(&raw_bytes,container,fs.max_input_bytes()).and_then(|doc|doc.report(name,&raw_bytes,score,opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
+        return match elementary_audio::Document::read(&raw_bytes,container,budget.limits.max_input_bytes).and_then(|doc|doc.report(name,&raw_bytes,score,opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
     }
     if container == "wv" {
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
-        return match wavpack::Document::read(&raw_bytes,fs.max_input_bytes()).and_then(|doc|doc.report(name,&raw_bytes,if explicit_format==Some("wv") {0}else{100},opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
+        return match wavpack::Document::read(&raw_bytes,budget.limits.max_input_bytes).and_then(|doc|doc.report(name,&raw_bytes,if explicit_format==Some("wv") {0}else{100},opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
     }
     if container == "nut" {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match nut::Document::read(&raw_bytes,fs.max_input_bytes()).and_then(|doc|doc.report(name,raw_bytes.len(),opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match nut::Document::read(&raw_bytes,budget.limits.max_input_bytes).and_then(|doc|doc.report(name,raw_bytes.len(),opts)) {Ok(output)=>ok_out(&output),Err(e)=>ffprobe_err(e)};
     }
     if container == "caf" {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match caf::Document::read(&raw_bytes,matches!(name,"-"|"pipe:"|"pipe:0"),fs.max_input_bytes()).and_then(|doc|doc.report(name,raw_bytes.len(),opts)) {
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match caf::Document::read(&raw_bytes,matches!(name,"-"|"pipe:"|"pipe:0"),budget.limits.max_input_bytes).and_then(|doc|doc.report(name,raw_bytes.len(),opts)) {
             Ok(output)=>ok_out(&output),Err(e)=>err_out(&format!("ffprobe: {e}\n"),1)
         };
     }
     if container == "voc" {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match voc::Document::read(&raw_bytes,fs.max_input_bytes()).and_then(|doc|doc.wave().report(name,raw_bytes.len(),container,&[],opts).map_err(String::from)) {
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match voc::Document::read(&raw_bytes,budget.limits.max_input_bytes).and_then(|doc|doc.wave().report(name,raw_bytes.len(),container,&[],opts).map_err(String::from)) {
             Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(&reason),
         };
     }
     if container == "aiff" {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match aiff::Document::read(&raw_bytes,matches!(name,"-"|"pipe:"|"pipe:0"),fs.max_input_bytes()).and_then(|doc|doc.report(name,raw_bytes.len(),opts).map_err(String::from)) {
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match aiff::Document::read(&raw_bytes,matches!(name,"-"|"pipe:"|"pipe:0"),budget.limits.max_input_bytes).and_then(|doc|doc.report(name,raw_bytes.len(),opts).map_err(String::from)) {
             Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(&reason),
         };
     }
     if container == "nistsphere" {
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
-        return match nistsphere::Document::read(&raw_bytes,fs.max_input_bytes()).and_then(|doc|doc.wave.report(name,raw_bytes.len(),container,&doc.tags,opts)) {
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
+        return match nistsphere::Document::read(&raw_bytes,budget.limits.max_input_bytes).and_then(|doc|doc.wave.report(name,raw_bytes.len(),container,&doc.tags,opts)) {
             Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(reason),
         };
     }
     if container == "ircam" {
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
         return match ircam::read(&raw_bytes).and_then(|wave|wave.report(name, raw_bytes.len(), container, &[], opts)) {
             Ok(output)=>ok_out(&output),Err(reason)=>ffprobe_err(reason),
         };
     }
     if let Some(format) = ffmpeg_pcm::Format::parse(container) {
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
         return match ffmpeg_wave::Wave::raw(format, &raw_bytes, 44100, 1).and_then(|wave| wave.report(name, raw_bytes.len(), container, &[], opts)) {
             Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
         };
     }
     let real_mp4=matches!(container,"mp4" | "mov") && !raw_bytes.starts_with(b"\0\0\0\x18ftypmp42\n__MEDIA__:");
     if container == "wav" {
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
         let tags = probe_wav_info(&raw_bytes).map(|info| info.tags).unwrap_or_default();
         return match ffmpeg_wave::Wave::read(&raw_bytes).and_then(|wave| wave.report(name, raw_bytes.len(), container, &tags, opts)) {
             Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
@@ -6038,43 +6070,43 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     }
     if container == "w64" {
         if !raw_bytes.starts_with(ffmpeg_wave::W64_RIFF) { return ffprobe_err("Invalid Wave64 header"); }
-        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
         return match ffmpeg_wave::Wave::read(&raw_bytes).and_then(|wave| wave.report(name, raw_bytes.len(), container, &[], opts)) {
             Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
         };
     }
     if container=="image2" && exr::signature(&raw_bytes) {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match exr::report(&raw_bytes,name,fs.max_input_bytes(),opts) {Ok(out)=>ok_out(&out),Err(e)=>ffprobe_err(e)};
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match exr::report(&raw_bytes,name,budget.limits.max_input_bytes,opts) {Ok(out)=>ok_out(&out),Err(e)=>ffprobe_err(e)};
     }
     if container=="image2" && raw_bytes.starts_with(b"qoif") {
-        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:fs.shell_limits().max_output_bytes};
-        return match qoi::report(&raw_bytes,name,fs.max_input_bytes(),opts) {Ok(out)=>ok_out(&out),Err(e)=>ffprobe_err(e)};
+        let opts=media_probe::ProbeOptions {show:requested,entries:entry_filter,select:select_streams.as_deref(),counts:(count_frames,count_packets),writer:&writer,settings:&settings,limit:budget.limits.max_output_bytes};
+        return match qoi::report(&raw_bytes,name,budget.limits.max_input_bytes,opts) {Ok(out)=>ok_out(&out),Err(e)=>ffprobe_err(e)};
     }
     let still = container == "image2" && png_pixels::still_format(&raw_bytes).is_some();
     let gif = container=="gif" && !raw_bytes.get(6..).is_some_and(|v| v.starts_with(b"\n__MEDIA__:") || v.starts_with(b"\n__IMG__:"));
     if gif || still || real_mp4 || matches!(container, "dash" | "hls" | "mpegts" | "avi" | "mkv" | "webm" | "flv" | "aac" | "y4m") {
         let records=requested.contains("packet") || requested.contains("frame");
         let opts=media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets),
-            writer:&writer, settings:&settings, limit:fs.shell_limits().max_output_bytes};
+            writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
         if matches!(container, "hls" | "dash") {
             let format = media_format::FORMATS.iter().find(|f|f.0==container).unwrap();
-            let result = streaming_input::read(container, &raw_bytes, &path_str, fs).and_then(|doc|
-                mp4::streaming_probe::report(&doc, name, (format.1, format.2), raw_bytes.len(), fs.max_input_bytes(), opts));
+            let result = streaming_input::read(container, &raw_bytes, &path_str, fs, budget).and_then(|doc|
+                mp4::streaming_probe::report(&doc, name, (format.1, format.2), raw_bytes.len(), budget.limits.max_input_bytes, opts));
             return match result { Ok(output) => ok_out(&output), Err(e) => ffprobe_err(&e) };
         }
         if container == "mpegts" {
-            return match mp4::mpegts_input::report(&raw_bytes, name, fs.max_input_bytes(), opts) {
+            return match mp4::mpegts_input::report(&raw_bytes, name, budget.limits.max_input_bytes, opts) {
                 Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
             };
         }
         if container == "avi" {
-            return match avi_input::report(&raw_bytes, name, fs.max_input_bytes(), opts) {
+            return match avi_input::report(&raw_bytes, name, budget.limits.max_input_bytes, opts) {
                 Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
             };
         }
         if matches!(container, "mkv" | "webm") {
-            return match mp4::mkv_input::report(&raw_bytes, name, fs.max_input_bytes(), opts) {
+            return match mp4::mkv_input::report(&raw_bytes, name, budget.limits.max_input_bytes, opts) {
                 Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
             };
         }
@@ -6090,12 +6122,12 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
             };
         }
         let clip = if gif {
-            media_probe::Clip::gif(&raw_bytes,records,fs.max_input_bytes())
+            media_probe::Clip::gif(&raw_bytes,records,budget.limits.max_input_bytes)
         } else if still {
-            media_probe::Clip::still(&raw_bytes, fs.max_input_bytes())
+            media_probe::Clip::still(&raw_bytes, budget.limits.max_input_bytes)
         } else if container == "aac" {
             Ok(media_probe::Clip::adts(&raw_bytes, records))
-        } else { media_probe::Clip::y4m(&raw_bytes, records, fs.max_input_bytes()) };
+        } else { media_probe::Clip::y4m(&raw_bytes, records, budget.limits.max_input_bytes) };
         return match clip.and_then(|clip|clip.report(name,raw_bytes.len(),opts)) {
             Ok(output)=>ok_out(&output), Err(reason)=>ffprobe_err(reason),
         };
@@ -6169,7 +6201,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
         }
     };
     use super::structured::JVal::{Number, Object, Str};
-    let opts = media_probe::ProbeOptions { show: requested, entries: entry_filter, select: select_streams.as_deref(), counts: (count_frames, count_packets), writer: &writer, settings: &settings, limit: fs.shell_limits().max_output_bytes };
+    let opts = media_probe::ProbeOptions { show: requested, entries: entry_filter, select: select_streams.as_deref(), counts: (count_frames, count_packets), writer: &writer, settings: &settings, limit: budget.limits.max_output_bytes };
     let stream = |audio: bool| {
         ["index", "codec_name", "codec_type", "width", "height", "sample_rate", "channels", "r_frame_rate", "avg_frame_rate", "duration", "nb_frames", "nb_read_frames", "nb_read_packets"]
             .into_iter().filter(|key| (*key != "nb_read_frames" || count_frames) && (*key != "nb_read_packets" || count_packets))
@@ -6192,7 +6224,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     }) { Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason) }
 }
 
-fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut outdir = cwd.to_string();
     let mut convert_to: Option<String> = None;
     let mut cat_mode = false;
@@ -6248,7 +6280,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             if opt_name == "convert-to" {
                 convert_to = Some(val);
             } else if opt_name == "outdir" {
-                outdir = resolve_posix_path(cwd, &val);
+                outdir = crate::vfs::path::absolute_operand(cwd, &val);
             }
         } else if arg.starts_with('-') {
             i += 1;
@@ -6258,7 +6290,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         }
     }
     if cat_mode && convert_to.is_none() && !files.is_empty() {
-        return office_cat::run(&files, cwd, fs);
+        return office_cat::run(&files, cwd, fs, budget);
     }
     let conv_spec = match convert_to {
         Some(s) if !files.is_empty() => s,
@@ -6269,7 +6301,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             )
         }
     };
-    if let Err(error) = fs.mkdir_all(&outdir) {
+    if let Err(error) = budget.fuse_path_options(&outdir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&outdir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ()) {
         return err_out(&format!("Error: conversion failed: {error}\n"), 1);
     }
     let first_colon = conv_spec.find(':');
@@ -6288,8 +6320,8 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     let mut stdout_msg = String::new();
     let mut stderr_msg = String::new();
     for f in &files {
-        let full = resolve_posix_path(cwd, f);
-        let bytes = match fs.read_file(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, f);
+        let bytes = match crate::commands::collect_operand(fs, budget, &full) {
             Ok(b) => b,
             Err(_) => {
                 return BuiltinOutcome {
@@ -6310,28 +6342,28 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             || requested_ext == "xlsx" && extension == "ods" {
             let converted = if matches!(extension, "docx" | "odt" | "odp") {
                 (if extension == "docx" {
-                    office_docx::read(&bytes, "csv", fs.max_input_bytes())
+                    office_docx::read(&bytes, "csv", budget.limits.max_input_bytes)
                 } else {
-                    office_odf::read(&bytes, fs.max_input_bytes())
+                    office_odf::read(&bytes, budget.limits.max_input_bytes)
                 }).map(|blocks| {
                     vec![office::csv::Output { sheet: None, bytes: office::text(&office::plain_blocks(&blocks), "\n\n").into_bytes() }]
                 })
             } else if extension == "ods" {
-                if requested_ext == "xlsx" && office::format::archive(&bytes, extension, fs.max_input_bytes())
+                if requested_ext == "xlsx" && office::format::archive(&bytes, extension, budget.limits.max_input_bytes)
                     .is_ok_and(|archive| archive.is_some_and(|archive| archive.format == "xlsx")) {
-                    office::xlsx_gnumeric::convert(&bytes, fname, fs.max_input_bytes()).map(|bytes|
+                    office::xlsx_gnumeric::convert(&bytes, fname, budget.limits.max_input_bytes).map(|bytes|
                         vec![office::csv::Output { sheet: None, bytes }])
                 } else {
-                    office_ods::convert(&bytes, &full, &requested_ext, csv_filter, fs.max_input_bytes())
+                    office_ods::convert(&bytes, &full, &requested_ext, csv_filter, budget.limits.max_input_bytes)
                 }
             } else if extension == "xlsx" {
-                office::export_csv(&bytes, csv_filter, fs.max_input_bytes())
+                office::export_csv(&bytes, csv_filter, budget.limits.max_input_bytes)
             } else {
                 let source = String::from_utf8_lossy(&bytes);
                 let source = source.strip_prefix('\u{feff}').unwrap_or(&source);
                 let delimiter = if extension != "csv" && source.contains('\t') { '\t' } else { ',' };
                 office::delimited(source, delimiter, None).map_err(str::to_owned).and_then(|rows| {
-                    office::csv::rows(&rows, filter_opts, fs.max_input_bytes())
+                    office::csv::rows(&rows, filter_opts, budget.limits.max_input_bytes)
                         .map(|bytes| vec![office::csv::Output { sheet: None, bytes }])
                         .ok_or_else(|| "Error: conversion failed: document exceeds byte limit\n".into())
                 })
@@ -6342,7 +6374,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             };
             let dest = format!("{}/{stem}.{requested_ext}", outdir.trim_end_matches('/'));
             for output in outputs {
-                if let Err(error) = fs.write_file(&dest, &output.bytes) {
+                if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dest, &output.bytes, true) {
                     return err_out(&format!("Error: conversion failed: {error}\n"), 1);
                 }
             }
@@ -6373,8 +6405,8 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         let mut numeric_cells = std::collections::BTreeSet::new();
         let infer_cells = input_ext == "csv" && target_ext == "xlsx";
         let converted_output = match (input_ext, target_ext.as_str()) {
-            ("ods", "csv" | "xlsx") => office_ods::convert(&bytes,&full,target_ext,csv_filter,fs.max_input_bytes()).map(Some),
-            ("xlsx", "csv") => office::export_csv(&bytes, csv_filter, fs.max_input_bytes()).map(Some),
+            ("ods", "csv" | "xlsx") => office_ods::convert(&bytes,&full,target_ext,csv_filter,budget.limits.max_input_bytes).map(Some),
+            ("xlsx", "csv") => office::export_csv(&bytes, csv_filter, budget.limits.max_input_bytes).map(Some),
             _ => Ok(None),
         };
         let converted_output = match converted_output {
@@ -6389,37 +6421,37 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             for output in outputs {
                 let dest = match output.sheet {
                     Some(sheet) => {
-                        let path = resolve_posix_path(&outdir, &format!("{stem}-{sheet}.{requested_ext}"));
+                        let path = crate::vfs::path::absolute_operand(&outdir, &format!("{stem}-{sheet}.{requested_ext}"));
                         if !path.starts_with(&format!("{}/", outdir.trim_end_matches('/'))) {
                             return err_out("Error: conversion failed: sheet output escapes output directory\n", 1);
                         }
                         let parent = crate::vfs::dirname_posix_path(&path);
-                        if !fs.is_dir(&parent) {
+                        if !crate::commands::operand_stat(fs, budget, &parent, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                             return err_out(&format!("Error: conversion failed: output parent is not a directory: {parent}\n"), 1);
                         }
                         path
                     },
                     None => dest.clone(),
                 };
-                if let Err(error) = fs.write_file(&dest, &output.bytes) {
+                if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dest, &output.bytes, true) {
                     return err_out(&format!("Error: conversion failed: {error}\n"), 1);
                 }
                 stdout_msg.push_str(&format!("convert {f} -> {dest} using filter : {filter_name}\n"));
             }
             continue;
         }
-        let slides = if input_ext == "pptx" { match office_pptx::read(&bytes,target_ext=="pdf",fs.max_input_bytes()) {Ok(slides)=>Some(slides),Err(e)=>return err_out(&e,1)} } else {None};
+        let slides = if input_ext == "pptx" { match office_pptx::read(&bytes,target_ext=="pdf",budget.limits.max_input_bytes) {Ok(slides)=>Some(slides),Err(e)=>return err_out(&e,1)} } else {None};
         let document = match input_ext {
-            "xlsx" if target_ext == "pdf" => office::read_xlsx_text(&bytes, false, fs.max_input_bytes())
+            "xlsx" if target_ext == "pdf" => office::read_xlsx_text(&bytes, false, budget.limits.max_input_bytes)
                 .map(|rows| Some(vec![office::DocumentBlock::Table(rows.into_iter().map(|row| row.into_iter().map(|value| office::DocumentText { value, html: String::new(), styles: Vec::new() }).collect()).collect())]))
                 .map_err(|error| format!("Error: conversion failed: {error}\n")),
-            "docx" => office_docx::read(&bytes,target_ext,fs.max_input_bytes()).map(Some),
-            "odt" | "odp" => office_odf::read(&bytes,fs.max_input_bytes()).map(Some),
-            "ods" if !matches!(target_ext.as_str(),"csv"|"xlsx") => office_odf::read(&bytes,fs.max_input_bytes()).map(Some),
+            "docx" => office_docx::read(&bytes,target_ext,budget.limits.max_input_bytes).map(Some),
+            "odt" | "odp" => office_odf::read(&bytes,budget.limits.max_input_bytes).map(Some),
+            "ods" if !matches!(target_ext.as_str(),"csv"|"xlsx") => office_odf::read(&bytes,budget.limits.max_input_bytes).map(Some),
             _ => Ok(None),
         };
         let document = match document {Ok(document)=>document,Err(e)=>return err_out(&e,1)};
-        let (paras, mut rows_opt) = match if document.is_some() || slides.is_some() { Ok((Vec::new(),None)) } else { read_office_source(input_ext, &bytes, fs, infer_cells.then_some(&mut numeric_cells), target_ext) } {
+        let (paras, mut rows_opt) = match if document.is_some() || slides.is_some() { Ok((Vec::new(),None)) } else { read_office_source(input_ext, &bytes, fs, budget, infer_cells.then_some(&mut numeric_cells), target_ext) } {
             Ok(value) => value,
             Err(error) if error == office::SOURCE_LOAD_ERROR => {
                 stderr_msg.push_str(&error);
@@ -6444,25 +6476,25 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         }
         let mut output = match target_ext.as_str() {
             "pdf" if input_ext == "docx" => {
-                let Some(pdf) = pdf_reader::render_docx(&bytes, stem, filter_opts, fs.max_input_bytes()) else {
+                let Some(pdf) = pdf_reader::render_docx(&bytes, stem, filter_opts, budget.limits.max_input_bytes) else {
                     return err_out("Error: conversion failed: invalid DOCX or resource limit exceeded\n", 1);
                 };
                 pdf
             }
             "pdf" if slides.is_some() => {
-                let Some(pdf) = pdf_reader::render_slides(slides.as_ref().unwrap(),filter_opts,fs.max_input_bytes()) else { return err_out("Error: conversion failed: PDF exceeds resource limits\n",1); };
+                let Some(pdf) = pdf_reader::render_slides(slides.as_ref().unwrap(),filter_opts,budget.limits.max_input_bytes) else { return err_out("Error: conversion failed: PDF exceeds resource limits\n",1); };
                 pdf
             }
             _ if slides.is_some() && !matches!(target_ext.as_str(),"html"|"docx") => office_pptx::text(slides.as_ref().unwrap(),true).into_bytes(),
             "pdf" if document.is_some() => {
-                let Some(pdf) = pdf_reader::render_document(document.as_ref().unwrap(), stem, filter_opts, fs.max_input_bytes()) else {
+                let Some(pdf) = pdf_reader::render_document(document.as_ref().unwrap(), stem, filter_opts, budget.limits.max_input_bytes) else {
                     return err_out("Error: conversion failed: PDF exceeds resource limits\n", 1);
                 };
                 pdf
             }
             "pdf" if !matches!(input_ext,"pdf"|"pptx"|"odp"|"docx"|"odt"|"ods") => {
                 let pdf = if matches!(input_ext, "html" | "htm" | "rtf") {
-                    pdf_reader::render_office(blocks, stem, filter_opts, fs.max_input_bytes())
+                    pdf_reader::render_office(blocks, stem, filter_opts, budget.limits.max_input_bytes)
                 } else {
                     let text = |value| office::DocumentText { value, html: String::new(), styles: Vec::new() };
                     let document: Vec<_> = blocks.into_iter().map(|block| match block {
@@ -6470,7 +6502,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
                         office::Block::Preformatted(value) => office::DocumentBlock::Paragraph { text: text(value), heading: false, list: None },
                         office::Block::Table(rows) => office::DocumentBlock::Table(rows.into_iter().map(|row| row.into_iter().map(text).collect()).collect()),
                     }).collect();
-                    pdf_reader::render_document(&document, stem, filter_opts, fs.max_input_bytes())
+                    pdf_reader::render_document(&document, stem, filter_opts, budget.limits.max_input_bytes)
                 };
                 let Some(pdf) = pdf else {
                     return err_out("Error: conversion failed: PDF exceeds resource limits\n", 1);
@@ -6523,7 +6555,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
                 pdf.serialize()
             }
             "docx" => {
-                let Some(doc) = office::docx(&blocks, fs.max_input_bytes()) else { return err_out("Error: conversion failed: document exceeds byte limit\n",1); };
+                let Some(doc) = office::docx(&blocks, budget.limits.max_input_bytes) else { return err_out("Error: conversion failed: document exceeds byte limit\n",1); };
                 doc
             }
             "xlsx" | "csv" if matches!(input_ext,"rtf"|"docx"|"odt"|"odp") => {
@@ -6531,12 +6563,12 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             }
             "xlsx" => {
                 let rows = rows_opt.unwrap_or_else(|| paras.iter().map(|p| vec![p.clone()]).collect());
-                let Some(book) = office::xlsx(&rows, infer_cells.then_some(&numeric_cells), fs.max_input_bytes()) else { return err_out("Error: conversion failed: workbook exceeds byte limit\n",1); };
+                let Some(book) = office::xlsx(&rows, infer_cells.then_some(&numeric_cells), budget.limits.max_input_bytes) else { return err_out("Error: conversion failed: workbook exceeds byte limit\n",1); };
                 book
             }
             "csv" => {
                 let rows = rows_opt.unwrap_or_else(|| paras.iter().map(|p| vec![p.clone()]).collect());
-                let Some(output) = office::csv::rows(&rows, filter_opts, fs.max_input_bytes()) else { return err_out("Error: conversion failed: document exceeds byte limit\n", 1); };
+                let Some(output) = office::csv::rows(&rows, filter_opts, budget.limits.max_input_bytes) else { return err_out("Error: conversion failed: document exceeds byte limit\n", 1); };
                 output
             }
             "html" => document.as_ref().map_or_else(|| office::html(&blocks,stem), |blocks| office::document_html(blocks,stem)).into_bytes(),
@@ -6562,7 +6594,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             && !output.starts_with(b"\xef\xbb\xbf") {
             output.splice(..0, [0xef, 0xbb, 0xbf]);
         }
-        if let Err(error) = fs.write_file(&dest, &output) {
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dest, &output, true) {
             if target_ext == "pdf" {
                 return err_out("Error: conversion failed: cannot write PDF\n", 1);
             }
@@ -6573,7 +6605,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     BuiltinOutcome { stdout: stdout_msg, stderr: stderr_msg, exit_code: 0 }
 }
 
-fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut pos: Vec<String> = Vec::new();
     let mut i = 0usize;
     while i < args.len() {
@@ -6614,13 +6646,13 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
     let sources = &pos[..pos.len() - 1];
     let destination = pos.last().unwrap();
     let mut inputs = BTreeMap::new();
-    let mut remaining = fs.max_input_bytes();
+    let mut remaining = budget.limits.max_input_bytes;
     for src in sources {
         if inputs.contains_key(src) {
             continue;
         }
-        let full = resolve_posix_path(cwd, src);
-        let Ok(b) = fs.read_file(&full) else {
+        let full = crate::vfs::path::absolute_operand(cwd, src);
+        let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
             return err_out(
                 &format!(
                     "I/O Error: Couldn't open file '{src}': No such file or directory.\nSyntax Error: Could not merge damaged documents ('{src}')\n"
@@ -6658,7 +6690,7 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
             }
         }
         return match output.finish() {
-            Some(bytes) => write_copied_pdf(fs, cwd, destination, &bytes, 255),
+            Some(bytes) => write_copied_pdf(fs, budget, cwd, destination, &bytes, 255),
             None => err_out("pdfunite: output byte limit exceeded\n", 255),
         };
     }
@@ -6724,10 +6756,10 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
         }
         out_doc.pages.extend(sub.pages);
     }
-    write_copied_pdf(fs, cwd, destination, &out_doc.serialize(), 255)
+    write_copied_pdf(fs, budget, cwd, destination, &out_doc.serialize(), 255)
 }
 
-fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut first_p = 1usize;
     let mut last_p: Option<usize> = None;
     let mut pos: Vec<String> = Vec::new();
@@ -6794,9 +6826,9 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOu
             99,
         );
     }
-    let src = resolve_posix_path(cwd, &pos[0]);
+    let src = crate::vfs::path::absolute_operand(cwd, &pos[0]);
     let pat = &pos[1];
-    let Ok(b) = fs.read_file(&src) else {
+    let Ok(b) = crate::commands::collect_operand(fs, budget, &src) else {
         return err_out(
             &format!(
                 "I/O Error: Couldn't open file '{}': No such file or directory.\nSyntax Error: Could not extract page(s) from damaged file ('{}')\n",
@@ -6890,7 +6922,7 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOu
         outputs.push((name, bytes));
     }
     for (name, bytes) in outputs {
-        let result = write_copied_pdf(fs, cwd, &name, &bytes, 99);
+        let result = write_copied_pdf(fs, budget, cwd, &name, &bytes, 99);
         if result.exit_code != 0 {
             return result;
         }
@@ -6898,16 +6930,32 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOu
     ok_out("")
 }
 
-fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
-    let (args, input_remaining) = match qpdf_argfiles::expand(args, cwd, fs) {
+fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+    let (args, input_remaining) = match qpdf_argfiles::expand(args, cwd, fs, budget) {
         Ok(expanded) => expanded,
         Err(e) => return err_out(&e, 2),
     };
     let publish = |operand: &str, bytes: &[u8]| {
-        let path = resolve_posix_path(cwd, operand);
-        fs.mkdir(&crate::vfs::dirname_posix_path(&path), true, 0o755)
-            .map_err(|(code, _)| code)
-            .and_then(|()| fs.replace_file_entry(&path, bytes, fs.generation()))
+        let path = crate::vfs::path::absolute_operand(cwd, operand);
+        budget.fuse_path_options(&crate::vfs::dirname_posix_path(&path)).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(&path)), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ())
+            .and_then(|()| {
+                use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+                use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+                let mut resolution = budget.fuse_path_options(&path)?;
+                resolution.follow_final = false;
+                let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)?;
+                budget.add_output_bytes(bytes.len())?;
+                let options = FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
+                    expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                    max_bytes: Some(budget.limits.max_output_bytes),
+                    ..Default::default()
+                };
+                let result = run_fuse_future(fs.publish(target.parent, &target.name,
+                    Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
+                let cleanup = target.forget();
+                result.and(cleanup).map(|_| ())
+            })
             .map_err(|error| {
                 let code = error.split(':').next().unwrap_or(&error);
                 let reason = if code == "ENOENT" {
@@ -7483,7 +7531,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         if name == "-" {
             Some(crate::vfs::stream_string_to_bytes(stdin))
         } else {
-            fs.read_file(&resolve_posix_path(cwd, name)).ok()
+            crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, name)).ok()
         }
     };
     let load_input = |path_arg: &str| -> Result<PdfDoc, BuiltinOutcome> {
@@ -7491,8 +7539,8 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let b = crate::vfs::stream_string_to_bytes(stdin);
             return Ok(PdfDoc::parse(&b));
         }
-        let full = resolve_posix_path(cwd, path_arg);
-        let Ok(b) = fs.read_file(&full) else {
+        let full = crate::vfs::path::absolute_operand(cwd, path_arg);
+        let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
             return Err(err_out(&format!("qpdf: cannot open {path_arg}\n"), 2));
         };
         if pdf_reader::header_version(&b).is_none() {
@@ -7510,8 +7558,8 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         pos_files.first().cloned()
     };
 
-    if input_remaining < fs.shell_limits().max_input_bytes {
-        let mut remaining = input_remaining as u64;
+    if input_remaining < budget.limits.max_input_bytes {
+        let mut remaining = input_remaining;
         let mut seen = std::collections::BTreeSet::new();
         for path in primary_arg
             .iter()
@@ -7528,7 +7576,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let size = if path == "-" {
                 crate::vfs::stream_byte_len(stdin) as u64
             } else {
-                fs.stat(&resolve_posix_path(cwd, path))
+                crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd, path), true).map(|s| s.metadata)
                     .map_or(0, |s| s.size)
             };
             // The JS PDF reader reports a command failure if an operand
@@ -7546,7 +7594,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         let bytes = if f == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            match fs.read_file(&resolve_posix_path(cwd, f)) {
+            match crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, f)) {
                 Ok(data) => data,
                 Err(_) => return err_out(&format!("qpdf: cannot open {f}\n"), 2),
             }
@@ -7575,7 +7623,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     let mut warnings = Vec::new();
     let mut original = || {
         let bytes = if empty_input {
-            pdf_reader::empty_pdf(fs.shell_limits().max_output_bytes)
+            pdf_reader::empty_pdf(budget.limits.max_output_bytes)
         } else {
             primary_arg.as_deref().and_then(read)
         };
@@ -7597,7 +7645,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                     err_out(&format!("qpdf: cannot open {name}\n"), 2)
                 };
             };
-            let limits = fs.shell_limits();
+            let limits = &budget.limits;
             let mut seen = std::collections::BTreeSet::new();
             seen.insert(name.to_string());
             let mut left = input_remaining;
@@ -7967,7 +8015,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let bytes = if f == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                match fs.read_file(&resolve_posix_path(cwd, f)) {
+                match crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, f)) {
                     Ok(b) => b,
                     Err(_) => return err_out(&format!("qpdf: cannot open {f}\n"), 2),
                 }
@@ -8072,7 +8120,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                     &json_objects,
                     &json_stream_data,
                     (&stream_prefix, out_file.as_deref()),
-                    fs.shell_limits().max_output_bytes,
+                    budget.limits.max_output_bytes,
                 ) {
                     Ok(result) => result,
                     Err(e) => return err_out(e, 1),
@@ -8215,9 +8263,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                 && pdf_reader::header_version(&bytes).is_some()
                 && !is_legacy_pdf(&bytes)
             {
-                let limit = fs.shell_limits().max_output_bytes;
+                let limit = budget.limits.max_output_bytes;
                 if !edits.layers.is_empty() {
-                    let mut remaining = fs.shell_limits().max_input_bytes as u64;
+                    let mut remaining = budget.limits.max_input_bytes;
                     let mut seen = std::collections::BTreeSet::new();
                     for name in primary_arg
                         .iter()
@@ -8235,7 +8283,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                         } else if name == "-" {
                             crate::vfs::stream_byte_len(stdin) as u64
                         } else {
-                            fs.stat(&resolve_posix_path(cwd, name))
+                            crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd, name), true).map(|s| s.metadata)
                                 .map_or(0, |st| st.size)
                         };
                         let Some(left) = remaining.checked_sub(size) else {
@@ -8254,7 +8302,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                         &edits,
                         collate_group,
                         read,
-                        &fs.shell_limits(),
+                        &budget.limits,
                     ) {
                         Ok(bytes) => bytes,
                         Err(e) if e == "invalid page selection" => {
@@ -8635,8 +8683,8 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             ..
         } in add_atts
         {
-            let afull = resolve_posix_path(cwd, &att_p);
-            let Ok(ab) = fs.read_file(&afull) else {
+            let afull = crate::vfs::path::absolute_operand(cwd, &att_p);
+            let Ok(ab) = crate::commands::collect_operand(fs, budget, &afull) else {
                 return err_out(&format!("qpdf: {att_p}: No such file or directory\n"), 2);
             };
             if let Some(pos) = doc.attachments.iter().position(|(k, _, _, _)| k == &key) {
@@ -8654,7 +8702,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             let bytes = if source.path == "-" {
                 Some(crate::vfs::stream_string_to_bytes(stdin))
             } else {
-                fs.read_file(&resolve_posix_path(cwd, &source.path)).ok()
+                crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, &source.path)).ok()
             };
             let Some(bytes) = bytes else {
                 return err_out(&format!("qpdf: cannot open {}\n", source.path), 2);
@@ -8780,7 +8828,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     result
 }
 
-fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty()
         || args
             .iter()
@@ -8882,7 +8930,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         let bytes = if path == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let Ok(b) = fs.read_file(&resolve_posix_path(cwd, path)) else {
+            let Ok(b) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)) else {
                 return err_out(&format!("Error: Unable to find file '{path}'\n"), 1);
             };
             b
@@ -9061,7 +9109,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         }
     }
 
-    let limit = fs.shell_limits().max_output_bytes;
+    let limit = budget.limits.max_output_bytes;
     let primary_handle = &input_order[0];
     let id_handle = if keep_final_id {
         input_order.last().unwrap_or(primary_handle)
@@ -9126,7 +9174,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         if of == "-" {
             ok_out(&crate::vfs::bytes_to_stream_string(&bytes))
         } else {
-            write_copied_pdf(fs, cwd, of, &bytes, 1)
+            write_copied_pdf(fs, budget, cwd, of, &bytes, 1)
         }
     };
 
@@ -9137,7 +9185,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             let data = if path == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                let Ok(b) = fs.read_file(&resolve_posix_path(cwd, path)) else {
+                let Ok(b) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)) else {
                     return err_out(
                         &format!("Error: Unable to open form data file '{path}'\n"),
                         1,
@@ -9148,7 +9196,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             source_sizes.insert(path, data.len());
             if source_sizes
                 .values()
-                .try_fold(fs.max_input_bytes(), |n, &size| n.checked_sub(size))
+                .try_fold(budget.limits.max_input_bytes, |n, &size| n.checked_sub(size))
                 .is_none()
             {
                 return err_out("pdftk: input byte limit exceeded\n", 1);
@@ -9214,7 +9262,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 format_dump(&primary, utf8)
             };
             if let Some(path) = output.filter(|s| !s.is_empty() && *s != "-") {
-                write_copied_pdf(fs, cwd, path, report.as_bytes(), 1)
+                write_copied_pdf(fs, budget, cwd, path, report.as_bytes(), 1)
             } else {
                 ok_out(&report)
             }
@@ -9224,14 +9272,14 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             let txt = if info_src == "-" {
                 stdin.to_string()
             } else {
-                let info_full = resolve_posix_path(cwd, info_src);
-                if fs.is_dir(&info_full) {
+                let info_full = crate::vfs::path::absolute_operand(cwd, info_src);
+                if crate::commands::operand_stat(fs, budget, &info_full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     return err_out(
                         &format!("Error: Unable to open info file '{info_src}'\n"),
                         1,
                     );
                 }
-                let Ok(ib) = fs.read_file(&info_full) else {
+                let Ok(ib) = crate::commands::collect_operand(fs, budget, &info_full) else {
                     return err_out(
                         &format!("Error: Unable to open info file '{info_src}'\n"),
                         1,
@@ -9260,12 +9308,12 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         }
         "burst" => {
             let pat = output.unwrap_or("pg_%04d.pdf");
-            let pat_full = resolve_posix_path(cwd, pat);
+            let pat_full = crate::vfs::path::absolute_operand(cwd, pat);
             let burst_dir = pat_full
                 .rsplit_once('/')
                 .map(|(d, _)| if d.is_empty() { "/" } else { d })
                 .unwrap_or(cwd);
-            let _ = fs.mkdir_all(burst_dir);
+            let _ = budget.fuse_path_options(burst_dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(burst_dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ());
             let doc_data_p = format!("{}/doc_data.txt", burst_dir.trim_end_matches('/'));
             let (bytes, password) = &inputs[&input_order[0]];
             let mut source = if is_legacy_pdf(bytes) {
@@ -9286,7 +9334,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 let Some(name) = format_printf_num(pat, idx + 1, None) else {
                     return err_out("pdftk: filename width limit exceeded\n", 1);
                 };
-                if name == "-" || resolve_posix_path(cwd, &name) == doc_data_p {
+                if name == "-" || crate::vfs::path::absolute_operand(cwd, &name) == doc_data_p {
                     continue;
                 }
                 let bytes = if let Some(source) = &mut source {
@@ -9318,13 +9366,13 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                     single.pages.push(primary.pages[idx].clone());
                     single.serialize()
                 };
-                let r = write_copied_pdf(fs, cwd, &name, &bytes, 1);
+                let r = write_copied_pdf(fs, budget, cwd, &name, &bytes, 1);
                 if r.exit_code != 0 {
                     return r;
                 }
             }
             write_copied_pdf(
-                fs,
+                fs, budget,
                 cwd,
                 &doc_data_p,
                 format_dump(&primary, false).as_bytes(),
@@ -9360,7 +9408,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 if path == "-" {
                     Some(crate::vfs::stream_string_to_bytes(stdin))
                 } else {
-                    fs.read_file(&resolve_posix_path(cwd, path)).ok()
+                    crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)).ok()
                 }
             };
             let (bytes, password) = &inputs[&input_order[0]];
@@ -9395,7 +9443,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             let out_dir = if local {
                 cwd.to_owned()
             } else {
-                resolve_posix_path(cwd, clean)
+                crate::vfs::path::absolute_operand(cwd, clean)
             };
             let (bytes, password) = &inputs[&input_order[0]];
             let files = if is_legacy_pdf(bytes) {
@@ -9416,12 +9464,12 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 };
                 files
             };
-            let _ = fs.mkdir_all(&out_dir);
+            let _ = budget.fuse_path_options(&out_dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&out_dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ());
             for (name, bytes) in files {
                 if name == "-" && local {
                     continue;
                 }
-                let r = write_copied_pdf(fs, &out_dir, &name, &bytes, 1);
+                let r = write_copied_pdf(fs, budget, &out_dir, &name, &bytes, 1);
                 if r.exit_code != 0 {
                     return r;
                 }
@@ -9435,7 +9483,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             let stamp = if path == "-" {
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
-                let Ok(bytes) = fs.read_file(&resolve_posix_path(cwd, path)) else {
+                let Ok(bytes) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)) else {
                     return err_out(&format!("Error: Unable to open '{path}'\n"), 1);
                 };
                 bytes
@@ -9555,7 +9603,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                     &input_order[0],
                     &chosen,
                     &handles,
-                    fs.shell_limits().max_output_bytes,
+                    budget.limits.max_output_bytes,
                 ) {
                     Ok(bytes) => bytes,
                     Err(e) => return err_out(&format!("Error: {e}\n"), 1),
@@ -9604,7 +9652,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
     }
 }
 
-pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut list_mode = false;
     let mut save_all = false;
     let mut save_idx = 0.0;
@@ -9663,7 +9711,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         if bytes.is_empty() { return err_out("I/O Error: Couldn't open file '-'\n", 1); }
         bytes
     } else {
-        let Ok(bytes) = fs.read_file(&resolve_posix_path(cwd,f)) else {
+        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd,f)) else {
             return err_out(&format!("I/O Error: Couldn't open file '{f}'\n"), 1);
         };
         bytes
@@ -9694,7 +9742,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         }
         return ok_out(&out);
     }
-    let directory = dest.ends_with('/') || !dest.is_empty() && fs.is_dir(&resolve_posix_path(cwd,dest));
+    let directory = dest.ends_with('/') || !dest.is_empty() && crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd,dest), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
     let mut outputs = Vec::new();
     for (i,(name,bytes)) in attachments.into_iter().enumerate() {
         let selected = if save_idx > 0.0 { (i + 1) as f64 == save_idx }
@@ -9716,14 +9764,14 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         if !save_file.is_empty() { return err_out("Command Line Error: Invalid file name\n", 99); }
     }
     for (path, bytes) in outputs {
-        if !write_regular_output(fs,cwd,&path,&bytes) {
+        if !write_regular_output(fs, budget,cwd,&path,&bytes) {
             return err_out(&format!("I/O Error: Error saving embedded file as '{path}'\n"), 2);
         }
     }
     ok_out("")
 }
 
-fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "-v" || a == "--version") {
         return ok_out("pdfinfo version 26.09.90 (@poe-code/pdf-ast)\n");
     }
@@ -9822,8 +9870,8 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let b = if target_file == "-" {
         crate::vfs::stream_string_to_bytes(stdin)
     } else {
-        let full = resolve_posix_path(cwd, target_file);
-        let Ok(bytes) = fs.read_file(&full) else {
+        let full = crate::vfs::path::absolute_operand(cwd, target_file);
+        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
             return err_out(
                 &format!(
                     "I/O Error: Couldn't open file '{target_file}': No such file or directory.\n"
@@ -9898,7 +9946,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     fp,
                     last.min(source.len()),
                     &mut u_out,
-                    fs.shell_limits().max_output_bytes,
+                    budget.limits.max_output_bytes,
                 )
                 .is_some()
             {
@@ -10073,7 +10121,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     ok_out(&out)
 }
 
-fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "-v" || a == "--version") {
         return ok_out("pdffonts version 24.08.0\n");
     }
@@ -10132,8 +10180,8 @@ fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     let b = if files[0] == "-" {
         crate::vfs::stream_string_to_bytes(stdin)
     } else {
-        let full = resolve_posix_path(cwd, &files[0]);
-        let Ok(bytes) = fs.read_file(&full) else {
+        let full = crate::vfs::path::absolute_operand(cwd, &files[0]);
+        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
             return err_out(
                 &format!("I/O Error: Couldn't open file '{}'\n", files[0]),
                 1,
@@ -10214,7 +10262,7 @@ fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     ok_out(&out)
 }
 
-fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut password = "";
     let mut first_p = 1usize;
     let mut last_p = 0usize;
@@ -10494,8 +10542,8 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     let raw_bytes = if in_arg == "-" {
         crate::vfs::stream_string_to_bytes(stdin)
     } else {
-        let full = resolve_posix_path(cwd, in_arg);
-        match fs.read_file(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, in_arg);
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(b) => b,
             Err(_) => {
                 let msg = if quiet {
@@ -10572,7 +10620,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         layout,
         colspacing,
         nodiag,
-        limit: fs.max_input_bytes(),
+        limit: budget.limits.max_input_bytes,
     };
     let mut source = match pdf_reader::PageSource::open(&raw_bytes, password, false) {
         Ok(source) => Some(source),
@@ -10613,7 +10661,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
             };
             empty_words |= page.empty() && !bbox_layout;
             pages_xml.push_str(&page.bbox(bbox_layout, resolution));
-            if pages_xml.len() > fs.shell_limits().max_output_bytes {
+            if pages_xml.len() > budget.limits.max_output_bytes {
                 return err_out("PDF text output limit exceeded\n", 1);
             }
         }
@@ -10648,7 +10696,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                 );
             };
             tsv.push_str(&page.tsv(*pno, raw, resolution));
-            if tsv.len() > fs.shell_limits().max_output_bytes {
+            if tsv.len() > budget.limits.max_output_bytes {
                 return err_out("PDF text output limit exceeded\n", 1);
             }
         }
@@ -10694,7 +10742,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                 let mut extra = Vec::new();
                 let links;
                 let urls = if let Some(source) = &mut source {
-                    let Some(found) = source.page_links(*pno, fs.shell_limits().max_input_bytes)
+                    let Some(found) = source.page_links(*pno, budget.limits.max_input_bytes)
                     else {
                         return err_out("PDF link limit exceeded\n", 1);
                     };
@@ -10789,9 +10837,9 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
             exit_code: 0,
         }
     } else {
-        let dst = resolve_posix_path(cwd, &out_target);
-        if !fs.is_dir(&crate::vfs::dirname_posix_path(&dst))
-            || fs.write_file(&dst, rendered.as_bytes()).is_err()
+        let dst = crate::vfs::path::absolute_operand(cwd, &out_target);
+        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+            || crate::commands::archive::publish_media_output(fs, budget, &dst, rendered.as_bytes(), true).is_err()
         {
             return err_out(
                 if quiet {
@@ -10810,7 +10858,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     }
 }
 
-fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut xml_mode = false;
     let mut single_document = false;
     let mut noframes = false;
@@ -10960,14 +11008,14 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         }
         b
     } else {
-        let full = resolve_posix_path(cwd, input_path);
-        if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, input_path);
+        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out(
                 &format!("I/O Error: Couldn't open file '{input_path}'\n"),
                 1,
             );
         }
-        match fs.read_file(&full) {
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(b) => b,
             Err(_) => {
                 return err_out(
@@ -11011,7 +11059,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         (w.abs(), h.abs())
     };
     let mut image_files = Vec::new();
-    let limit = fs.shell_limits().max_output_bytes;
+    let limit = budget.limits.max_output_bytes;
     let mut remaining = limit;
     let mut page_content = |pno: usize| -> Result<_, &'static str> {
         let mut fonts = vec![("Helvetica".to_string(), (12.0 * zoom).round() as i64)];
@@ -11047,7 +11095,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                 source
                     .images(
                         pno,
-                        fs.max_input_bytes(),
+                        budget.limits.max_input_bytes,
                         pdf_reader::ImageRead::Pixels,
                         |im, _| {
                             let bytes = if image_fmt == "jpg" {
@@ -11087,7 +11135,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         {
             let links = source
                 .as_mut()
-                .and_then(|s| s.page_links(pno, fs.shell_limits().max_input_bytes))
+                .and_then(|s| s.page_links(pno, budget.limits.max_input_bytes))
                 .ok_or("PDF link limit exceeded\n")?;
             let height = dimensions(pno).1;
             let mut font_ids = BTreeMap::from([(fonts[0].clone(), 0)]);
@@ -11298,10 +11346,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         }
         image_files.push((out_path, rendered.into_bytes()));
         for (name, bytes) in image_files {
-            let path = resolve_posix_path(cwd, &name);
-            if fs
-                .observe_publication(&path, fs.generation(), crate::vfs::PublicationMode::Write)
-                .and_then(|stamp| fs.publish_file(&path, &bytes, &[], stamp.version))
+            let path = crate::vfs::path::absolute_operand(cwd, &name);
+            if publish_media_output(fs, budget, &path, &bytes, false)
                 .is_err()
             {
                 return err_out(&format!("I/O Error: Couldn't open html file '{name}'\n"), 0);
@@ -11316,7 +11362,7 @@ fn cmd_pdftoppm(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     let is_cairo = cmd == "pdftocairo";
     let mut jpeg_quality = 75;
@@ -11741,8 +11787,8 @@ fn cmd_pdftoppm(
     let b = if src_arg == "-" {
         crate::vfs::stream_string_to_bytes(stdin)
     } else {
-        let full = resolve_posix_path(cwd, src_arg);
-        if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, src_arg);
+        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out(
                 if quiet {
                     String::new()
@@ -11753,7 +11799,7 @@ fn cmd_pdftoppm(
                 1,
             );
         }
-        let Ok(bytes) = fs.read_file(&full) else {
+        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
             return err_out(
                 if quiet {
                     String::new()
@@ -11851,16 +11897,16 @@ fn cmd_pdftoppm(
                 &mut source,
                 selected,
                 layout,
-                fs.shell_limits().max_output_bytes,
+                budget.limits.max_output_bytes,
             ) else {
                 return err_out("PDF output byte limit or invalid object graph\n", 1);
             };
             if pfx == "-" {
                 return ok_out(&crate::vfs::bytes_to_stream_string(&ser));
             }
-            let dst = resolve_posix_path(cwd, &dst_rel);
-            if !fs.is_dir(&crate::vfs::dirname_posix_path(&dst))
-                || fs.write_file(&dst, &ser).is_err()
+            let dst = crate::vfs::path::absolute_operand(cwd, &dst_rel);
+            if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+                || crate::commands::archive::publish_media_output(fs, budget, &dst, &ser, true).is_err()
             {
                 return err_out(&format!("Error opening output file {dst_rel}\n"), 2);
             }
@@ -11962,9 +12008,9 @@ fn cmd_pdftoppm(
         cropbox,
         hide_annotations,
         limit: if matches!(fmt, "PS" | "EPS" | "SVG") {
-            fs.max_input_bytes().min(fs.shell_limits().max_output_bytes)
+            budget.limits.max_input_bytes.min(budget.limits.max_output_bytes)
         } else {
-            fs.max_input_bytes()
+            budget.limits.max_input_bytes
         },
     };
     let mut source = if is_legacy_pdf(&b) {
@@ -12036,9 +12082,9 @@ fn cmd_pdftoppm(
             target
         };
         let target = format!("{stem}.svg");
-        let dst = resolve_posix_path(cwd, &target);
-        if !fs.is_dir(&crate::vfs::dirname_posix_path(&dst))
-            || fs.write_file(&dst, &output).is_err()
+        let dst = crate::vfs::path::absolute_operand(cwd, &target);
+        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+            || crate::commands::archive::publish_media_output(fs, budget, &dst, &output, true).is_err()
         {
             return err_out(&format!("Error opening output file {target}\n"), 2);
         }
@@ -12067,7 +12113,7 @@ fn cmd_pdftoppm(
         };
         let mut output = format!("{magic}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n%%BoundingBox: 0 0 {width} {height}\n%%Pages: {}\n%%EndComments\n", selected_pages.len()).into_bytes();
         let trailer = b"%%Trailer\n%%EOF\n";
-        let limit = fs.shell_limits().max_output_bytes;
+        let limit = budget.limits.max_output_bytes;
         if output.len().saturating_add(trailer.len()) > limit {
             return err_out("PostScript output exceeds byte limit\n", 1);
         }
@@ -12107,9 +12153,9 @@ fn cmd_pdftoppm(
         } else {
             format!("{target}.{ext}")
         };
-        let dst = resolve_posix_path(cwd, &target);
-        if !fs.is_dir(&crate::vfs::dirname_posix_path(&dst))
-            || fs.write_file(&dst, &output).is_err()
+        let dst = crate::vfs::path::absolute_operand(cwd, &target);
+        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+            || crate::commands::archive::publish_media_output(fs, budget, &dst, &output, true).is_err()
         {
             return err_out(&format!("Error opening output file {target}\n"), 2);
         }
@@ -12122,7 +12168,7 @@ fn cmd_pdftoppm(
             let Some(page) = render(pno) else {
                 return err_out("PDF raster limit or invalid content stream\n", 1);
             };
-            if page.len() > fs.max_input_bytes().saturating_sub(bytes.len()) {
+            if page.len() > budget.limits.max_input_bytes.saturating_sub(bytes.len()) {
                 return err_out("PDF raster output exceeds byte limit\n", 1);
             }
             bytes.extend(page);
@@ -12134,11 +12180,11 @@ fn cmd_pdftoppm(
         return status;
     }
     let pfx_rel = prefix_arg.unwrap();
-    let pfx_full = resolve_posix_path(cwd, pfx_rel);
+    let pfx_full = crate::vfs::path::absolute_operand(cwd, pfx_rel);
     let digits = total.to_string().len();
     let mut stderr_progress = String::new();
     let mut outputs = Vec::new();
-    let mut remaining = fs.shell_limits().max_output_bytes;
+    let mut remaining = budget.limits.max_output_bytes;
     for pno in &selected_pages {
         let Some(bytes) = render(*pno) else {
             return err_out("PDF raster limit or invalid content stream\n", 1);
@@ -12161,7 +12207,7 @@ fn cmd_pdftoppm(
         outputs.push((*pno, rel_dst, dst, bytes));
     }
     for (pno, rel_dst, dst, bytes) in outputs {
-        if !fs.is_dir(&crate::vfs::dirname_posix_path(&dst)) || fs.write_file(&dst, &bytes).is_err()
+        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) || crate::commands::archive::publish_media_output(fs, budget, &dst, &bytes, true).is_err()
         {
             let (code, message) = if is_cairo {
                 (2, format!("Error opening output file {rel_dst}\n"))
@@ -12182,7 +12228,7 @@ fn cmd_pdftoppm(
     }
 }
 
-fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "-v" || a == "--version") {
         return ok_out("pdfimages version 24.08.0\n");
     }
@@ -12290,8 +12336,8 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     let b = if pos[0] == "-" {
         crate::vfs::stream_string_to_bytes(stdin)
     } else {
-        let full = resolve_posix_path(cwd, &pos[0]);
-        let Ok(bytes) = fs.read_file(&full) else {
+        let full = crate::vfs::path::absolute_operand(cwd, &pos[0]);
+        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
             return err_out(&format!("I/O Error: Couldn't open file '{}'\n", pos[0]), 1);
         };
         bytes
@@ -12367,7 +12413,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                 String::new()
             };
             let mut outputs = Vec::new();
-            let mut remaining = fs.shell_limits().max_output_bytes;
+            let mut remaining = budget.limits.max_output_bytes;
             for page in start_p..=end_p {
                 let mode = if list_mode {
                     pdf_reader::ImageRead::List
@@ -12380,7 +12426,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                         tiff: tiff_mode || all_mode,
                     }
                 };
-                let done = source.images(page, fs.max_input_bytes(), mode, |im, parent| {
+                let done = source.images(page, budget.limits.max_input_bytes, mode, |im, parent| {
                     let (w, h) = (im.width, im.height);
                     if w < min_width
                         || h < min_height
@@ -12429,7 +12475,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                                 _ if im.bilevel() => ("pbm", "PBM"),
                                 _ => ("ppm", "PPM"),
                             };
-                            stage(ext, im.encode(format, fs.max_input_bytes(), true)?)?;
+                            stage(ext, im.encode(format, budget.limits.max_input_bytes, true)?)?;
                         }
                     }
                     idx += 1;
@@ -12440,20 +12486,8 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
                 }
             }
             for (name, data) in outputs {
-                let path = resolve_posix_path(cwd, &name);
-                let version = fs.generation();
-                let result = fs.access_path(&path, true).and_then(|entry| {
-                    let parent = fs.stat(&crate::vfs::dirname_posix_path(&entry))?;
-                    if parent.mode & 0o300 != 0o300 {
-                        return Err("EACCES".into());
-                    }
-                    let stamp = fs.observe_publication(
-                        &entry,
-                        version,
-                        crate::vfs::PublicationMode::Write,
-                    )?;
-                    fs.publish_file(&entry, &data, &[], stamp.version)
-                });
+                let path = crate::vfs::path::absolute_operand(cwd, &name);
+                let result = publish_media_output(fs, budget, &path, &data, false);
                 if result.is_err() {
                     return BuiltinOutcome {
                         stdout: out,
@@ -12516,7 +12550,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         } else {
             format!("{prefix}-{idx:03}.{ext}")
         };
-        let full_out = resolve_posix_path(cwd, &rel_name);
+        let full_out = crate::vfs::path::absolute_operand(cwd, &rel_name);
         let im = ImageMeta {
             fmt: fmt.to_string(),
             w: *w,
@@ -12524,7 +12558,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
             cs: "sRGB".to_string(),
             exif: BTreeMap::new(),
         };
-        let _ = fs.write_file(&full_out, &write_image_bytes(&im));
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full_out, &write_image_bytes(&im), true) { return err_out(&format!("{error}\n"), 1); }
         if print_names {
             out.push_str(&format!("{rel_name}\n"));
         }
@@ -12537,7 +12571,7 @@ fn cmd_magick(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
     if (cmd == "magick" || cmd == "convert")
         && let Some(first) = args.first()
@@ -12546,14 +12580,14 @@ fn cmd_magick(
             "identify" | "mogrify" | "convert" | "composite" | "montage" | "compare"
         )
     {
-        return cmd_media_doc(first, &args[1..], stdin, cwd, fs);
+        return cmd_media_doc(first, &args[1..], stdin, cwd, fs, budget);
     }
     if let Some(list_out) = try_magick_list_option(args) {
         return list_out;
     }
     if cmd != "mogrify"
         && args.iter().any(|a| a == "-composite")
-        && let Some(r) = magick_composite::run(cmd, args, cwd, fs)
+        && let Some(r) = magick_composite::run(cmd, args, cwd, fs, budget)
     {
         return r;
     }
@@ -13132,7 +13166,7 @@ fn cmd_magick(
                 if arg == "-morphology"
                     && (method.contains("convolve") || method.contains("correlate"))
                 {
-                    match magick_filter::kernel(spec, fs.max_input_bytes()) {
+                    match magick_filter::kernel(spec, budget.limits.max_input_bytes) {
                         Ok(weights) => ops.push(PixelOp::Convolve(weights, 0.)),
                         Err(e) => return err_out(&format!("magick: {e}\n"), 1),
                     }
@@ -13250,7 +13284,7 @@ fn cmd_magick(
                 };
                 let charcoal = matches!(arg.as_str(), "-charcoal" | "-sketch");
                 let weights = match arg.as_str() {
-                    "-convolve" => match magick_filter::kernel(spec, fs.max_input_bytes()) {
+                    "-convolve" => match magick_filter::kernel(spec, budget.limits.max_input_bytes) {
                         Ok(weights) => weights,
                         Err(e) => return err_out(&format!("magick: {e}\n"), 1),
                     },
@@ -13304,7 +13338,7 @@ fn cmd_magick(
                 if i + 1 >= args.len() - usize::from(!is_mogrify) {
                     return err_out("magick: missing drawing primitive definition\n", 1);
                 }
-                let primitives = match magick_draw::parse(&args[i + 1], fs.max_input_bytes()) {
+                let primitives = match magick_draw::parse(&args[i + 1], budget.limits.max_input_bytes) {
                     Ok(primitives) => primitives,
                     Err(e) => return err_out(&format!("magick: {e}\n"), 1),
                 };
@@ -13449,8 +13483,8 @@ fn cmd_magick(
                 }
                 match op {
                     PixelOp::Resolution(settings) => settings.apply(image),
-                    PixelOp::Clahe(g) => magick_clahe::apply(image, g, fs.max_input_bytes())?,
-                    PixelOp::Cycle(n) => magick_clahe::cycle(image, *n, fs.max_input_bytes())?,
+                    PixelOp::Clahe(g) => magick_clahe::apply(image, g, budget.limits.max_input_bytes)?,
+                    PixelOp::Cycle(n) => magick_clahe::cycle(image, *n, budget.limits.max_input_bytes)?,
                     PixelOp::Type(kind) => {
                         if kind.eq_ignore_ascii_case("PaletteAlpha") {
                             let mut colors = std::collections::HashSet::new();
@@ -13462,7 +13496,7 @@ fn cmd_magick(
                         image.alpha = true;
                     }
                     PixelOp::Draw(primitives, fill) => {
-                        magick_draw::draw(image, primitives, *fill, fs.max_input_bytes())?;
+                        magick_draw::draw(image, primitives, *fill, budget.limits.max_input_bytes)?;
                         channels = (if image.gray { 1 } else { 3 }) + u8::from(image.alpha);
                     }
                     PixelOp::Modulate(values) => {
@@ -13521,15 +13555,15 @@ fn cmd_magick(
                     PixelOp::Posterize(levels) => image.posterize(*levels),
                     PixelOp::Raise(g, raised) => image.raise(*g, *raised),
                     PixelOp::Vignette(bg) => image.vignette(*bg),
-                    PixelOp::Shadow(g, bg) => image.shadow(*g, *bg, fs.max_input_bytes())?,
+                    PixelOp::Shadow(g, bg) => image.shadow(*g, *bg, budget.limits.max_input_bytes)?,
                     PixelOp::Gamma(g) => image.gamma(*g),
-                    PixelOp::Trim(fuzz) => image.trim(*fuzz, fs.max_input_bytes())?,
+                    PixelOp::Trim(fuzz) => image.trim(*fuzz, budget.limits.max_input_bytes)?,
                     PixelOp::Clear => image.pixels.fill([0; 4]),
                     PixelOp::Morph(method, kernel) => {
-                        image.morphology(method, *kernel, fs.max_input_bytes())?
+                        image.morphology(method, *kernel, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Convolve(weights, bias) => {
-                        image.convolve_rgb(weights, *bias, fs.max_input_bytes())?
+                        image.convolve_rgb(weights, *bias, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Sharpen(sigma) => {
                         image.sharpen(*sigma, image.alpha || matches!(channels, 2 | 4))
@@ -13550,19 +13584,19 @@ fn cmd_magick(
                     }
                     PixelOp::Roll(g) => image.roll(*g),
                     PixelOp::Splice(g, gravity, bg) => {
-                        image.splice(*g, *gravity, *bg, fs.max_input_bytes())?
+                        image.splice(*g, *gravity, *bg, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Chop(g, gravity) => image.chop(*g, *gravity),
                     PixelOp::Shave(g) => image.shave(*g),
                     PixelOp::Crop(g, gravity) => image.crop(*g, *gravity),
                     PixelOp::Extent(g, gravity, bg) => {
-                        image.extent(*g, *gravity, *bg, fs.max_input_bytes())?;
+                        image.extent(*g, *gravity, *bg, budget.limits.max_input_bytes)?;
                         channels = 4;
                     }
-                    PixelOp::Border(g, bg) => image.border(*g, *bg, fs.max_input_bytes())?,
+                    PixelOp::Border(g, bg) => image.border(*g, *bg, budget.limits.max_input_bytes)?,
                     PixelOp::Perspective(inverse, nearest, virtual_pixel, background) => {
                         image.perspective(
-                            *inverse, *nearest, *virtual_pixel, *background, fs.max_input_bytes(),
+                            *inverse, *nearest, *virtual_pixel, *background, budget.limits.max_input_bytes,
                         )?;
                         channels = if image.alpha { 4 } else { 3 };
                     }
@@ -13570,10 +13604,10 @@ fn cmd_magick(
                         if !deg.is_finite() {
                             return Err("Invalid rotation angle");
                         }
-                        image.rotate(*deg, *bg, fs.max_input_bytes())?;
+                        image.rotate(*deg, *bg, budget.limits.max_input_bytes)?;
                     }
                     PixelOp::Resize(size, kernel) => {
-                        image.resize(size, *kernel, fs.max_input_bytes())?
+                        image.resize(size, *kernel, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Negate(ch, only_gray) => {
                         for p in &mut image.pixels {
@@ -13679,13 +13713,13 @@ fn cmd_magick(
                 &stack_steps[..]
             };
             let mut snapshots = magick_stack::Snapshots::default();
-            let limit = fs.max_input_bytes();
+            let limit = budget.limits.max_input_bytes;
             let images = match magick_stack::evaluate(
                 steps,
                 ops.len(),
                 transform,
                 limit,
-                |path| fs.read_file(&resolve_posix_path(cwd, path)),
+                |path| crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)),
                 &mut snapshots,
             ) {
                 Ok(Some(images)) => images,
@@ -13693,7 +13727,7 @@ fn cmd_magick(
                     if !discard_output {
                         return None;
                     }
-                    let saved = snapshots.publish(cwd, fs);
+                    let saved = snapshots.publish(cwd, fs, budget);
                     return Some(if saved.exit_code == 0 {
                         fail("unable to decode image")
                     } else {
@@ -13701,7 +13735,7 @@ fn cmd_magick(
                     });
                 }
                 Err(e) => {
-                    let saved = snapshots.publish(cwd, fs);
+                    let saved = snapshots.publish(cwd, fs, budget);
                     return Some(if saved.exit_code == 0 {
                         fail(&e)
                     } else {
@@ -13710,7 +13744,7 @@ fn cmd_magick(
                 }
             };
             if images.frames.is_empty() {
-                let saved = snapshots.publish(cwd, fs);
+                let saved = snapshots.publish(cwd, fs, budget);
                 return Some(if saved.exit_code == 0 {
                     fail(&format!("no images defined '{}'", dest.1))
                 } else {
@@ -13718,7 +13752,7 @@ fn cmd_magick(
                 });
             }
             if discard_output {
-                return Some(snapshots.publish(cwd, fs));
+                return Some(snapshots.publish(cwd, fs, budget));
             }
             if split && images.frames.len() > 1 && matches!(dest.0, "rgb" | "rgba") && output_depth == 16 {
                 return Some(fail("16-bit split raw output is unsupported"));
@@ -13731,9 +13765,9 @@ fn cmd_magick(
                         Err(e) => return Some(fail(e)),
                     }
                 }
-                let saved = snapshots.publish(cwd, fs);
+                let saved = snapshots.publish(cwd, fs, budget);
                 return Some(if saved.exit_code == 0 {
-                    png_pixels::Raster::publish_bytes(&output, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs)
+                    png_pixels::Raster::publish_bytes(&output, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs, budget)
                 } else { saved });
             }
             if split && images.frames.len() > 1 {
@@ -13741,7 +13775,7 @@ fn cmd_magick(
                 {
                     return Some(fail(e));
                 }
-                return Some(snapshots.publish(cwd, fs));
+                return Some(snapshots.publish(cwd, fs, budget));
             }
             let bytes = if dest.0 == "gif" {
                 images.gif(timing, kernel, limit)
@@ -13753,12 +13787,12 @@ fn cmd_magick(
                 Err(e) => return Some(fail(e)),
             };
             if !has_writes {
-                return Some(png_pixels::Raster::publish_bytes(&bytes, dest.1, cwd, fs));
+                return Some(png_pixels::Raster::publish_bytes(&bytes, dest.1, cwd, fs, budget));
             }
             if dest.1 == "-" {
-                let saved = snapshots.publish(cwd, fs);
+                let saved = snapshots.publish(cwd, fs, budget);
                 return Some(if saved.exit_code == 0 {
-                    png_pixels::Raster::publish_bytes(&bytes, "-", cwd, fs)
+                    png_pixels::Raster::publish_bytes(&bytes, "-", cwd, fs, budget)
                 } else {
                     saved
                 });
@@ -13766,10 +13800,10 @@ fn cmd_magick(
             if let Err(e) = snapshots.stage(dest.1.to_owned(), bytes, limit) {
                 return Some(fail(e));
             }
-            return Some(snapshots.publish(cwd, fs));
+            return Some(snapshots.publish(cwd, fs, budget));
         }
         let mut image = if let Some((canvas, size)) = canvas {
-            match canvas.raster(size, fs.max_input_bytes()) {
+            match canvas.raster(size, budget.limits.max_input_bytes) {
                 Ok(im) => im,
                 Err(e) => return Some(fail(e)),
             }
@@ -13779,25 +13813,25 @@ fn cmd_magick(
                 let inherit_timing = !ops.iter().any(|op| matches!(op, PixelOp::Extent(..)));
                 match gif::edit_frames(
                     &bytes,
-                    fs.max_input_bytes(),
+                    budget.limits.max_input_bytes,
                     inherit_timing,
                     timing,
                     transform,
                 ) {
                     Ok(Some(data)) => {
                         drop(bytes);
-                        return Some(png_pixels::Raster::publish_bytes(&data, dest.1, cwd, fs));
+                        return Some(png_pixels::Raster::publish_bytes(&data, dest.1, cwd, fs, budget));
                     }
                     Ok(None) => {}
                     Err(e) => return Some(fail(e)),
                 }
             }
-            match gif::decode(&bytes, usize::MAX, fs.max_input_bytes(), |_, _| Ok(())) {
+            match gif::decode(&bytes, usize::MAX, budget.limits.max_input_bytes, |_, _| Ok(())) {
                 Ok(im) => im,
                 Err(e) => return Some(err_out(&format!("magick: {e}\n"), 1)),
             }
         } else {
-            match png_pixels::Raster::input(input, &bytes, fs.max_input_bytes()) {
+            match png_pixels::Raster::input(input, &bytes, budget.limits.max_input_bytes) {
                 Ok(im) => im?,
                 Err(e) => return Some(err_out(&format!("magick: {e}\n"), 1)),
             }
@@ -13813,20 +13847,20 @@ fn cmd_magick(
                     image.height,
                     &image.pixels,
                     timing,
-                    fs.max_input_bytes(),
+                    budget.limits.max_input_bytes,
                 ) {
-                    Ok(data) => png_pixels::Raster::publish_bytes(&data, dest.1, cwd, fs),
+                    Ok(data) => png_pixels::Raster::publish_bytes(&data, dest.1, cwd, fs, budget),
                     Err(e) => fail(e),
                 },
             );
         }
         if info || matches!(dest.0, "rgb" | "rgba") {
-            return Some(match magick_clahe::output(&image, dest.0, output_depth, output_msb, info_format, fs.max_input_bytes()) {
-                Ok(bytes) => png_pixels::Raster::publish_bytes(&bytes, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs),
+            return Some(match magick_clahe::output(&image, dest.0, output_depth, output_msb, info_format, budget.limits.max_input_bytes) {
+                Ok(bytes) => png_pixels::Raster::publish_bytes(&bytes, if dest.1.is_empty() { "-" } else { dest.1 }, cwd, fs, budget),
                 Err(e) => fail(e),
             });
         }
-        Some(image.publish(dest, quality, cwd, fs))
+        Some(image.publish(dest, quality, cwd, fs, budget))
     };
     let apply_ops = |meta: &mut ImageMeta| {
         if let Some(ref rspec) = resize_spec {
@@ -13878,8 +13912,8 @@ fn cmd_magick(
     };
     if is_mogrify {
         for f in &pos_files {
-            let full = resolve_posix_path(cwd, f);
-            let Ok(bytes) = fs.read_file(&full) else {
+            let full = crate::vfs::path::absolute_operand(cwd, f);
+            let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
                 return err_out(
                     &format!("mogrify: unable to open image '{f}': No such file or directory\n"),
                     1,
@@ -13903,7 +13937,7 @@ fn cmd_magick(
             } else {
                 f.clone()
             };
-            let dst_full = resolve_posix_path(cwd, &dest);
+            let dst_full = crate::vfs::path::absolute_operand(cwd, &dest);
             if mogrify_format.is_some() {
                 meta.fmt = format_from_path(&dest).to_string();
             }
@@ -13913,7 +13947,7 @@ fn cmd_magick(
                 }
                 continue;
             }
-            let _ = fs.write_file(&dst_full, &write_image_bytes(&meta));
+            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dst_full, &write_image_bytes(&meta), true) { return err_out(&format!("{error}\n"), 1); }
         }
         return ok_out("");
     }
@@ -13928,7 +13962,7 @@ fn cmd_magick(
         );
     }
     if let Some(out_rel) = pos_files.last() {
-        let out_full = resolve_posix_path(cwd, out_rel);
+        let out_full = crate::vfs::path::absolute_operand(cwd, out_rel);
         if use_stack || canvas.is_some() && pos_files.len() == 1 {
             if let Some(out) = raster_output("", Vec::new(), out_rel) {
                 return out;
@@ -13936,7 +13970,7 @@ fn cmd_magick(
         } else if !has_pseudo_input && pos_files.len() == 2 {
             let path = png_pixels::destination(&pos_files[0])
                 .map_or(pos_files[0].as_str(), |(_, path)| path);
-            if let Ok(bytes) = fs.read_file(&resolve_posix_path(cwd, path))
+            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path))
                 && let Some(out) = raster_output(&pos_files[0], bytes, out_rel)
             {
                 return out;
@@ -13948,8 +13982,8 @@ fn cmd_magick(
         for in_rel in &pos_files[..pos_files.len() - 1] {
             if in_rel != "-" && !in_rel.contains(':') {
                 let clean_in = magick_stack::input_spec(in_rel).0;
-                let in_full = resolve_posix_path(cwd, clean_in);
-                if fs.is_dir(&in_full) || fs.read_file(&in_full).is_err() {
+                let in_full = crate::vfs::path::absolute_operand(cwd, clean_in);
+                if crate::commands::operand_stat(fs, budget, &in_full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) || crate::commands::collect_operand(fs, budget, &in_full).is_err() {
                     return err_out(&format!("magick: no images defined '{out_rel}'\n"), 1);
                 }
             }
@@ -13961,9 +13995,8 @@ fn cmd_magick(
             let mut total_h = 0u32;
             let mut first_meta: Option<ImageMeta> = None;
             for in_rel in &pos_files[..pos_files.len() - 1] {
-                let in_full = resolve_posix_path(cwd, in_rel);
-                let im = fs
-                    .read_file(&in_full)
+                let in_full = crate::vfs::path::absolute_operand(cwd, in_rel);
+                let im = crate::commands::collect_operand(fs, budget, &in_full)
                     .map(|b| read_image_meta(&b, &in_full))
                     .unwrap_or_else(|_| read_image_meta(&[], &in_full));
                 if vertical {
@@ -13982,8 +14015,8 @@ fn cmd_magick(
             base.h = total_h.max(1);
             base
         } else if pos_files.len() >= 2 {
-            let in_full = resolve_posix_path(cwd, &pos_files[0]);
-            fs.read_file(&in_full)
+            let in_full = crate::vfs::path::absolute_operand(cwd, &pos_files[0]);
+            crate::commands::collect_operand(fs, budget, &in_full)
                 .map(|b| read_image_meta(&b, &in_full))
                 .unwrap_or_else(|_| read_image_meta(&[], &in_full))
         } else {
@@ -14006,17 +14039,17 @@ fn cmd_magick(
                 images: vec![(meta.w, meta.h, meta.fmt.clone())],
                 urls: Vec::new(),
             });
-            let _ = fs.write_file(&out_full, &pdf.serialize());
+            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &pdf.serialize(), true) { return err_out(&format!("{error}\n"), 1); }
         } else {
             meta.fmt = format_from_path(&out_full).to_string();
-            let _ = fs.write_file(&out_full, &write_image_bytes(&meta));
+            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &write_image_bytes(&meta), true) { return err_out(&format!("{error}\n"), 1); }
         }
     }
     ok_out("")
 }
 
-fn cmd_composite(cmd: &str, args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
-    if let Some(r) = magick_composite::run(cmd, args, cwd, fs) {
+fn cmd_composite(cmd: &str, args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+    if let Some(r) = magick_composite::run(cmd, args, cwd, fs, budget) {
         return r;
     }
     if let Some(list_out) = try_magick_list_option(args) {
@@ -14049,28 +14082,27 @@ fn cmd_composite(cmd: &str, args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> 
     let out_rel = operands.last().unwrap();
     for src_rel in [overlay_rel, base_rel] {
         if !src_rel.contains(':') {
-            let src_full = resolve_posix_path(cwd, src_rel);
-            if fs.read_file(&src_full).is_err() {
+            let src_full = crate::vfs::path::absolute_operand(cwd, src_rel);
+            if crate::commands::collect_operand(fs, budget, &src_full).is_err() {
                 return err_out(&format!("magick: no images defined '{out_rel}'\n"), 1);
             }
         }
     }
-    let base_full = resolve_posix_path(cwd, base_rel);
-    let mut base_meta = fs
-        .read_file(&base_full)
+    let base_full = crate::vfs::path::absolute_operand(cwd, base_rel);
+    let mut base_meta = crate::commands::collect_operand(fs, budget, &base_full)
         .map(|b| read_image_meta(&b, &base_full))
         .unwrap_or_else(|_| read_image_meta(&[], &base_full));
-    let out_full = resolve_posix_path(cwd, out_rel);
+    let out_full = crate::vfs::path::absolute_operand(cwd, out_rel);
     base_meta.fmt = format_from_path(&out_full).to_string();
     base_meta.exif.insert(
         "__COMPOSITE__".to_string(),
         format!("{overlay_rel}:{}", args.join(",")),
     );
-    let _ = fs.write_file(&out_full, &write_image_bytes(&base_meta));
+    if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &write_image_bytes(&base_meta), true) { return err_out(&format!("{error}\n"), 1); }
     ok_out("")
 }
 
-fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_montage(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if let Some(list_out) = try_magick_list_option(args) {
         return list_out;
     }
@@ -14174,7 +14206,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     let out_rel = operands.last().unwrap();
     let mut thumb_dims = Vec::new();
     let mut tiles = Vec::new();
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let mut retained = 0;
     let spec = format!(
         "{}x{}",
@@ -14186,7 +14218,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         let kernel = magick_resize::Kernel::Lanczos3;
         let base = magick_stack::input_spec(magick_stack::tile_pattern(p).unwrap_or(p)).0;
         let path = png_pixels::destination(base).map_or(base, |(_, path)| path);
-        let full = resolve_posix_path(cwd, path);
+        let full = crate::vfs::path::absolute_operand(cwd, path);
         if destination.is_some() {
             let step = magick_stack::Step::Input(p, (1, 1), kernel);
             match magick_stack::evaluate(
@@ -14197,7 +14229,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
                     Ok((false, false))
                 },
                 limit,
-                |_| fs.read_file(&full),
+                |_| crate::commands::collect_operand(fs, budget, &full),
                 &mut Default::default(),
             ) {
                 Ok(Some(images)) if images.frames.is_empty() => {
@@ -14232,7 +14264,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         let bytes = if Canvas::parse(base).is_some() {
             Vec::new()
         } else {
-            match fs.read_file(&full) {
+            match crate::commands::collect_operand(fs, budget, &full) {
                 Ok(bytes) => bytes,
                 Err(_) => {
                     return err_out(
@@ -14323,9 +14355,9 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
                 }
             }
         }
-        return sheet.publish(dest, quality, cwd, fs);
+        return sheet.publish(dest, quality, cwd, fs, budget);
     }
-    let out_full = resolve_posix_path(cwd, out_rel);
+    let out_full = crate::vfs::path::absolute_operand(cwd, out_rel);
     let out_meta = ImageMeta {
         fmt: format_from_path(&out_full).to_string(),
         w: canvas_w as u32,
@@ -14333,11 +14365,11 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
         cs: "sRGB".to_string(),
         exif: BTreeMap::new(),
     };
-    let _ = fs.write_file(&out_full, &write_image_bytes(&out_meta));
+    if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &write_image_bytes(&out_meta), true) { return err_out(&format!("{error}\n"), 1); }
     ok_out("")
 }
 
-fn cmd_compare(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_compare(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if let Some(list_out) = try_magick_list_option(args) {
         return list_out;
     }
@@ -14446,8 +14478,8 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             return Ok((m, bytes));
         }
         let path = png_pixels::destination(base).map_or(base, |(_, path)| path);
-        let full = resolve_posix_path(cwd, path);
-        match fs.read_file(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, path);
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(bytes) => {
                 if bytes.is_empty() {
                     return Err(format!("compare: improper image header '{spec}'\n"));
@@ -14471,7 +14503,7 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     let out_spec = operands.get(2).unwrap_or(&default_null);
     let raster = |spec: &str, bytes: &[u8]| -> Result<Option<png_pixels::Raster>, String> {
         let (base, modifier, tiles) = magick_stack::tile_operand(spec);
-        let limit = fs.max_input_bytes();
+        let limit = budget.limits.max_input_bytes;
         let mut im = if let magick_stack::Modifier::Pages(pages) = modifier
             && png_pixels::still_format(bytes) == Some("gif")
         {
@@ -14502,7 +14534,7 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
             raster(&operands[1], &bytes_b),
         ) {
             (Ok(Some(a)), Ok(Some(b))) => {
-                return magick_compare::compare([&a, &b], &metric, &options, dest, cwd, fs);
+                return magick_compare::compare([&a, &b], &metric, &options, dest, cwd, fs, budget);
             }
             (Err(e), _) | (_, Err(e)) => {
                 return err_out(&format!("compare: improper image header: {e}\n"), 2);
@@ -14603,8 +14635,8 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
                 exit_code,
             };
         }
-        let out_full = resolve_posix_path(cwd, clean_out);
-        let _ = fs.write_file(&out_full, &encoded);
+        let out_full = crate::vfs::path::absolute_operand(cwd, clean_out);
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &encoded, true) { return err_out(&format!("{error}\n"), 1); }
     }
     BuiltinOutcome {
         stdout: String::new(),
@@ -14613,7 +14645,7 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcom
     }
 }
 
-fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if let Some(list_out) = try_magick_list_option(args) {
         return list_out;
     }
@@ -14656,11 +14688,11 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     let mut exit_code = 0;
     for f in &files {
         let operand = identify::operand(f);
-        let full = resolve_posix_path(cwd, operand.0);
+        let full = crate::vfs::path::absolute_operand(cwd, operand.0);
         let data = if operand.0 == "-" {
             Ok(crate::vfs::stream_string_to_bytes(stdin))
         } else {
-            fs.read_file(&full)
+            crate::commands::collect_operand(fs, budget, &full)
         };
         let Ok(bytes) = data else {
             err_buf.push_str(&format!(
@@ -14669,7 +14701,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
             exit_code = 1;
             continue;
         };
-        let (meta, depth, channels, dpi) = match inspect_raster(&bytes, &full, fs.max_input_bytes())
+        let (meta, depth, channels, dpi) = match inspect_raster(&bytes, &full, budget.limits.max_input_bytes)
         {
             Ok(info) => info,
             Err(reason) => {
@@ -14694,13 +14726,13 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
                 (&meta, depth, channels, resolution),
                 bytes.len(),
                 &mut out,
-                fs.shell_limits().max_output_bytes,
+                budget.limits.max_output_bytes,
             ) {
                 return err_out(&format!("identify: {e}\n"), 1);
             }
         } else if verbose {
             let details = if png_pixels::still_format(&bytes).is_some() {
-                match png_pixels::Raster::decode(&bytes, fs.max_input_bytes()) {
+                match png_pixels::Raster::decode(&bytes, budget.limits.max_input_bytes) {
                     Ok(image) => {
                         let alpha = if meta.has_alpha(channels) {
                             "True"
@@ -14749,7 +14781,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     }
 }
 
-fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_sips(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() {
         return err_out(
             "sips: no arguments specified. Try 'sips --help' for help.\n",
@@ -15063,14 +15095,14 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
         let mut out = String::new();
         let mut err_out_str = String::new();
         for f in &files {
-            let full = resolve_posix_path(cwd, f);
-            if !fs.exists(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, f);
+            if !crate::commands::operand_stat(fs, budget, &full, true).is_ok() {
                 err_out_str.push_str(&format!("Error: {f}: file does not exist\n"));
                 continue;
             }
-            let bytes = fs.read_file(&full).unwrap_or_default();
+            let bytes = crate::commands::collect_operand(fs, budget, &full).unwrap_or_default();
             let ((meta, depth, channels, dpi), props) =
-                match inspect_raster(&bytes, &full, fs.max_input_bytes())
+                match inspect_raster(&bytes, &full, budget.limits.max_input_bytes)
                     .and_then(|info| Ok((info, sips_properties::read(&bytes)?)))
                 {
                     Ok(pair) => pair,
@@ -15224,13 +15256,13 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     let mut out = String::new();
     let mut err_out_str = String::new();
     for f in &files {
-        let in_full = resolve_posix_path(cwd, f);
-        if !fs.exists(&in_full) {
+        let in_full = crate::vfs::path::absolute_operand(cwd, f);
+        if !crate::commands::operand_stat(fs, budget, &in_full, true).is_ok() {
             err_out_str.push_str(&format!("Error: {f}: file does not exist\n"));
             continue;
         }
-        let bytes = fs.read_file(&in_full).unwrap_or_default();
-        let mut meta = match inspect_raster(&bytes, &in_full, fs.max_input_bytes()) {
+        let bytes = crate::commands::collect_operand(fs, budget, &in_full).unwrap_or_default();
+        let mut meta = match inspect_raster(&bytes, &in_full, budget.limits.max_input_bytes) {
             Ok((meta, ..)) => meta,
             Err(reason) => {
                 err_out_str.push_str(&format!("Error: {f}: {reason}\n"));
@@ -15316,7 +15348,7 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
         }
         let target_format = ops.iter().any(|(op, key, _)| *op == "s" && key == "format");
         let dst = if let Some(opath) = &out_path {
-            if files.len() > 1 || opath.ends_with('/') || fs.is_dir(&resolve_posix_path(cwd, opath))
+            if files.len() > 1 || opath.ends_with('/') || crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd, opath), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
             {
                 let mut name = f.rsplit('/').next().unwrap_or(f).to_string();
                 if target_format {
@@ -15358,7 +15390,7 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
                 &meta.fmt.to_ascii_lowercase(),
                 &bytes,
                 &ops,
-                fs.max_input_bytes(),
+                budget.limits.max_input_bytes,
             ) {
                 Ok(encoded) => encoded,
                 Err(reason) => {
@@ -15369,7 +15401,7 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
         } else {
             write_image_bytes(&meta)
         };
-        match fs.write_file(&resolve_posix_path(cwd, &dst), &encoded) {
+        match crate::commands::archive::publish_media_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, &dst), &encoded, true) {
             Ok(()) => out.push_str(&format!("{f}\n  {dst}\n")),
             Err(reason) => err_out_str.push_str(&format!("Error: {f}: {reason}\n")),
         }
@@ -15381,14 +15413,14 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     }
 }
 
-fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.len() == 1 && (args[0] == "-ver" || args[0] == "--version") {
         return ok_out("13.59\n");
     }
     if args.len() == 1 && matches!(args[0].as_str(), "--help" | "-help" | "-?") {
         return ok_out(include_str!("help/exiftool.txt"));
     }
-    let expanded_args = match exiftool_argfiles::expand(args, cwd, fs) {
+    let expanded_args = match exiftool_argfiles::expand(args, cwd, fs, budget) {
         Ok(args) => args,
         Err(e) => return err_out(&format!("Error: {e}\n"), 1),
     };
@@ -15624,27 +15656,15 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
         return err_out(&format!("Warning: {error}\nNothing to do.\n"), 1);
     }
     let acquire = |path: &str| {
-        let (entry, stat) = fs
-            .inspect_command_entry(path, false, "lstat")
-            .map_err(|e| {
-                if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
-                    "File not found".to_owned()
-                } else {
-                    e
-                }
-            })?;
-        if stat.kind != crate::vfs::VfsEntryKind::File || stat.mode & 0o170000 != 0o100000 {
-            return Err("Only regular VFS files are admitted".into());
-        }
-        if stat.mode & 0o400 == 0 {
-            return Err(format!("EACCES: permission denied, readStream '{path}'"));
-        }
-        let bytes = fs.read_file(&entry)?;
-        Ok((stat, bytes))
+        let mut resolution = budget.fuse_path_options(path)?;
+        resolution.follow_final = false;
+        read_media_file(fs, budget, path, &resolution).map_err(|e| {
+            if e.starts_with("ENOENT:") { "File not found".to_owned() } else { e }
+        })
     };
     let mut tags_from_file_err = None;
     if let Some(ref src_tag_file) = tags_from_file {
-        let src_full = resolve_posix_path(cwd, src_tag_file);
+        let src_full = crate::vfs::path::absolute_operand(cwd, src_tag_file);
         match acquire(&src_full) {
             Err(e) => tags_from_file_err = Some(e),
             Ok((_, src_bytes)) if src_bytes.is_empty() => {
@@ -15700,57 +15720,39 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     }
     if writing_mode {
         let mut created = 0usize;
-        let mut serial = 0usize;
-        let mut create = |path: &str, bytes: &[u8]| -> Result<(), String> {
-            if path == "/" {
-                return Err("EISDIR: illegal operation on a directory, capabilitiesFor '/'".into());
+        let create = |path: &str, bytes: &[u8]| -> Result<(), String> {
+            use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+            use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+            let mut resolution = budget.fuse_path_options(path)?;
+            resolution.follow_final = false;
+            let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)?;
+            if target.entry.is_some() {
+                return Err(format!("EAGAIN: resource temporarily unavailable, fileStaging '{path}'"));
             }
-            let parent = crate::vfs::dirname_posix_path(path);
-            let not_found = |e: &str| e.starts_with("ENOENT:") || e.ends_with("(os error 2)");
-            let (_, st) = fs
-                .inspect_command_entry(&parent, true, "stat")
-                .map_err(|e| {
-                    if not_found(&e) {
-                        "File not found".into()
-                    } else {
-                        e
-                    }
-                })?;
-            serial += 1;
-            if st.kind != crate::vfs::VfsEntryKind::Directory || st.mode & 0o300 != 0o300 {
-                let mut stage = format!("{}/.exiftool-{serial}", parent.trim_end_matches('/'));
-                if st.kind != crate::vfs::VfsEntryKind::Directory {
-                    return Err(format!("ENOTDIR: not a directory '{stage}'"));
-                }
-                while fs.lstat(&stage).is_ok() {
-                    serial += 1;
-                    stage = format!("{}/.exiftool-{serial}", parent.trim_end_matches('/'));
-                }
-                return Err(format!(
-                    "EACCES: permission denied, createStagedFile '{stage}'"
-                ));
-            }
-            let entry = fs.access_path(path, false)?;
-            fs.create_file(&entry, bytes, 0o666).map_err(|e| {
-                if e.starts_with("EEXIST:") {
-                    format!("EAGAIN: resource temporarily unavailable, fileStaging '{path}'")
-                } else {
-                    e
-                }
-            })
+            budget.add_output_bytes(bytes.len())?;
+            let options = FusePublicationOptions {
+                mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
+                max_bytes: Some(budget.limits.max_output_bytes),
+                ..Default::default()
+            };
+            let result = run_fuse_future(fs.publish(target.parent, &target.name,
+                Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
+            let cleanup = target.forget();
+            result.and(cleanup).map(|_| ())
         };
         let mut updated = 0usize;
         let mut unchanged = 0usize;
         let mut err_out = String::new();
         for f in &files {
-            let full = resolve_posix_path(cwd, f);
-            let (original, data) = match acquire(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, f);
+            let (mut input, data) = match acquire(&full) {
                 Ok(file) => file,
                 Err(e) => {
                     err_out.push_str(&format!("Error: {e} - {f}\n"));
                     continue;
                 }
             };
+            let original = &input.path.entry.stat.metadata;
             if data.is_empty() {
                 err_out.push_str(&format!("Error: File is empty - {f}\n"));
                 continue;
@@ -15799,7 +15801,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
                 &updates
             };
             let edited = if !is_pdf && exiftool_png::candidate(&data) {
-                exiftool_png::edit(&data, updates, fs)
+                exiftool_png::edit(&data, updates, budget)
             } else if is_pdf && data.split(|&b| b == b'\n').nth(1) != Some(b"%%SAFE_PDF_V2%%") {
                 pdf_reader::edit_info(&data, updates, tags_from_file.is_some())
                     .map(|suffix| [data.as_slice(), &suffix].concat())
@@ -15842,22 +15844,6 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
                     continue;
                 }
             }
-            if !overwrite_orig && out_path.is_none() {
-                let orig_path = format!("{full}_original");
-                match fs.lstat(&orig_path) {
-                    Ok(_) => {}
-                    Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => {
-                        if let Err(e) = create(&orig_path, &data) {
-                            err_out.push_str(&format!("Error: {e} - {f}\n"));
-                            continue;
-                        }
-                    }
-                    Err(e) => {
-                        err_out.push_str(&format!("Error: {e} - {f}\n"));
-                        continue;
-                    }
-                }
-            }
             if let Some(path) = &out_path {
                 if path == "-" || path.contains('\0') {
                     err_out.push_str(&format!(
@@ -15865,12 +15851,48 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
                     ));
                     continue;
                 }
-                match create(&resolve_posix_path(cwd, path), &edited) {
+                match create(&crate::vfs::path::absolute_operand(cwd, path), &edited) {
                     Ok(()) => created += 1,
                     Err(e) => err_out.push_str(&format!("Error: {e} - {f}\n")),
                 }
             } else {
-                match fs.commit_file_edit(&full, &original, &data, &edited, in_place) {
+                let publish = (|| -> Result<(), String> {
+                    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationBackup, FusePublicationOptions};
+                    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+                    let mut resolution = budget.fuse_path_options(&full)?;
+                    resolution.follow_final = false;
+                    let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&full), &resolution)?;
+                    let expected = input.path.entry.stat.revision.clone().ok_or("ENOTSUP: conditional image publication unavailable")?;
+                    if target.entry.as_ref().and_then(|entry| entry.stat.revision.as_ref()) != Some(&expected) {
+                        return Err("EAGAIN: image changed during editing".into());
+                    }
+                    let backup_path = format!("{full}_original");
+                    let mut backup = if overwrite_orig { None } else {
+                        let resolution = budget.fuse_path_options(&backup_path)?;
+                        Some(resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&backup_path),
+                            &crate::vfs::fuse_runtime::ResolveFusePathOptions { follow_final: false, ..resolution })?)
+                    };
+                    budget.add_output_bytes(edited.len())?;
+                    let options = FusePublicationOptions {
+                        mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                        expected: Some(expected),
+                        mode: Some(original.mode & 0o7777),
+                        max_bytes: Some(budget.limits.max_output_bytes),
+                        preserve_identity: in_place,
+                        backup: backup.as_ref().filter(|target| target.entry.is_none()).map(|target| FusePublicationBackup {
+                            mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                            parent: target.parent, name: &target.name, expected: None,
+                        }),
+                        ..Default::default()
+                    };
+                    let result = run_fuse_future(fs.publish(target.parent, &target.name,
+                        Box::new(crate::commands::FuseBytesSource::new(&edited)), &options));
+                    let cleanup = target.forget();
+                    let backup_cleanup = backup.as_mut().map_or(Ok(()), |target| target.forget());
+                    result.and(cleanup).and(backup_cleanup)?;
+                    input.release(&Default::default())
+                })();
+                match publish {
                     Ok(()) => updated += 1,
                     Err(e) => err_out.push_str(&format!("Error: {e} - {f}\n")),
                 }
@@ -15894,7 +15916,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
         };
     }
     let read_all_tags = |f: &str, data: &[u8]| {
-        let full = resolve_posix_path(cwd, f);
+        let full = crate::vfs::path::absolute_operand(cwd, f);
         let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut order = Vec::new();
         let mut store = |name: &str, value: String, raw: Option<&[u8]>| {
@@ -15996,7 +16018,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
         let data = if f == "-" {
             Ok(crate::vfs::stream_string_to_bytes(stdin))
         } else {
-            acquire(&resolve_posix_path(cwd, &f)).map(|(_, bytes)| bytes)
+            acquire(&crate::vfs::path::absolute_operand(cwd, &f)).map(|(_, bytes)| bytes)
         };
         match data {
             Err(e) => read_err_buf.push_str(&format!("Error: {e} - {f}\n")),
@@ -16163,7 +16185,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     finalize_exif_out(out)
 }
 
-fn cmd_diffpdf(cmd: &str, args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_diffpdf(cmd: &str, args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut mode = "text";
     let mut files: Vec<String> = Vec::new();
     let mut positional = false;
@@ -16191,9 +16213,9 @@ fn cmd_diffpdf(cmd: &str, args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> Bu
     }
     let mut docs: Vec<PdfDoc> = Vec::new();
     for f in &files {
-        let full = resolve_posix_path(cwd, f);
-        let Ok(bytes) = fs.read_file(&full) else {
-            if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, f);
+        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
+            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                 return err_out(
                     &format!(
                         "{cmd}: EISDIR: illegal operation on a directory, readFile '{full}'\n"
@@ -16254,7 +16276,7 @@ fn cmd_diffpdf(cmd: &str, args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> Bu
     }
 }
 
-fn cmd_svgo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_svgo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut input_opt: Option<String> = None;
     let mut literal_opt: Option<String> = None;
     let mut outfile_opt: Option<String> = None;
@@ -16347,14 +16369,14 @@ fn cmd_svgo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     } else if let Some(ref inp) = input_opt
         && inp != "-"
     {
-        let full = resolve_posix_path(cwd, inp);
-        if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, inp);
+        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out(
                 &format!("svgo: EISDIR: illegal operation on a directory, readFile '{full}'\n"),
                 1,
             );
         }
-        let Ok(b) = fs.read_file(&full) else {
+        let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
             return err_out(
                 &format!("svgo: ENOENT: no such file or directory, readFile '{full}'\n"),
                 1,
@@ -16393,8 +16415,8 @@ fn cmd_svgo(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
     if target == "-" {
         ok_out(&result)
     } else {
-        let full = resolve_posix_path(cwd, &target);
-        let _ = fs.write_file(&full, result.as_bytes());
+        let full = crate::vfs::path::absolute_operand(cwd, &target);
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full, result.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
         ok_out("")
     }
 }
@@ -16424,7 +16446,7 @@ pub fn svg_pages_to_pdf(
     output.finish().ok_or_else(|| "PDF output exceeds limit".into())
 }
 
-pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut format = "png".to_string();
     let mut output_opt: Option<String> = None;
     let mut input_opt: Option<String> = None;
@@ -16468,8 +16490,8 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
         return err_out(&format!("rsvg-convert: unsupported format {format}\n"), 1);
     }
     let src = if let Some(ref inp) = input_opt && inp != "-" && !inp.is_empty() {
-        let full = resolve_posix_path(cwd, inp);
-        match fs.read_file(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, inp);
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(bytes) => bytes,
             Err(error) => return err_out(&format!("rsvg-convert: {}\n", crate::commands::coreutils::stream_file_error(error, "readFile", &full)), 1),
         }
@@ -16484,8 +16506,8 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
             if chunk.len() > (4 * 1024 * 1024usize).saturating_sub(bytes.len()) {
                 return err_out("rsvg-convert: EFBIG: command input byte limit exceeded\n", 1);
             }
-            if chunk.len() > fs.max_input_bytes().saturating_sub(bytes.len()) {
-                return err_out(&fs.limit_error("maxInputBytes", fs.max_input_bytes()), 1);
+            if chunk.len() > budget.limits.max_input_bytes.saturating_sub(bytes.len()) {
+                return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
             }
             bytes.extend_from_slice(&chunk);
         }
@@ -16494,16 +16516,16 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
     if src.len() > 4 * 1024 * 1024 {
         return err_out("rsvg-convert: EFBIG: command input byte limit exceeded\n", 1);
     }
-    if src.len() > fs.max_input_bytes() {
-        return err_out(&fs.limit_error("maxInputBytes", fs.max_input_bytes()), 1);
+    if src.len() > budget.limits.max_input_bytes {
+        return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
     }
-    let rendered = match pdf_reader::render_svg(&String::from_utf8_lossy(&src), &format, fs.shell_limits().max_memory_bytes) {
+    let rendered = match pdf_reader::render_svg(&String::from_utf8_lossy(&src), &format, budget.limits.max_memory_bytes) {
         Ok(bytes) => bytes,
         Err(e) => return err_out(&format!("rsvg-convert: {e}\n"), 1),
     };
     if let Some(ref out_p) = output_opt && out_p != "-" {
-        let full = resolve_posix_path(cwd, out_p);
-        match write_ffmpeg_output(fs, &full, &rendered) {
+        let full = crate::vfs::path::absolute_operand(cwd, out_p);
+        match write_ffmpeg_output(fs, budget, &full, &rendered) {
             Ok(()) => ok_out(""),
             Err(error) => err_out(&format!("rsvg-convert: {error}\n"), 1),
         }
@@ -16512,21 +16534,21 @@ pub(super) fn cmd_rsvg_convert(args: &[String], mut stdin: super::CommandInput, 
     }
 }
 
-fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_soxi(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         return ok_out("Usage: soxi [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE...\n");
     }
-    run_audio_info("soxi", args, stdin, cwd, fs)
+    run_audio_info("soxi", args, stdin, cwd, fs, budget)
 }
 
-fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         return ok_out(
             "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [trim|pad|norm|gain -n|rate|channels|remix|fade|reverse|stat|stats|synth ...]\n       sox --i [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE\nFORMAT: -r RATE -c CHANNELS -b BITS -e ENCODING; -n is the null device. PCM processing reads and writes WAV.\n",
         );
     }
     if args.first().map(|s| s.as_str()) == Some("--i") {
-        return run_audio_info("sox", &args[1..], stdin, cwd, fs);
+        return run_audio_info("sox", &args[1..], stdin, cwd, fs, budget);
     }
     #[derive(Default, Clone)]
     struct SoxFmt {
@@ -16628,14 +16650,14 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         let data = if inp_name == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, inp_name);
-            if fs.is_dir(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, inp_name);
+            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                 return err_out(
                     &format!("sox: EISDIR: illegal operation on a directory, readFile '{full}'\n"),
                     1,
                 );
             }
-            let Ok(b) = fs.read_file(&full) else {
+            let Ok(b) = crate::commands::collect_operand(fs, budget, &full) else {
                 return err_out(
                     &format!("sox: ENOENT: no such file or directory, readFile '{full}'\n"),
                     1,
@@ -17056,8 +17078,8 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         {
             return err_out("sox: Output must be WAV (.wav)\n", 1);
         }
-        let full = resolve_posix_path(cwd, &output.0);
-        let _ = fs.write_file(&full, &wav_bytes);
+        let full = crate::vfs::path::absolute_operand(cwd, &output.0);
+        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full, &wav_bytes, true) { return err_out(&format!("{error}\n"), 1); }
     }
     BuiltinOutcome {
         stdout,
@@ -17066,7 +17088,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
     }
 }
 
-fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     const QR_HELP: &str = "Usage: qrencode [OPTION]... [STRING]\nGenerate QR codes from a string, stdin, or a virtual file.\n  -o, --output FILE       Virtual output file (- for stdout)\n  -r, --read-from FILE    Read input from a virtual file\n  -t, --type TYPE         PNG, PNG32, SVG, EPS, ASCII, ASCIIi,\n                         UTF8, UTF8i, ANSI, ANSI256, ANSIUTF8, ANSIUTF8i, ANSI256UTF8\n  -s, --size N            Module pixel size (default 3)\n  -m, --margin N          Quiet zone (default 4, Micro QR 2)\n  -l, --level L|M|Q|H     Error correction (default L)\n  -v, --symversion N      Minimum version (0 auto, QR 1..40, Micro 1..4)\n  -d, --dpi N            PNG resolution (default 72)\n  -8, --8bit             Encode raw bytes\n  -k, --kanji            Interpret Shift-JIS pairs as Kanji\n  -i, --ignorecase       Fold ASCII lowercase to uppercase\n  -S, --structured       Structured append (requires -v and -o)\n  -M, --micro            Generate Micro QR\n      --strict-version   Fail instead of increasing version\n      --foreground=RRGGBB[AA]  Foreground color\n      --background=RRGGBB[AA]  Background color\n  -h, --help             Show help\n";
     if args.is_empty() {
         return err_out(QR_HELP, 1);
@@ -17292,11 +17314,11 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
         if inp.is_empty() {
             return err_out("Cannot read input file .\n", 1);
         }
-        let full = resolve_posix_path(cwd, &inp);
-        if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, &inp);
+        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return err_out("No input data.\n", 1);
         }
-        match fs.read_file(&full) {
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(bytes) => bytes,
             Err(e) if matches!(e.split(':').next(), Some("ENOENT" | "ENOTDIR" | "EACCES")) => {
                 return err_out(&format!("Cannot read input file {inp}.\n"), 1);
@@ -17425,8 +17447,8 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
             if name.is_empty() {
                 return err_out("Failed to create file: \nNo such file or directory\n", 1);
             }
-            let full = resolve_posix_path(cwd, &name);
-            if let Err(error) = fs.write_file(&full, &rendered) {
+            let full = crate::vfs::path::absolute_operand(cwd, &name);
+            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full, &rendered, true) {
                 let message = match error.split_once(':').map(|(code, _)| code) {
                     Some("EISDIR") => {
                         format!("EISDIR: illegal operation on a directory, writeFile '{full}'")
@@ -17445,6 +17467,9 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
 
 #[cfg(test)]
 mod media_unit_tests {
+    use crate::vfs::fuse_runtime as fuse_io;
+    use crate::vfs::stream_string_to_bytes as path_bytes;
+
     use super::*;
     use crate::vfs::MemoryVfs;
 
@@ -17453,13 +17478,32 @@ mod media_unit_tests {
     }
 
     #[test]
+    fn retained_media_input_survives_rename_replacement_and_unlink() {
+        use crate::vfs::fuse::{FuseFileSystem};
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source", b"original", &Default::default())).unwrap();
+        let budget = crate::ExecutionBudget::default();
+        let resolution = budget.fuse_path_options("/source").unwrap();
+        let (mut input, bytes) = read_media_file(&fs, &budget, "/source", &resolution).unwrap();
+        assert_eq!(bytes, b"original");
+        fuse_io::run_fuse_future(fuse_io::rename_fuse_path(&fs, b"/source", b"/renamed", false, &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source", b"replacement", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::remove_fuse_path(&fs, b"/renamed", &Default::default())).unwrap();
+        assert_eq!(fs.read(input.path.entry.ino, input.fh, 2, 4, &Default::default()).unwrap(), b"igin");
+        assert_eq!(fs.getattr(input.path.entry.ino, Some(input.fh), &Default::default()).unwrap().metadata.size, 8);
+        input.release(&Default::default()).unwrap();
+        assert!(fs.read(input.path.entry.ino, input.fh, 0, 1, &Default::default()).is_err());
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source", &Default::default())).unwrap(), b"replacement");
+    }
+
+    #[test]
     fn ffprobe_rejects_multibyte_item_separators() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pcm = PcmAudio {
             sample_rate: 8000,
             channels: vec![vec![0.0; 80]],
         };
-        fs.write_file("/input.wav", &encode_wav_pcm(&pcm, 16, false).unwrap())
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 16, false).unwrap(), &Default::default()))
             .unwrap();
         for writer in ["compact", "csv"] {
             for key in ["s", "item_sep"] {
@@ -17467,7 +17511,7 @@ mod media_unit_tests {
                     for delimiter in [":", "="] {
                         let format = format!("{writer}{delimiter}{key}={separator}");
                         let args = media_args(&["-of", &format, "-show_format", "/input.wav"]);
-                        let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+                        let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                         assert_eq!(result.exit_code, 1);
                         assert_eq!(result.stdout, "");
                         assert_eq!(
@@ -17486,10 +17530,10 @@ mod media_unit_tests {
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/apng-probe.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
-            fs.write_file(&format!("/{name}.apng"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}.apng")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -17498,8 +17542,8 @@ mod media_unit_tests {
             let string = |key| match field(key) { JVal::Str(s) => s.as_str(), _ => panic!("string") };
             let JVal::Array(args) = field("args") else { panic!("args") };
             let args: Vec<_> = args.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect();
-            let stdin = crate::vfs::bytes_to_stream_string(&fs.read_file(&format!("/{}.apng", string("input"))).unwrap());
-            let result = cmd_media_doc("ffprobe", &args, &stdin, "/", &fs);
+            let stdin = crate::vfs::bytes_to_stream_string(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}.apng", string("input"))), &Default::default())).unwrap());
+            let result = cmd_media_doc("ffprobe", &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 { failures.push(format!("{}: {}", string("name"), result.stderr)); continue; }
             let matches = if args.iter().any(|s| s == "json") {
                 parse_json_stream(&result.stdout).unwrap() == parse_json_stream(string("stdout")).unwrap()
@@ -17514,10 +17558,10 @@ mod media_unit_tests {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/apng-cadence.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
-            fs.write_file(&format!("/{name}.apng"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}.apng")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let args = |value: &JVal| match value { JVal::Array(values) => values.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect::<Vec<_>>(), _ => panic!("arguments") };
         let probe = args(&fixture.iter().find(|(k, _)| k == "probe").unwrap().1);
@@ -17526,13 +17570,13 @@ mod media_unit_tests {
         for case in cases {
             let JVal::Object(fields) = case else { panic!("case") };
             let field = |key| fields.iter().find(|(k, _)| k == key).map(|(_, v)| v);
-            let result = cmd_media_doc("ffmpeg", &args(field("args").unwrap()), "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args(field("args").unwrap()), "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 { failures.push(format!("{:?}: {}", field("name"), result.stderr)); continue; }
             if let Some(JVal::Str(hex)) = field("hex") {
-                let actual = fs.read_file("/output.raw").unwrap();
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.raw", &Default::default())).unwrap();
                 if actual != hex_dec(hex) { failures.push(format!("{:?}: raw output differs ({} bytes, expected {})", field("name"), actual.len(), hex.len()/2)); }
             } else if let Some(JVal::Str(rate)) = field("rate") {
-                let data = fs.read_file("/output.y4m").unwrap();
+                let data = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.y4m", &Default::default())).unwrap();
                 let end = data.iter().position(|b| *b == b'\n').unwrap() + 1;
                 let header = std::str::from_utf8(&data[..end]).unwrap();
                 let JVal::Number(frames, _) = field("frames").unwrap() else { panic!("frames") };
@@ -17541,7 +17585,7 @@ mod media_unit_tests {
                 }
             } else if let Some(JVal::Str(expected)) = field("stdout") {
                 let probe = field("probe").map_or_else(|| probe.clone(), args);
-                let actual = cmd_media_doc("ffprobe", &probe, "", "/", &fs);
+                let actual = cmd_media_doc("ffprobe", &probe, "", "/", &fs, &crate::ExecutionBudget::default());
                 if actual.exit_code != 0 || parse_json_stream(&actual.stdout).ok() != parse_json_stream(expected).ok() { failures.push(format!("{:?}: packet timing differs: {}", field("name"), actual.stdout)); }
             }
         }
@@ -17553,10 +17597,10 @@ mod media_unit_tests {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for json in [include_str!("../../tests/fixtures/video-cadence.json"), include_str!("../../tests/fixtures/video-sync-options.json")] {
@@ -17568,17 +17612,17 @@ mod media_unit_tests {
                 let JVal::Object(fields) = case else { panic!("case") };
                 let field = |key| fields.iter().find(|(k, _)| k == key).map(|(_, v)| v);
                 let command = args(field("args").unwrap());
-                let result = cmd_media_doc("ffmpeg", &command, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &command, "", "/", &fs, &crate::ExecutionBudget::default());
                 let JVal::Number(status, _) = field("exitCode").unwrap() else { panic!("status") };
                 if result.exit_code != *status as i32 { failures.push(format!("{:?}: exit {} expected {status}: {}", field("name"), result.exit_code, result.stderr)); continue; }
                 if let Some(JVal::Str(error)) = field("error") {
                     if !result.stderr.contains(error) { failures.push(format!("{:?}: {}", field("name"), result.stderr)); }
                 } else if let Some(JVal::Str(hex)) = field("hex") {
-                    let actual = fs.read_file("/output.yuv").unwrap();
+                    let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.yuv", &Default::default())).unwrap();
                     let expected = hex_dec(hex);
                     if actual != expected { failures.push(format!("{:?}: {} bytes expected {}; first difference {:?}", field("name"), actual.len(), expected.len(), actual.iter().zip(&expected).position(|(a,b)|a!=b))); }
                 } else if let Some(JVal::Str(expected)) = field("stdout") {
-                    let actual = cmd_media_doc("ffprobe", &probe, "", "/", &fs);
+                    let actual = cmd_media_doc("ffprobe", &probe, "", "/", &fs, &crate::ExecutionBudget::default());
                     if actual.exit_code != 0 || parse_json_stream(&actual.stdout).ok() != parse_json_stream(expected).ok() { failures.push(format!("{:?}: packet timing differs: {}", field("name"), actual.stdout)); }
                 }
             }
@@ -17591,10 +17635,10 @@ mod media_unit_tests {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-loop-encoding.json")).unwrap().remove(0) else { panic!("fixture") };
         let args = |value: &JVal| match value { JVal::Array(values) => values.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect::<Vec<_>>(), _ => panic!("arguments") };
@@ -17603,9 +17647,9 @@ mod media_unit_tests {
         for case in cases {
             let JVal::Object(fields) = case else { panic!("case") };
             let field = |key| &fields.iter().find(|(k, _)| k == key).unwrap().1;
-            let result = cmd_media_doc("ffmpeg", &args(field("args")), "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args(field("args")), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{:?}: {}", field("name"), result.stderr);
-            let result = cmd_media_doc("ffprobe", &probe, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &probe, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{:?}: {}", field("name"), result.stderr);
             let JVal::Str(expected) = field("stdout") else { panic!("reference") };
             assert_eq!(parse_json_stream(&result.stdout).unwrap(), parse_json_stream(expected).unwrap(), "{:?}", field("name"));
@@ -17617,10 +17661,10 @@ mod media_unit_tests {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-yuv-planes.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
@@ -17630,9 +17674,9 @@ mod media_unit_tests {
             let JVal::Array(args) = field("args") else { panic!("args") };
             let args: Vec<_> = args.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect();
             let JVal::Str(expected) = field("hex") else { panic!("reference") };
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{:?}: {}", field("name"), result.stderr);
-            let actual = fs.read_file("/output.yuv").unwrap();
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.yuv", &Default::default())).unwrap();
             let expected = hex_dec(expected);
             assert_eq!(actual.len(), expected.len(), "{:?}", field("name"));
             assert!(actual == expected, "{:?}: first different byte {:?}", field("name"), actual.iter().zip(&expected).position(|(a,b)|a!=b));
@@ -17645,10 +17689,10 @@ mod media_unit_tests {
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else { panic!("case") };
@@ -17656,33 +17700,33 @@ mod media_unit_tests {
             let JVal::Array(args) = field("args") else { panic!("args") };
             let args: Vec<_> = args.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect();
             let JVal::Str(expected) = field("stdout") else { panic!("reference") };
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(parse_json_stream(&result.stdout).unwrap(), parse_json_stream(expected).unwrap());
         }
         for (file, frames) in [("aligned.mp4", 3), ("late.mp4", 2), ("tail.mp4", 2)] {
-            let result = cmd_media_doc("ffmpeg", &media_args(&["-y", "-i", file, "-pix_fmt", "yuv420p", "-f", "rawvideo", "decoded.yuv"]), "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &media_args(&["-y", "-i", file, "-pix_fmt", "yuv420p", "-f", "rawvideo", "decoded.yuv"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert_eq!(fs.read_file("/decoded.yuv").unwrap().len(), frames * 1152);
-            let result = cmd_media_doc("ffmpeg", &media_args(&["-y", "-i", file, "-vf", "null", "filtered.mp4"]), "", "/", &fs);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded.yuv", &Default::default())).unwrap().len(), frames * 1152);
+            let result = cmd_media_doc("ffmpeg", &media_args(&["-y", "-i", file, "-vf", "null", "filtered.mp4"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let probe = cmd_media_doc("ffprobe", &media_args(&["-show_entries", "stream=nb_frames", "-of", "csv=p=0", "filtered.mp4"]), "", "/", &fs);
+            let probe = cmd_media_doc("ffprobe", &media_args(&["-show_entries", "stream=nb_frames", "-of", "csv=p=0", "filtered.mp4"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(probe.stdout, format!("{frames}\n"));
         }
     }
 
     #[test]
     fn ffmpeg_input_seek_encodes_only_presented_video_frames() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |command, args: &[&str]| {
-            let output = cmd_media_doc(command, &media_args(args), "", "/", &fs);
+            let output = cmd_media_doc(command, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(output.exit_code, 0, "{}", output.stderr);
             output.stdout
         };
         run("ffmpeg", &["-f", "lavfi", "-i", "testsrc=s=32x24:r=10:d=1", "-an", "full.mp4"]);
         run("ffmpeg", &["-i", "full.mp4", "-vf", "null", "encoded.mp4"]);
         run("ffmpeg", &["-i", "encoded.mp4", "-pix_fmt", "yuv420p", "-f", "rawvideo", "full.yuv"]);
-        let full = fs.read_file("/full.yuv").unwrap();
+        let full = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/full.yuv", &Default::default())).unwrap();
         for (args, count, first) in [
             (vec![], "3\n", 2),
             (vec!["-frames:v", "1"], "1\n", 2),
@@ -17695,7 +17739,7 @@ mod media_unit_tests {
             assert_eq!(run("ffprobe", &["-show_entries", "stream=nb_frames", "-of", "csv=p=0", "trimmed.mp4"]), count);
             run("ffmpeg", &["-y", "-i", "trimmed.mp4", "-pix_fmt", "yuv420p", "-f", "rawvideo", "trimmed.yuv"]);
             let frames = count.trim().parse::<usize>().unwrap();
-            let decoded = fs.read_file("/trimmed.yuv").unwrap();
+            let decoded = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/trimmed.yuv", &Default::default())).unwrap();
             assert_eq!(decoded.len(), frames * 1152);
             assert!(decoded == full[first * 1152..(first + frames) * 1152], "encoded pixels for frame {first}");
         }
@@ -17705,7 +17749,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_decodes_avc_without_configuration_and_rejects_bad_packets() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let original = include_bytes!("../../tests/fixtures/av.mp4");
         let at = original.windows(4).position(|s| s == b"avcC").unwrap();
         let args = media_args(&[
@@ -17731,11 +17775,11 @@ mod media_unit_tests {
                     input[offset..offset + 4].copy_from_slice(&(size - 1).to_be_bytes());
                 }
             }
-            fs.write_file("/av.mp4", &input).unwrap();
-            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", &input, &Default::default())).unwrap();
+            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if case == "absent" {
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
-                let bytes = crate::vfs::stream_string_to_bytes(&r.stdout);
+                let bytes = path_bytes(&r.stdout);
                 assert_eq!(
                     hex_enc(&sha256_bytes(&bytes)),
                     "93d9a21ee57ad948d593532f48933eed9b677a5a602c0b64bb320d45734ac6dc"
@@ -17752,7 +17796,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_preserves_avi_descriptions_and_packet_flags_across_containers() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let args = media_args(&["-y", "-i", "clip.avi", "-map", "0", "-c", "copy", "out.mkv"]);
         for (mode, hash) in [
             (
@@ -17784,11 +17828,11 @@ mod media_unit_tests {
                     bytes[second..second + 4].copy_from_slice(b"01dc");
                 }
             }
-            fs.write_file("/clip.avi", &bytes).unwrap();
-            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", &bytes, &Default::default())).unwrap();
+            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{mode}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.mkv").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mkv", &Default::default())).unwrap())),
                 hash,
                 "{mode}"
             );
@@ -17797,18 +17841,18 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_converts_avi_input_packets_and_rejects_invalid_headers() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let args = media_args(&["-y", "-i", "clip.avi", "-c", "copy", "out.mp4"]);
-        fs.write_file("/clip.avi", include_bytes!("../../tests/fixtures/av.avi"))
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", include_bytes!("../../tests/fixtures/av.avi"), &Default::default()))
             .unwrap();
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap())),
             "d8f41871b8985e45c33f749765605cd07ba543cd8c20326234145fdb677119e3"
         );
-        fs.write_file("/clip.avi", b"RIFF").unwrap();
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", b"RIFF", &Default::default())).unwrap();
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 1);
         assert_eq!(
             r.stderr,
@@ -17818,38 +17862,38 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_filters_avi_video_using_its_original_descriptor() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut bytes = include_bytes!("../../tests/fixtures/av.avi").to_vec();
         let fmt = bytes.windows(4).position(|s| s == b"strf").unwrap() + 8;
         bytes[fmt + 16..fmt + 20].copy_from_slice(b"MJPG");
         let args = media_args(&["-y", "-i", "clip.avi", "-vf", "scale=8:8", "out.ts"]);
-        fs.write_file("/clip.avi", &bytes).unwrap();
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", &bytes, &Default::default())).unwrap();
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.ts").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ts", &Default::default())).unwrap())),
             "38ca890eb4c4087cbc8d155a00bd76e40dffb2d8474ee5c9236a658f38244ccc"
         );
         bytes[fmt + 4..fmt + 8].copy_from_slice(&(-7i32).to_le_bytes());
-        fs.write_file("/clip.avi", &bytes).unwrap();
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", &bytes, &Default::default())).unwrap();
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.stderr, "ffmpeg: Invalid H.264 pixel limit\n");
     }
 
     #[test]
     fn ffmpeg_retains_discontinuous_transport_timestamps() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "av.mp4", "-c", "copy", "out.ts"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
-        let mut bytes = fs.read_file("/out.ts").unwrap();
+        let mut bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ts", &Default::default())).unwrap();
         let mut stamps = [0u32, 22500, 8000].into_iter();
         for p in bytes.as_chunks_mut::<188>().0 {
             if p[1] & 0x5f == 0x41 && p[2] == 0 {
@@ -17862,53 +17906,53 @@ mod media_unit_tests {
                 p[at + 9..at + 14].copy_from_slice(&[33, 0, 1, (n >> 7) as u8, (n as u8) << 1 | 1]);
             }
         }
-        fs.write_file("/changed.ts", &bytes).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/changed.ts", &bytes, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "changed.ts", "copy.ts"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/copy.ts").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/copy.ts", &Default::default())).unwrap())),
             "ecd90cd055941caf7b083ae29c317b154fcb97601e552cbbfa598e1403872d69"
         );
     }
 
     #[test]
     fn ffmpeg_copies_transport_streams_into_mp4() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         for args in [
             ["-i", "av.mp4", "-c", "copy", "out.ts"],
             ["-i", "out.ts", "-c", "copy", "copy.mp4"],
         ] {
-            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
         }
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/copy.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/copy.mp4", &Default::default())).unwrap())),
             "6ceda2f1d3081fbe25a23b494c7b29cc2ffa196fa78bdc068fd820887bb90ae5"
         );
     }
 
     #[test]
     fn ffprobe_reads_transport_stream_pes_packets_and_m2ts_framing() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&["-i", "av.mp4", "-c", "copy", "out.ts"]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
-        let ts = fs.read_file("/out.ts").unwrap();
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
+        let ts = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ts", &Default::default())).unwrap();
         let mut m2ts = Vec::new();
         for pkt in ts.as_chunks::<188>().0 {
             m2ts.extend_from_slice(&[0; 4]);
             m2ts.extend_from_slice(pkt);
         }
-        fs.write_file("/out.m2ts", &m2ts).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.m2ts", &m2ts, &Default::default())).unwrap();
         for name in ["out.ts", "out.m2ts"] {
             let args = media_args(&[
                 "-show_entries",
@@ -17917,15 +17961,15 @@ mod media_unit_tests {
                 "csv=p=0",
                 name,
             ]);
-            let r = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let r = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.stdout, "h264,6,4,67500,3\naac,33792,33\n");
         }
     }
 
     #[test]
     fn ffprobe_reads_hls_packets_and_measures_the_playlist() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&[
             "-i",
@@ -17936,7 +17980,7 @@ mod media_unit_tests {
             "0.25",
             "streams/list.m3u8",
         ]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         let args = media_args(&[
             "-count_packets",
             "-show_entries",
@@ -17945,33 +17989,30 @@ mod media_unit_tests {
             "csv=p=0",
             "streams/list.m3u8",
         ]);
-        let r = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(r.stdout, "h264,3\naac,33\nhls,0.750000,117\n");
     }
 
     #[test]
     fn ffmpeg_concat_url_demuxes_one_byte_stream() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/clip.mp4", include_bytes!("../../tests/fixtures/av.mp4")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default())).unwrap();
         let args = media_args(&["-i","concat:clip.mp4|clip.mp4","-c","copy","joined.mp4"]);
-        let r = cmd_media_doc("ffmpeg",&args,"","/",&fs);
+        let r = cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code,0,"{}",r.stderr);
-        let r = cmd_media_doc("ffmpeg", &media_args(&["-i", "clip.mp4", "-c", "copy", "single.mp4"]), "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &media_args(&["-i", "clip.mp4", "-c", "copy", "single.mp4"]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        assert_eq!(fs.read_file("/joined.mp4").unwrap(), fs.read_file("/single.mp4").unwrap());
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/joined.mp4", &Default::default())).unwrap(), fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/single.mp4", &Default::default())).unwrap());
     }
 
     #[test]
     fn ffmpeg_concat_list_resolves_relative_paths_and_cuts_each_clip() {
-        let fs = MemoryVfs::new();
-        fs.mkdir("/lists", true, 0o755).unwrap();
-        fs.write_file("/clip.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/lists", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
-        fs.write_file(
-            "/lists/cut",
-            b"file '../clip.mp4'\ninpoint 0.1\noutpoint 0.5\nfile '../clip.mp4'\nduration 0.2\n",
-        )
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/lists/cut", b"file '../clip.mp4'\ninpoint 0.1\noutpoint 0.5\nfile '../clip.mp4'\nduration 0.2\n", &Default::default()))
         .unwrap();
         let args = media_args(&[
             "-f",
@@ -17984,7 +18025,7 @@ mod media_unit_tests {
             "copy",
             "joined.mp4",
         ]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         let args = media_args(&[
             "-select_streams",
@@ -17995,7 +18036,7 @@ mod media_unit_tests {
             "csv=p=0",
             "joined.mp4",
         ]);
-        let r = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         // The last duration positions a following clip; it cannot cut this one.
         assert_eq!(r.stdout, "h264,5\n");
@@ -18004,25 +18045,25 @@ mod media_unit_tests {
     #[test]
     fn ffmpeg_seeks_joined_pcm_with_different_sample_rates() {
         // PCM hashes from the equivalent FFmpeg 7.0.2 concat filter graph.
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for args in [
             media_args(&["-f","lavfi","-i","sine=r=8000:d=0.2","s.wav"]),
             media_args(&["-f","lavfi","-i","sine=r=12000:d=0.31","t.wav"]),
             media_args(&["-i","s.wav","-i","t.wav","-filter_complex","concat=n=2:v=0:a=1","-ss",".1","joined.wav"]),
         ] {
-            let r = cmd_media_doc("ffmpeg",&args,"","/",&fs);
+            let r = cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code,0,"{}",r.stderr);
         }
         assert_eq!(
             hex_enc(&sha256_bytes(
-                ffmpeg_wave::Wave::read(&fs.read_file("/joined.wav").unwrap())
+                ffmpeg_wave::Wave::read(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/joined.wav", &Default::default())).unwrap())
                     .unwrap()
                     .data
             )),
             "6092dba90ec84df1b0d4c5fde2a1b526dcebe648134854828686293913705848"
         );
-        let source = fs.read_file("/s.wav").unwrap();
-        let joined = fs.read_file("/joined.wav").unwrap();
+        let source = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/s.wav", &Default::default())).unwrap();
+        let joined = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/joined.wav", &Default::default())).unwrap();
         assert_eq!(
             &ffmpeg_wave::Wave::read(&joined).unwrap().data[..1600],
             &ffmpeg_wave::Wave::read(&source).unwrap().data[1600..3200]
@@ -18031,16 +18072,16 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_rejoins_dash_audio_and_video_representations() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&["-i", "av.mp4", "-c", "copy", "streams/list.mpd"]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         let args = media_args(&["-i", "streams/list.mpd", "-c", "copy", "copy.mp4"]);
-        let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/copy.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/copy.mp4", &Default::default())).unwrap())),
             "caaacc7e227d95e0a95a5a7cec3e7b27bb70acafa9806a2ee2f440246d95fd10"
         );
     }
@@ -18057,8 +18098,8 @@ mod media_unit_tests {
                 "90b18090c2b648a0c2beef21d6fbe1ff748325897697cb325ec5c3471afe301f",
             ),
         ] {
-            let fs = MemoryVfs::new();
-            fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
                 .unwrap();
             let args = media_args(&[
                 "-i",
@@ -18069,7 +18110,7 @@ mod media_unit_tests {
                 format,
                 "media/list.m3u8",
             ]);
-            assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
+            assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
             let args = media_args(&[
                 "-i",
                 "media/list.m3u8",
@@ -18079,10 +18120,10 @@ mod media_unit_tests {
                 "copy",
                 "copy.mp4",
             ]);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/copy.mp4").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/copy.mp4", &Default::default())).unwrap())),
                 expected,
                 "{format}"
             );
@@ -18091,8 +18132,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_keeps_fragment_timestamps_when_hls_uses_a_shared_init() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&[
             "-i",
@@ -18103,32 +18144,32 @@ mod media_unit_tests {
             "fmp4",
             "list.m3u8",
         ]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         let mut playlist = String::from("#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n");
         for i in 0..3 {
-            let bytes = fs.read_file(&format!("/seg_{i:03}.m4s")).unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/seg_{i:03}.m4s")), &Default::default())).unwrap();
             let moof = bytes.windows(4).position(|w| w == b"moof").unwrap() - 4;
             if i == 0 {
-                fs.write_file("/init.mp4", &bytes[..moof]).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/init.mp4", &bytes[..moof], &Default::default())).unwrap();
             }
-            fs.write_file(&format!("/part{i}"), &bytes[moof..]).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/part{i}")), &bytes[moof..], &Default::default())).unwrap();
             playlist.push_str(&format!("#EXTINF:0.25,\npart{i}\n"));
         }
-        fs.write_file("/segments.m3u8", playlist.as_bytes())
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/segments.m3u8", playlist.as_bytes(), &Default::default()))
             .unwrap();
         let args = media_args(&["-i", "segments.m3u8", "-c", "copy", "rejoined.ts"]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/rejoined.ts").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/rejoined.ts", &Default::default())).unwrap())),
             "28c195337e4be2a125174dc70fe9e6c167820150f13916c3b180b14d227afeac"
         );
     }
 
     #[test]
     fn ffmpeg_segments_hls_on_keyframes_and_names_nested_files() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&[
             "-i",
@@ -18141,7 +18182,7 @@ mod media_unit_tests {
             "out/nested/chunk%02d.ts",
             "out/a.m3u",
         ]);
-        let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for (name, digest) in [
             (
@@ -18154,21 +18195,21 @@ mod media_unit_tests {
             ),
         ] {
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(name).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(name), &Default::default())).unwrap())),
                 digest,
                 "{name}"
             );
         }
-        assert!(!fs.exists("/out/nested/chunk01.ts"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/out/nested/chunk01.ts", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffmpeg_writes_dash_manifest_and_fragments() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&["-i", "av.mp4", "-c", "copy", "out/movie.mpd"]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         for (name, digest) in [
             (
@@ -18193,7 +18234,7 @@ mod media_unit_tests {
             ),
         ] {
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(name).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(name), &Default::default())).unwrap())),
                 digest,
                 "{name}"
             );
@@ -18202,26 +18243,26 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_dash_keeps_movie_duration_when_limiting_video_frames() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&["-i", "av.mp4", "-frames:v", "1", "-f", "dash", "manifest"]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let xml = String::from_utf8(fs.read_file("/manifest").unwrap()).unwrap();
+        let xml = String::from_utf8(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/manifest", &Default::default())).unwrap()).unwrap();
         assert!(xml.contains("mediaPresentationDuration=\"PT0.750000S\""));
         assert!(xml.contains("<S t=\"0\" d=\"22500\"/>"));
     }
 
     #[test]
     fn ffmpeg_writes_transport_packets_with_audio_and_video() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&["-i", "av.mp4", "-c", "copy", "out.ts"]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let bytes = fs.read_file("/out.ts").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ts", &Default::default())).unwrap();
         assert_eq!(
             hex_enc(&sha256_bytes(&bytes)),
             "af75e986098806bad5e98116beee44cce7cafc599d8a85255888817c9e2ac5d8"
@@ -18230,29 +18271,29 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_writes_avi_streams_and_packet_index() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "av.mp4", "-c", "copy", "clip.avi"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/clip.avi").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/clip.avi", &Default::default())).unwrap())),
             "59649f044164d0473ea5102aa7ff25f47bb931da12a852def38069590f98d308"
         );
     }
 
     #[test]
     fn ffmpeg_writes_matroska_and_webm_tracks_blocks_and_tags() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
-        fs.write_file("/a.srt", b"1\n00:00:00,000 --> 00:00:01,000\nhello\n")
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.srt", b"1\n00:00:00,000 --> 00:00:01,000\nhello\n", &Default::default()))
             .unwrap();
         let mut failures = Vec::new();
         for (source, format, expected) in [
@@ -18286,9 +18327,9 @@ mod media_unit_tests {
                 .split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
-            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = fs.read_file(&format!("/out.{format}")).unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/out.{format}")), &Default::default())).unwrap();
             if hex_enc(&sha256_bytes(&bytes)) != expected {
                 failures.push(format!(
                     "{source} -> {format}: {}",
@@ -18301,15 +18342,15 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_copies_flv_input_packets_to_mp4_and_flv() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "av.mp4", "clip.flv"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         for (flags, dst, expected) in [
@@ -18343,24 +18384,24 @@ mod media_unit_tests {
                 .split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
-            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = fs.read_file(&format!("/{dst}")).unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{dst}")), &Default::default())).unwrap();
             assert_eq!(hex_enc(&sha256_bytes(&bytes)), expected, "{dst}");
         }
     }
 
     #[test]
     fn ffmpeg_remuxes_matroska_input_tracks() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "av.mp4", "-c", "copy", "clip.mkv"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         for (flags, dst, digest) in [
@@ -18389,10 +18430,10 @@ mod media_unit_tests {
                 .split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
-            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(&format!("/{dst}")).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{dst}")), &Default::default())).unwrap())),
                 digest,
                 "{dst}"
             );
@@ -18401,27 +18442,27 @@ mod media_unit_tests {
 
     #[test]
     fn matroska_subtitle_export_keeps_cue_text_and_gaps() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let text =
             "1\n00:00:01,000 --> 00:00:01,750\nfirst\n\n2\n00:00:03,000 --> 00:00:03,500\nsecond\n\n";
-        fs.write_file("/a.srt", text.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.srt", text.as_bytes(), &Default::default())).unwrap();
         for (src, dst) in [("a.srt", "s.mkv"), ("s.mkv", "out.srt")] {
-            let r = cmd_media_doc("ffmpeg", &media_args(&["-i", src, dst]), "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &media_args(&["-i", src, dst]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
         }
-        assert_eq!(fs.read_file("/out.srt").unwrap(), text.as_bytes());
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.srt", &Default::default())).unwrap(), text.as_bytes());
     }
 
     #[test]
     fn ffmpeg_rejects_invalid_matroska_before_writing_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/clip.webm", &[0x1a, 0x45]).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.webm", &[0x1a, 0x45], &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "clip.webm", "out.mp4"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stderr.as_str()),
@@ -18430,13 +18471,13 @@ mod media_unit_tests {
                 "ffmpeg: Invalid Matroska/WebM file: missing EBML header signature\n"
             )
         );
-        assert!(!fs.exists("/out.mp4"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/out.mp4", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffprobe_reads_avi_stream_headers_and_movie_chunks() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/clip.avi", include_bytes!("../../tests/fixtures/av.avi"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", include_bytes!("../../tests/fixtures/av.avi"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffprobe",
@@ -18449,7 +18490,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -18459,10 +18500,10 @@ mod media_unit_tests {
 
     #[test]
     fn avi_empty_video_chunk_extends_the_preceding_packet() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut clip = include_bytes!("../../tests/fixtures/av.avi").to_vec();
         clip.extend_from_slice(b"00dc\0\0\0\0");
-        fs.write_file("/clip.avi", &clip).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", &clip, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffprobe",
             &media_args(&[
@@ -18475,7 +18516,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
@@ -18490,15 +18531,15 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_reads_matroska_tracks_and_blocks() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "av.mp4", "-c", "copy", "clip.mkv"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         let r = cmd_media_doc(
@@ -18512,7 +18553,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -18522,15 +18563,15 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_reads_both_flv_tracks_from_their_tags() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "av.mp4", "-c", "copy", "clip.flv"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         let r = cmd_media_doc(
@@ -18544,7 +18585,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -18554,8 +18595,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_writes_flv_tags_for_copied_tracks_and_generated_frames() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         for (source, digest) in [
             (
@@ -18583,9 +18624,9 @@ mod media_unit_tests {
                 .split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/out.flv").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.flv", &Default::default())).unwrap();
             assert_eq!(bytes.get(..4), Some(b"FLV\x01".as_slice()), "{source}");
             assert_eq!(hex_enc(&sha256_bytes(&bytes)), digest, "{source}");
         }
@@ -18686,10 +18727,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_rejects_unknown_inputs_and_honors_an_explicit_demuxer() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/clip", b"YUV4MPEG2 W1 H1\n").unwrap();
-        fs.write_file("/input", b"not a video").unwrap();
-        let run = |opts: &[&str]| cmd_media_doc("ffprobe", &media_args(opts), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip", b"YUV4MPEG2 W1 H1\n", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", b"not a video", &Default::default())).unwrap();
+        let run = |opts: &[&str]| cmd_media_doc("ffprobe", &media_args(opts), "", "/", &fs, &crate::ExecutionBudget::default());
         for (args, reason) in [
             (
                 vec!["-f", "wav", "clip"],
@@ -18716,7 +18757,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_accepts_standard_input_aliases_and_preserves_the_spelling() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for path in ["pipe:", "/dev/fd/0", "/dev/stdin", "-", "pipe:0"] {
             let args = media_args(&[
                 "-show_entries",
@@ -18731,7 +18772,7 @@ mod media_unit_tests {
                 &args,
                 "YUV4MPEG2 W2 H2 F25:1\nFRAME\n111111",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(
                 (r.exit_code, r.stdout, r.stderr),
@@ -18777,8 +18818,8 @@ mod media_unit_tests {
             ]
             .concat(),
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/frag.mp4", &[moov, atom(b"moof", &traf)].concat())
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/frag.mp4", &[moov, atom(b"moof", &traf)].concat(), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffprobe",
@@ -18792,7 +18833,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout, r.stderr),
@@ -18814,15 +18855,15 @@ mod media_unit_tests {
             clip.push(title.len() as u8);
             clip.extend_from_slice(title.as_bytes());
         }
-        let fs = MemoryVfs::new();
-        fs.write_file("/chapters.mp4", &clip).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/chapters.mp4", &clip, &Default::default())).unwrap();
         let run = |writer| {
             cmd_media_doc(
                 "ffprobe",
                 &media_args(&["-show_chapters", "-of", writer, "chapters.mp4"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .stdout
         };
@@ -18839,10 +18880,10 @@ mod media_unit_tests {
     #[test]
     fn ffprobe_reads_mp4_tracks_and_samples() {
         // Three 6x4 AVC frames at 4 fps and a stereo AAC track, from createSyntheticMp4.
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let probe = run(&[
             "-count_frames",
             "-show_entries",
@@ -18882,14 +18923,14 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_requires_a_top_level_mp4_movie_atom() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for bytes in [
             b"not media".as_slice(),
             b"\0\0\0\0mdat\0\0\0\x08moov",
             b"\0\0\0\x01moov",
         ] {
-            fs.write_file("/bad.mp4", bytes).unwrap();
-            let r = cmd_media_doc("ffprobe", &media_args(&["bad.mp4"]), "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/bad.mp4", bytes, &Default::default())).unwrap();
+            let r = cmd_media_doc("ffprobe", &media_args(&["bad.mp4"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (r.exit_code, r.stdout, r.stderr),
                 (
@@ -18903,9 +18944,9 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_empty_file_sniffing_differs_from_explicit_format_and_stdin() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/empty.aac", b"").unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/empty.aac", b"", &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(&["empty.aac"]).stderr,
             "ffprobe: EINVAL: invalid argument, read '/empty.aac'\n"
@@ -18929,7 +18970,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_duration_uses_a_numeric_prefix_or_zero() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (spec, frames) in [
             ("invalid", 0),
             ("", 0),
@@ -18950,7 +18991,7 @@ mod media_unit_tests {
                 "y4m",
                 "-",
             ]);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout.matches("FRAME\n").count(), frames, "{spec}");
         }
@@ -18958,15 +18999,15 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_empty_mp4_interval_inside_a_frame_does_not_emit_that_frame() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-ss", "0.2", "-i", "av.mp4", "-t", "0", "-f", "y4m", "-"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout, r.stderr),
@@ -18980,16 +19021,16 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_decodes_mp4_pcm_macroblocks_to_y4m() {
-        let fs=MemoryVfs::new();fs.write_file("/av.mp4",include_bytes!("../../tests/fixtures/av.mp4")).unwrap();
-        let r=cmd_media_doc("ffmpeg",&media_args(&["-i","av.mp4","-frames:v","1","-f","y4m","-"]),"","/",&fs);
+        let fs=MemoryVfs::new().fuse();fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default())).unwrap();
+        let r=cmd_media_doc("ffmpeg",&media_args(&["-i","av.mp4","-frames:v","1","-f","y4m","-"]),"","/",&fs, &crate::ExecutionBudget::default());
         let expected=[&b"YUV4MPEG2 W6 H4 F4:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\nFRAME\n"[..],&[116,116,116,116,117,117,116,116,117,117,118,118,117,117,118,118,119,119,118,118,119,119,120,120,86,85,84,84,84,83,191,192,194,189,190,193]].concat();
-        assert_eq!((r.exit_code,crate::vfs::stream_string_to_bytes(&r.stdout),r.stderr),(0,expected,String::new()));
+        assert_eq!((r.exit_code,path_bytes(&r.stdout),r.stderr),(0,expected,String::new()));
     }
 
     #[test]
     fn fragmented_track_headers_keep_the_duration_before_temporal_filters() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         for (source, ticks) in [
             (vec!["-i", "av.mp4", "-vf", "fps=50"], 750u32),
@@ -19014,9 +19055,9 @@ mod media_unit_tests {
                 &["-y", "-movflags", "frag_keyframe", "out.mp4"],
             ]
             .concat();
-            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-            let data = fs.read_file("/out.mp4").unwrap();
+            let data = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap();
             let at = data.windows(4).position(|b| b == b"tkhd").unwrap() + 24;
             assert_eq!(&data[at..at + 4], &ticks.to_be_bytes());
         }
@@ -19024,13 +19065,13 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_uses_cropped_h264_dimensions_when_track_header_has_none() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut mp4 = include_bytes!("../../tests/fixtures/av.mp4").to_vec();
         let tk = mp4.windows(4).position(|s| s == b"tkhd").unwrap() + 4;
         mp4[tk + 76..tk + 84].fill(0);
         let avc = tk + mp4[tk..].windows(4).position(|s| s == b"avc1").unwrap() + 4;
         mp4[avc + 24..avc + 28].copy_from_slice(&[0, 32, 0, 48]);
-        fs.write_file("/av.mp4", &mp4).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", &mp4, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffprobe",
             &media_args(&[
@@ -19044,19 +19085,19 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "6,4,1:1,yuv420p\n");
     }
 
     #[test]
     fn ffprobe_and_ffmpeg_use_the_mp4_decoder_specific_audio_config() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut mp4 = include_bytes!("../../tests/fixtures/av.mp4").to_vec();
         // Change the AAC AudioSpecificConfig to HE-AAC, 48 kHz, mono; leave stsd stereo.
         let at = mp4.windows(4).position(|s| s == [5, 2, 18, 16]).unwrap();
         mp4[at + 2..at + 4].copy_from_slice(&[0x29, 0x88]);
-        fs.write_file("/av.mp4", &mp4).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", &mp4, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffprobe",
             &media_args(&[
@@ -19070,7 +19111,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "aac,HE-AAC,48000,1\n");
         let r = cmd_media_doc(
@@ -19078,20 +19119,20 @@ mod media_unit_tests {
             &media_args(&["-i", "av.mp4", "-c:a", "copy", "-f", "aac", "-"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
-            &crate::vfs::stream_string_to_bytes(&r.stdout)[..4],
+            &path_bytes(&r.stdout)[..4],
             &[255, 241, 76, 64]
         );
     }
 
     #[test]
     fn ffmpeg_rewrites_mp4_audio_sample_rate_channels_and_duration() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/movie.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/movie.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run(
             "ffmpeg",
             &[
@@ -19124,12 +19165,12 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_maps_external_aac_into_mp4_and_back_to_adts() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/video.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/video.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let audio = [255, 241, 80, 128, 1, 191, 252, 33, 16, 99, 96, 140, 28].repeat(3);
-        fs.write_file("/audio.aac", &audio).unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/audio.aac", &audio, &Default::default())).unwrap();
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(
                 "ffmpeg",
@@ -19183,21 +19224,18 @@ mod media_unit_tests {
                     "-",
                 ],
             );
-            assert_eq!(crate::vfs::stream_string_to_bytes(&r.stdout), audio);
+            assert_eq!(path_bytes(&r.stdout), audio);
         }
     }
 
     #[test]
     fn ffmpeg_maps_a_subtitle_file_alongside_an_mp4_video() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/video.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/video.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
-        fs.write_file(
-            "/captions",
-            b"7\n00:00:01,000 --> 00:00:02,000\nCaption text\n",
-        )
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/captions", b"7\n00:00:01,000 --> 00:00:02,000\nCaption text\n", &Default::default()))
         .unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run(
             "ffmpeg",
             &[
@@ -19237,18 +19275,18 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_muxes_subrip_cues_with_lengths_and_gap_samples() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.srt", b"1\n00:00:01,250 --> 00:00:03,500\nHello\n")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.srt", b"1\n00:00:01,250 --> 00:00:03,500\nHello\n", &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "input.srt", "-c", "copy", "caption.mp4"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-        let output = fs.read_file("/caption.mp4").unwrap();
+        let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/caption.mp4", &Default::default())).unwrap();
         assert_eq!(
             output
                 .windows(13)
@@ -19268,7 +19306,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "mov_text,2.250000,2\n");
         let r = cmd_media_doc(
@@ -19276,7 +19314,7 @@ mod media_unit_tests {
             &media_args(&["-i", "caption.mp4", "-f", "webvtt", "-"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout),
@@ -19287,14 +19325,14 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_converts_subtitle_cues_without_changing_dialogue() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/captions.vtt", b"WEBVTT\n\nNOTE ignore\n\nid\n00:01.250 --> 00:03.500 align:left\nHello, world.\nAgain!\n").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/captions.vtt", b"WEBVTT\n\nNOTE ignore\n\nid\n00:01.250 --> 00:03.500 align:left\nHello, world.\nAgain!\n", &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "captions.vtt", "-f", "srt", "-"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (r.exit_code, r.stdout),
@@ -19303,13 +19341,13 @@ mod media_unit_tests {
                 "1\n00:00:01,250 --> 00:00:03,500\nHello, world.\r\nAgain!\n\n".into()
             )
         );
-        assert!(!fs.exists("/-"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/-", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffmpeg_exports_mp4_metadata_to_stdout_with_overrides() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let args = media_args(&[
             "-i",
@@ -19322,7 +19360,7 @@ mod media_unit_tests {
             "ffmetadata",
             "-",
         ]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             (r.exit_code, r.stdout),
             (
@@ -19330,24 +19368,24 @@ mod media_unit_tests {
                 ";FFMETADATA1\ntitle=The clip\ndate=1997\nencoder=@poe-code/mp4-ast\n".to_owned()
             )
         );
-        assert!(!fs.exists("/-"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/-", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
 
 
     #[test]
     fn ffmpeg_maps_tracks_across_mp4_inputs_in_argument_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let a = include_bytes!("../../tests/fixtures/av.mp4");
-        fs.write_file("/first.mp4", a).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/first.mp4", a, &Default::default())).unwrap();
         let mut b = a.to_vec();
         let at = b
             .windows(6)
             .position(|s| s == [33, 16, 4, 96, 140, 28])
             .unwrap();
         b[at + 2] = 77;
-        fs.write_file("/second.mp4", &b).unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/second.mp4", &b, &Default::default())).unwrap();
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run(
             "ffmpeg",
             &[
@@ -19380,15 +19418,15 @@ mod media_unit_tests {
             "0,aac\n1,h264\n"
         );
         assert_eq!(run("ffmpeg", &["-i", "out.mp4", "out.aac"]).exit_code, 0);
-        assert_eq!(fs.read_file("/out.aac").unwrap()[9], 77);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap()[9], 77);
     }
 
     #[test]
     fn ffmpeg_remuxes_mp4_and_rebuilds_offsets_after_track_selection() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let av = include_bytes!("../../tests/fixtures/av.mp4");
-        fs.write_file("/av.mp4", av).unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", av, &Default::default())).unwrap();
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(
                 "ffmpeg",
@@ -19405,7 +19443,7 @@ mod media_unit_tests {
             .exit_code,
             0
         );
-        let copy = fs.read_file("/copy.mp4").unwrap();
+        let copy = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/copy.mp4", &Default::default())).unwrap();
         assert_eq!(
             hex_enc(&sha256_bytes(&copy)),
             "b102e822f552861812ba3419b71e1aa69ae5cac9468bc86adf6c639a7f6f2cf8"
@@ -19431,7 +19469,7 @@ mod media_unit_tests {
         for input in ["av.mp4", "audio.mp4"] {
             let r = run("ffmpeg", &["-i", input, "-c:a", "copy", "-f", "aac", "-"]);
             assert_eq!(
-                (r.exit_code, crate::vfs::stream_string_to_bytes(&r.stdout)),
+                (r.exit_code, path_bytes(&r.stdout)),
                 (
                     0,
                     [255, 241, 80, 128, 1, 191, 252, 33, 16, 4, 96, 140, 28].repeat(33)
@@ -19442,16 +19480,16 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_muxes_adts_into_a_playable_mp4_with_real_chunk_offsets() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let payload = [33, 16, 4, 96, 140, 28];
         let frame = [&[255, 241, 80, 128, 1, 191, 252][..], &payload].concat();
-        fs.write_file("/c.aac", &frame.repeat(3)).unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/c.aac", &frame.repeat(3), &Default::default())).unwrap();
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run("ffmpeg", &["-i", "c.aac", "-c:a", "copy", "out.mp4"]).exit_code,
             0
         );
-        let movie = fs.read_file("/out.mp4").unwrap();
+        let movie = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap();
         assert_eq!(movie.len(), 630);
         assert_eq!(
             run(
@@ -19471,12 +19509,12 @@ mod media_unit_tests {
             run("ffmpeg", &["-i", "out.mp4", "-c:a", "copy", "out.aac"]).exit_code,
             0
         );
-        assert_eq!(fs.read_file("/out.aac").unwrap(), frame.repeat(3));
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(), frame.repeat(3));
     }
 
     #[test]
     fn ffmpeg_extracts_mp4_audio_payloads_and_applies_the_requested_time_range() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut mp4 = include_bytes!("../../tests/fixtures/av.mp4").to_vec();
         let payload = [33, 16, 4, 96, 140, 28];
         let first = mp4
@@ -19484,11 +19522,11 @@ mod media_unit_tests {
             .position(|s| s == payload)
             .unwrap();
         mp4[first + 2] = 97;
-        fs.write_file("/av.mp4", &mp4).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", &mp4, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run(&["-i", "av.mp4", "-c:a", "copy", "out.aac"]);
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-        let data = fs.read_file("/out.aac").unwrap();
+        let data = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap();
         assert_eq!(data.len(), 33 * 13);
         assert_eq!(
             &data[..13],
@@ -19496,94 +19534,94 @@ mod media_unit_tests {
         );
         let r = run(&["-ss", "0.2", "-i", "av.mp4", "-t", "0.12", "-f", "aac", "-"]);
         assert_eq!(
-            crate::vfs::stream_string_to_bytes(&r.stdout),
+            path_bytes(&r.stdout),
             [&data[13..26]; 6].concat()
         );
     }
 
     #[test]
     fn ffmpeg_adts_supports_binary_streams_and_fails_on_missing_parent() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let bytes = [255, 241, 76, 64, 1, 63, 252, 12, 13];
         let stdin = crate::vfs::bytes_to_stream_string(&bytes);
         for dest in ["-", "pipe:1"] {
             let args = media_args(&["-i", "-", "-f", "aac", "-ar", "0", "-ac", "0", dest]);
-            let result = cmd_media_doc("ffmpeg", &args, &stdin, "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (result.exit_code, result.stdout, result.stderr),
                 (0, stdin.clone(), String::new())
             );
-            assert!(!fs.exists(&format!("/{dest}")));
+            assert!(!fuse_io::stat_fuse_path(&fs, &path_bytes(&format!("/{dest}")), &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         }
         let result = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "-", "absent/out.aac"]),
             &stdin,
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             result.stderr,
             "ffmpeg: ENOENT: no such file or directory, writeFile '/absent/out.aac'\n"
         );
-        assert!(!fs.exists("/absent"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/absent", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffmpeg_requires_y_before_replacing_an_existing_file() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/out.aac", b"valuable").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.aac", b"valuable", &Default::default())).unwrap();
         let payload = adts::silent(1);
         let mut packet = adts::frame_header(payload, 44100, 1).unwrap().to_vec();
         packet.extend_from_slice(payload);
         let input = crate::vfs::bytes_to_stream_string(&packet);
         for flags in [vec![], vec!["-y", "-n"]] {
             let args = [flags.as_slice(), &["-i", "-", "out.aac"]].concat();
-            let result = cmd_media_doc("ffmpeg", &media_args(&args), &input, "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &media_args(&args), &input, "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (result.exit_code, result.stderr),
                 (1, "File 'out.aac' already exists. Exiting.\n".into())
             );
-            assert_eq!(fs.read_file("/out.aac").unwrap(), b"valuable");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(), b"valuable");
         }
         let null = media_args(&["-i", "-", "-f", "null", "out.aac"]);
         assert_eq!(
-            cmd_media_doc("ffmpeg", &null, &input, "/", &fs).exit_code,
+            cmd_media_doc("ffmpeg", &null, &input, "/", &fs, &crate::ExecutionBudget::default()).exit_code,
             0
         );
-        assert_eq!(fs.read_file("/out.aac").unwrap(), b"valuable");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(), b"valuable");
         let args = media_args(&["-n", "-y", "-i", "-", "out.aac"]);
         assert_eq!(
-            cmd_media_doc("ffmpeg", &args, &input, "/", &fs).exit_code,
+            cmd_media_doc("ffmpeg", &args, &input, "/", &fs, &crate::ExecutionBudget::default()).exit_code,
             0
         );
         assert_eq!(
-            fs.read_file("/out.aac").unwrap(),
-            crate::vfs::stream_string_to_bytes(&input)
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(),
+            path_bytes(&input)
         );
     }
 
     #[test]
     fn ffmpeg_tiles_partial_batches_in_filter_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut clip = b"YUV4MPEG2 W1 H1 F4:1\n".to_vec();
         for y in [30, 50, 70, 90, 110] {
             clip.extend(b"FRAME\n");
             clip.extend([y, 128, 128]);
         }
-        fs.write_file("/in",&clip).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in", &clip, &Default::default())).unwrap();
         let args=media_args(&["-i","in","-vf","tile=2x1,hflip,tile=1x2,reverse","out.y4m"]);
-        assert_eq!(cmd_media_doc("ffmpeg",&args,"","/",&fs).exit_code,0);
+        assert_eq!(cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default()).exit_code,0);
         let expected=[b"YUV4MPEG2 W2 H2 F1:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\nFRAME\n".as_slice(),&[16,110,16,16,128,128],b"FRAME\n",&[50,30,90,70,128,128]].concat();
-        assert_eq!(fs.read_file("/out.y4m").unwrap(),expected);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.y4m", &Default::default())).unwrap(),expected);
     }
 
     #[test]
     fn ffmpeg_retains_frame_times_across_trims_and_rate_changes() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut clip = b"YUV4MPEG2 W1 H1 F4:1\n".to_vec();
         for y in [30,50,70,90,110]{ clip.extend(b"FRAME\n");clip.extend([y,128,128]); }
-        fs.write_file("/in",&clip).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in", &clip, &Default::default())).unwrap();
         for (args,rate,luma) in [
             (vec!["-i","in","-r","2.5"],"5:2",vec![30,50,70,90,110]),
             (vec!["-i","in","-vf","setpts=PTS/2,fps=4"],"4:1",vec![50,90]),
@@ -19592,7 +19630,7 @@ mod media_unit_tests {
         ] {
             let cmd = [&["-y"][..], args.as_slice(), &["o.y4m"]].concat();
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(&cmd), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(&cmd), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             );
             let mut expected =
@@ -19601,16 +19639,16 @@ mod media_unit_tests {
                 expected.extend(b"FRAME\n");
                 expected.extend([y, 128, 128]);
             }
-            assert_eq!(fs.read_file("/o.y4m").unwrap(), expected, "{args:?}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap(), expected, "{args:?}");
         }
     }
 
     #[test]
     fn ffmpeg_composes_drawbox_crop_and_pad_on_frame_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut clip = b"YUV4MPEG2 W5 H3 F4:1\nFRAME\n".to_vec();
         clip.extend((0..27).map(|j| (j * 23 + 81) as u8));
-        fs.write_file("/in", &clip).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in", &clip, &Default::default())).unwrap();
         let args = media_args(&[
             "-i",
             "in",
@@ -19618,8 +19656,8 @@ mod media_unit_tests {
             "drawbox=2:1:3:1:purple,crop=4:3:1:0,pad=8:4:2:0:lime",
             "out.y4m",
         ]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
-        let frame = fs.read_file("/out.y4m").unwrap();
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
+        let frame = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.y4m", &Default::default())).unwrap();
         assert_eq!(
             frame.strip_prefix(b"YUV4MPEG2 W8 H4 F4:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\nFRAME\n"),
             Some(
@@ -19635,8 +19673,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_encodes_lavfi_video_that_can_be_decoded_again() {
-        let fs = MemoryVfs::new();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run(&[
             "-f",
             "lavfi",
@@ -19645,11 +19683,11 @@ mod media_unit_tests {
             "red.mp4",
         ]);
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-        let data = fs.read_file("/red.mp4").unwrap();
+        let data = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/red.mp4", &Default::default())).unwrap();
         assert!(data.windows(4).any(|b| b == b"avcC"));
         let r = run(&["-i", "red.mp4", "frames.y4m"]);
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-        let planes = fs.read_file("/frames.y4m").unwrap();
+        let planes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frames.y4m", &Default::default())).unwrap();
         assert_eq!(planes.windows(6).filter(|b| *b == b"FRAME\n").count(), 3);
         assert_eq!(planes.last(), Some(&239));
     }
@@ -19657,7 +19695,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_empty_lavfi_filter_retains_the_original_track_description() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -19671,7 +19709,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -19685,17 +19723,17 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "h264,16,16,1.000000,0\n");
     }
 
     #[test]
     fn ffmpeg_filters_mp4_video_and_retains_the_other_tracks() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run(&["-i", "av.mp4", "-s", "12x8", "out.mp4"]);
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -19709,7 +19747,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "h264,12,8,3\naac,33\n");
         let r = run(&[
@@ -19721,13 +19759,13 @@ mod media_unit_tests {
             "yuv4mpegpipe",
             "pipe:1",
         ]);
-        assert!(crate::vfs::stream_string_to_bytes(&r.stdout).starts_with(b"YUV4MPEG2 W12 H8"));
+        assert!(path_bytes(&r.stdout).starts_with(b"YUV4MPEG2 W12 H8"));
     }
 
     #[test]
     fn ffmpeg_input_duration_only_trims_the_following_input() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
@@ -19748,7 +19786,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -19762,14 +19800,14 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "h264,0.250000,1\naac,0.370000,7\n");
     }
 
     #[test]
     fn ffmpeg_maps_generated_audio_and_video_into_one_playable_mp4() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -19789,7 +19827,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -19803,7 +19841,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "0,aac,7\n1,h264,34,30,6\n");
         let r = cmd_media_doc(
@@ -19819,20 +19857,20 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
-        assert!(crate::vfs::stream_string_to_bytes(&r.stdout).starts_with(b"YUV4MPEG2 W34 H30"));
+        assert!(path_bytes(&r.stdout).starts_with(b"YUV4MPEG2 W34 H30"));
     }
 
     #[test]
     fn ffmpeg_muxes_lavfi_audio_as_aac_packets_with_a_partial_last_packet() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-f", "lavfi", "-i", "sine=f=880:r=8000:d=0.17", "v.m4a"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -19847,16 +19885,16 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "1024,Skip Samples,1024,0,0,0\n1024\n336\n");
     }
 
     #[test]
     fn ffmpeg_sequence_does_not_create_missing_directories() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let args = media_args(&["-f", "lavfi", "-i", "color=s=2x2", "missing/im%d.png"]);
-        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             (r.exit_code, r.stderr),
             (
@@ -19865,20 +19903,17 @@ mod media_unit_tests {
                     .to_string()
             )
         );
-        assert!(!fs.exists("/missing"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/missing", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffmpeg_maps_two_image_sequences_with_independent_numbering_and_rates() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (prefix, start, n, w) in [("x", 0, 2, 2), ("y", 7, 3, 4)] {
             for i in start..start + n {
-                fs.write_file(
-                    &format!("/{prefix}{i}.png"),
-                    &pixel_png(w, 2, PngEncoding::Density(72), |_, _| {
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{prefix}{i}.png")), &pixel_png(w, 2, PngEncoding::Density(72), |_, _| {
                         [i as u8, 100, 0, 255]
-                    }),
-                )
+                    }), &Default::default()))
                 .unwrap();
             }
         }
@@ -19903,7 +19938,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -19917,19 +19952,16 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "4,2,1.500000,3\n2,2,0.500000,2\n");
     }
 
     #[test]
     fn ffmpeg_renders_raw_pixels_from_the_first_mapped_video() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, red) in [("a0", 7), ("b0", 211), ("b1", 139)] {
-            fs.write_file(
-                &format!("/{name}.png"),
-                &pixel_png(1, 1, PngEncoding::Density(72), |_, _| [red, 13, 3, 255]),
-            )
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}.png")), &pixel_png(1, 1, PngEncoding::Density(72), |_, _| [red, 13, 3, 255]), &Default::default()))
             .unwrap();
         }
         let r = cmd_media_doc(
@@ -19947,41 +19979,38 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         for (name, red) in [("/out1.ppm", 211), ("/out2.ppm", 139)] {
             assert_eq!(
-                fs.read_file(name).unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(name), &Default::default())).unwrap(),
                 [b"P6\n1 1\n255\n".as_slice(), &[red, 13, 3]].concat()
             );
         }
-        assert!(!fs.exists("/out3.ppm"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/out3.ppm", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffmpeg_decodes_ascii_and_binary_portable_pixmaps_and_copies_the_still_packet() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let ascii = b"P3\n# size\n2 1\n15 # max\r\n15 0 0  0 0 15";
-        fs.write_file("/in0.ppm", ascii).unwrap();
-        fs.write_file(
-            "/in1.ppm",
-            b"P6\n2 1\n1023\n\0\0\x03\xff\0\0\x03\xff\x03\xff\0\0",
-        )
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in0.ppm", ascii, &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in1.ppm", b"P6\n2 1\n1023\n\0\0\x03\xff\0\0\x03\xff\x03\xff\0\0", &Default::default()))
         .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let result = run(&["-i", "in%d.ppm", "-vf", "hflip", "frame%d.ppm"]);
         assert_eq!((result.exit_code, result.stderr), (0, String::new()));
         assert_eq!(
-            fs.read_file("/frame1.ppm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame1.ppm", &Default::default())).unwrap(),
             b"P6\n2 1\n255\n\0\0\xff\xff\0\0"
         );
         assert_eq!(
-            fs.read_file("/frame2.ppm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame2.ppm", &Default::default())).unwrap(),
             b"P6\n2 1\n255\n\xff\xff\0\0\xff\0"
         );
         assert_eq!(run(&["-i", "in0.ppm", "copy.mp4"]).exit_code, 0);
-        let movie = fs.read_file("/copy.mp4").unwrap();
+        let movie = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/copy.mp4", &Default::default())).unwrap();
         assert_eq!(
             movie
                 .windows(ascii.len())
@@ -19994,7 +20023,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_reads_indexed_bmp_rows_in_display_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut bmp = vec![0u8; 62];
         bmp[..2].copy_from_slice(b"BM");
         bmp[10] = 62;
@@ -20006,19 +20035,19 @@ mod media_unit_tests {
         bmp[56] = 255;
         bmp[58] = 255; // palette: red, blue
         bmp.extend_from_slice(&[0x60, 0, 0, 0, 0x80, 0, 0, 0]);
-        fs.write_file("/in1.bmp", &bmp).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in1.bmp", &bmp, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "in%d.bmp", "frame%d.ppm"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let red = [255, 0, 0];
         let blue = [0, 0, 255];
         assert_eq!(
-            fs.read_file("/frame1.ppm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame1.ppm", &Default::default())).unwrap(),
             [
                 b"P6\n3 2\n255\n".as_slice(),
                 &[blue, red, red, red, blue, blue].concat()
@@ -20036,19 +20065,16 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "bmp,3,2\n");
     }
 
     #[test]
     fn ffmpeg_reads_numbered_png_inputs_until_the_first_gap() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (n, c) in [(7, 30), (8, 150), (10, 210)] {
-            fs.write_file(
-                &format!("/in{n:02}.png"),
-                &pixel_png(2, 1, PngEncoding::Density(72), |_, _| [c, 0, 0, 255]),
-            )
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/in{n:02}.png")), &pixel_png(2, 1, PngEncoding::Density(72), |_, _| [c, 0, 0, 255]), &Default::default()))
             .unwrap();
         }
         let run = |out: &str| {
@@ -20065,17 +20091,17 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(run("out%d.ppm").exit_code, 0);
         for (n, c) in [(1, 30), (2, 150)] {
             assert_eq!(
-                fs.read_file(&format!("/out{n}.ppm")).unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/out{n}.ppm")), &Default::default())).unwrap(),
                 [b"P6\n2 1\n255\n".as_slice(), &[c, 0, 0, c, 0, 0]].concat()
             );
         }
-        assert!(!fs.exists("/out3.ppm"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/out3.ppm", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         assert_eq!(run("out.mp4").exit_code, 0);
         let probe = cmd_media_doc(
             "ffprobe",
@@ -20088,18 +20114,18 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(probe.stdout, "2,1,1.000000,2\n");
     }
 
     #[test]
     fn ffmpeg_muxes_a_png_packet_without_reencoding_it() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(3, 2, PngEncoding::Density(72), |x, y| {
             [x as u8, y as u8, 99, 255]
         });
-        fs.write_file("/still.png", &png).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/still.png", &png, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -20113,7 +20139,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         let r = cmd_media_doc(
@@ -20129,11 +20155,11 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "png,3,2,1/25,1\n");
         assert!(
-            fs.read_file("/still.mov")
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/still.mov", &Default::default()))
                 .unwrap()
                 .windows(png.len())
                 .any(|sample| sample == png)
@@ -20142,7 +20168,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_transforms_pixels_from_a_png_input() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(2, 1, PngEncoding::Density(72), |x, _| {
             if x == 0 {
                 [251, 3, 7, 128]
@@ -20150,33 +20176,33 @@ mod media_unit_tests {
                 [5, 11, 199, 255]
             }
         });
-        fs.write_file("/still.png", &png).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/still.png", &png, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "still.png", "-vf", "hflip", "out.ppm"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         assert_eq!(
-            fs.read_file("/out.ppm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ppm", &Default::default())).unwrap(),
             b"P6\n2 1\n255\n\x05\x0b\xc7\xfb\x03\x07".as_slice()
         );
     }
 
     #[test]
     fn ffmpeg_tiff_contains_a_single_rgba_strip_and_an_image_directory() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-f", "lavfi", "-i", "color=c=red:s=2x1", "still.tif"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-        let bytes = fs.read_file("/still.tif").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/still.tif", &Default::default())).unwrap();
         assert_eq!(
             bytes.get(..18),
             Some(b"II\x2a\x00\x10\x00\x00\x00\xff\x00\x00\xff\xff\x00\x00\xff\x0f\x00".as_slice())
@@ -20185,7 +20211,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_explicit_image_format_applies_only_to_single_images() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let render = |path: &str| {
             cmd_media_doc(
                 "ffmpeg",
@@ -20200,21 +20226,21 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(render("out.bmp").exit_code, 0);
         assert_eq!(
-            fs.read_file("/out.bmp").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.bmp", &Default::default())).unwrap(),
             b"P6\n1 1\n255\n\xff\x00\x00"
         );
         assert_eq!(render("out%d.bmp").exit_code, 0);
-        assert!(fs.read_file("/out1.bmp").unwrap().starts_with(b"BM"));
+        assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out1.bmp", &Default::default())).unwrap().starts_with(b"BM"));
     }
 
     #[test]
     fn ffmpeg_encodes_the_jpeg_scan_for_an_odd_sized_red_frame() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -20228,18 +20254,18 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-        let bytes = fs.read_file("/frame1.jpg").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame1.jpg", &Default::default())).unwrap();
         assert!(bytes.starts_with(b"\xff\xd8\xff\xe0"));
         assert!(bytes.ends_with(b"\x3f\x00\xf2\xca\xfc\xe8\xfe\xcc\x3f\xff\xd9"));
     }
 
     #[test]
     fn sips_decodes_jpeg_samples_across_mcu_boundaries() {
-        let fs = MemoryVfs::new();
-        let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(
                 "ffmpeg",
@@ -20265,66 +20291,57 @@ mod media_unit_tests {
             0
         );
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.ppm").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ppm", &Default::default())).unwrap())),
             "2df0453f1d45a7b01b3f6566d8e51791f618f97985a8c00e0048e019a39bfc66"
         );
     }
 
     #[test]
     fn sips_decodes_progressive_subsampled_jpeg_with_restarts() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/src.jpg",
-            include_bytes!("../../tests/fixtures/subsampled-progressive.jpg"),
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/src.jpg", include_bytes!("../../tests/fixtures/subsampled-progressive.jpg"), &Default::default()))
         .unwrap();
         let result = cmd_media_doc(
             "sips",
             &media_args(&["-s", "format", "ppm", "src.jpg", "--out", "out.ppm"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((result.exit_code, result.stderr), (0, String::new()));
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.ppm").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ppm", &Default::default())).unwrap())),
             "1cb420ac977b4837ae7fbd6e12a3802087ebf72575788c274f5de45e67878cd0"
         );
     }
 
     #[test]
     fn sips_preserves_jpeg_rounding_between_geometry_operations() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/src.jpg",
-            include_bytes!("../../tests/fixtures/subsampled-progressive.jpg"),
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/src.jpg", include_bytes!("../../tests/fixtures/subsampled-progressive.jpg"), &Default::default()))
         .unwrap();
         let args = media_args(&[
             "-r", "90", "-p", "9", "19", "-Z", "8", "-s", "format", "png", "src.jpg", "--out",
             "out.png",
         ]);
-        assert_eq!(cmd_media_doc("sips", &args, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("sips", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
             "ec7a378cdb47d454d7c3ec1b52eb754258863698ce528bf414ee511561c4f8e1"
         );
     }
 
     #[test]
     fn ffmpeg_reports_packet_failure_for_a_copied_still_track_without_overwriting_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/src.jpg",
-            include_bytes!("../../tests/fixtures/subsampled-progressive.jpg"),
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/src.jpg", include_bytes!("../../tests/fixtures/subsampled-progressive.jpg"), &Default::default()))
         .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(&["-i", "src.jpg", "-c", "copy", "copied.mp4"]).exit_code,
             0
         );
-        fs.write_file("/frame.png", b"previous output").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/frame.png", b"previous output", &Default::default())).unwrap();
         let result = run(&["-y", "-i", "copied.mp4", "-frames:v", "1", "frame.png"]);
         assert_eq!(
             (result.exit_code, result.stderr),
@@ -20333,15 +20350,15 @@ mod media_unit_tests {
                 "ffmpeg: H.264 packet decode failed (-1094995529)\n".into()
             )
         );
-        assert_eq!(fs.read_file("/frame.png").unwrap(), b"previous output");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame.png", &Default::default())).unwrap(), b"previous output");
     }
 
     #[test]
     fn ffmpeg_decodes_numbered_jpeg_inputs_from_the_requested_start_number() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let jpeg = include_bytes!("../../tests/fixtures/subsampled-progressive.jpg");
         for name in ["/im3.jpeg", "/im4.jpeg"] {
-            fs.write_file(name, jpeg).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(name), jpeg, &Default::default())).unwrap();
         }
         let args = media_args(&[
             "-start_number",
@@ -20354,11 +20371,11 @@ mod media_unit_tests {
             "2",
             "numbered%02d.png",
         ]);
-        let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+        let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!((result.exit_code, result.stderr), (0, String::new()));
         for name in ["/numbered01.png", "/numbered02.png"] {
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(name).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(name), &Default::default())).unwrap())),
                 "ad422ea8280ddcc308fdfa5c5f7f5ed1d6770ef2733dbdae80bd3224c3039e46"
             );
         }
@@ -20366,7 +20383,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_writes_numbered_pngs_with_decodable_frame_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -20380,22 +20397,22 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((r.exit_code, r.stderr), (0, String::new()));
         for (name, pixel) in [
             ("/frame07.png", [127, 127, 127, 255]),
             ("/frame08.png", [255, 255, 255, 255]),
         ] {
-            let frame = fs.read_file(name).unwrap();
-            let im = png_pixels::Raster::decode(&frame, fs.max_input_bytes()).unwrap();
+            let frame = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(name), &Default::default())).unwrap();
+            let im = png_pixels::Raster::decode(&frame, crate::ShellLimits::default().max_input_bytes).unwrap();
             assert_eq!((im.width, im.height, im.pixels[0]), (16, 32, pixel));
         }
     }
 
     #[test]
     fn ffmpeg_generates_y4m_pixels_from_lavfi_sources() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |spec: &str, filters: &[&str]| {
             let args = [
                 &["-y", "-f", "lavfi", "-i", spec][..],
@@ -20403,9 +20420,9 @@ mod media_unit_tests {
                 &["-f", "yuv4mpegpipe", "pipe:1"],
             ]
             .concat();
-            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stderr), (0, String::new()));
-            crate::vfs::stream_string_to_bytes(&r.stdout)
+            path_bytes(&r.stdout)
         };
         let head = b"YUV4MPEG2 W3 H1 F10:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\nFRAME\n".as_slice();
         assert_eq!(run("color=c=red:s=3x1:r=10:d=0.2",&["-frames:v","1"]),[head,&[82,82,82,90,90,240,240]].concat());
@@ -20419,7 +20436,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_writes_y4m_frames_from_real_planes() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let clip = [
             b"YUV4MPEG2 W3 H1 F10:1\nFRAME Xtag\n".as_slice(),
             &[0, 100, 210, 128, 77, 220, 130],
@@ -20427,12 +20444,12 @@ mod media_unit_tests {
             &[25, 30, 42, 33, 22, 88, 99],
         ]
         .concat();
-        fs.write_file("/movie", &clip).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/movie", &clip, &Default::default())).unwrap();
         let run = |options: &[&str]| {
             let args = [&["-y", "-i", "movie"][..], options, &["o.y4m"]].concat();
-            let result = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((result.exit_code, result.stderr), (0, String::new()));
-            fs.read_file("/o.y4m").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap()
         };
         let header = b"YUV4MPEG2 W3 H1 F10:1 Ip A1:1 C420jpeg XYSCSS=420JPEG\nFRAME\n";
         assert_eq!(
@@ -20462,22 +20479,19 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_remuxes_adts_payloads_and_slices_on_sample_boundaries() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/sound",
-            &[
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/sound", &[
                 255, 241, 76, 64, 1, 63, 252, 12, 13, 0, 255, 240, 76, 64, 1, 159, 252, 0, 0, 14,
                 15, 16,
-            ],
-        )
+            ], &Default::default()))
         .unwrap();
         let run = |options: &[&str]| {
             let args = [&["-y", "-i", "sound"][..], options, &["out.aac"]].concat();
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             );
-            fs.read_file("/out.aac").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap()
         };
         let first = [255, 241, 76, 64, 1, 63, 252, 12, 13];
         let second = [255, 241, 76, 64, 1, 95, 252, 14, 15, 16];
@@ -20492,24 +20506,21 @@ mod media_unit_tests {
             &media_args(&["-y", "-i", "sound", "-ac", "2", "out.aac"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(result.exit_code, 0); // Packet-copy fixtures are deliberately not valid AAC spectra.
-        assert_eq!(fs.read_file("/out.aac").unwrap(), second);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(), second);
     }
 
     #[test]
     fn ffprobe_adts_uses_header_rate_and_raw_payload_offsets() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/clip",
-            &[
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip", &[
                 255, 241, 76, 64, 1, 63, 252, 12, 13, 0, 255, 240, 76, 64, 1, 159, 252, 0, 0, 14,
                 15, 16,
-            ],
-        )
+            ], &Default::default()))
         .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs).stdout;
+        let run = |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(
             run(&[
                 "-show_packets",
@@ -20547,10 +20558,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_reads_standalone_image_dimensions_and_packet_timing() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/still.ppm", b"P3\n2 1\n15\n15 0 0 0 15 0")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/still.ppm", b"P3\n2 1\n15\n15 0 0 0 15 0", &Default::default()))
             .unwrap();
-        let run = |opts: &[&str]| cmd_media_doc("ffprobe", &media_args(opts), "", "/", &fs).stdout;
+        let run = |opts: &[&str]| cmd_media_doc("ffprobe", &media_args(opts), "", "/", &fs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(
             run(&[
                 "-show_entries",
@@ -20577,13 +20588,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_y4m_counts_complete_odd_sized_frames_at_the_header_rate() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/clip",
-            b"YUV4MPEG2 W3 H1 F30000:1001\nFRAME\n1234567FRAME Xtag\n1234567FRAME\n0",
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip", b"YUV4MPEG2 W3 H1 F30000:1001\nFRAME\n1234567FRAME Xtag\n1234567FRAME\n0", &Default::default()))
         .unwrap();
-        let run = |opts: &[&str]| cmd_media_doc("ffprobe", &media_args(opts), "", "/", &fs);
+        let run = |opts: &[&str]| cmd_media_doc("ffprobe", &media_args(opts), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(&[
                 "-show_entries",
@@ -20619,7 +20627,7 @@ mod media_unit_tests {
             .stdout,
             "{\"streams\":[]}\n"
         );
-        fs.write_file("/bad.y4m", b"no").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/bad.y4m", b"no", &Default::default())).unwrap();
         assert_eq!(
             run(&["bad.y4m"]).stderr,
             "ffprobe: Invalid YUV4MPEG2 stream: missing 'YUV4MPEG2 ' magic\n"
@@ -20628,7 +20636,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_renders_sine_samples_and_filters_into_a_standard_wav() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let args = media_args(&[
             "-f",
             "lavfi",
@@ -20638,9 +20646,9 @@ mod media_unit_tests {
             "volume=0.3,atempo=2,areverse",
             "out.wav",
         ]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.wav").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wav", &Default::default())).unwrap())),
             "901bc772d9fcf2f3c29c9ad19986a7d11b42d29fad0a3a3df79b377770cd7265"
         );
     }
@@ -20685,9 +20693,9 @@ mod media_unit_tests {
                 }
             })
             .unwrap();
-        let fs = MemoryVfs::new();
-        fs.write_file("/audio.mp4", &input).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/audio.mp4", &input, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         for (before, map, output) in [
             (
                 &["-f", "lavfi", "-i", "testsrc=s=8x6:r=4:d=1"][..],
@@ -20717,10 +20725,10 @@ mod media_unit_tests {
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
         }
         assert_eq!(
-            fs.read_file("/mapped.wav").unwrap(),
-            fs.read_file("/direct.wav").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/mapped.wav", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/direct.wav", &Default::default())).unwrap()
         );
-        let bytes = fs.read_file("/mapped.wav").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/mapped.wav", &Default::default())).unwrap();
         assert!(
             ffmpeg_wave::Wave::read(&bytes)
                 .unwrap()
@@ -20733,10 +20741,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_rounds_each_loop_boundary_on_the_audio_tracks_own_clock() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20747,17 +20755,17 @@ mod media_unit_tests {
         ]);
         run(&["-stream_loop", "8", "-i", "av.mp4", "-map", "0", "out.mp4"]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap())),
             "f2a9a8278220d04992ce6450d58f061732500f525f18748175051ff4624c8be8"
         );
     }
 
     #[test]
     fn ffmpeg_repeats_decoded_y4m_frames_after_input_trim() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20774,17 +20782,17 @@ mod media_unit_tests {
             "out.y4m",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.y4m").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.y4m", &Default::default())).unwrap())),
             "1a7e407c3fc710aa2537e9f2c97290a5ddb630030160511dbd4efe1ed9fb907e"
         );
     }
 
     #[test]
     fn ffmpeg_muxes_y4m_pixels_and_encodes_filtered_frames() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20808,7 +20816,7 @@ mod media_unit_tests {
             args.push("out.mp4");
             run(&args);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.mp4").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap())),
                 expected
             );
         }
@@ -20816,11 +20824,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_reports_packet_promotion_failure_when_slicing_raw_video() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/raw.y4m",
-            b"YUV4MPEG2 W2 H1 F25:1\nFRAME\n\x11\x11\x80\x80",
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/raw.y4m", b"YUV4MPEG2 W2 H1 F25:1\nFRAME\n\x11\x11\x80\x80", &Default::default()))
         .unwrap();
         for output in ["v.mp4", "v.y4m", "a.wav", "tags.ffmetadata", "null.bin"] {
             let mut args = media_args(&["-i", "raw.y4m", "-t", "0.02"]);
@@ -20828,23 +20833,23 @@ mod media_unit_tests {
                 args.extend(media_args(&["-f", "null"]));
             }
             args.push(output.into());
-            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let expected = if output == "a.wav" {
                 (234, "ffmpeg: Output file does not contain any stream\n")
             } else {
                 (1, "ffmpeg: H.264 packet decode failed (-1094995529)\n")
             };
             assert_eq!((r.exit_code, r.stderr.as_str()), expected);
-            assert!(!fs.exists(&format!("/{output}")));
+            assert!(!fuse_io::stat_fuse_path(&fs, &path_bytes(&format!("/{output}")), &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         }
     }
 
     #[test]
     fn ffmpeg_loops_still_image_packets_and_reuses_the_decoded_frame() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20879,7 +20884,7 @@ mod media_unit_tests {
             args.push(path);
             run(&args);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(&format!("/{path}")).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{path}")), &Default::default())).unwrap())),
                 expected
             );
         }
@@ -20887,7 +20892,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_repeats_generated_video_packets_before_rendering_frames() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let args = media_args(&[
             "-stream_loop",
             "2",
@@ -20897,9 +20902,9 @@ mod media_unit_tests {
             "testsrc=s=8x6:r=4:d=1",
             "out.y4m",
         ]);
-        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.y4m").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.y4m", &Default::default())).unwrap())),
             "2b0dd17e5585245c74ff29e349400ffc5590813d6f884a8dc8b0a1807e4423f3"
         );
     }
@@ -20907,10 +20912,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_applies_a_labelled_complex_filter_to_the_movie() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20924,19 +20929,19 @@ mod media_unit_tests {
             "[out]",
             "o.mp4",
         ]);
-        let probe = cmd_media_doc("ffprobe", &media_args(&["-show_entries", "stream=width,height,time_base,nb_frames", "-of", "csv=p=0", "o.mp4"]), "", "/", &fs);
+        let probe = cmd_media_doc("ffprobe", &media_args(&["-show_entries", "stream=width,height,time_base,nb_frames", "-of", "csv=p=0", "o.mp4"]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!((probe.exit_code, probe.stdout), (0, "8,6,1/16384,4\n".to_string()));
         run(&["-i", "o.mp4", "-pix_fmt", "yuv420p", "-f", "rawvideo", "actual.yuv"]);
         run(&["-i", "a.mp4", "-vf", "hflip", "-pix_fmt", "yuv420p", "-f", "rawvideo", "expected.yuv"]);
-        assert_eq!(fs.read_file("/actual.yuv").unwrap(), fs.read_file("/expected.yuv").unwrap());
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/actual.yuv", &Default::default())).unwrap(), fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/expected.yuv", &Default::default())).unwrap());
     }
 
     #[test]
     fn ffmpeg_stacks_decoded_frames_of_different_sizes() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20954,17 +20959,17 @@ mod media_unit_tests {
             "o.y4m",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.y4m").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap())),
             "e8784ecd52d342feb44249c938bb9249d383ce864fd3a65da9dd7440dd772031"
         );
     }
 
     #[test]
     fn ffmpeg_reuses_the_last_overlay_frame_at_the_requested_offset() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -20980,17 +20985,17 @@ mod media_unit_tests {
             "o.y4m",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.y4m").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap())),
             "f8a7367de385d0d21894491e027991810521cee94df0e54d7dd553122a33a52c"
         );
     }
 
     #[test]
     fn ffmpeg_concat_keeps_packets_with_different_video_descriptions() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21008,17 +21013,17 @@ mod media_unit_tests {
             "o.mp4",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.mp4", &Default::default())).unwrap())),
             "f8dde8f0c658435e8c18584f92b408281d7fc57523414a9fc3a0e94c24397820"
         );
     }
 
     #[test]
     fn ffmpeg_concat_exports_decoded_frames_from_the_raw_segment() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21034,34 +21039,34 @@ mod media_unit_tests {
             "o.y4m",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.y4m").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap())),
             "5f2cc186f1fa3175caa9b024a01f5c17e6e9d5c9a01403e9daf38dabb339ca07"
         );
     }
 
     #[test]
     fn ffmpeg_composes_raw_frames_from_a_concat_manifest() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/list", b"ffconcat version 1.0\nfile a.y4m\nfile b.y4m\n").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/list", b"ffconcat version 1.0\nfile a.y4m\nfile b.y4m\n", &Default::default())).unwrap();
         for args in [
             media_args(&["-f","lavfi","-i","testsrc=s=6x4:r=3:d=1","a.y4m"]),
             media_args(&["-f","lavfi","-i","color=c=red:s=6x4:r=3:d=0.7","b.y4m"]),
             media_args(&["-i","list","-i","a.y4m","-filter_complex","hstack","stack.y4m"]),
         ] {
-            let r = cmd_media_doc("ffmpeg",&args,"","/",&fs);
+            let r = cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code,0,"{}",r.stderr);
         }
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/stack.y4m").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/stack.y4m", &Default::default())).unwrap())),
             "51aceccd712a9ce0a86da7f6cce16db5f993a329146c8adf3f1079ee9e9866bb"
         );
     }
 
     #[test]
     fn image2_preserves_empty_geometry_in_a_readable_tiff_directory() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/b.tif", b"II*\0\x08\0\0\0\0\0").unwrap();
-        let run = |cmd: &str, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/b.tif", b"II*\0\x08\0\0\0\0\0", &Default::default())).unwrap();
+        let run = |cmd: &str, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(
                 "ffprobe",
@@ -21080,7 +21085,7 @@ mod media_unit_tests {
             run("ffmpeg", &["-i", "b.tif", "-vf", "hflip", "o.ppm"]).exit_code,
             0
         );
-        assert_eq!(fs.read_file("/o.ppm").unwrap(), b"P6\n0 0\n255\n");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.ppm", &Default::default())).unwrap(), b"P6\n0 0\n255\n");
         assert_eq!(
             run("ffmpeg", &["-i", "b.tif", "-vf", "crop=1:1", "o.png"]).stderr,
             "ffmpeg: extract_area: bad extract area (left=0, top=0, width=0, height=0 on 0x0)\n"
@@ -21094,7 +21099,7 @@ mod media_unit_tests {
             0
         );
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.mp4", &Default::default())).unwrap())),
             "7c23ea4e6e87883a966e2986eef2c19e3f6e6ea68dc3422e7eee077c807d314c"
         );
         assert_eq!(
@@ -21105,11 +21110,11 @@ mod media_unit_tests {
 
     #[test]
     fn image2_uses_the_default_frame_for_a_truncated_tiff_directory() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for bytes in [b"II*\0".as_slice(), b"MM\0*\xff\xff\xff\xff"] {
-            fs.write_file("/b.tif", bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/b.tif", bytes, &Default::default())).unwrap();
             let run =
-                |cmd: &str, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+                |cmd: &str, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 run(
                     "ffprobe",
@@ -21126,7 +21131,7 @@ mod media_unit_tests {
             );
             assert_eq!(run("ffmpeg", &["-y", "-i", "b.tif", "b.ppm"]).exit_code, 0);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/b.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/b.ppm", &Default::default())).unwrap())),
                 "8e533b23db363eb341303a0516a07ce1043a7c09f30521044a49d9a48f0479fa"
             );
             assert_eq!(run("identify", &["b.tif"]).exit_code, 1);
@@ -21135,9 +21140,9 @@ mod media_unit_tests {
 
     #[test]
     fn tiff_still_roundtrips_pixels_dimensions_and_codec() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd: &str, args: &[&str]| {
-            let r = cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+            let r = cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             r.stdout
         };
@@ -21147,7 +21152,7 @@ mod media_unit_tests {
         );
         run("ffmpeg", &["-i", "image.tiff", "image.ppm"]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/image.ppm").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/image.ppm", &Default::default())).unwrap())),
             "1690dfbe21c99b6868c58965186eda9958ee04ec3c7970c43b5ebdcbe37a3e47"
         );
         assert_eq!(
@@ -21171,10 +21176,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_concat_keeps_shared_still_frames_for_export_and_encoding() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21211,7 +21216,7 @@ mod media_unit_tests {
             .concat());
             assert_eq!(
                 hex_enc(&sha256_bytes(
-                    &fs.read_file(&format!("/{}", opts.last().unwrap())).unwrap()
+                    &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", opts.last().unwrap())), &Default::default())).unwrap()
                 )),
                 expected
             );
@@ -21220,10 +21225,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_retains_the_output_clock_of_a_partial_video_sample() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21246,23 +21251,23 @@ mod media_unit_tests {
             "0.05",
             "o.y4m",
         ]);
-        assert!(fs.read_file("/o.y4m").unwrap().starts_with(b"YUV4MPEG2 W8 H6 F25:1 "));
+        assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap().starts_with(b"YUV4MPEG2 W8 H6 F25:1 "));
     }
 
     #[test]
     fn ffmpeg_exports_materialized_subtitle_packets_after_concat_or_loop() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
         let cue = b"1\n00:00:00,000 --> 00:00:00,350\nhello\n\n";
-        fs.write_file("/s.srt", cue).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/s.srt", cue, &Default::default())).unwrap();
         run(&["-i", "s.srt", "sub.mp4"]);
         run(&["-i", "sub.mp4", "-filter_complex", "concat=n=1", "one.srt"]);
-        assert_eq!(fs.read_file("/one.srt").unwrap(), cue);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/one.srt", &Default::default())).unwrap(), cue);
         run(&[
             "-i",
             "s.srt",
@@ -21273,9 +21278,9 @@ mod media_unit_tests {
             "joined.srt",
         ]);
         let packed=b"1\n00:00:00,000 --> 00:00:00,350\nhello\n\n2\n00:00:00,350 --> 00:00:00,700\nhello\n\n";
-        assert_eq!(fs.read_file("/joined.srt").unwrap(), packed);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/joined.srt", &Default::default())).unwrap(), packed);
         run(&["-stream_loop", "1", "-i", "sub.mp4", "loop.srt"]);
-        assert_eq!(fs.read_file("/loop.srt").unwrap(), packed);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/loop.srt", &Default::default())).unwrap(), packed);
         run(&[
             "-i",
             "s.srt",
@@ -21289,16 +21294,16 @@ mod media_unit_tests {
             "0.39",
             "cut.vtt",
         ]);
-        assert_eq!(fs.read_file("/cut.vtt").unwrap(),b"WEBVTT\n\n00:00.350 --> 00:00.700\nhello\n");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/cut.vtt", &Default::default())).unwrap(),b"WEBVTT\n\n00:00.350 --> 00:00.700\nhello\n");
     }
 
     #[test]
     fn ffmpeg_concat_resamples_pcm_segments_into_the_first_audio_format() {
         // PCM hashes from the equivalent FFmpeg 7.0.2 concat filter graph.
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21306,34 +21311,34 @@ mod media_unit_tests {
         run(&["-f","lavfi","-i","sine=r=12000:d=0.31","s2.wav"]);
         run(&["-i","s2.wav","-ac","2","s3.wav"]);
         run(&["-i","s.wav","-i","s3.wav","-filter_complex","concat=n=2","o.wav"]);
-        assert_eq!(hex_enc(&sha256_bytes(ffmpeg_wave::Wave::read(&fs.read_file("/o.wav").unwrap()).unwrap().data)), "5d0ec38776daecae3a4268ca7e260bcb6b256008011307c8fee5f94e40de2e45");
-        let source = fs.read_file("/s.wav").unwrap();
-        let output = fs.read_file("/o.wav").unwrap();
+        assert_eq!(hex_enc(&sha256_bytes(ffmpeg_wave::Wave::read(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.wav", &Default::default())).unwrap()).unwrap().data)), "5d0ec38776daecae3a4268ca7e260bcb6b256008011307c8fee5f94e40de2e45");
+        let source = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/s.wav", &Default::default())).unwrap();
+        let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.wav", &Default::default())).unwrap();
         let original = ffmpeg_wave::Wave::read(&source).unwrap().data;
         assert_eq!(&ffmpeg_wave::Wave::read(&output).unwrap().data[..original.len()], original);
         run(&["-i","s.wav","-i","s2.wav","-filter_complex","concat=n=2:v=0:a=1","pair.wav"]);
         run(&["-i","pair.wav","-i","s.wav","-filter_complex","concat=n=2","nested.wav"]);
-        assert_eq!(hex_enc(&sha256_bytes(ffmpeg_wave::Wave::read(&fs.read_file("/nested.wav").unwrap()).unwrap().data)), "5ee16f2abd86349b740918b94d378ea79785db5f84f55282350baed083481d4f");
+        assert_eq!(hex_enc(&sha256_bytes(ffmpeg_wave::Wave::read(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/nested.wav", &Default::default())).unwrap()).unwrap().data)), "5ee16f2abd86349b740918b94d378ea79785db5f84f55282350baed083481d4f");
         run(&["-i","nested.wav","-c:a","copy","nested.mp4"]);
         run(&["-i","nested.mp4","-f","s16le","decoded"]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/decoded").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap())),
             "5ee16f2abd86349b740918b94d378ea79785db5f84f55282350baed083481d4f"
         );
-        let probe=cmd_media_doc("ffprobe",&media_args(&["-show_entries","stream=sample_rate,channels,duration_ts","-of","csv=p=0","nested.mp4"]),"","/",&fs);
+        let probe=cmd_media_doc("ffprobe",&media_args(&["-show_entries","stream=sample_rate,channels,duration_ts","-of","csv=p=0","nested.mp4"]),"","/",&fs, &crate::ExecutionBudget::default());
         assert_eq!(probe.exit_code,0,"{}",probe.stderr);
         assert_eq!(probe.stdout,"8000,1,5680\n");
         run(&["-i","pair.wav","-i","s.wav","-filter_complex","concat=n=2:v=0:a=1","-c:a","pcm_s16le","direct.mp4"]);
         run(&["-y","-i","direct.mp4","-f","s16le","decoded"]);
-        assert_eq!(hex_enc(&sha256_bytes(&fs.read_file("/decoded").unwrap())), "5ee16f2abd86349b740918b94d378ea79785db5f84f55282350baed083481d4f");
+        assert_eq!(hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap())), "5ee16f2abd86349b740918b94d378ea79785db5f84f55282350baed083481d4f");
     }
 
     #[test]
     fn ffmpeg_concat_preserves_the_id_of_a_retained_audio_track() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21362,17 +21367,17 @@ mod media_unit_tests {
             &media_args(&["-show_entries", "stream=id", "-of", "csv=p=0", "audio.mp4"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(out.stdout, "0x2\n");
     }
 
     #[test]
     fn ffmpeg_decodes_changes_in_the_avc_sample_description() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21386,14 +21391,14 @@ mod media_unit_tests {
             (vec!["-fps_mode", "passthrough"], 6, "616b1c42f05f250f5669ecac03e2018a38a20b7c9f67413b41ce90d62cf244b4"),
         ] {
             run(&[&["-y", "-i", "movie.mp4"][..], &options, &["o.y4m"]].concat());
-            let bytes = fs.read_file("/o.y4m").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.y4m", &Default::default())).unwrap();
             let stream = y4m::Stream::parse(&bytes).unwrap();
             assert_eq!((stream.fps, stream.frames().count()), (4., count));
             assert_eq!(hex_enc(&sha256_bytes(&bytes)), hash);
         }
         run(&["-i","movie.mp4","-ss","1.1","-t","0.4","o.png"]);
-        let bytes = fs.read_file("/o.png").unwrap();
-        let image = png_pixels::Raster::decode(&bytes, fs.max_input_bytes()).unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap();
+        let image = png_pixels::Raster::decode(&bytes, crate::ShellLimits::default().max_input_bytes).unwrap();
         // Native seeking uses the second sample description's 6x4 geometry.
         assert_eq!((image.width, image.height), (6, 4));
         // Keep the existing portable RGB rounding (native swscale emits 254).
@@ -21402,10 +21407,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_crossfades_frames_across_different_frame_rates() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21421,7 +21426,7 @@ mod media_unit_tests {
             "o.mp4",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.mp4", &Default::default())).unwrap())),
             "1c057a87b9003dbcd7273f02003fae13a71414fe43a9137f195c8b1d9a99cba8"
         );
         run(&[
@@ -21440,7 +21445,7 @@ mod media_unit_tests {
             "cut.mp4",
         ]);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/cut.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/cut.mp4", &Default::default())).unwrap())),
             "fe35790e8f618146e8c09530f6534406e8baa53aba8c3c5dd93dbdbe4b53345f"
         );
     }
@@ -21448,10 +21453,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_clamps_a_cut_to_the_last_available_packet() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -21467,7 +21472,7 @@ mod media_unit_tests {
             "hstack",
             "stack.mp4",
         ]);
-        fs.write_file("/cut.wav", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/cut.wav", b"keep", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -21482,26 +21487,26 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (result.exit_code, result.stderr.as_str()),
             (234, "ffmpeg: Output file does not contain any stream\n")
         );
-        assert_eq!(fs.read_file("/cut.wav").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/cut.wav", &Default::default())).unwrap(), b"keep");
     }
 
     #[test]
     fn ffprobe_wave_reads_pcm_and_filters_requested_rows() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pcm = PcmAudio {
             sample_rate: 8000,
             channels: vec![vec![0.0; 80]],
         };
         let bytes = encode_wav_pcm(&pcm, 24, false).unwrap();
-        fs.write_file("/tone", &bytes).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/tone", &bytes, &Default::default())).unwrap();
         let probe =
-            |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs).stdout;
+            |args: &[&str]| cmd_media_doc("ffprobe", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(
             probe(&["-show_format", "./tone"]),
             format!(
@@ -21525,32 +21530,37 @@ mod media_unit_tests {
 
     #[test]
     fn magick_png_output_honors_parent_and_existing_file_mode() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let write =
-            |path: &str| cmd_media_doc("magick", &media_args(&["xc:red", path]), "", "/", &fs);
+            |path: &str| cmd_media_doc("magick", &media_args(&["xc:red", path]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             write("missing/im.png").stderr,
             "shell: line 1: ENOENT: no such file or directory, stat '/missing'\n"
         );
-        assert!(!fs.exists("/missing"));
-        fs.mkdir_all("/dir.png").unwrap();
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/missing", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/dir.png", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         assert_eq!(write("dir.png").exit_code, 1);
-        fs.symlink("/new.png", "/link.png").unwrap();
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"/new.png", b"/link.png", &Default::default())).unwrap();
         assert_eq!(write("link.png").exit_code, 0);
-        assert_eq!(fs.stat("/new.png").unwrap().mode & 0o777, 0o666);
-        fs.chmod("/new.png", 0o600).unwrap();
+        assert_eq!(fuse_io::stat_fuse_path(&fs, b"/new.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).map(|s| s.metadata).unwrap().mode & 0o777, 0o666);
+        fuse_io::run_fuse_future(fuse_io::setattr_fuse_path(&fs, b"/new.png", &crate::vfs::fuse::FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         assert_eq!(write("link.png").exit_code, 0);
-        assert_eq!(fs.stat("/new.png").unwrap().mode & 0o777, 0o600);
-        assert_eq!(fs.readlink("/link.png").unwrap(), "/new.png");
-        fs.chmod("/dir.png", 0o555).unwrap();
+        assert_eq!(fuse_io::stat_fuse_path(&fs, b"/new.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).map(|s| s.metadata).unwrap().mode & 0o777, 0o600);
+        assert_eq!((|| -> Result<String, String> {
+            let mut entry = fuse_io::resolve_fuse_path(&fs, b"/link.png", &fuse_io::ResolveFusePathOptions { follow_final: false, ..Default::default() })?;
+            let result = crate::vfs::fuse::FuseFileSystem::readlink(&fs, entry.entry.ino, &Default::default());
+            let cleanup = entry.forget();
+            result.and_then(|bytes| cleanup.map(|_| crate::vfs::bytes_to_stream_string(&bytes)))
+        })().unwrap(), "/new.png");
+        fuse_io::run_fuse_future(fuse_io::setattr_fuse_path(&fs, b"/dir.png", &crate::vfs::fuse::FuseAttributes { mode: Some(0o555), ..Default::default() }, &Default::default())).unwrap();
         assert_eq!(write("dir.png/nested.png").exit_code, 1);
-        assert!(!fs.exists("/dir.png/nested.png"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/dir.png/nested.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     fn gradient_png_pair() -> MemoryVfs {
-        let fs = MemoryVfs::new();
-        fs.write_file("/a.png", &hex_dec("89504e470d0a1a0a0000000d494844520000000d000000090806000000e97aa66a000000097048597300000b1300000b1301009a9c180000000249444154789c62a4912b0000003b4944415463945170facf40226034b3f2235d53404814e99ab2f25249d7d4da5148baa6f98b6a49d7b4734f27e99a2e5f9b42baa6b71f1690ac0900dff8166cd748a1f90000000049454e44ae426082")).unwrap();
-        fs.write_file("/b.png", &hex_dec("89504e470d0a1a0a0000000d4948445200000007000000050806000000899af6d8000000097048597300000b1300000b1301009a9c180000000249444154789c62a4912b0000006149444154639c51a6f4ff2d37cbe34f9c4c2f7f33337d67fdfb8f93effb3f71e1af7f64197b6b54debde263b9fb9687e5e13736a68f5cbffef10b7ff9232ff6e98f326357bdea8b177cacb75ef0b3dc06d1129f7eab497cfca30aa2f1ebc4672700f4c246b0d78da95f0000000049454e44ae426082")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.png", &hex_dec("89504e470d0a1a0a0000000d494844520000000d000000090806000000e97aa66a000000097048597300000b1300000b1301009a9c180000000249444154789c62a4912b0000003b4944415463945170facf40226034b3f2235d53404814e99ab2f25249d7d4da5148baa6f98b6a49d7b4734f27e99a2e5f9b42baa6b71f1690ac0900dff8166cd748a1f90000000049454e44ae426082"), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/b.png", &hex_dec("89504e470d0a1a0a0000000d4948445200000007000000050806000000899af6d8000000097048597300000b1300000b1301009a9c180000000249444154789c62a4912b0000006149444154639c51a6f4ff2d37cbe34f9c4c2f7f33337d67fdfb8f93effb3f71e1af7f64197b6b54debde263b9fb9687e5e13736a68f5cbffef10b7ff9232ff6e98f326357bdea8b177cacb75ef0b3dc06d1129f7eab497cfca30aa2f1ebc4672700f4c246b0d78da95f0000000049454e44ae426082"), &Default::default())).unwrap();
         fs
     }
 
@@ -21580,46 +21590,43 @@ mod media_unit_tests {
 
     #[test]
     fn image2_defaults_to_a_gray_frame_when_a_webp_has_no_dimensions() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/damaged", b"RIFF\x04\0\0\0WEBP").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/damaged", b"RIFF\x04\0\0\0WEBP", &Default::default())).unwrap();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "damaged", "out.ppm"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.ppm").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ppm", &Default::default())).unwrap())),
             "8e533b23db363eb341303a0516a07ce1043a7c09f30521044a49d9a48f0479fa"
         );
     }
 
     #[test]
     fn convert_rejects_webp_without_a_lossless_bitstream() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/damaged",
-            &hex_dec("5249464612000000574542505650384c050000002f0100000000"),
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/damaged", &hex_dec("5249464612000000574542505650384c050000002f0100000000"), &Default::default()))
         .unwrap();
         let r = cmd_media_doc(
             "convert",
             &media_args(&["damaged", "-flop", "out.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 1);
-        assert!(!fs.exists("/out.png"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/out.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn webp_pixels_survive_image2_input_and_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/picture", &hex_dec("524946462a000000574542505650384c1e0000002f024000002f3002133003f31f28252550c836021cbad7e3142ea2ffb1bc")).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/picture", &hex_dec("524946462a000000574542505650384c1e0000002f024000002f3002133003f31f28252550c836021cbad7e3142ea2ffb1bc"), &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             cmd_media_doc(
                 "ffprobe",
@@ -21632,14 +21639,14 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs
+                &fs, &crate::ExecutionBudget::default()
             )
             .stdout,
             "WebP image\n"
         );
         assert_eq!(run(&["-i", "picture", "o.ppm"]).exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.ppm").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.ppm", &Default::default())).unwrap())),
             "c6213c31b8dc8aa74e5163435f70b978d406d919f0f33e7d0bcb65bab89fd010"
         );
         assert_eq!(
@@ -21647,24 +21654,24 @@ mod media_unit_tests {
             0
         );
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/02.webp").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/02.webp", &Default::default())).unwrap())),
             "517792c6879004136e9ae816f1abd8dd522ee686f54368e84350bc2ec8f256ce"
         );
     }
 
     #[test]
     fn ffmpeg_writes_animated_gifs_with_cumulative_centisecond_rounding() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-f", "lavfi", "-i", "testsrc=s=7x5:r=8:d=0.5", "anim.gif"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/anim.gif").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/anim.gif", &Default::default())).unwrap())),
             "4530e39f134f49a6d459622c3f50c3abe9449106a485ed2076eda2be20da4074"
         );
         let cut = cmd_media_doc(
@@ -21682,30 +21689,30 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(cut.stderr, "ffmpeg: offset is out of bounds\n");
-        assert!(!fs.exists("/cut.gif"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/cut.gif", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         let r = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-i", "anim.gif", "-vf", "scale=6:4", "o.mp4"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/o.mp4").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.mp4", &Default::default())).unwrap())),
             "c89f11b1638bee9c58f967f55a9523ed7968de2b19ba1754bb7b1e9cb7094aa7"
         );
     }
 
     #[test]
     fn zero_sized_gifs_can_be_padded_but_not_flipped_or_written_as_png() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/empty.gif", &hex_dec("474946383961000000000000003b"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/empty.gif", &hex_dec("474946383961000000000000003b"), &Default::default()))
             .unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run("convert", &["empty.gif", "-flop", "out.png"]).stderr,
             "magick: Invalid stored image dimensions\n"
@@ -21730,7 +21737,7 @@ mod media_unit_tests {
             .stderr,
             "Error: empty.gif: Invalid stored image dimensions\n"
         );
-        assert!(!fs.exists("/out.png"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/out.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         assert_eq!(
             run("convert", &["empty.gif", "-extent", "2x2", "out.png"]).exit_code,
             0
@@ -21738,8 +21745,8 @@ mod media_unit_tests {
     }
     #[test]
     fn gif_frame_cap_keeps_the_decoded_mp4_sample_delay() {
-        let fs = MemoryVfs::new();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(&["-f", "lavfi", "-i", "testsrc=s=16x16:r=8:d=0.5", "b.mp4"]).exit_code,
             0
@@ -21749,15 +21756,15 @@ mod media_unit_tests {
             0
         );
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/cap.gif").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/cap.gif", &Default::default())).unwrap())),
             "e76c4e2a9bb858926f40eef4545eb31436e43933931bb27505d4892f3833421c"
         );
     }
 
     #[test]
     fn ffmpeg_keeps_gif_packets_for_input_edits_and_loops() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input",&hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b"), &Default::default())).unwrap();
         for (prefix, hash) in [
             (
                 ["-ss", "0.05"],
@@ -21773,18 +21780,18 @@ mod media_unit_tests {
                 &media_args(&["-y", prefix[0], prefix[1], "-i", "input", "o.mp4"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.mp4").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.mp4", &Default::default())).unwrap())),
                 hash
             );
         }
     }
     #[test]
     fn ffprobe_reads_gif_packet_boundaries_and_individual_frame_delays() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut data = b"GIF89a\x01\0\x01\0\0\0\0".to_vec();
         for delay in [5, 20, 0] {
             data.extend_from_slice(&[
@@ -21792,14 +21799,14 @@ mod media_unit_tests {
             ]);
         }
         data.push(59);
-        fs.write_file("/anim", &data).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/anim", &data, &Default::default())).unwrap();
         let probe = |show, entries| {
             cmd_media_doc(
                 "ffprobe",
                 &media_args(&[show, "-show_entries", entries, "-of", "csv=p=0", "anim"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .stdout
         };
@@ -21818,26 +21825,26 @@ mod media_unit_tests {
 
     #[test]
     fn convert_uses_the_last_composited_gif_frame_for_a_single_png() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/anim",&hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021ff0b4e45545343415045322e30030103000021f904000a0000002c00000000030002000008090001082010604081800021f904010a0006002c01000000020002008200458a11569bee3378ff4489dc2166ed32770000000000000807000510185020200021f904010a0006002c01000000020002008200458a11569bff448910559afe43880f5499000000000000080700051018502020003b")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/anim", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021ff0b4e45545343415045322e30030103000021f904000a0000002c00000000030002000008090001082010604081800021f904010a0006002c01000000020002008200458a11569bee3378ff4489dc2166ed32770000000000000807000510185020200021f904010a0006002c01000000020002008200458a11569bff448910559afe43880f5499000000000000080700051018502020003b"), &Default::default())).unwrap();
         let r = cmd_media_doc(
             "convert",
             &media_args(&["anim", "-flop", "out.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
             "cd5fa39bbf9fa992539dd583afd931e27cb13ff4cdf586c38b311d10d63884a2"
         );
     }
 
     #[test]
     fn gif_image_editors_preserve_animation_metadata() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/anim.gif",&hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021ff0b4e45545343415045322e30030103000021f904000a0000002c00000000030002000008090001082010604081800021f904010a0006002c01000000020002008200458a11569bee3378ff4489dc2166ed32770000000000000807000510185020200021f904010a0006002c01000000020002008200458a11569bff448910559afe43880f5499000000000000080700051018502020003b")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/anim.gif", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021ff0b4e45545343415045322e30030103000021f904000a0000002c00000000030002000008090001082010604081800021f904010a0006002c01000000020002008200458a11569bee3378ff4489dc2166ed32770000000000000807000510185020200021f904010a0006002c01000000020002008200458a11569bff448910559afe43880f5499000000000000080700051018502020003b"), &Default::default())).unwrap();
         for (cmd, args, hash) in [
             (
                 "sips",
@@ -21855,10 +21862,10 @@ mod media_unit_tests {
                 "c61cb3b63c3b4afdafa739062fe3da97b0a0e70519c56f98ccc3559db49f6f59",
             ),
         ] {
-            let r = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.gif").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -21867,16 +21874,16 @@ mod media_unit_tests {
 
     #[test]
     fn magick_roll_chop_splice_and_shave_match_reference_pixels() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/a.gif",&hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b")).unwrap();
-        fs.write_file("/empty.gif", &hex_dec("474946383961000000000000003b"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.gif", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b"), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/empty.gif", &hex_dec("474946383961000000000000003b"), &Default::default()))
             .unwrap();
         let empty = cmd_media_doc(
             "convert",
             &media_args(&["empty.gif", "-splice", "2x0", "o.gif"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             empty.stderr,
@@ -21921,10 +21928,10 @@ mod media_unit_tests {
             ),
         ] {
             let args = [&["a.gif"][..], options, &["o.gif"]].concat();
-            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{options:?}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.gif").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.gif", &Default::default())).unwrap())),
                 hash,
                 "{options:?}"
             );
@@ -21933,7 +21940,7 @@ mod media_unit_tests {
 
     #[test]
     fn sips_reopens_gif_after_rotation_before_export() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let input = media_args(&[
             "-size",
             "4x2",
@@ -21946,7 +21953,7 @@ mod media_unit_tests {
             "5",
             "a.gif",
         ]);
-        assert_eq!(cmd_media_doc("convert", &input, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("convert", &input, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         for (angle, format, hash) in [
             (
                 "90",
@@ -21966,11 +21973,11 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/turned").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/turned", &Default::default())).unwrap())),
                 hash
             );
         }
@@ -21990,11 +21997,11 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/turned.gif").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/turned.gif", &Default::default())).unwrap())),
             "e3af4e890bb7b573b4a48cc43c2574c71eb33e5dac4138ce47d9877540c3a69a"
         );
     }
@@ -22037,14 +22044,14 @@ mod media_unit_tests {
 
     #[test]
     fn composite_preserves_remaining_gif_scenes() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd, argv: &str| {
             cmd_media_doc(
                 cmd,
                 &media_args(&argv.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -22077,7 +22084,7 @@ mod media_unit_tests {
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             let name = args.split_whitespace().last().unwrap();
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(&format!("/{name}")).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap())),
                 hash,
                 "{args}"
             );
@@ -22085,18 +22092,18 @@ mod media_unit_tests {
         let r = run("composite", "p.png a.gif frame-%02d.png");
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/frame-00.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame-00.png", &Default::default())).unwrap())),
             "9dbcde618b7b793893e1e818629570ee9dec76de7794aa130c85d291c7c17ccf"
         );
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/frame-02.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame-02.png", &Default::default())).unwrap())),
             "6d10489a8506f652c184dd0171bab2c60d91fa2fda53f29bf8704b658a83bbeb"
         );
     }
 
     #[test]
     fn convert_gamma_corrects_samples_without_changing_alpha() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             quantum: None,
             resolution: Default::default(),
@@ -22108,7 +22115,7 @@ mod media_unit_tests {
             orientation: Some(1),
             pixels: vec![[64, 128, 192, 64], [0, 255, 1, 128]],
         };
-        fs.write_file("/in.png", &im.png()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.png", &im.png(), &Default::default())).unwrap();
         for (gamma, expected) in [
             (
                 "2.2",
@@ -22124,11 +22131,11 @@ mod media_unit_tests {
                 &media_args(&["in.png", "-gamma", gamma, "o.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                png_pixels::Raster::decode(&fs.read_file("/o.png").unwrap(), 1024)
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap(), 1024)
                     .unwrap()
                     .pixels,
                 expected
@@ -22138,7 +22145,7 @@ mod media_unit_tests {
 
     #[test]
     fn convert_trims_using_filtered_pixels_and_fuzz() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             quantum: None,
             resolution: Default::default(),
@@ -22159,24 +22166,24 @@ mod media_unit_tests {
                 })
                 .collect(),
         };
-        fs.write_file("/faint.png", &im.png()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/faint.png", &im.png(), &Default::default())).unwrap();
         for (fuzz, w, h) in [("10", 5, 3), ("10units", 5, 3), ("8%", 9, 7)] {
             let r = cmd_media_doc(
                 "convert",
                 &media_args(&["faint.png", "-fuzz", fuzz, "-trim", "o.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let out = png_pixels::Raster::decode(&fs.read_file("/o.png").unwrap(), 4096).unwrap();
+            let out = png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap(), 4096).unwrap();
             assert_eq!((out.width, out.height), (w, h));
         }
     }
 
     #[test]
     fn convert_auto_orients_mirrored_and_rotated_inputs_once() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (orientation, hash) in [
             (
                 5,
@@ -22200,17 +22207,17 @@ mod media_unit_tests {
                     .map(|i| std::array::from_fn(|j| ((i * 4 + j) * 43) as u8))
                     .collect(),
             };
-            fs.write_file("/in.png", &im.png()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.png", &im.png(), &Default::default())).unwrap();
             let r = cmd_media_doc(
                 "convert",
                 &media_args(&["in.png", "-auto-orient", "-auto-orient", "o.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash
             );
         }
@@ -22218,7 +22225,7 @@ mod media_unit_tests {
 
     #[test]
     fn convert_replaces_only_pixels_inside_the_color_tolerance() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             quantum: None,
             resolution: Default::default(),
@@ -22230,7 +22237,7 @@ mod media_unit_tests {
             orientation: None,
             pixels: vec![[20, 22, 24, 1], [21, 22, 25, 111], [23, 22, 24, 255]],
         };
-        fs.write_file("/colors.png", &im.png()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/colors.png", &im.png(), &Default::default())).unwrap();
         for (op, expected) in [
             (
                 "-opaque",
@@ -22263,12 +22270,12 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             let output = png_pixels::Raster::decode(
-                &fs.read_file("/out.png").unwrap(),
-                fs.max_input_bytes(),
+                &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap(),
+                crate::ShellLimits::default().max_input_bytes,
             )
             .unwrap();
             assert_eq!(output.pixels, expected, "{op}");
@@ -22277,7 +22284,7 @@ mod media_unit_tests {
 
     #[test]
     fn convert_applies_tone_curves_to_translucent_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             quantum: None,
             resolution: Default::default(),
@@ -22295,7 +22302,7 @@ mod media_unit_tests {
                 })
                 .collect(),
         };
-        fs.write_file("/rgba.png", &im.png()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/rgba.png", &im.png(), &Default::default())).unwrap();
         for (args, hash) in [
             (
                 "-linear-stretch 2x4",
@@ -22392,11 +22399,11 @@ mod media_unit_tests {
                 &media_args(&argv.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
                 hash,
                 "{args}"
             );
@@ -22405,7 +22412,7 @@ mod media_unit_tests {
 
     #[test]
     fn convert_filters_translucent_pixels_with_clamped_edges() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             quantum: None,
             resolution: Default::default(),
@@ -22419,7 +22426,7 @@ mod media_unit_tests {
                 .map(|i| std::array::from_fn(|j| ((i * 4 + j) * 43) as u8))
                 .collect(),
         };
-        fs.write_file("/rgba.png", &im.png()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/rgba.png", &im.png(), &Default::default())).unwrap();
         for (op, geometry, hash) in [
             (
                 "-blur",
@@ -22522,11 +22529,11 @@ mod media_unit_tests {
                 &media_args(&["rgba.png", op, geometry, "o.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,
                 "{op} {geometry}"
             );
@@ -22550,11 +22557,11 @@ mod media_unit_tests {
                 &media_args(&["rgba.png", op, method, size, "o.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,
                 "{op} {method} {size}"
             );
@@ -22563,7 +22570,7 @@ mod media_unit_tests {
 
     #[test]
     fn convert_parses_canvas_geometry_and_keeps_size_after_null_input() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (spec, hash) in [
             (
                 "7",
@@ -22586,11 +22593,11 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash
             );
         }
@@ -22598,14 +22605,14 @@ mod media_unit_tests {
 
     #[test]
     fn magick_repeats_tile_pixels_at_the_requested_size() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd, args: &str| {
             cmd_media_doc(
                 cmd,
                 &media_args(&args.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -22649,7 +22656,7 @@ mod media_unit_tests {
             let r = run(cmd, args);
             assert_eq!(r.exit_code, status, "{cmd} {args}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,
                 "{cmd} {args}"
             );
@@ -22658,14 +22665,14 @@ mod media_unit_tests {
 
     #[test]
     fn compare_reads_first_selected_page_and_inline_geometry() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd, argv: &str| {
             cmd_media_doc(
                 cmd,
                 &media_args(&argv.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -22695,7 +22702,7 @@ mod media_unit_tests {
             let r = run("compare", &format!("-metric AE {src} p.png o.png"));
             assert_eq!((r.exit_code, r.stderr.as_str()), (1, metric));
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash
             );
         }
@@ -22703,14 +22710,14 @@ mod media_unit_tests {
 
     #[test]
     fn montage_lays_out_selected_gif_scenes() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd, argv: &str| {
             cmd_media_doc(
                 cmd,
                 &media_args(&argv.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -22741,7 +22748,7 @@ mod media_unit_tests {
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash
             );
         }
@@ -22749,7 +22756,7 @@ mod media_unit_tests {
 
     #[test]
     fn convert_encodes_image_ast_heif_containers() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (args, hash) in [
             (
                 "-size 7x5 xc:red o.heic",
@@ -22773,9 +22780,9 @@ mod media_unit_tests {
             ),
         ] {
             let argv = media_args(&args.split_whitespace().collect::<Vec<_>>());
-            let r = cmd_media_doc("convert", &argv, "", "/", &fs);
+            let r = cmd_media_doc("convert", &argv, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{args}: {}", r.stderr);
-            let bytes = fs.read_file(&format!("/{}", argv.last().unwrap())).unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", argv.last().unwrap())), &Default::default())).unwrap();
             assert_eq!(hex_enc(&sha256_bytes(&bytes)), hash, "{args}");
         }
         assert_eq!(
@@ -22784,7 +22791,7 @@ mod media_unit_tests {
                 &media_args(&["-size", "3x2", "gradient:red-blue", "input.png"]),
                 "",
                 "/",
-                &fs
+                &fs, &crate::ExecutionBudget::default()
             )
             .exit_code,
             0
@@ -22803,28 +22810,28 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/turned.heic").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/turned.heic", &Default::default())).unwrap())),
             "fc2bf5673538c31d9cf481cacd29113c49538afb7c349cf28367925587bcf36a"
         );
     }
 
     #[test]
     fn convert_writes_snapshots_in_pipeline_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &str| {
             cmd_media_doc(
                 "convert",
                 &media_args(&args.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
-        let hash = |path: &str| hex_enc(&sha256_bytes(&fs.read_file(path).unwrap()));
+        let hash = |path: &str| hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(path), &Default::default())).unwrap()));
         let result = run("-size 7x5 xc:red xc:blue -write frame-%02d.png -reverse out.gif");
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
@@ -22848,12 +22855,12 @@ mod media_unit_tests {
         let result = run("-size 7x5 xc:red xc:blue -write saved.png -rotate bad failed.gif");
         assert_eq!(result.stderr, "magick: Invalid rotation angle\n");
         assert_eq!(hash("/saved.png"), hash("/frame-01.png"));
-        assert!(fs.read_file("/failed.gif").is_err());
+        assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/failed.gif", &Default::default())).is_err());
     }
 
     #[test]
     fn convert_applies_thresholds_to_colors_and_transparency() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (args, hash) in [
             (
                 "-size 7x5 gradient:red-blue -threshold 50% o.gif",
@@ -22893,11 +22900,11 @@ mod media_unit_tests {
             ),
         ] {
             let argv = media_args(&args.split_whitespace().collect::<Vec<_>>());
-            let result = cmd_media_doc("convert", &argv, "", "/", &fs);
+            let result = cmd_media_doc("convert", &argv, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{args}: {}", result.stderr);
             let path = format!("/{}", argv.last().unwrap());
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(&path).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&path), &Default::default())).unwrap())),
                 hash,
                 "{args}"
             );
@@ -22932,14 +22939,14 @@ mod media_unit_tests {
 
     #[test]
     fn convert_selects_input_pages_and_reads_inline_geometry() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |s: &str| {
             cmd_media_doc(
                 "convert",
                 &media_args(&s.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -22947,7 +22954,7 @@ mod media_unit_tests {
             0
         );
         assert_eq!(run("-size 3x2 gradient:red-blue p.png").exit_code, 0);
-        let mut damaged = fs.read_file("/a.gif").unwrap();
+        let mut damaged = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/a.gif", &Default::default())).unwrap();
         let second = damaged
             .windows(3)
             .enumerate()
@@ -22958,10 +22965,10 @@ mod media_unit_tests {
             + 8;
         assert_eq!(damaged[second], 44);
         damaged[second + 5..second + 9].fill(255);
-        fs.write_file("/damaged.gif", &damaged).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/damaged.gif", &damaged, &Default::default())).unwrap();
         assert_eq!(run("damaged.gif[0] first.png").exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/first.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/first.png", &Default::default())).unwrap())),
             "1a19265860d54075c10293dec29c9d6abcda025c849608593f9213543545d739"
         );
         for (cmd, hash) in [
@@ -23037,7 +23044,7 @@ mod media_unit_tests {
             assert_eq!(run(cmd).exit_code, 0, "{cmd}");
             let path = format!("/{}", cmd.split_whitespace().last().unwrap());
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(&path).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&path), &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -23046,14 +23053,14 @@ mod media_unit_tests {
 
     #[test]
     fn convert_edits_the_scene_stack_in_argument_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |s: &str| {
             cmd_media_doc(
                 "convert",
                 &media_args(&s.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         for (cmd, hash) in [
@@ -23096,76 +23103,76 @@ mod media_unit_tests {
         ] {
             assert_eq!(run(cmd).exit_code, 0, "{cmd}");
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.gif").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
         }
         let invalid = run("xc:white -rotate bad +delete xc:red bad.gif");
         assert_eq!(invalid.stderr, "magick: Invalid rotation angle\n");
-        assert!(!fs.exists("/bad.gif"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/bad.gif", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         let empty = run("xc:red +delete empty.gif");
         assert_eq!(empty.stderr, "magick: no images defined 'empty.gif'\n");
-        assert!(!fs.exists("/empty.gif"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/empty.gif", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn convert_splits_images_into_numbered_outputs_and_preserves_existing_files() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |s: &str| {
             cmd_media_doc(
                 "convert",
                 &media_args(&s.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
-        fs.write_file("/scene.png", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/scene.png", b"keep", &Default::default())).unwrap();
         assert_eq!(run("xc:red xc:blue +adjoin scene.png").exit_code, 0);
-        assert_eq!(fs.read_file("/scene.png").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/scene.png", &Default::default())).unwrap(), b"keep");
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/scene-1.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/scene-1.png", &Default::default())).unwrap())),
             "d0c3cdf082bf220d36e1eacecfdee4fd1e2ca33c5f82fa5350cf43acb7246be2"
         );
         assert_eq!(run("xc:red xc:blue o%d-%02d.png").exit_code, 0);
-        assert!(fs.exists("/o%d-00.png"));
-        assert!(!fs.exists("/o%d-%02d.png"));
+        assert!(fuse_io::stat_fuse_path(&fs, b"/o%d-00.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/o%d-%02d.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         assert_eq!(run("xc:red only%02d.png").exit_code, 0);
-        assert!(fs.exists("/only%02d.png"));
+        assert!(fuse_io::stat_fuse_path(&fs, b"/only%02d.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         assert_eq!(
             cmd_media_doc(
                 "ffmpeg",
                 &media_args(&["-f", "lavfi", "-i", "testsrc=s=3x2:r=5:d=0.5", "a.gif"]),
                 "",
                 "/",
-                &fs
+                &fs, &crate::ExecutionBudget::default()
             )
             .exit_code,
             0
         );
-        let before = fs.read_file("/a.gif").unwrap();
+        let before = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/a.gif", &Default::default())).unwrap();
         assert_eq!(
-            cmd_media_doc("mogrify", &media_args(&["+adjoin", "a.gif"]), "", "/", &fs).exit_code,
+            cmd_media_doc("mogrify", &media_args(&["+adjoin", "a.gif"]), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
             0
         );
-        assert_eq!(fs.read_file("/a.gif").unwrap(), before);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/a.gif", &Default::default())).unwrap(), before);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/a-2.gif").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/a-2.gif", &Default::default())).unwrap())),
             "807103500cec4195ebd528d763644a27a6b56702a3700953874e1153293bf74e"
         );
     }
 
     #[test]
     fn magick_joins_mixed_gif_scenes_and_keeps_first_image_timing() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd, s: &str| {
             cmd_media_doc(
                 cmd,
                 &media_args(&s.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -23217,7 +23224,7 @@ mod media_unit_tests {
             assert_eq!(run("convert", cmd).exit_code, 0, "{cmd}");
             let path = format!("/{}", cmd.split_whitespace().last().unwrap());
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file(&path).unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&path), &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -23226,14 +23233,14 @@ mod media_unit_tests {
 
     #[test]
     fn magick_appends_real_canvas_file_and_animated_pixels_in_stack_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |cmd, s: &str| {
             cmd_media_doc(
                 cmd,
                 &media_args(&s.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(
@@ -23280,7 +23287,7 @@ mod media_unit_tests {
         ] {
             assert_eq!(run("convert", cmd).exit_code, 0, "{cmd}");
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -23289,14 +23296,14 @@ mod media_unit_tests {
 
     #[test]
     fn magick_applies_operators_to_existing_images_and_captures_canvas_size_at_read() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |s: &str| {
             cmd_media_doc(
                 "convert",
                 &media_args(&s.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(run("-size 4x2 gradient:red-blue in.png").exit_code, 0);
@@ -23316,7 +23323,7 @@ mod media_unit_tests {
         ] {
             assert_eq!(run(cmd).exit_code, 0);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -23325,9 +23332,9 @@ mod media_unit_tests {
 
     #[test]
     fn magick_writes_requested_gif_delay_and_loop_count() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let gen_cmd = media_args(&["-f", "lavfi", "-i", "testsrc=s=4x3:r=8:d=0.5", "a.gif"]);
-        assert_eq!(cmd_media_doc("ffmpeg", &gen_cmd, "", "/", &fs).exit_code, 0);
+        assert_eq!(cmd_media_doc("ffmpeg", &gen_cmd, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
         for (cmd, hash) in [
             (
                 "-size 2x1 xc:red -delay 4 out.gif",
@@ -23367,10 +23374,10 @@ mod media_unit_tests {
             ),
         ] {
             let args: Vec<_> = cmd.split_whitespace().collect();
-            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{cmd}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.gif").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -23379,8 +23386,8 @@ mod media_unit_tests {
 
     #[test]
     fn magick_alpha_modes_preserve_pixels_and_channel_layout() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.ppm", b"P6\n2 1\n255\n\x12\x34\x56\x78\x99\x01")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.ppm", b"P6\n2 1\n255\n\x12\x34\x56\x78\x99\x01", &Default::default()))
             .unwrap();
         for (src, mode, hash) in [
             (
@@ -23436,10 +23443,10 @@ mod media_unit_tests {
         ] {
             let cmd = format!("{src} -background #38a4e080 -alpha {mode} out.png");
             let args: Vec<_> = cmd.split_whitespace().collect();
-            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{cmd}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
                 hash,
                 "{cmd}"
             );
@@ -23448,8 +23455,8 @@ mod media_unit_tests {
 
     #[test]
     fn magick_negate_honors_channels_and_gray_only_selection() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/a.gif",&hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.gif", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b"), &Default::default())).unwrap();
         for (options, hash) in [
             (
                 &["-channel", "R", "-negate"][..],
@@ -23473,10 +23480,10 @@ mod media_unit_tests {
             ),
         ] {
             let args = [&["a.gif"][..], options, &["o.png"]].concat();
-            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("convert", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{options:?}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.png", &Default::default())).unwrap())),
                 hash,
                 "{options:?}"
             );
@@ -23485,25 +23492,25 @@ mod media_unit_tests {
 
     #[test]
     fn magick_flops_the_decoded_pixels_of_a_paletted_gif() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec("4749463839610300020082000000458a11569bdd2267ee3378baff44cb105500000000000021f904000a0000002c0000000003000200000809000108201060408180003b"), &Default::default())).unwrap();
         let run = cmd_media_doc(
             "convert",
             &media_args(&["input", "-flop", "out.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(run.exit_code, 0);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
             "abed6023708951fd7d2fcded56a2ea18aed657b609a7d22459b66d00b0fbfe93"
         );
     }
 
     #[test]
     fn magick_encodes_gif_palette_transparency_and_lzw_subblocks() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (size, canvas, digest) in [
             (
                 "65x33",
@@ -23516,13 +23523,13 @@ mod media_unit_tests {
                 "9f3e30cb67a4fe96b1f40aba568af529972cadc19212b4646b234b28dcad59ff",
             ),
         ] {
-            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 run("convert", &["-size", size, canvas, "GIF:frame"]).exit_code,
                 0
             );
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/frame").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame", &Default::default())).unwrap())),
                 digest
             );
             assert_eq!(
@@ -23534,7 +23541,7 @@ mod media_unit_tests {
 
     #[test]
     fn magick_encodes_webp_pixels_and_reads_their_geometry_without_an_extension() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (size, canvas, info, digest) in [
             (
                 "7x5",
@@ -23549,12 +23556,12 @@ mod media_unit_tests {
                 "e0217f06f68d64558b20b47efea87689e9697ee430027d039c8a193190e36a1b",
             ),
         ] {
-            let cmd = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+            let cmd = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 cmd("convert", &["-size", size, canvas, "WEBP:frame"]).exit_code,
                 0
             );
-            let bytes = fs.read_file("/frame").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/frame", &Default::default())).unwrap();
             assert_eq!(hex_enc(&sha256_bytes(&bytes)), digest);
             assert_eq!(
                 cmd("identify", &["-format", "%m %w %h %[channels]", "frame"]).stdout,
@@ -23565,10 +23572,10 @@ mod media_unit_tests {
 
     #[test]
     fn magick_encodes_jpeg_with_the_requested_quality() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("convert", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("convert", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -23589,7 +23596,7 @@ mod media_unit_tests {
         ] {
             run(&["a.png", "-flop", "-quality", quality, "JPEG:o.bin"]);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/o.bin").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.bin", &Default::default())).unwrap())),
                 expected
             );
         }
@@ -23597,19 +23604,19 @@ mod media_unit_tests {
 
     #[test]
     fn magick_publishes_transformed_pixels_in_the_requested_image_format() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |dest: &str| {
             cmd_media_doc(
                 "convert",
                 &media_args(&["-size", "7x5", "xc:red", "-negate", dest]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         let out = run("ppm:-");
         let expected = [b"P6\n7 5\n255\n".as_slice(), &[0u8, 255, 255].repeat(35)].concat();
-        assert_eq!(crate::vfs::stream_string_to_bytes(&out.stdout), expected);
+        assert_eq!(path_bytes(&out.stdout), expected);
         for (dest, head) in [
             ("PBM:bits", b"P4\n7 5\n".as_slice()),
             ("photo.pgm", b"P5\n7 5\n255\n"),
@@ -23618,34 +23625,34 @@ mod media_unit_tests {
         ] {
             assert_eq!(run(dest).exit_code, 0);
             assert!(
-                fs.read_file(&format!("/{}", dest.split(':').next_back().unwrap()))
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", dest.split(':').next_back().unwrap())), &Default::default()))
                     .unwrap()
                     .starts_with(head)
             );
         }
         assert_eq!(
-            fs.read_file("/bits").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/bits", &Default::default())).unwrap(),
             [b"P4\n7 5\n".as_slice(), &[0; 5]].concat()
         );
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/photo.tiff").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo.tiff", &Default::default())).unwrap())),
             "cfa9769ebaf020dcc1d7af99f9e1714f806b875e9bd406451011c9c54a65ec4d"
         );
     }
 
     #[test]
     fn convert_flops_the_actual_pixels_from_a_portable_pixmap() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/a.ppm", b"P3\n2 1\n1\n1 0 0 0 1 0").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.ppm", b"P3\n2 1\n1\n1 0 0 0 1 0", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "convert",
             &media_args(&["a.ppm", "-flop", "out.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!((result.exit_code, result.stderr), (0, String::new()));
-        let bytes = fs.read_file("/out.png").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap();
         assert_eq!(
             hex_enc(&sha256_bytes(&bytes)),
             "8f4b3855321185845381f6f9783aed42baf65d1a25c82c5a4e65b1e2ab9c92ae"
@@ -23654,13 +23661,13 @@ mod media_unit_tests {
 
     #[test]
     fn sips_inspection_without_a_requested_edit_never_rewrites_the_file() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(2, 1, PngEncoding::Density(72), |x, _| [x as u8, 2, 3]);
-        fs.write_file("/photo.png", &png).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/photo.png", &png, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(run(&["photo.png"]).exit_code, 0);
-        assert_eq!(fs.read_file("/photo.png").unwrap(), png);
-        fs.write_file("/broken", b"broken").unwrap();
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo.png", &Default::default())).unwrap(), png);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/broken", b"broken", &Default::default())).unwrap();
         let result = run(&["--verify", "broken", "photo.png"]);
         assert_eq!(result.exit_code, 1);
         assert_eq!(result.stdout, "photo.png\n");
@@ -23668,17 +23675,17 @@ mod media_unit_tests {
             result.stderr,
             "Error: broken: Input buffer contains unsupported image format\n"
         );
-        assert_eq!(fs.read_file("/broken").unwrap(), b"broken");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/broken", &Default::default())).unwrap(), b"broken");
     }
 
     #[test]
     fn sips_property_edits_preserve_pixels_and_store_deletions_in_the_png() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(2, 1, PngEncoding::Density(72), |x, _| {
             [10 + x as u8, 20, 30]
         });
-        fs.write_file("/photo.png", &png).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/photo.png", &png, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let result = run(&[
             "-s",
             "artist",
@@ -23691,10 +23698,10 @@ mod media_unit_tests {
             "photo.png",
         ]);
         assert_eq!(result.stdout, "photo.png\n  tagged\n");
-        assert_eq!(fs.read_file("/photo.png").unwrap(), png);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo.png", &Default::default())).unwrap(), png);
         let result = run(&["-d", "artist", "tagged"]);
         assert_eq!(result.exit_code, 0);
-        let tagged = fs.read_file("/tagged").unwrap();
+        let tagged = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/tagged", &Default::default())).unwrap();
         let raster = png_pixels::Raster::decode(&tagged, 1024).unwrap();
         assert_eq!(raster.pixels, [[10, 20, 30, 255], [11, 20, 30, 255]]);
         assert_eq!(raster.density, 144);
@@ -23704,11 +23711,11 @@ mod media_unit_tests {
 
     #[test]
     fn sips_applies_resize_before_rotation_and_only_keeps_the_last_crop_or_pad() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(2, 1, PngEncoding::Density(72), |x, _| {
             [if x == 0 { 0 } else { 255 }, 0, 0]
         });
-        fs.write_file("/photo.png", &png).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/photo.png", &png, &Default::default())).unwrap();
         let result = cmd_media_doc(
             "sips",
             &media_args(&[
@@ -23727,10 +23734,10 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0);
-        let bytes = fs.read_file("/photo.png").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo.png", &Default::default())).unwrap();
         let image = png_pixels::Raster::decode(&bytes, 1024).unwrap();
         assert_eq!((image.width, image.height), (1, 2));
         assert_eq!(image.pixels, [[0, 0, 0, 255], [255, 0, 0, 255]]);
@@ -23738,25 +23745,25 @@ mod media_unit_tests {
 
     #[test]
     fn sips_exports_the_rgb_samples_and_rejects_properties_that_cannot_be_stored() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(2, 1, PngEncoding::Density(72), |x, _| {
             [10 + x as u8, 20, 30]
         });
-        fs.write_file("/photo.png", &png).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/photo.png", &png, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let failed = run(&["-s", "format", "ppm", "-s", "artist", "Ada", "photo.png"]);
         assert_eq!(failed.exit_code, 1);
-        assert_eq!(fs.read_file("/photo.png").unwrap(), png);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo.png", &Default::default())).unwrap(), png);
         assert_eq!(run(&["-s", "format", "ppm", "photo.png"]).exit_code, 0);
         assert_eq!(
-            fs.read_file("/photo.png").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo.png", &Default::default())).unwrap(),
             b"P6\n2 1\n255\n\x0a\x14\x1e\x0b\x14\x1e"
         );
     }
 
     #[test]
     fn sips_reads_embedded_itxt_properties_and_rejects_a_truncated_chunk() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut png = pixel_png(1, 1, PngEncoding::Density(72), |_, _| [1, 2, 3]);
         let data = b"safe-bash-sips\0\0\0\0\0[[\"artist\",\"Ada\"],[\"dpiWidth\",\"145.000\"]]";
         let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
@@ -23764,32 +23771,32 @@ mod media_unit_tests {
         chunk.extend_from_slice(data);
         chunk.extend_from_slice(&[0; 4]);
         png.splice(33..33, chunk);
-        fs.write_file("/tag.png", &png).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/tag.png", &png, &Default::default())).unwrap();
         let run = || {
             cmd_media_doc(
                 "sips",
                 &media_args(&["-1", "-g", "artist", "-g", "dpiWidth", "tag.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(run().stdout, "tag.png|artist: Ada|dpiWidth: 145.000|\n");
-        fs.write_file("/tag.png", &png[..35 + data.len()]).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/tag.png", &png[..35 + data.len()], &Default::default())).unwrap();
         assert_eq!(run().stderr, "Error: tag.png: Invalid PNG metadata chunk\n");
     }
 
     #[test]
     fn identify_and_sips_read_cmyk_jpeg_dimensions_and_jfif_density() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let jpeg = b"\xff\xd8\xff\xe0\0\x10JFIF\0\x01\x01\x02\0\x76\0\x76\0\0\xff\xc2\0\x14\x08\0\x05\0\x08\x04\0\0\0\0\0\0\0\0\0\0\0\0\xff\xd9";
-        fs.write_file("/x", jpeg).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/x", jpeg, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "identify",
             &media_args(&["-format", "%m %wx%h %x %[channels]", "x"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "JPEG 8x5 118 cmyk");
         let r = cmd_media_doc(
@@ -23806,14 +23813,14 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "x|space: CMYK|hasAlpha: no|samplesPerPixel: 4|\n");
     }
 
     #[test]
     fn sips_carries_exif_orientation_across_png_and_jpeg_without_rotating_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut png = pixel_png(2, 1, PngEncoding::Density(72), |_, _| [12, 56, 78]);
         let tiff = b"MM\x00\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
         let mut chunk = (tiff.len() as u32).to_be_bytes().to_vec();
@@ -23821,19 +23828,19 @@ mod media_unit_tests {
         chunk.extend_from_slice(tiff);
         chunk.extend_from_slice(&crc32(&chunk[4..], 0).to_be_bytes());
         png.splice(33..33, chunk);
-        fs.write_file("/source.png", &png).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.png", &png, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("sips", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(&["-s", "format", "jpeg", "source.png", "--out", "out.jpg"]).exit_code,
             0
         );
-        let jpeg = fs.read_file("/out.jpg").unwrap();
+        let jpeg = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.jpg", &Default::default())).unwrap();
         assert!(jpeg.windows(6).any(|b| b == b"Exif\0\0"));
         assert_eq!(
             run(&["-s", "format", "png", "out.jpg", "--out", "out.png"]).exit_code,
             0
         );
-        let bytes = fs.read_file("/out.png").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap();
         let offset = bytes.windows(4).position(|b| b == b"eXIf").unwrap() + 4;
         assert_eq!(&bytes[offset + 18..offset + 20], &[6, 0]);
         let raster = png_pixels::Raster::decode(&bytes, 1024).unwrap();
@@ -23842,7 +23849,7 @@ mod media_unit_tests {
 
     #[test]
     fn identify_and_sips_read_png_density_channels_and_transparency() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let png = pixel_png(2, 1, PngEncoding::Density(300), |x, _| {
             if x == 0 {
                 [0, 0, 0, 255]
@@ -23850,7 +23857,7 @@ mod media_unit_tests {
                 [255, 255, 255, 0]
             }
         });
-        fs.write_file("/x.png", &png).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/x.png", &png, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "sips",
             &media_args(&[
@@ -23865,7 +23872,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             r.stdout,
@@ -23876,7 +23883,7 @@ mod media_unit_tests {
             &media_args(&["-verbose", "x.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert!(r.stdout.contains("  Resolution: 118.11x118.11\n  Units: PixelsPerCentimeter\n"));
         assert!(r.stdout.contains("  Channels: 4\n  Alpha: True\n"));
@@ -23885,16 +23892,16 @@ mod media_unit_tests {
 
     #[test]
     fn identify_reads_piped_pixels_and_normalizes_prefixed_scene_names() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let ppm = "P3\n2 1\n1\n1 0 0 0 1 0";
-        fs.write_file("/a.bin", ppm.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.bin", ppm.as_bytes(), &Default::default())).unwrap();
         let run = |name: &str, input: &str| {
             cmd_media_doc(
                 "identify",
                 &media_args(&["-format", "%i|%s|%m|%wx%h", name]),
                 input,
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         assert_eq!(run("png:a.bin[04]", "").stdout, "a.bin|4|PPM|2x1");
@@ -23911,8 +23918,8 @@ mod media_unit_tests {
 
     #[test]
     fn identify_only_expands_properties_in_the_original_format() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/%[depth]%b.ppm", b"P3\n1 1\n1\n1 0 0")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/%[depth]%b.ppm", b"P3\n1 1\n1\n1 0 0", &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "identify",
@@ -23923,17 +23930,17 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "%[depth]%b.ppm|1|%w|%[missing:%m]|%[unclosed %w");
     }
 
     #[test]
     fn identify_reads_pixmap_geometry_and_entropy_from_the_image() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.bin", b"P3\n2 1\n1\n1 0 0 0 1 0")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.bin", b"P3\n2 1\n1\n1 0 0 0 1 0", &Default::default()))
             .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("identify", &media_args(args), "", "/", &fs).stdout;
+        let run = |args: &[&str]| cmd_media_doc("identify", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(
             run(&["in.bin"]),
             "in.bin PPM 2x1 2x1+0+0 8-bit sRGB 20B 0.000u 0:00.000\n"
@@ -23950,8 +23957,8 @@ mod media_unit_tests {
 
     #[test]
     fn sips_reports_precision_and_color_space_from_graymap_data() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/gray.bin", b"P5\n# size\n3 2\n4095\n")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/gray.bin", b"P5\n# size\n3 2\n4095\n", &Default::default()))
             .unwrap();
         let r = cmd_media_doc(
             "sips",
@@ -23973,7 +23980,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             r.stdout,
@@ -23983,18 +23990,15 @@ mod media_unit_tests {
 
     #[test]
     fn sips_allxml_emits_typed_properties_and_escapes_the_filename() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/a&b.png",
-            &pixel_png(2, 1, PngEncoding::Density(72), |_, _| [1, 2, 3]),
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a&b.png", &pixel_png(2, 1, PngEncoding::Density(72), |_, _| [1, 2, 3]), &Default::default()))
         .unwrap();
         let r = cmd_media_doc(
             "sips",
             &media_args(&["-g", "allxml", "a&b.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
         assert!(
@@ -24043,10 +24047,10 @@ mod media_unit_tests {
             ),
         ] {
             let args = media_args(&args.split_whitespace().collect::<Vec<_>>());
-            let r = cmd_media_doc("magick", &args, "", "/", &fs);
+            let r = cmd_media_doc("magick", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
                 hash,
                 "{args:?}"
             );
@@ -24087,13 +24091,13 @@ mod media_unit_tests {
                 &media_args(&[name, "-filter", kernel, "-resize", size, "out.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             // Native ImageMagick 7.1.2-36 Q16-HDRI reference samples.
             // Compare decoded pixels so PNG encoding choices do not hide
             // geometry or resampling regressions behind opaque file hashes.
-            let bytes = fs.read_file("/out.png").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap();
             let actual = png_pixels::Raster::decode(&bytes, 1 << 20).unwrap();
             let expected = hex_dec(expected);
             assert_eq!(actual.pixels.len() * 4, expected.len());
@@ -24128,11 +24132,11 @@ mod media_unit_tests {
                 &media_args(&args.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
                 hash,
                 "{args}"
             );
@@ -24161,11 +24165,11 @@ mod media_unit_tests {
                 &media_args(&args.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
                 hash,
                 "{args}"
             );
@@ -24180,19 +24184,19 @@ mod media_unit_tests {
             &media_args(&["-metric", "MAE", "a.png", "b.png", "diff.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 1);
         assert_eq!(r.stderr, "34700.969532 (0.529503)\n");
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/diff.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/diff.png", &Default::default())).unwrap())),
             "ff1337cdd318c9a68b05b2c4687f829197c538fe9e1a649e46ed789fabe8fda6"
         );
     }
 
     #[test]
     fn grayscale_png_preserves_alpha_and_operator_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (operators, hash) in [
             (
                 "-colorspace gray",
@@ -24214,10 +24218,10 @@ mod media_unit_tests {
             let mut args = vec!["-size", "12x8", "xc:#27881e66"];
             args.extend(operators.split_whitespace());
             args.push("gray.png");
-            let r = cmd_media_doc("magick", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("magick", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/gray.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/gray.png", &Default::default())).unwrap())),
                 hash,
                 "{operators}"
             );
@@ -24226,7 +24230,7 @@ mod media_unit_tests {
 
     #[test]
     fn magick_renders_gradients_patterns_and_null_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (size, source, hash) in [
             (
                 "4x3",
@@ -24259,11 +24263,11 @@ mod media_unit_tests {
                 &media_args(&["-size", size, source, "image.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/image.png").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/image.png", &Default::default())).unwrap())),
                 hash,
                 "{source}"
             );
@@ -24272,10 +24276,10 @@ mod media_unit_tests {
 
     #[test]
     fn magick_rejects_unsupported_raw_input_without_placeholder_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.rgba", &[255, 0, 0, 128, 0, 255, 0, 255])
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.rgba", &[255, 0, 0, 128, 0, 255, 0, 255], &Default::default()))
             .unwrap();
-        fs.write_file("/input.data", &[255, 0, 0, 128, 0, 255, 0, 255])
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.data", &[255, 0, 0, 128, 0, 255, 0, 255], &Default::default()))
             .unwrap();
         for input in ["input.rgba", "RGBA:input.data", "RGB:input.data"] {
             let out = cmd_magick(
@@ -24283,25 +24287,25 @@ mod media_unit_tests {
                 &media_args(&["-size", "2x1", "-depth", "8", input, "output.png"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(
                 out.exit_code, 0,
                 "raw bytes must never turn into a placeholder: {input}"
             );
             assert!(out.stderr.contains("raw RGB"), "{}", out.stderr);
-            assert!(fs.read_file("/output.png").is_err());
+            assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.png", &Default::default())).is_err());
         }
     }
 
     #[test]
     fn magick_writes_rgba_canvas_png_and_rejects_bad_colors() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for command in ["convert", "magick"] {
-            let run = |args: &[&str]| cmd_media_doc(command, &media_args(args), "", "/", &fs);
+            let run = |args: &[&str]| cmd_media_doc(command, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             let result = run(&["-size", "5x7", "canvas:#12345678", "canvas.png"]);
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let png = fs.read_file("/canvas.png").unwrap();
+            let png = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/canvas.png", &Default::default())).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(&png)),
                 "311b44e6645e8bcc013f685cfc56cdba0d4852801c6c994e62bb8b2cef556e92"
@@ -24312,17 +24316,17 @@ mod media_unit_tests {
                 result.stderr,
                 "magick: Unable to parse color from string: notacolor\n"
             );
-            assert_eq!(fs.read_file("/canvas.png").unwrap(), png);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/canvas.png", &Default::default())).unwrap(), png);
         }
     }
 
     #[test]
     fn qr_structured_append_stops_at_failed_output() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/block-02.png").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/block-02.png", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         let data = "0123456789".repeat(10);
         let args = media_args(&["-S", "-v", "1", "-l", "H", "-o", "block.png", &data]);
-        let result = cmd_media_doc("qrencode", &args, "", "/", &fs);
+        let result = cmd_media_doc("qrencode", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             (result.exit_code, result.stderr.as_str()),
             (
@@ -24331,17 +24335,17 @@ mod media_unit_tests {
             )
         );
         assert!(
-            fs.read_file("/block-01.png")
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/block-01.png", &Default::default()))
                 .unwrap()
                 .starts_with(b"\x89PNG")
         );
-        assert!(fs.is_dir("/block-02.png"));
-        assert!(!fs.exists("/block-03.png"));
+        assert!(fuse_io::stat_fuse_path(&fs, b"/block-02.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/block-03.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn qr_png_carries_colored_modules_and_physical_resolution() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let args = media_args(&[
             "-t",
             "PNG32",
@@ -24357,8 +24361,8 @@ mod media_unit_tests {
             "qr.png",
             "Hello",
         ]);
-        assert_eq!(cmd_media_doc("qrencode", &args, "", "/", &fs).exit_code, 0);
-        let png = fs.read_file("/qr.png").unwrap();
+        assert_eq!(cmd_media_doc("qrencode", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code, 0);
+        let png = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/qr.png", &Default::default())).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         let mut chunks = BTreeMap::new();
         let mut rest = &png[8..];
@@ -24382,15 +24386,15 @@ mod media_unit_tests {
 
     #[test]
     fn unit_media_qrencode_svgo_and_rsvg_convert() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/media").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/media", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
 
         let qr_ascii = cmd_media_doc(
             "qrencode",
             &media_args(&["-t", "ASCII", "-o", "-", "SAFE-BASH-QR"]),
             "",
             "/media",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(qr_ascii.exit_code, 0);
         assert!(qr_ascii.stdout.contains("#"));
@@ -24400,31 +24404,31 @@ mod media_unit_tests {
             &media_args(&["-t", "SVG", "-o", "/media/code.svg", "https://example.com"]),
             "",
             "/media",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(qr_svg.exit_code, 0);
-        assert!(vfs.exists("/media/code.svg"));
+        assert!(fuse_io::stat_fuse_path(&vfs, b"/media/code.svg", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
 
         let svgo = cmd_media_doc(
             "svgo",
             &media_args(&["/media/code.svg", "-o", "/media/min.svg"]),
             "",
             "/media",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(svgo.exit_code, 0);
-        assert!(vfs.exists("/media/min.svg"));
+        assert!(fuse_io::stat_fuse_path(&vfs, b"/media/min.svg", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
 
         let rsvg = cmd_media_doc(
             "rsvg-convert",
             &media_args(&["-f", "png", "-o", "/media/code.png", "/media/min.svg"]),
             "",
             "/media",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(rsvg.exit_code, 0);
         assert!(
-            vfs.read_file("/media/code.png")
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&vfs, b"/media/code.png", &Default::default()))
                 .unwrap()
                 .starts_with(b"\x89PNG")
         );
@@ -24448,7 +24452,7 @@ mod media_unit_tests {
 
     #[test]
     fn exiftool_appends_pdf_info_without_losing_pages_or_previous_metadata() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -24458,17 +24462,17 @@ mod media_unit_tests {
             ],
             "/Info 4 0 R",
         );
-        fs.write_file("/doc.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for title in ["New (title)", "日本語"] {
             let r = cmd_media_doc(
                 "exiftool",
                 &media_args(&[&format!("-Title={title}"), "-overwrite_original", "doc.pdf"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let updated = fs.read_file("/doc.pdf").unwrap();
+            let updated = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
             assert!(updated.starts_with(pdf.as_bytes()));
             let parsed = pdf_reader::read(&updated, "").unwrap().0;
             assert_eq!(parsed.title, title);
@@ -24490,14 +24494,14 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let result = cmd_media_doc(
             "pdffonts",
             &media_args(&["-loc", "-l", "1", "in.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0);
         assert_eq!(
@@ -24506,7 +24510,7 @@ mod media_unit_tests {
                 "ABCDEF+Arial                         TrueType          WinAnsi          yes yes yes      5  0 Embedded"
             ]
         );
-        let subst = cmd_media_doc("pdffonts", &media_args(&["-subst", "in.pdf"]), "", "/", &fs);
+        let subst = cmd_media_doc("pdffonts", &media_args(&["-subst", "in.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(subst.stdout.lines().count(), 3);
         assert_eq!(
             subst.stdout.lines().nth(2).unwrap(),
@@ -24519,7 +24523,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_page_names_preserve_text_and_bound_numeric_padding() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -24528,8 +24532,8 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/test.pdf", pdf.as_bytes()).unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/test.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         for pattern in ["%04097d.pdf", "%099999999999999999999999d.pdf"] {
             let r = run("pdfseparate", &["test.pdf", pattern]);
             assert_eq!(
@@ -24541,12 +24545,12 @@ mod media_unit_tests {
             run("pdftk", &["test.pdf", "burst", "output", "p%4d.pdf"]).exit_code,
             0
         );
-        assert!(fs.exists("/p1.pdf"));
+        assert!(fuse_io::stat_fuse_path(&fs, b"/p1.pdf", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         assert_eq!(
             run("qpdf", &["--split-pages", "test.pdf", "é%%-%04d.pdf"]).exit_code,
             0
         );
-        assert!(fs.exists("/é%%-%04d-1.pdf"));
+        assert!(fuse_io::stat_fuse_path(&fs, &path_bytes("/é%%-%04d-1.pdf"), &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
@@ -24564,17 +24568,17 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let res = cmd_media_doc(
             "pdfseparate",
             &media_args(&["-l", "1", "/in.pdf", "/page.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(res.exit_code, 0, "{}", res.stderr);
-        let output = fs.read_file("/page.pdf").unwrap();
+        let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.pdf", &Default::default())).unwrap();
         let doc = pdf_reader::read(&output, "")
             .expect("a standalone PDF with a working xref")
             .0;
@@ -24589,7 +24593,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfunite_keeps_colliding_object_ids_separate_across_sources() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, word) in [("a", "first"), ("b", "other")] {
             let stream = format!("<< /Length 16 >>\nstream\nBT ({word}) Tj ET\nendstream");
             let pdf = classic_pdf(
@@ -24602,7 +24606,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file(&format!("/{name}.pdf"), pdf.as_bytes())
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}.pdf")), pdf.as_bytes(), &Default::default()))
                 .unwrap();
         }
         let result = cmd_media_doc(
@@ -24610,10 +24614,10 @@ mod media_unit_tests {
             &media_args(&["a.pdf", "b.pdf", "merged.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/merged.pdf").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/merged.pdf", &Default::default())).unwrap();
         let doc = pdf_reader::read(&bytes, "")
             .expect("merged PDF has a valid xref and page tree")
             .0;
@@ -24634,7 +24638,7 @@ mod media_unit_tests {
 
     #[test]
     fn page_copy_commands_do_not_follow_output_symlinks() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -24643,20 +24647,25 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
-        fs.write_file("/existing", b"original").unwrap();
-        fs.symlink("existing", "/link").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/existing", b"original", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"existing", b"/link", &Default::default())).unwrap();
         for (cmd, args, status) in [
             ("pdfseparate", media_args(&["in.pdf", "link"]), 99),
             ("pdfunite", media_args(&["in.pdf", "in.pdf", "link"]), 255),
         ] {
-            let r = cmd_media_doc(cmd, &args, "", "/", &fs);
+            let r = cmd_media_doc(cmd, &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (r.exit_code, r.stderr.as_str()),
                 (status, "I/O Error: Couldn't open file 'link'\n")
             );
-            assert_eq!(fs.read_file("/existing").unwrap(), b"original");
-            assert_eq!(fs.readlink("/link").unwrap(), "existing");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/existing", &Default::default())).unwrap(), b"original");
+            assert_eq!((|| -> Result<String, String> {
+            let mut entry = fuse_io::resolve_fuse_path(&fs, b"/link", &fuse_io::ResolveFusePathOptions { follow_final: false, ..Default::default() })?;
+            let result = crate::vfs::fuse::FuseFileSystem::readlink(&fs, entry.entry.ino, &Default::default());
+            let cleanup = entry.forget();
+            result.and_then(|bytes| cleanup.map(|_| crate::vfs::bytes_to_stream_string(&bytes)))
+        })().unwrap(), "existing");
         }
     }
 
@@ -24686,13 +24695,13 @@ mod media_unit_tests {
 
     #[test]
     fn pdfdetach_rejects_unknown_options_before_reading_or_writing() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/out", b"preserved").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"preserved", &Default::default())).unwrap();
         for args in [
             vec!["--bogus", "missing.pdf"],
             vec!["-saveall", "-o", "out", "--bogus", "missing.pdf"],
         ] {
-            let result = cmd_media_doc("pdfdetach", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("pdfdetach", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (
                     result.exit_code,
@@ -24701,13 +24710,13 @@ mod media_unit_tests {
                 ),
                 (99, "", "Usage: pdfdetach [options] <PDF-file>\n")
             );
-            assert_eq!(fs.read_file("/out").unwrap(), b"preserved");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
         }
     }
 
     #[test]
     fn qpdf_lists_embedded_stream_references_and_reports_empty_attachments() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(notes) 4 0 R] >> >> >>",
@@ -24718,7 +24727,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for (args, expected) in [
             (vec!["in.pdf", "--list-attachments"], "notes -> 5,0\n"),
             (vec!["in.pdf", "--show-attachment=notes"], "notes"),
@@ -24727,7 +24736,7 @@ mod media_unit_tests {
                 " has no embedded files\n",
             ),
         ] {
-            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (
                     result.exit_code,
@@ -24742,21 +24751,21 @@ mod media_unit_tests {
             &media_args(&["in.pdf", "--show-attachment=display.txt"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 2);
         assert_eq!(result.stdout, "");
         assert_eq!(result.stderr, "qpdf: attachment display.txt not found\n");
-        assert_eq!(fs.read_file("/in.pdf").unwrap(), pdf.as_bytes());
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/in.pdf", &Default::default())).unwrap(), pdf.as_bytes());
     }
 
     #[test]
     fn qpdf_rejects_missing_page_trees_without_publishing_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for pages in ["", "/Pages 12 0 R", "/Pages 2 0 R", "/Pages []"] {
             let pdf = classic_pdf(&[&format!("<< /Type /Catalog {pages} >>"), "null"], "");
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
-            fs.write_file("/out", b"preserved").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"preserved", &Default::default())).unwrap();
             for args in [
                 vec!["in.pdf", "--show-npages"],
                 vec!["in.pdf", "--check"],
@@ -24767,7 +24776,7 @@ mod media_unit_tests {
                 vec!["in.pdf", "--replace-input"],
                 vec!["in.pdf", "--linearize", "out"],
             ] {
-                let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs);
+                let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     (
                         result.exit_code,
@@ -24777,15 +24786,15 @@ mod media_unit_tests {
                     (2, "", "qpdf: in.pdf: unable to find page tree\n"),
                     "{args:?}, {pages}"
                 );
-                assert_eq!(fs.read_file("/in.pdf").unwrap(), pdf.as_bytes());
-                assert_eq!(fs.read_file("/out").unwrap(), b"preserved");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/in.pdf", &Default::default())).unwrap(), pdf.as_bytes());
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
             }
         }
     }
 
     #[test]
     fn qpdf_encryption_predicates_parse_security_instead_of_literal_markers() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let plain = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R /Note (/Encrypt) >>",
@@ -24793,8 +24802,8 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/plain", plain.as_bytes()).unwrap();
-        fs.write_file("/bad", b"garbage /Encrypt").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/plain", plain.as_bytes(), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/bad", b"garbage /Encrypt", &Default::default())).unwrap();
         for flag in ["--is-encrypted", "--requires-password"] {
             for (path, expected) in [
                 (
@@ -24803,7 +24812,7 @@ mod media_unit_tests {
                 ),
                 ("/plain", ""),
             ] {
-                let result = cmd_media_doc("qpdf", &media_args(&[path, flag]), "", "/", &fs);
+                let result = cmd_media_doc("qpdf", &media_args(&[path, flag]), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     (
                         result.exit_code,
@@ -24840,11 +24849,11 @@ mod media_unit_tests {
         let J::Array(cases) = fixtures.get("cases").unwrap() else {
             panic!()
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let name = text(case.get("name").unwrap());
             let input = base64_decode(&text(case.get("pdf").unwrap())).unwrap();
-            fs.write_file("/in.pdf", &input).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", &input, &Default::default())).unwrap();
             let J::Object(reports) = case.get("reports").unwrap() else {
                 panic!()
             };
@@ -24856,7 +24865,7 @@ mod media_unit_tests {
                         mode.into(),
                         "/in.pdf".into(),
                     ];
-                    let result = cmd_media_doc("qpdf", &args, "", "/", &fs);
+                    let result = cmd_media_doc("qpdf", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(
                         (
                             result.exit_code,
@@ -24884,7 +24893,7 @@ mod media_unit_tests {
                         mode.into(),
                         "/in.pdf".into(),
                     ];
-                    let result = cmd_media_doc("qpdf", &args, "", "/", &fs);
+                    let result = cmd_media_doc("qpdf", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(
                         (result.exit_code, result.stderr.as_str()),
                         (0, ""),
@@ -24914,7 +24923,7 @@ mod media_unit_tests {
                         &media_args(&[option, "--show-encryption", "/in.pdf"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(
                         (
@@ -24930,7 +24939,7 @@ mod media_unit_tests {
                         &media_args(&[option, "--check", "/in.pdf"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(
                         (
@@ -24948,7 +24957,7 @@ mod media_unit_tests {
 
     #[test]
     fn qpdf_compresses_only_unfiltered_streams_by_default() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let input = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R /Payload 4 0 R /Encoded 5 0 R >>",
@@ -24959,7 +24968,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/in.pdf", input.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", input.as_bytes(), &Default::default())).unwrap();
         for (flags, compress) in [
             (vec![], true),
             (vec!["--stream-data=preserve"], false),
@@ -24979,14 +24988,14 @@ mod media_unit_tests {
         ] {
             let mut args = media_args(&["in.pdf", "out.pdf"]);
             args.extend(media_args(&flags));
-            let result = cmd_media_doc("qpdf", &args, "", "/", &fs);
+            let result = cmd_media_doc("qpdf", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let catalog = cmd_media_doc(
                 "qpdf",
                 &media_args(&["out.pdf", "--show-object=1"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             let reference = |key: &str| {
                 catalog
@@ -25000,7 +25009,7 @@ mod media_unit_tests {
             };
             let payload = format!("--show-object={}", reference("Payload"));
             let encoded = format!("--show-object={}", reference("Encoded"));
-            let dict = cmd_media_doc("qpdf", &media_args(&["out.pdf", &payload]), "", "/", &fs);
+            let dict = cmd_media_doc("qpdf", &media_args(&["out.pdf", &payload]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 dict.stdout.contains("/FlateDecode"),
                 compress,
@@ -25012,7 +25021,7 @@ mod media_unit_tests {
                 &media_args(&["out.pdf", &payload, "--filtered-stream-data"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(data.stdout, "payload", "{flags:?}");
             let data = cmd_media_doc(
@@ -25020,7 +25029,7 @@ mod media_unit_tests {
                 &media_args(&["out.pdf", &encoded, "--raw-stream-data"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(data.stdout, "7061796c6f6164>", "{flags:?}");
         }
@@ -25033,10 +25042,10 @@ mod media_unit_tests {
                 &media_args(&["in.pdf", mode, "--split-pages", "part-%d.pdf"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/part-1.pdf").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/part-1.pdf", &Default::default())).unwrap();
             let mut source = pdf_reader::PageSource::open(&bytes, "", false).unwrap();
             let raw = (1..10)
                 .filter_map(|n| source.qpdf_object(&n.to_string(), true, false).map(|(text, _)| text))
@@ -25057,13 +25066,13 @@ mod media_unit_tests {
 
     #[test]
     fn qpdf_rejects_unauthenticated_short_key_encryption_fixtures() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for input in [
             include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-issue19484_1.pdf").as_slice(),
             include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-issue19484_2.pdf").as_slice(),
         ] {
-            fs.write_file("/in.pdf", input).unwrap();
-            fs.write_file("/out", b"preserved").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", input, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"preserved", &Default::default())).unwrap();
             for password in ["", "wrong"] {
                 for mode in [
                     vec!["--check"],
@@ -25072,7 +25081,7 @@ mod media_unit_tests {
                 ] {
                     let mut args = vec!["in.pdf".to_owned(), format!("--password={password}")];
                     args.extend(media_args(&mode));
-                    let result = cmd_media_doc("qpdf", &args, "", "/", &fs);
+                    let result = cmd_media_doc("qpdf", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(
                         (
                             result.exit_code,
@@ -25082,7 +25091,7 @@ mod media_unit_tests {
                         (2, "", "qpdf: in.pdf: invalid password\n"),
                         "{args:?}"
                     );
-                    assert_eq!(fs.read_file("/out").unwrap(), b"preserved");
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
                 }
             }
         }
@@ -25090,13 +25099,13 @@ mod media_unit_tests {
 
     #[test]
     fn qpdf_uses_its_password_diagnostic_without_publishing_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let plain = pdf_reader::empty_pdf(1024 * 1024).unwrap();
         let locked =
             pdf_reader::encrypt_document(&plain, "reader", "owner", -1028, 1024 * 1024).unwrap();
-        fs.write_file("/in.pdf", &locked).unwrap();
-        fs.write_file("/out", b"preserved").unwrap();
-        fs.write_file("/update", b"{}").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", &locked, &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"preserved", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/update", b"{}", &Default::default())).unwrap();
         for args in [
             vec!["in.pdf", "--password=bad", "--decrypt", "out"],
             vec!["in.pdf", "--password=bad", "--show-npages"],
@@ -25109,7 +25118,7 @@ mod media_unit_tests {
             ],
             vec!["in.pdf", "--password=bad", "--pages", ".", "1", "--", "out"],
         ] {
-            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (
                     result.exit_code,
@@ -25118,13 +25127,13 @@ mod media_unit_tests {
                 ),
                 (2, "", "qpdf: in.pdf: invalid password\n")
             );
-            assert_eq!(fs.read_file("/out").unwrap(), b"preserved");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
         }
     }
 
     #[test]
     fn pdfunite_shifts_page_labels_from_indirect_number_trees() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for prefix in ["front", "back"] {
             let label = format!("<< /P ({prefix}) /St 4 /S /r >>");
             let pdf = classic_pdf(
@@ -25138,7 +25147,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file(&format!("/{prefix}.pdf"), pdf.as_bytes())
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{prefix}.pdf")), pdf.as_bytes(), &Default::default()))
                 .unwrap();
         }
         let r = cmd_media_doc(
@@ -25146,7 +25155,7 @@ mod media_unit_tests {
             &media_args(&["front.pdf", "back.pdf", "book.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
         let dump = cmd_media_doc(
@@ -25154,7 +25163,7 @@ mod media_unit_tests {
             &media_args(&["book.pdf", "dump_data_utf8"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         for (index, prefix) in [(1, "front"), (2, "back")] {
             assert!(dump.stdout.contains(&format!("PageLabelNewIndex: {index}\nPageLabelStart: 4\nPageLabelPrefix: {prefix}\nPageLabelNumStyle: LowercaseRomanNumerals\n")), "{}", dump.stdout);
@@ -25163,7 +25172,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfdetach_requires_an_action_and_valid_attachment_selection() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(&[
             "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(notes.txt) 4 0 R] >> >> >>",
             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
@@ -25171,8 +25180,8 @@ mod media_unit_tests {
             "<< /Type /Filespec /F (notes.txt) /EF << /F 5 0 R >> >>",
             "<< /Type /EmbeddedFile /Length 6 >>\nstream\nhello\n\nendstream",
         ], "");
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
-        fs.write_file("/saved", b"original").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/saved", b"original", &Default::default())).unwrap();
         let cases = [
             (vec!["in.pdf"], "Usage: pdfdetach [options] <PDF-file>\n"),
             (vec!["missing.pdf"], "Usage: pdfdetach [options] <PDF-file>\n"),
@@ -25182,27 +25191,27 @@ mod media_unit_tests {
             (vec!["-savefile", "nope.txt", "-o", "saved", "in.pdf"], "Command Line Error: Invalid file name\n"),
         ];
         let results: Vec<_> = cases.iter().map(|(args, _)| {
-            let result = cmd_media_doc("pdfdetach", &media_args(args), "", "/", &fs);
-            assert_eq!(fs.read_file("/saved").unwrap(), b"original");
+            let result = cmd_media_doc("pdfdetach", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/saved", &Default::default())).unwrap(), b"original");
             (result.exit_code, result.stdout, result.stderr)
         }).collect();
         let expected: Vec<_> = cases.iter().map(|(_, message)| (99, String::new(), message.to_string())).collect();
         assert_eq!(results, expected);
-        let list = cmd_media_doc("pdfdetach", &media_args(&["-list", "in.pdf"]), "", "/", &fs);
+        let list = cmd_media_doc("pdfdetach", &media_args(&["-list", "in.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!((list.exit_code, list.stdout.as_str(), list.stderr.as_str()), (0, "1 embedded files\n1: notes.txt\n", ""));
         for selection in [vec!["-save", "1"], vec!["-savefile", "notes.txt"], vec!["-saveall"]] {
             let mut args = selection;
             args.push("in.pdf");
-            let result = cmd_media_doc("pdfdetach", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("pdfdetach", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "", ""));
-            assert_eq!(fs.read_file("/notes.txt").unwrap(), b"hello\n");
-            fs.remove("/notes.txt", false).unwrap();
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/notes.txt", &Default::default())).unwrap(), b"hello\n");
+            fuse_io::run_fuse_future(fuse_io::remove_fuse_path(&fs, b"/notes.txt", &fuse_io::FuseRemovePathOptions { recursive: false, ..Default::default() })).unwrap();
         }
     }
 
     #[test]
     fn pdfunite_preserves_embedded_files_and_keeps_the_first_duplicate() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (path, name, data) in [
             ("a", "note.bin", "first"),
             ("b", "more.bin", "extra"),
@@ -25222,7 +25231,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file(&format!("/{path}.pdf"), pdf.as_bytes())
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{path}.pdf")), pdf.as_bytes(), &Default::default()))
                 .unwrap();
         }
         let r = cmd_media_doc(
@@ -25230,10 +25239,10 @@ mod media_unit_tests {
             &media_args(&["a.pdf", "b.pdf", "c.pdf", "book.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
-        let bytes = fs.read_file("/book.pdf").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/book.pdf", &Default::default())).unwrap();
         let raw = String::from_utf8_lossy(&bytes);
         assert!(
             raw.contains("/EmbeddedFiles"),
@@ -25245,38 +25254,38 @@ mod media_unit_tests {
             &media_args(&["-list", "book.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(list.stdout, "2 embedded files\n1: note.bin\n2: more.bin\n");
-        fs.mkdir_all("/saved").unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/saved", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         let save = cmd_media_doc(
             "pdfdetach",
             &media_args(&["-saveall", "-o", "/saved", "book.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(save.exit_code, 0, "{}", save.stderr);
-        assert_eq!(fs.read_file("/saved/note.bin").unwrap(), b"first");
-        assert_eq!(fs.read_file("/saved/more.bin").unwrap(), b"extra");
-        fs.symlink("/book.pdf", "/dest").unwrap();
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/saved/note.bin", &Default::default())).unwrap(), b"first");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/saved/more.bin", &Default::default())).unwrap(), b"extra");
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"/book.pdf", b"/dest", &Default::default())).unwrap();
         let save = cmd_media_doc(
             "pdfdetach",
             &media_args(&["-save", "1", "-o", "/dest", "book.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             (save.exit_code, save.stderr.as_str()),
             (2, "I/O Error: Error saving embedded file as '/dest'\n")
         );
-        assert_eq!(fs.read_file("/book.pdf").unwrap(), bytes);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/book.pdf", &Default::default())).unwrap(), bytes);
     }
 
     #[test]
     fn rsvg_convert_draws_paths_and_groups_in_both_formats() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (body, pdf, png) in [
             (
                 r#"<g transform="translate(2 3)" fill="red"><rect width="5" height="8"/><circle cx="5" cy="2" r="2"/></g>"#,
@@ -25301,11 +25310,11 @@ mod media_unit_tests {
                     &media_args(&["-f", ext, "-o", "out"]),
                     &svg,
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
                 assert_eq!(
-                    hex_enc(&sha256_bytes(&fs.read_file("/out").unwrap())),
+                    hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap())),
                     expected,
                     "{ext}: {body}"
                 );
@@ -25330,25 +25339,25 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/page.pdf", pdf.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let r = cmd_media_doc(
             "pdftoppm",
             &media_args(&["-r", "72", "-png", "-singlefile", "page.pdf", "out"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
-            hex_enc(&sha256_bytes(&fs.read_file("/out.png").unwrap())),
+            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap())),
             "31d6b4bdfef2aff4d60bf2edd5b07ce9cf724ce1ea601327491795b3d63dbc35"
         );
     }
 
     #[test]
     fn pdf_page_jpeg_contains_rendered_pixels_and_resolution() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let stream = "1 0 0 rg 0 0 16 16 re f 0 0 1 rg 16 0 16 16 re f";
         let contents = format!(
             "<< /Length {} >>\nstream\n{stream}\nendstream",
@@ -25363,7 +25372,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/page.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for (cmd, gray, quality, luma_quantizer) in [
             ("pdftoppm", false, None, 8),
             ("pdftocairo", true, Some("quality=90"), 3),
@@ -25376,9 +25385,9 @@ mod media_unit_tests {
                 args.push("-gray");
             }
             args.extend(["page.pdf", "out"]);
-            let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let jpg = fs.read_file("/out.jpg").unwrap();
+            let jpg = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.jpg", &Default::default())).unwrap();
             let im = jpeg_decode::decode(&jpg, 1 << 20).expect("a decodable JPEG");
             assert_eq!((im.width, im.height, im.gray), (32, 32, gray));
             assert_eq!(&jpg[14..18], &[0, 72, 0, 144]);
@@ -25402,7 +25411,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfimages_authenticates_before_listing_or_extracting() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -25414,7 +25423,7 @@ mod media_unit_tests {
             ],
             "/Encrypt 5 0 R /ID [<BC0F227BE410D486C2F262EF0840C151> <BC0F227BE410D486C2F262EF0840C151>]",
         );
-        fs.write_file("/locked.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/locked.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for (args, code, msg) in [
             (
                 vec!["-list", "locked.pdf"],
@@ -25433,7 +25442,7 @@ mod media_unit_tests {
                 "",
             ),
         ] {
-            let r = cmd_media_doc("pdfimages", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("pdfimages", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stderr.as_str()), (code, msg));
             if code != 0 {
                 assert!(r.stdout.is_empty());
@@ -25443,7 +25452,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftoppm_transforms_the_image_and_its_soft_mask_together() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         // Poppler 24.02: rotations, reflections, shears, clipped and subpixel draws.
         for (matrix, dpi, expected) in [
             (
@@ -25504,17 +25513,17 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let r = cmd_media_doc(
                 "pdftoppm",
                 &media_args(&["-r", dpi, "-singlefile", "in.pdf", "out"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{matrix}: {}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/out.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ppm", &Default::default())).unwrap())),
                 expected,
                 "{matrix}"
             );
@@ -25523,7 +25532,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_inline_images_list_extract_and_render_without_an_object_id() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pixels = b" EI xy"; // A whitespace-delimited EI inside the six RGB samples.
         let packed = crate::commands::codecs::zlib_compress(pixels);
         for (filter, data) in [
@@ -25545,8 +25554,8 @@ mod media_unit_tests {
             let start = pdf.find(&body).unwrap() + prefix.len();
             let mut pdf = pdf.into_bytes();
             pdf[start..start + data.len()].copy_from_slice(data);
-            fs.write_file("/inline.pdf", &pdf).unwrap();
-            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/inline.pdf", &pdf, &Default::default())).unwrap();
+            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             let info = run("pdfinfo", &["inline.pdf"]);
             assert_eq!(info.exit_code, 0, "{}", info.stderr);
             let listing = run("pdfimages", &["-list", "inline.pdf"]);
@@ -25560,7 +25569,7 @@ mod media_unit_tests {
             let r = run("pdfimages", &["inline.pdf", "out"]);
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                fs.read_file("/out-000.ppm").unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-000.ppm", &Default::default())).unwrap(),
                 b"P6\n2 1\n255\n EI xy"
             );
             let r = run(
@@ -25569,7 +25578,7 @@ mod media_unit_tests {
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/page.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.ppm", &Default::default())).unwrap())),
                 "128964115c7de083b02c2d86599cd4f0be36e343f704ffab633a3be42aa9c549"
             );
         }
@@ -25577,7 +25586,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_stencil_keeps_packed_samples_but_paints_with_the_current_fill() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (decode, digest) in [
             (
                 "",
@@ -25601,8 +25610,8 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/mask.pdf", pdf.as_bytes()).unwrap();
-            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/mask.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             let list = run("pdfimages", &["-list", "mask.pdf"]);
             assert_eq!(
                 list.stdout.lines().skip(2).collect::<Vec<_>>(),
@@ -25613,14 +25622,14 @@ mod media_unit_tests {
             );
             assert_eq!(run("pdfimages", &["mask.pdf", "out"]).exit_code, 0);
             for name in ["/out-000.pbm", "/out-001.pbm"] {
-                assert_eq!(fs.read_file(name).unwrap(), b"P4\n17 3\nVUUVUUVUU");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(name), &Default::default())).unwrap(), b"P4\n17 3\nVUUVUUVUU");
             }
             assert_eq!(
                 run("pdftoppm", &["-r", "72", "-singlefile", "mask.pdf", "page"]).exit_code,
                 0
             );
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/page.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.ppm", &Default::default())).unwrap())),
                 digest
             );
         }
@@ -25628,7 +25637,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_stencil_xobject_decodes_group4_polarity_and_fractional_fill() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let draw = "q 0.1 0.3 0.9 rg 12 0 0 7 3 5 cm /M Do Q";
         let fax = "23a23a23e5d11d11d04bedb88deac250010010>";
         for (black, pbm, digest) in [
@@ -25656,17 +25665,17 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/mask.pdf", pdf.as_bytes()).unwrap();
-            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/mask.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(run("pdfimages", &["mask.pdf", "out"]).exit_code, 0);
-            let file = fs.read_file("/out-000.pbm").unwrap();
+            let file = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-000.pbm", &Default::default())).unwrap();
             assert_eq!(hex_enc(file.strip_prefix(b"P4\n17 3\n").unwrap()), pbm);
             assert_eq!(
                 run("pdftoppm", &["-r", "72", "-singlefile", "mask.pdf", "page"]).exit_code,
                 0
             );
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/page.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.ppm", &Default::default())).unwrap())),
                 digest
             );
         }
@@ -25708,10 +25717,10 @@ mod media_unit_tests {
                 "",
             )
         };
-        let fs = MemoryVfs::new();
-        fs.write_file("/forms.pdf", make("2 0 0 1 1 2", "0 0 8 8").as_bytes())
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/forms.pdf", make("2 0 0 1 1 2", "0 0 8 8").as_bytes(), &Default::default()))
             .unwrap();
-        let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+        let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let list = run("pdfimages", &["-list", "forms.pdf"]);
         assert_eq!(list.exit_code, 0, "{}", list.stderr);
         let cols = list
@@ -25778,7 +25787,7 @@ mod media_unit_tests {
                 "c6abbdeb68a7a1ead335ab17eb13fe05ee4e3ced3d3b0c10024bebe4c3ac73af",
             ),
         ] {
-            fs.write_file("/forms.pdf", make(matrix, bbox).as_bytes())
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/forms.pdf", make(matrix, bbox).as_bytes(), &Default::default()))
                 .unwrap();
             let r = run(
                 "pdftoppm",
@@ -25794,7 +25803,7 @@ mod media_unit_tests {
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/forms.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/forms.ppm", &Default::default())).unwrap())),
                 digest,
                 "{matrix}"
             );
@@ -25803,7 +25812,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftocairo_samples_image_and_mask_at_their_own_resolution() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let stream = |dict: &str, data: &str| {
             format!(
                 "<< {dict} /Length {} >>\nstream\n{data}\nendstream",
@@ -25892,7 +25901,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/f.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/f.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let r = cmd_media_doc(
                 "pdftocairo",
                 &media_args(&[
@@ -25906,11 +25915,11 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             let im =
-                png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(im.pixels.as_flattened())),
                 expected,
@@ -25921,7 +25930,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftocairo_converts_fill_and_stroke_colors_to_device_bytes() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         // Interior pixels from pdftocairo 24.02, at 72 dpi.
         let shades = [
             ("-0.0005", 0),
@@ -25955,16 +25964,16 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let r = cmd_media_doc(
             "pdftocairo",
             &media_args(&["-png", "-singlefile", "-r", "72", "in.pdf", "page"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let im = png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+        let im = png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
         assert_eq!(im.pixels.len(), 48 * 4);
         for (i, (operand, v)) in shades.into_iter().enumerate() {
             let expected = [
@@ -25985,7 +25994,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftocairo_filters_standalone_images_in_device_space() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         // Full RGBA output from Poppler 24.02 on a transparent page.
         for (kind, width, height, matrix, aa, expected) in [
             (
@@ -26082,7 +26091,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/image.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/image.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let r = cmd_media_doc(
                 "pdftocairo",
                 &media_args(&[
@@ -26098,11 +26107,11 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             let png =
-                png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(png.pixels.as_flattened())),
                 expected,
@@ -26113,7 +26122,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_explicit_mask_uses_parent_id_and_its_own_resolution() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let image = "abcdefghijklmnopqrstuvwx0123456789AB";
         let stream = |dict: &str, data: &str| {
             format!(
@@ -26171,8 +26180,8 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/image.pdf", pdf.as_bytes()).unwrap();
-            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/image.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+            let run = |name, args: &[&str]| cmd_media_doc(name, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             let listing = run("pdfimages", &["-list", "image.pdf"]);
             let row: Vec<_> = listing
                 .stdout
@@ -26190,11 +26199,11 @@ mod media_unit_tests {
             );
             assert_eq!(run("pdfimages", &["image.pdf", "out"]).exit_code, 0);
             assert_eq!(
-                fs.read_file("/out-001.pbm").unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-001.pbm", &Default::default())).unwrap(),
                 format!("P4\n{w} {h}\n{mask}").as_bytes()
             );
             assert_eq!(
-                fs.read_file("/out-000.ppm").unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-000.ppm", &Default::default())).unwrap(),
                 format!("P6\n4 3\n255\n{image}").as_bytes()
             );
             assert_eq!(
@@ -26206,7 +26215,7 @@ mod media_unit_tests {
                 0
             );
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/page.ppm").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.ppm", &Default::default())).unwrap())),
                 digest,
                 "{w}x{h}"
             );
@@ -26215,7 +26224,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_color_key_ranges_compare_original_samples_before_decode() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (space, bits, key, samples, expected) in [
             (
                 "RGB",
@@ -26265,17 +26274,17 @@ mod media_unit_tests {
                     ],
                     "",
                 );
-                fs.write_file("/key.pdf", pdf.as_bytes()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/key.pdf", pdf.as_bytes(), &Default::default())).unwrap();
                 let r = cmd_media_doc(
                     "pdftoppm",
                     &media_args(&["-r", "72", "-singlefile", "key.pdf", "page"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
                 assert_eq!(
-                    hex_enc(&sha256_bytes(&fs.read_file("/page.ppm").unwrap())),
+                    hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.ppm", &Default::default())).unwrap())),
                     expected,
                     "{space} {bits} {mask}"
                 );
@@ -26285,7 +26294,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfimages_soft_mask_uses_its_own_size_and_the_parent_object_id() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let draw = "q 4 0 0 2 0 0 cm /A Do /A Do Q";
         let pdf = classic_pdf(
             &[
@@ -26298,8 +26307,8 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/mask.pdf", pdf.as_bytes()).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("pdfimages", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/mask.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("pdfimages", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let list = run(&["-list", "mask.pdf"]);
         assert_eq!(list.exit_code, 0, "{}", list.stderr);
         assert_eq!(
@@ -26314,18 +26323,18 @@ mod media_unit_tests {
         let out = run(&["mask.pdf", "out"]);
         assert_eq!(out.exit_code, 0, "{}", out.stderr);
         assert_eq!(
-            fs.read_file("/out-002.ppm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-002.ppm", &Default::default())).unwrap(),
             b"P6\n2 1\n255\nABCxyz"
         );
         assert_eq!(
-            fs.read_file("/out-003.ppm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-003.ppm", &Default::default())).unwrap(),
             b"P6\n3 1\n255\nAAAzzz~~~"
         );
     }
 
     #[test]
     fn pdf_sampled_images_apply_predictors_and_decode_ranges() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let draw = "q 7 0 0 5 0 0 cm /A Do Q";
         // PNG Up predictor inside ASCIIHex and Flate. Digests cover the full Poppler 24.02 PPMs.
         for (color, bits, components, decode, bytes, extract, page) in [
@@ -26433,7 +26442,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             for (cmd, args, path, expected) in [
                 (
                     "pdfimages",
@@ -26452,10 +26461,10 @@ mod media_unit_tests {
                     page,
                 ),
             ] {
-                let r = cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+                let r = cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
                 assert_eq!(
-                    hex_enc(&sha256_bytes(&fs.read_file(path).unwrap())),
+                    hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(path), &Default::default())).unwrap())),
                     expected,
                     "{color} {cmd}"
                 );
@@ -26464,7 +26473,7 @@ mod media_unit_tests {
             for flags in [&["-all"][..], &["-png", "-tiff"][..]] {
                 let mut args = flags.to_vec();
                 args.extend(["-print-filenames", "in.pdf", "auto"]);
-                let r = cmd_media_doc("pdfimages", &media_args(&args), "", "/", &fs);
+                let r = cmd_media_doc("pdfimages", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(r.stdout, format!("auto-000.{want}\n"));
             }
         }
@@ -26495,7 +26504,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfimages_decodes_jpeg_sample_channels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         // Digests of the complete PPM files produced by Poppler 24.02.
         for (jpeg, cs, digest) in [
             (
@@ -26524,20 +26533,17 @@ mod media_unit_tests {
                 "eabcd543e1d1f4d5f95df6703a5f3102de5d9a4f5589304a03e711c661381f73",
             ),
         ] {
-            fs.write_file(
-                "/photo.pdf",
-                &embedded_jpeg_pdf(jpeg, cs, "/Filter /DCTDecode", false),
-            )
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/photo.pdf", &embedded_jpeg_pdf(jpeg, cs, "/Filter /DCTDecode", false), &Default::default()))
             .unwrap();
             let r = cmd_media_doc(
                 "pdfimages",
                 &media_args(&["photo.pdf", "photo"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let data = fs.read_file("/photo-000.ppm").unwrap();
+            let data = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo-000.ppm", &Default::default())).unwrap();
             assert_eq!(hex_enc(&sha256_bytes(&data)), digest, "{cs}");
             if jpeg == include_bytes!("../../../pdf-ast/src/fixtures/jpeg-rgb-direct.jpg") {
                 let page = cmd_media_doc(
@@ -26545,10 +26551,10 @@ mod media_unit_tests {
                     &media_args(&["-r", "72", "-singlefile", "photo.pdf", "page"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(page.exit_code, 0);
-                let ppm = fs.read_file("/page.ppm").unwrap();
+                let ppm = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.ppm", &Default::default())).unwrap();
                 let at = b"P6\n17 13\n255\n".len() + (4 * 17 + 3) * 3;
                 assert_eq!(&ppm[at..at + 3], &[31, 63, 58]);
             }
@@ -26557,7 +26563,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfimages_preserves_embedded_jpegs() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (bytes, color, filters, hex, listing) in [
             (
                 include_bytes!("../../../pdf-ast/src/fixtures/jpeg-RGB-0-0-17.jpg").as_slice(),
@@ -26581,9 +26587,9 @@ mod media_unit_tests {
                 "   1     0 image      17    13  cmyk    4   8  jpeg   no         5  0    72    72  515B  58%",
             ),
         ] {
-            fs.write_file("/photo.pdf", &embedded_jpeg_pdf(bytes, color, filters, hex))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/photo.pdf", &embedded_jpeg_pdf(bytes, color, filters, hex), &Default::default()))
                 .unwrap();
-            let run = |args: &[&str]| cmd_media_doc("pdfimages", &media_args(args), "", "/", &fs);
+            let run = |args: &[&str]| cmd_media_doc("pdfimages", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 run(&["-list", "photo.pdf"]).stdout.lines().last(),
                 Some(listing)
@@ -26591,7 +26597,7 @@ mod media_unit_tests {
             for flag in ["-j", "-all"] {
                 let r = run(&[flag, "photo.pdf", "photo"]);
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
-                assert_eq!(fs.read_file("/photo-000.jpg").unwrap(), bytes);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/photo-000.jpg", &Default::default())).unwrap(), bytes);
             }
         }
     }
@@ -26600,7 +26606,7 @@ mod media_unit_tests {
     fn embedded_group4_scan_can_be_listed_rendered_and_extracted() {
         let scan = hex_dec("935cdc6ed249622466a0cd66ba492a4925001001");
         let draw = "q 19 0 0 7 0 0 cm /Scan Do Q";
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut pdf = classic_pdf(&["<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 19 7] /Resources << /XObject << /Scan 5 0 R >> >> /Contents 4 0 R >>",
@@ -26611,8 +26617,8 @@ mod media_unit_tests {
             .position(|v| v == b"XXXXXXXXXXXXXXXXXXXX")
             .unwrap();
         pdf[at..at + scan.len()].copy_from_slice(&scan);
-        fs.write_file("/scan.pdf", &pdf).unwrap();
-        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/scan.pdf", &pdf, &Default::default())).unwrap();
+        let run = |cmd, args: &[&str]| cmd_media_doc(cmd, &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let list = run("pdfimages", &["-list", "scan.pdf"]);
         assert_eq!(
             list.stdout.lines().last(),
@@ -26627,18 +26633,18 @@ mod media_unit_tests {
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                fs.read_file(&format!("/{}-000.ccitt", &flag[1..])).unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}-000.ccitt", &flag[1..])), &Default::default())).unwrap(),
                 scan
             );
             assert_eq!(
-                fs.read_file(&format!("/{}-000.params", &flag[1..]))
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}-000.params", &flag[1..])), &Default::default()))
                     .unwrap(),
                 b"-4 -P -X 19 -W -M\n"
             );
         }
         assert_eq!(run("pdfimages", &["scan.pdf", "scan"]).exit_code, 0);
         assert_eq!(
-            fs.read_file("/scan-000.pbm").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/scan-000.pbm", &Default::default())).unwrap(),
             hex_dec("50340a313920370affffe03c78e078f1e0000000e3c780c78f008f1e20")
         );
         let r = run(
@@ -26646,7 +26652,7 @@ mod media_unit_tests {
             &["-gray", "-r", "72", "-singlefile", "scan.pdf", "page"],
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let px = fs.read_file("/page.pgm").unwrap();
+        let px = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.pgm", &Default::default())).unwrap();
         // Poppler pdftoppm 24.02 at 72 dpi, including its scanline interpolation.
         assert_eq!(
             px,
@@ -26662,7 +26668,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdfimages_preserves_fax_padding_bytes_across_scanlines() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let fax = "2e88e62184a4d70826b0dc004004>";
         for (black, decode, expected) in [
             (false, "0 1", "2fff02ffc97ff0ff"),
@@ -26684,13 +26690,13 @@ mod media_unit_tests {
                     ],
                     "",
                 );
-                fs.write_file("/fax.pdf", pdf.as_bytes()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/fax.pdf", pdf.as_bytes(), &Default::default())).unwrap();
                 assert_eq!(
-                    cmd_media_doc("pdfimages", &media_args(&["fax.pdf", "out"]), "", "/", &fs)
+                    cmd_media_doc("pdfimages", &media_args(&["fax.pdf", "out"]), "", "/", &fs, &crate::ExecutionBudget::default())
                         .exit_code,
                     0
                 );
-                let file = fs.read_file("/out-000.pbm").unwrap();
+                let file = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out-000.pbm", &Default::default())).unwrap();
                 let header = format!("P4\n{width} 4\n");
                 let wanted = match width {
                     5 => expected[..8].to_owned(),
@@ -26714,7 +26720,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_rasters_paint_into_the_rotated_device_coordinates_at_each_resolution() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         // Dimensions and decoded pixels from Poppler 24.02.
         let triangle = "0.1 0.7 0.3 rg 1 2 m 12 3 l 4 9 l h f";
         let image = "q 9 0 0 6 2 2 cm /I Do Q";
@@ -26828,13 +26834,13 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let mut args = flags.split_whitespace().collect::<Vec<_>>();
             args.extend(["in.pdf", "page"]);
-            let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let im =
-                png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!((im.width, im.height), size, "{cmd} {rotation} {flags}");
             assert_eq!(
                 hex_enc(&sha256_bytes(im.pixels.as_flattened())),
@@ -26846,7 +26852,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftocairo_clips_sheared_images_at_fractional_page_edges() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (draw, flags, digest) in [
             (
                 "q 17.0 1.125 2.875 8.5 11.75 -1.875 cm /I Do Q",
@@ -26879,13 +26885,13 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let mut args = flags.split_whitespace().collect::<Vec<_>>();
             args.extend(["in.pdf", "out"]);
-            let result = cmd_media_doc("pdftocairo", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("pdftocairo", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let im =
-                png_pixels::Raster::decode(&fs.read_file("/out.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(im.pixels.as_flattened())),
                 digest,
@@ -26896,7 +26902,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftocairo_transforms_stroke_widths_with_the_page_and_content_matrix() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (rotation, rx, ry, draw, digest) in [
             (
                 0,
@@ -26938,7 +26944,7 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let args = media_args(&[
                 "-png",
                 "-transp",
@@ -26950,10 +26956,10 @@ mod media_unit_tests {
                 "in.pdf",
                 "page",
             ]);
-            let r = cmd_media_doc("pdftocairo", &args, "", "/", &fs);
+            let r = cmd_media_doc("pdftocairo", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             let im =
-                png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(im.pixels.as_flattened())),
                 digest,
@@ -26964,7 +26970,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_scale_targets_match_poppler_on_fractional_and_rotated_pages() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (cmd, bounds, rotation, flags, size) in [
             ("pdftoppm", "288 144", 0, "-r 72 -rx 36", (288, 144)),
             ("pdftocairo", "288 144", 0, "-ry 18 -rx 36 -r 72", (144, 36)),
@@ -26999,14 +27005,14 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let mut args = vec!["-png", "-singlefile"];
             args.extend(flags.split_whitespace());
             args.extend(["in.pdf", "page"]);
-            let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let im =
-                png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!(
                 (im.width, im.height),
                 size,
@@ -27017,7 +27023,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_page_rasters_cover_partial_pixels_and_report_scaled_density() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -27026,7 +27032,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for (cmd, format, ext) in [
             ("pdftoppm", "-tiff", "tif"),
             ("pdftocairo", "-jpeg", "jpg"),
@@ -27039,9 +27045,9 @@ mod media_unit_tests {
                 let mut args = vec![format, "-singlefile"];
                 args.extend(flags);
                 args.extend(["in.pdf", "out"]);
-                let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs);
+                let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let bytes = fs.read_file(&format!("/out.{ext}")).unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/out.{ext}")), &Default::default())).unwrap();
                 let im = png_pixels::Raster::decode(&bytes, 1 << 20).unwrap();
                 assert_eq!((im.width, im.height), dims, "{cmd} {format}");
                 if ext == "png" {
@@ -27088,8 +27094,8 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for cmd in ["pdftoppm", "pdftocairo"] {
             for (name, tag) in [
                 ("ccittrle", 2),
@@ -27109,9 +27115,9 @@ mod media_unit_tests {
                     "in.pdf",
                     "out",
                 ]);
-                let r = cmd_media_doc(cmd, &args, "", "/", &fs);
+                let r = cmd_media_doc(cmd, &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{cmd} {name}");
-                let bytes = fs.read_file("/out.tif").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.tif", &Default::default())).unwrap();
                 let ifd = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
                 let compression = bytes[ifd + 2..]
                     .as_chunks::<12>()
@@ -27150,7 +27156,7 @@ mod media_unit_tests {
             "<< /Length {} >>\nstream\n{stream}\nendstream",
             stream.len()
         );
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -27160,7 +27166,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for compression in ["none", "packbits", "deflate", "lzw", "jpeg"] {
             for cmd in ["pdftoppm", "pdftocairo"] {
                 let mut args = vec![
@@ -27178,13 +27184,13 @@ mod media_unit_tests {
                     args.push("-gray");
                 }
                 args.extend(["in.pdf", "out"]);
-                let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs);
+                let result = cmd_media_doc(cmd, &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     result.exit_code, 0,
                     "{cmd} {compression}: {}",
                     result.stderr
                 );
-                let bytes = fs.read_file("/out.tif").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.tif", &Default::default())).unwrap();
                 let tiff = tiff::Tiff::parse(&bytes, 1 << 20).expect("decodable TIFF");
                 assert_eq!(
                     (tiff.width, tiff.height, tiff.samples, tiff.density),
@@ -27209,7 +27215,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdf_raster_reports_unwritable_output_even_in_quiet_mode() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pdf = classic_pdf(
             &[
                 "<< /Type /Catalog /Pages 2 0 R >>",
@@ -27218,7 +27224,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/page.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for (cmd, code, message) in [
             (
                 "pdftoppm",
@@ -27232,14 +27238,14 @@ mod media_unit_tests {
             ),
         ] {
             let args = media_args(&["-q", "-jpeg", "-singlefile", "page.pdf", "missing/out"]);
-            let result = cmd_media_doc(cmd, &args, "", "/", &fs);
+            let result = cmd_media_doc(cmd, &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((result.exit_code, result.stderr.as_str()), (code, message));
         }
     }
 
     #[test]
     fn pdftocairo_scan_converts_clipped_and_coincident_edges() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (bounds, draw, flags, digest) in [
             (
                 "20.375 19.75",
@@ -27299,13 +27305,13 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let mut args = flags.split_whitespace().collect::<Vec<_>>();
             args.extend(["in.pdf", "out"]);
-            let result = cmd_media_doc("pdftocairo", &media_args(&args), "", "/", &fs);
+            let result = cmd_media_doc("pdftocairo", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let im =
-                png_pixels::Raster::decode(&fs.read_file("/out.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(im.pixels.as_flattened())),
                 digest,
@@ -27316,7 +27322,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftocairo_rasterizes_compound_paths_and_overlapping_fills_like_poppler() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         // Decoded Poppler 24.02 pixels, including subpixel crossings, page clipping,
         // solid color rounding and the white background applied after all fills.
         for (draw, transparent, default_digest, mono_digest) in [
@@ -27367,16 +27373,16 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             for (mode, digest) in [("default", default_digest), ("none", mono_digest)] {
                 let mut flags = vec!["-png", "-singlefile", "-r", "72", "-antialias", mode];
                 if transparent {
                     flags.push("-transp");
                 }
                 flags.extend(["in.pdf", "out"]);
-                let r = cmd_media_doc("pdftocairo", &media_args(&flags), "", "/", &fs);
+                let r = cmd_media_doc("pdftocairo", &media_args(&flags), "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
-                let im = png_pixels::Raster::decode(&fs.read_file("/out.png").unwrap(), 1 << 20)
+                let im = png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap(), 1 << 20)
                     .unwrap();
                 assert_eq!(
                     hex_enc(&sha256_bytes(im.pixels.as_flattened())),
@@ -27389,7 +27395,7 @@ mod media_unit_tests {
 
     #[test]
     fn render_pdf_vector_fills_to_png_and_portable_bitmaps() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let stream = "0 0.5 1 rg 1 1 m 12 2 l 6 10 l h f";
         let contents = format!(
             "<< /Length {} >>\nstream\n{stream}\nendstream",
@@ -27404,7 +27410,7 @@ mod media_unit_tests {
             ],
             "",
         );
-        fs.write_file("/page.pdf", pdf.as_bytes()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         for (cmd, flags, ext, hash) in [
             (
                 "pdftoppm",
@@ -27437,10 +27443,10 @@ mod media_unit_tests {
                 &media_args(&args.split_whitespace().collect::<Vec<_>>()),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let file = fs.read_file(&format!("/out.{ext}")).unwrap();
+            let file = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/out.{ext}")), &Default::default())).unwrap();
             let digest = if cmd == "pdftocairo" {
                 // Poppler 24.02; PNG compression is independent of the raster.
                 let raster = png_pixels::Raster::decode(&file, 1 << 20).unwrap();
@@ -27460,16 +27466,16 @@ mod media_unit_tests {
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
         ], "");
         for output in [None, Some("out"), Some("out.html")] {
-            let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", pdf.as_bytes()).unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let mut args = media_args(&["-s", "-i", "input.pdf"]);
             if let Some(output) = output { args.push(output.into()); }
-            let result = cmd_media_doc("pdftohtml", &args, "", "/", &fs);
+            let result = cmd_media_doc("pdftohtml", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0);
             let stem = if output.is_some() { "out" } else { "input" };
-            assert!(fs.read_file(&format!("/{stem}-html.html")).is_ok());
-            assert!(fs.read_file(&format!("/{stem}s.html")).is_ok());
-            assert!(fs.read_file(&format!("/{stem}.html")).is_err());
+            assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{stem}-html.html")), &Default::default())).is_ok());
+            assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{stem}s.html")), &Default::default())).is_ok());
+            assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{stem}.html")), &Default::default())).is_err());
         }
     }
 
@@ -27490,14 +27496,14 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/page.pdf", pdf.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let html = cmd_media_doc(
             "pdftohtml",
             &media_args(&["-s", "-stdout", "-zoom", "2", "page.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert!(
             html.stdout
@@ -27510,7 +27516,7 @@ mod media_unit_tests {
             &media_args(&["-stdout", "-xml", "page.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert!(
             xml.stdout
@@ -27552,14 +27558,14 @@ mod media_unit_tests {
         assert_eq!(doc.pages[1].rot, 0);
         assert_eq!(doc.page_media[&1].2, Some([5., 6., 205., 306.]));
         assert_eq!(doc.page_media[&2].2, Some([0., 0., 10., 20.]));
-        let vfs = MemoryVfs::new();
-        vfs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let dump = cmd_media_doc(
             "pdftk",
             &media_args(&["/in.pdf", "dump_data"]),
             "",
             "/",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(dump.exit_code, 0);
         let keys: Vec<_> = dump
@@ -27589,8 +27595,8 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.pdf", input.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", input.as_bytes(), &Default::default())).unwrap();
         for (flags, size) in [
             (vec![], 200.),
             (vec!["-paperw", "300", "-paperh", "300"], 300.),
@@ -27599,23 +27605,23 @@ mod media_unit_tests {
             let mut args = media_args(&["-pdf"]);
             args.extend(media_args(&flags));
             args.extend(media_args(&["/in.pdf", "-"]));
-            let result = cmd_media_doc("pdftocairo", &args, "", "/", &fs);
+            let result = cmd_media_doc("pdftocairo", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = crate::vfs::stream_string_to_bytes(&result.stdout);
+            let bytes = path_bytes(&result.stdout);
             let (doc, _) = pdf_reader::read(&bytes, "").expect("valid PDF object graph");
             assert_eq!((doc.page_w, doc.page_h), (size, size));
             assert!(String::from_utf8_lossy(&bytes).contains("/Helvetica"));
-            fs.write_file("/out.pdf", &bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.pdf", &bytes, &Default::default())).unwrap();
             let raster = cmd_media_doc(
                 "pdftocairo",
                 &media_args(&["-png", "-singlefile", "-r", "72", "/out.pdf", "/page"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(raster.exit_code, 0, "{}", raster.stderr);
             let image =
-                png_pixels::Raster::decode(&fs.read_file("/page.png").unwrap(), 1 << 20).unwrap();
+                png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.png", &Default::default())).unwrap(), 1 << 20).unwrap();
             assert!(image.pixels.iter().any(|p| p[..3] == [255, 0, 0]));
         }
         for flags in [
@@ -27623,15 +27629,15 @@ mod media_unit_tests {
             vec!["-paper", "a4"],
             vec!["-paper", "A4", "-origpagesizes"],
         ] {
-            fs.write_file("/out.pdf", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.pdf", b"keep", &Default::default())).unwrap();
             let mut args = media_args(&["-pdf"]);
             args.extend(media_args(&flags));
             args.extend(media_args(&["/in.pdf", "/out.pdf"]));
             assert_eq!(
-                cmd_media_doc("pdftocairo", &args, "", "/", &fs).exit_code,
+                cmd_media_doc("pdftocairo", &args, "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 99
             );
-            assert_eq!(fs.read_file("/out.pdf").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pdf", &Default::default())).unwrap(), b"keep");
         }
     }
 
@@ -27679,22 +27685,22 @@ mod media_unit_tests {
                 "",
             );
             for flag in ["-all", "-jbig2"] {
-                let fs = MemoryVfs::new();
-                fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "pdfimages",
                     &media_args(&[flag, "-p", "-print-filenames", "/in.pdf", "/image"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 assert_eq!(result.stdout, "/image-001-000.jb2e\n");
-                assert_eq!(fs.read_file("/image-001-000.jb2e").unwrap(), data);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/image-001-000.jb2e", &Default::default())).unwrap(), data);
                 if params.is_empty() {
-                    assert!(!fs.exists("/image-001-000.jb2g"));
+                    assert!(!fuse_io::stat_fuse_path(&fs, b"/image-001-000.jb2g", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
                 } else {
-                    assert_eq!(fs.read_file("/image-001-000.jb2g").unwrap(), globals);
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/image-001-000.jb2g", &Default::default())).unwrap(), globals);
                 }
             }
         }
@@ -27717,14 +27723,14 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            let fs = MemoryVfs::new();
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "qpdf",
                 &media_args(&["/in.pdf", "/out.pdf", "--flatten-annotations=all"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let result = cmd_media_doc(
@@ -27732,7 +27738,7 @@ mod media_unit_tests {
                 &media_args(&["/out.pdf", "--json=2", "--json-key=qpdf"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let report = json::parse(result.stdout.as_bytes(), json::Limits::default()).unwrap();
@@ -27779,12 +27785,12 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            let fs = MemoryVfs::new();
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             for flags in [vec![], vec!["-raw"]] {
                 let mut args = media_args(&flags);
                 args.extend(media_args(&["/in.pdf", "-"]));
-                let result = cmd_media_doc("pdftotext", &args, "", "/", &fs);
+                let result = cmd_media_doc("pdftotext", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 let separator = if !flags.is_empty() || matrix == "1 0 0 1" {
                     "\n"
@@ -27826,12 +27832,12 @@ mod media_unit_tests {
                 ],
                 "",
             );
-            let fs = MemoryVfs::new();
-            fs.write_file("/in.pdf", pdf.as_bytes()).unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", pdf.as_bytes(), &Default::default())).unwrap();
             for mode in [vec![], vec!["-raw"], vec!["-layout"]] {
                 let mut args = media_args(&mode);
                 args.extend(media_args(&["-nodiag", "/in.pdf", "-"]));
-                let result = cmd_media_doc("pdftotext", &args, "", "/", &fs);
+                let result = cmd_media_doc("pdftotext", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 assert_eq!(
                     result.stdout.trim(),
@@ -27844,7 +27850,7 @@ mod media_unit_tests {
 
     #[test]
     fn pdftotext_formats_each_page_including_empty_pages() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let mut doc = PdfDoc::new();
         for text in ["one", "", "three"] {
             doc.pages.push(PdfPage {
@@ -27852,7 +27858,7 @@ mod media_unit_tests {
                 ..Default::default()
             });
         }
-        vfs.write_file("/in.pdf", &doc.serialize()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/in.pdf", &doc.serialize(), &Default::default())).unwrap();
         for (flags, expected) in [
             (vec![], "one\n\n\x0c\x0cthree\n\n\x0c"),
             (
@@ -27865,7 +27871,7 @@ mod media_unit_tests {
         ] {
             let mut args = media_args(&flags);
             args.extend(media_args(&["/in.pdf", "-"]));
-            let result = cmd_media_doc("pdftotext", &args, "", "/", &vfs);
+            let result = cmd_media_doc("pdftotext", &args, "", "/", &vfs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{flags:?}");
             assert_eq!(result.stdout, expected, "{flags:?}");
         }
@@ -27873,23 +27879,23 @@ mod media_unit_tests {
 
     #[test]
     fn wkhtmltopdf_batch_inherits_options_and_stops_after_first_error() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/my doc", b"<p>one</p>").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/my doc", b"<p>one</p>", &Default::default())).unwrap();
         let run = |jobs| {
             cmd_media_doc(
                 "wkhtmltopdf",
                 &media_args(&["--read-args-from-stdin", "--title", "Batch"]),
                 jobs,
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         let result = run("'/my doc' /first.pdf\n/my\\ doc /missing/out\n'/my doc' /later.pdf\n");
         assert_eq!(result.exit_code, 1);
         assert!(result.stderr.contains("realpath '/missing'"));
-        let first = fs.read_file("/first.pdf").unwrap();
+        let first = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/first.pdf", &Default::default())).unwrap();
         assert_eq!(pdf_reader::read(&first, "").unwrap().0.title, "Batch");
-        assert!(!fs.exists("/later.pdf"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/later.pdf", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         let stream = run("'/my doc' -\n- /bad.pdf");
         assert_eq!(stream.stdout, crate::vfs::bytes_to_stream_string(&first));
         assert!(
@@ -27902,11 +27908,11 @@ mod media_unit_tests {
 
     #[test]
     fn wkhtmltopdf_only_publishes_to_distinct_regular_files() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/source", b"<p>original</p>").unwrap();
-        fs.symlink("/source", "/alias").unwrap();
-        fs.hard_link("/source", "/hard").unwrap();
-        let run = |src, dst| cmd_media_doc("wkhtmltopdf", &media_args(&[src, dst]), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source", b"<p>original</p>", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"/source", b"/alias", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::link_fuse_path(&fs, b"/source", b"/hard", false, &Default::default())).unwrap();
+        let run = |src, dst| cmd_media_doc("wkhtmltopdf", &media_args(&[src, dst]), "", "/", &fs, &crate::ExecutionBudget::default());
         for (src, dst) in [
             ("/source", "/alias"),
             ("/alias", "/source"),
@@ -27917,26 +27923,30 @@ mod media_unit_tests {
             ("/source", "/missing/output"),
         ] {
             assert_eq!(run(src, dst).exit_code, 1, "{src} -> {dst}");
-            assert_eq!(fs.read_file("/source").unwrap(), b"<p>original</p>");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source", &Default::default())).unwrap(), b"<p>original</p>");
         }
-        assert!(!fs.exists("/missing"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/missing", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
         assert_eq!(run("/source", "/new").exit_code, 0);
-        assert_eq!(fs.stat("/new").unwrap().mode & 0o777, 0o666);
-        let version = fs.generation();
-        fs.write_file("/new", b"another writer").unwrap();
+        assert_eq!(fuse_io::stat_fuse_path(&fs, b"/new", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).map(|s| s.metadata).unwrap().mode & 0o777, 0o666);
+        let mut target = fuse_io::resolve_fuse_publication_target(&fs, b"/new", &Default::default()).unwrap();
+        let expected = target.entry.as_ref().unwrap().stat.revision.clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/new", b"another writer", &Default::default())).unwrap();
         assert!(
-            fs.publish_file("/new", b"stale output", &[], version)
+            fuse_io::run_fuse_future(crate::vfs::fuse::FuseFileSystem::publish(&fs, target.parent, &target.name,
+                Box::new(crate::commands::FuseBytesSource::new(b"stale output")),
+                &crate::vfs::fuse::FusePublicationOptions { expected, ..Default::default() }))
                 .is_err()
         );
-        assert_eq!(fs.read_file("/new").unwrap(), b"another writer");
-        fs.chmod("/new", 0o600).unwrap();
+        target.forget().unwrap();
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/new", &Default::default())).unwrap(), b"another writer");
+        fuse_io::run_fuse_future(fuse_io::setattr_fuse_path(&fs, b"/new", &crate::vfs::fuse::FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         assert_eq!(run("/source", "/new").exit_code, 0);
-        assert_eq!(fs.stat("/new").unwrap().mode & 0o777, 0o600);
+        assert_eq!(fuse_io::stat_fuse_path(&fs, b"/new", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).map(|s| s.metadata).unwrap().mode & 0o777, 0o600);
     }
 
     #[test]
     fn soffice_writes_production_word_and_spreadsheet_packages() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (input, bytes, ext, expected) in [
             (
                 "d.rtf",
@@ -27951,16 +27961,16 @@ mod media_unit_tests {
                 "b59606bbb899b791d2d972a178b5a22eca65de13338b52a78861746c52b3e61e",
             ),
         ] {
-            fs.write_file(&format!("/{input}"), bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{input}")), bytes, &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "soffice",
                 &media_args(&["--convert-to", ext, input]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let output = fs.read_file(&format!("/d.{ext}")).unwrap();
+            let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/d.{ext}")), &Default::default())).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&output)
                     .iter()
@@ -27982,7 +27992,7 @@ mod media_unit_tests {
             ("</w:r></w:p><w:p><w:r>", 20.),
         ] {
             for bottom in [false, true] {
-                let fs = MemoryVfs::new();
+                let fs = MemoryVfs::new().fuse();
                 let prefix =
                     "<w:p><w:r><w:t>Filler</w:t></w:r></w:p>".repeat(if bottom { 32 } else { 0 });
                 let xml = format!(
@@ -27992,16 +28002,16 @@ mod media_unit_tests {
                     "word/document.xml",
                     xml.as_bytes(),
                 )]);
-                fs.write_file("/doc.docx", &input).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let bytes = fs.read_file("/doc.pdf").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
                 let mut source = pdf_reader::PageSource::open(&bytes, "", false).unwrap();
                 let second_page = bottom && spacing > 0.;
                 assert_eq!(
@@ -28033,7 +28043,7 @@ mod media_unit_tests {
                     first.bounds,
                     second.bounds
                 );
-                assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
             }
         }
     }
@@ -28048,7 +28058,7 @@ mod media_unit_tests {
             ("", 0),
         ] {
             for bottom in [false, true] {
-                let fs = MemoryVfs::new();
+                let fs = MemoryVfs::new().fuse();
                 let prefix =
                     "<w:p><w:r><w:t>Filler</w:t></w:r></w:p>".repeat(if bottom { 32 } else { 0 });
                 let xml = format!(
@@ -28060,16 +28070,16 @@ mod media_unit_tests {
                     "word/document.xml",
                     xml.as_bytes(),
                 )]);
-                fs.write_file("/doc.docx", &input).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let bytes = fs.read_file("/doc.pdf").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
                 let mut source = pdf_reader::PageSource::open(&bytes, "", false).unwrap();
                 let page = if bottom && lines > 0 { 2 } else { 1 };
                 assert_eq!(source.len(), page, "{separator}, bottom={bottom}");
@@ -28088,24 +28098,24 @@ mod media_unit_tests {
                     720. - f64::from(lines) * 15.
                 };
                 // Text bounds include the font descent; compare against the no-break baseline.
-                let control_fs = MemoryVfs::new();
-                control_fs.write_file("/control.docx", &crate::commands::structured::write_zip_stored(&[("word/document.xml", br#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>FIRST LINE</w:t></w:r></w:p></w:body></w:document>"#)])).unwrap();
+                let control_fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&control_fs, b"/control.docx", &crate::commands::structured::write_zip_stored(&[("word/document.xml", br#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>FIRST LINE</w:t></w:r></w:p></w:body></w:document>"#)]), &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/control.docx"]),
                     "",
                     "/",
-                    &control_fs,
+                    &control_fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let control = control_fs.read_file("/control.pdf").unwrap();
+                let control = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&control_fs, b"/control.pdf", &Default::default())).unwrap();
                 let mut control = pdf_reader::PageSource::open(&control, "", false).unwrap();
                 let control = control.text_lines(1, None, false).unwrap();
                 assert!(
                     (first.bounds[1] - control[0].bounds[1] - (y - 720.)).abs() < 0.001,
                     "{separator}, bottom={bottom}"
                 );
-                assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
             }
         }
     }
@@ -28120,7 +28130,7 @@ mod media_unit_tests {
             ("", 0),
         ] {
             for bottom in [false, true] {
-                let fs = MemoryVfs::new();
+                let fs = MemoryVfs::new().fuse();
                 let prefix =
                     "<w:p><w:r><w:t>Filler</w:t></w:r></w:p>".repeat(if bottom { 32 } else { 0 });
                 let xml = format!(
@@ -28132,16 +28142,16 @@ mod media_unit_tests {
                     "word/document.xml",
                     xml.as_bytes(),
                 )]);
-                fs.write_file("/doc.docx", &input).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let bytes = fs.read_file("/doc.pdf").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
                 let mut source = pdf_reader::PageSource::open(&bytes, "", false).unwrap();
                 let page = if bottom { 2 } else { 1 };
                 assert_eq!(source.len(), page, "{separator}, bottom={bottom}");
@@ -28160,24 +28170,24 @@ mod media_unit_tests {
                     700. - f64::from(lines) * 15.
                 };
                 // Text bounds include the font descent; compare against the no-break baseline.
-                let control_fs = MemoryVfs::new();
-                control_fs.write_file("/control.docx", &crate::commands::structured::write_zip_stored(&[("word/document.xml", br#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>FIRST LINE</w:t></w:r></w:p></w:body></w:document>"#)])).unwrap();
+                let control_fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&control_fs, b"/control.docx", &crate::commands::structured::write_zip_stored(&[("word/document.xml", br#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>FIRST LINE</w:t></w:r></w:p></w:body></w:document>"#)]), &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/control.docx"]),
                     "",
                     "/",
-                    &control_fs,
+                    &control_fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let control = control_fs.read_file("/control.pdf").unwrap();
+                let control = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&control_fs, b"/control.pdf", &Default::default())).unwrap();
                 let mut control = pdf_reader::PageSource::open(&control, "", false).unwrap();
                 let control = control.text_lines(1, None, false).unwrap();
                 assert!(
                     (first.bounds[1] - control[0].bounds[1] - (y - 720.)).abs() < 0.001,
                     "{separator}, bottom={bottom}"
                 );
-                assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
             }
         }
     }
@@ -28193,7 +28203,7 @@ mod media_unit_tests {
         .flat_map(|size| {
             ["break", "before", "inline", "none", "0", "false", "off"].map(move |kind| (size, kind))
         }) {
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             let red = png_pixels::Raster {
                 quantum: None,
                 resolution: Default::default(),
@@ -28243,25 +28253,25 @@ mod media_unit_tests {
             );
             let entries=vec![("word/document.xml",xml.as_bytes()),("word/_rels/document.xml.rels",br#"<Relationships><Relationship Id="red" Target="media/red.png"/><Relationship Id="blue" Target="media/blue.png"/></Relationships>"#.as_slice()),("word/media/red.png",red.as_slice()),("word/media/blue.png",blue.as_slice())];
             let input = crate::commands::structured::write_zip_stored(&entries);
-            fs.write_file("/doc.docx", &input).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
             let alias = cmd_media_doc(
                 "libreoffice",
                 &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(alias.exit_code, 0, "{}", alias.stderr);
-            let alias_bytes = fs.read_file("/doc.pdf").unwrap();
+            let alias_bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "soffice",
                 &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/doc.pdf").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
             assert_eq!(bytes, alias_bytes);
             let doc = pdf_reader::read(&bytes, "").expect("real DOCX PDF").0;
             let split = matches!(kind, "break" | "before" | "inline");
@@ -28276,12 +28286,12 @@ mod media_unit_tests {
                 &media_args(&["-r", "72", "-png", "/doc.pdf", "/page"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             for page in 1..=doc.pages.len() {
                 let raster = png_pixels::Raster::decode(
-                    &fs.read_file(&format!("/page-{page}.png")).unwrap(),
+                    &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/page-{page}.png")), &Default::default())).unwrap(),
                     4 << 20,
                 )
                 .unwrap();
@@ -28307,19 +28317,19 @@ mod media_unit_tests {
             let limited = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
                 max_total_bytes: input.len() + 3,
                 ..Default::default()
-            }).unwrap();
-            limited.write_file("/doc.docx", &input).unwrap();
-            limited.write_file("/doc.pdf", b"old").unwrap();
+            }).unwrap().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&limited, b"/doc.docx", &input, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&limited, b"/doc.pdf", b"old", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "soffice",
                 &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                 "",
                 "/",
-                &limited,
+                &limited, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 1);
             assert!(result.stderr.contains("cannot write PDF"));
-            assert_eq!(limited.read_file("/doc.pdf").unwrap(), b"old");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&limited, b"/doc.pdf", &Default::default())).unwrap(), b"old");
             let missing = crate::commands::structured::write_zip_stored(
                 &entries
                     .iter()
@@ -28327,18 +28337,18 @@ mod media_unit_tests {
                     .filter(|(name, _)| *name != "word/media/blue.png")
                     .collect::<Vec<_>>(),
             );
-            fs.write_file("/doc.docx", &missing).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &missing, &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "soffice",
                 &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 1);
-            assert_eq!(fs.read_file("/doc.pdf").unwrap(), bytes);
-            fs.write_file("/doc.docx", &input).unwrap();
-            assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap(), bytes);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
             for broken in [b"bad image".as_slice(), b"\xff\xd8\xff\xd9"] {
                 let input = crate::commands::structured::write_zip_stored(
                     &entries
@@ -28355,16 +28365,16 @@ mod media_unit_tests {
                         })
                         .collect::<Vec<_>>(),
                 );
-                fs.write_file("/doc.docx", &input).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 1);
-                assert_eq!(fs.read_file("/doc.pdf").unwrap(), bytes);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap(), bytes);
             }
         }
     }
@@ -28411,16 +28421,16 @@ mod media_unit_tests {
                 crate::commands::structured::write_zip_stored(&entries)
             };
             let input = package(&body);
-            let fs = MemoryVfs::new();
-            fs.write_file("/doc.docx", &input).unwrap();
-            fs.write_file("/doc.pdf", b"old").unwrap();
-            let original_entries = fs.read_dir("/").unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.pdf", b"old", &Default::default())).unwrap();
+            let original_entries = fuse_io::read_fuse_directory(&fs, b"/", &Default::default()).map(|entries| entries.into_iter().map(|entry| entry.name).collect::<Vec<_>>()).unwrap();
             let result = cmd_media_doc(
                 "soffice",
                 &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             let valid = matches!(picture, "png" | "jpeg");
             assert_eq!(
@@ -28429,33 +28439,33 @@ mod media_unit_tests {
                 "{picture}: {}",
                 result.stderr
             );
-            let output = fs.read_file("/doc.pdf").unwrap();
-            assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
-            assert_eq!(fs.read_dir("/").unwrap(), original_entries);
+            let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
+            assert_eq!(fuse_io::read_fuse_directory(&fs, b"/", &Default::default()).map(|entries| entries.into_iter().map(|entry| entry.name).collect::<Vec<_>>()).unwrap(), original_entries);
             if valid {
                 // The accepted table baseline is the existing ordered paragraph renderer.
-                fs.write_file("/doc.docx", &package(&format!("{paragraph}{next}")))
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &package(&format!("{paragraph}{next}")), &Default::default()))
                     .unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                assert_eq!(output, fs.read_file("/doc.pdf").unwrap());
-                fs.write_file("/doc.docx", &input).unwrap();
+                assert_eq!(output, fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap());
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "pdftoppm",
                     &media_args(&["-r", "72", "-png", "/doc.pdf", "/page"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 let raster =
-                    png_pixels::Raster::decode(&fs.read_file("/page-1.png").unwrap(), 4 << 20)
+                    png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page-1.png", &Default::default())).unwrap(), 4 << 20)
                         .unwrap();
                 let red = raster
                     .pixels
@@ -28466,7 +28476,7 @@ mod media_unit_tests {
             } else {
                 assert_eq!(output, b"old");
             }
-            assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
         }
     }
 
@@ -28513,17 +28523,17 @@ mod media_unit_tests {
                     ("word/_rels/document.xml.rels", br#"<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>"#),
                     ("word/media/image.png", &png),
                 ]);
-                let fs = MemoryVfs::new();
-                fs.write_file("/doc.docx", &input).unwrap();
-                fs.write_file("/doc.pdf", b"old").unwrap();
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.pdf", b"old", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     command,
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
-                let bytes = fs.read_file("/doc.pdf").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
                 if let Some((width, height)) = expected {
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
                     let doc = pdf_reader::read(&bytes, "").unwrap().0;
@@ -28535,10 +28545,10 @@ mod media_unit_tests {
                         &media_args(&["/doc.pdf", "output", "/expanded.pdf", "uncompress"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(expanded.exit_code, 0, "{}", expanded.stderr);
-                    let content = fs.read_file("/expanded.pdf").unwrap();
+                    let content = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/expanded.pdf", &Default::default())).unwrap();
                     let matrix = format!("{width} 0 0 {height} 54 ");
                     assert_eq!(
                         String::from_utf8_lossy(&content).matches(&matrix).count(),
@@ -28549,7 +28559,7 @@ mod media_unit_tests {
                     assert_eq!(result.exit_code, 1, "{command}: {extent}");
                     assert_eq!(bytes, b"old");
                 }
-                assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
             }
         }
     }
@@ -28571,17 +28581,17 @@ mod media_unit_tests {
                     "word/document.xml",
                     xml.as_bytes(),
                 )]);
-                let fs = MemoryVfs::new();
-                fs.write_file("/doc.docx", &input).unwrap();
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let bytes = fs.read_file("/doc.pdf").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
                 let doc = pdf_reader::read(&bytes, "").unwrap().0;
                 assert_eq!(doc.pages.len(), pages);
             }
@@ -28595,7 +28605,7 @@ mod media_unit_tests {
                 "0", "-1", "NaN", "Infinity", "288001", "bad", "", "0x100", "1.5",
             ] {
                 for dimension in ["w", "h"] {
-                    let fs = MemoryVfs::new();
+                    let fs = MemoryVfs::new().fuse();
                     let xml = format!(
                         r#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>text</w:t></w:r></w:p><w:sectPr><w:pgSz w:{dimension}="{invalid}"/></w:sectPr></w:body></w:document>"#
                     );
@@ -28603,18 +28613,18 @@ mod media_unit_tests {
                         "word/document.xml",
                         xml.as_bytes(),
                     )]);
-                    fs.write_file("/doc.docx", &input).unwrap();
-                    fs.write_file("/doc.pdf", b"old").unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.docx", &input, &Default::default())).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/doc.pdf", b"old", &Default::default())).unwrap();
                     let result = cmd_media_doc(
                         command,
                         &media_args(&["--convert-to", "pdf", "/doc.docx"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(result.exit_code, 1, "{command}: {dimension}={invalid}");
-                    assert_eq!(fs.read_file("/doc.pdf").unwrap(), b"old");
-                    assert_eq!(fs.read_file("/doc.docx").unwrap(), input);
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap(), b"old");
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.docx", &Default::default())).unwrap(), input);
                 }
             }
         }
@@ -28623,7 +28633,7 @@ mod media_unit_tests {
     #[test]
     fn soffice_preserves_pptx_image_pages() {
         for format in ["png", "jpeg"] {
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             let blue = png_pixels::Raster {
                 quantum: None,
                 resolution: Default::default(),
@@ -28652,18 +28662,18 @@ mod media_unit_tests {
                 ("ppt/media/blue",blue.as_slice()),("ppt/media/red",red.as_slice()),
             ];
             let input = crate::commands::structured::write_zip_stored(&entries);
-            fs.write_file("/deck.pptx", &input).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/deck.pptx", &input, &Default::default())).unwrap();
             for command in ["soffice", "libreoffice"] {
                 let result = cmd_media_doc(
                     command,
                     &media_args(&["--convert-to", "pdf", "/deck.pptx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                assert_eq!(fs.read_file("/deck.pptx").unwrap(), input);
-                let bytes = fs.read_file("/deck.pdf").unwrap();
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pptx", &Default::default())).unwrap(), input);
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pdf", &Default::default())).unwrap();
                 let doc = pdf_reader::read(&bytes, "")
                     .expect("standards-compliant PDF")
                     .0;
@@ -28677,12 +28687,12 @@ mod media_unit_tests {
                 &media_args(&["-r", "72", "-png", "/deck.pdf", "/page"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             for (page, channel) in [(1, 2), (2, 0)] {
                 let raster = png_pixels::Raster::decode(
-                    &fs.read_file(&format!("/page-{page}.png")).unwrap(),
+                    &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/page-{page}.png")), &Default::default())).unwrap(),
                     4 << 20,
                 )
                 .unwrap();
@@ -28690,7 +28700,7 @@ mod media_unit_tests {
                 assert!(raster.pixels[80 * 720 + 100][channel] >= 250);
                 assert_eq!(raster.pixels[20 * 720 + 100], [255, 255, 255, 255]);
             }
-            let previous = fs.read_file("/deck.pdf").unwrap();
+            let previous = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pdf", &Default::default())).unwrap();
             for missing in [
                 "ppt/media/blue",
                 "ppt/slides/slide2.xml",
@@ -28703,16 +28713,16 @@ mod media_unit_tests {
                         .filter(|(name, _)| *name != missing)
                         .collect::<Vec<_>>(),
                 );
-                fs.write_file("/deck.pptx", &broken).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/deck.pptx", &broken, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/deck.pptx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 1);
-                assert_eq!(fs.read_file("/deck.pdf").unwrap(), previous);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pdf", &Default::default())).unwrap(), previous);
             }
             if format == "jpeg" {
                 let mut without_tables = red[..2].to_vec();
@@ -28742,18 +28752,18 @@ mod media_unit_tests {
                         })
                         .collect::<Vec<_>>(),
                 );
-                fs.write_file("/deck.pptx", &broken).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/deck.pptx", &broken, &Default::default())).unwrap();
                 for command in ["soffice", "libreoffice"] {
                     let result = cmd_media_doc(
                         command,
                         &media_args(&["--convert-to", "pdf", "/deck.pptx"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(result.exit_code, 1, "{}", result.stderr);
-                    assert_eq!(fs.read_file("/deck.pdf").unwrap(), previous);
-                    assert_eq!(fs.read_file("/deck.pptx").unwrap(), broken);
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pdf", &Default::default())).unwrap(), previous);
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pptx", &Default::default())).unwrap(), broken);
                 }
             }
             for (name, data) in [
@@ -28766,33 +28776,33 @@ mod media_unit_tests {
                         .map(|&(key, value)| (key, if key == name { data } else { value }))
                         .collect::<Vec<_>>(),
                 );
-                fs.write_file("/deck.pptx", &broken).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/deck.pptx", &broken, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "soffice",
                     &media_args(&["--convert-to", "pdf", "/deck.pptx"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 1);
-                assert_eq!(fs.read_file("/deck.pdf").unwrap(), previous);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/deck.pdf", &Default::default())).unwrap(), previous);
             }
         }
     }
 
     #[test]
     fn soffice_writes_standard_pdf_objects_for_html() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/page.html", b"<p>alpha</p>").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.html", b"<p>alpha</p>", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "soffice",
             &media_args(&["--convert-to", "pdf", "page.html"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/page.pdf").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/page.pdf", &Default::default())).unwrap();
         assert_eq!(
             crate::commands::archive::sha256_bytes(&bytes)
                 .iter()
@@ -28804,16 +28814,16 @@ mod media_unit_tests {
 
     #[test]
     fn wkhtmltopdf_paragraphs_produce_readable_pdf_objects() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let result = cmd_media_doc(
             "wkhtmltopdf",
             &media_args(&["--page-size", "Letter", "-", "/doc.pdf"]),
             "<title>Budget</title><p>alpha (one)</p><p>bêta</p>",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0);
-        let bytes = fs.read_file("/doc.pdf").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/doc.pdf", &Default::default())).unwrap();
         let doc = pdf_reader::read(&bytes, "")
             .expect("standard PDF page tree and xref")
             .0;
@@ -28824,12 +28834,9 @@ mod media_unit_tests {
 
     #[test]
     fn unit_media_wkhtmltopdf_pdfinfo_pdftotext_and_identify() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/docs").unwrap();
-        vfs.write_file(
-            "/docs/page.html",
-            b"<html><head><title>SpecDoc</title></head><body><h1>Hello PDF World</h1></body></html>",
-        )
+        let vfs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/docs", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/docs/page.html", b"<html><head><title>SpecDoc</title></head><body><h1>Hello PDF World</h1></body></html>", &Default::default()))
         .unwrap();
 
         let wk = cmd_media_doc(
@@ -28837,7 +28844,7 @@ mod media_unit_tests {
             &media_args(&["/docs/page.html", "/docs/out.pdf"]),
             "",
             "/docs",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(wk.exit_code, 0, "stderr: {}", wk.stderr);
 
@@ -28846,7 +28853,7 @@ mod media_unit_tests {
             &media_args(&["/docs/out.pdf"]),
             "",
             "/docs",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(info.exit_code, 0);
         assert!(info.stdout.contains("Pages:"));
@@ -28856,7 +28863,7 @@ mod media_unit_tests {
             &media_args(&["/docs/out.pdf", "-"]),
             "",
             "/docs",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(txt.exit_code, 0);
         assert!(txt.stdout.contains("Hello PDF World"));
@@ -28878,22 +28885,22 @@ mod media_unit_tests {
             ]),
             "",
             "/docs",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(ppm_png.exit_code, 0);
-        assert!(vfs.exists("/docs/single_gray.png"));
+        assert!(fuse_io::stat_fuse_path(&vfs, b"/docs/single_gray.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn unit_media_exiftool_sips_and_diffpdf() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/img").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/img", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         let mk = cmd_media_doc(
             "magick",
             &media_args(&["-size", "32x24", "xc:blue", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(mk.exit_code, 0);
         let ex = cmd_media_doc(
@@ -28901,7 +28908,7 @@ mod media_unit_tests {
             &media_args(&["-Artist=RustBot", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(ex.exit_code, 0);
         let ex_read = cmd_media_doc(
@@ -28909,7 +28916,7 @@ mod media_unit_tests {
             &media_args(&["-s3", "-Artist", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(ex_read.stdout.trim(), "RustBot");
 
@@ -28918,7 +28925,7 @@ mod media_unit_tests {
             &media_args(&["-g", "pixelWidth", "-g", "pixelHeight", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(sips_get.exit_code, 0);
         assert_eq!(
@@ -28931,7 +28938,7 @@ mod media_unit_tests {
             &media_args(&["-g", "pixelWidth", "-z", "16", "16", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(sips_err6.exit_code, 6);
         assert_eq!(
@@ -28944,7 +28951,7 @@ mod media_unit_tests {
             &media_args(&["-f", "diagonal", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(sips_flip_err.exit_code, 1);
         assert_eq!(
@@ -28957,7 +28964,7 @@ mod media_unit_tests {
             &media_args(&["-s", "format", "ico", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(sips_bad_fmt.exit_code, 1);
         assert_eq!(sips_bad_fmt.stderr, "Error:Unsupported format: ico\n");
@@ -28967,18 +28974,18 @@ mod media_unit_tests {
             &media_args(&["--bogus", "/img/a.png"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(sips_unknown.exit_code, 1);
         assert_eq!(sips_unknown.stderr, "sips: unknown option: --bogus\n");
 
-        vfs.write_file("/img/notpdf.txt", b"hello").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/img/notpdf.txt", b"hello", &Default::default())).unwrap();
         let dp_err = cmd_media_doc(
             "diffpdf",
             &media_args(&["/img/notpdf.txt", "/img/notpdf.txt"]),
             "",
             "/img",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(dp_err.exit_code, 2);
         assert_eq!(
@@ -28989,14 +28996,14 @@ mod media_unit_tests {
 
     #[test]
     fn unit_media_ffmpeg_ffprobe_soffice_svgo_sox_qrencode_diagnostics() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/dir").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work/dir", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
 
-        let ff_empty = cmd_media_doc("ffmpeg", &[], "", "/work", &vfs);
+        let ff_empty = cmd_media_doc("ffmpeg", &[], "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(ff_empty.exit_code, 1);
         assert!(ff_empty.stderr.contains("usage: ffmpeg"));
 
-        let ff_no_in = cmd_media_doc("ffmpeg", &media_args(&["/work/out.mp4"]), "", "/work", &vfs);
+        let ff_no_in = cmd_media_doc("ffmpeg", &media_args(&["/work/out.mp4"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(ff_no_in.exit_code, 1);
         assert_eq!(
             ff_no_in.stderr,
@@ -29008,7 +29015,7 @@ mod media_unit_tests {
             &media_args(&["-i", "/work/in.mp4"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(ff_no_out.exit_code, 1);
         assert_eq!(ff_no_out.stderr, "ffmpeg: must specify an output file\n");
@@ -29018,7 +29025,7 @@ mod media_unit_tests {
             &media_args(&["-i", "missing.mp4", "out.mp4"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(ff_missing.exit_code, 254);
         assert_eq!(
@@ -29026,7 +29033,7 @@ mod media_unit_tests {
             "ffmpeg: ENOENT: no such file or directory, readFile '/work/missing.mp4'\n"
         );
 
-        let fp_empty = cmd_media_doc("ffprobe", &[], "", "/work", &vfs);
+        let fp_empty = cmd_media_doc("ffprobe", &[], "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(fp_empty.exit_code, 1);
         assert_eq!(
             fp_empty.stderr,
@@ -29038,7 +29045,7 @@ mod media_unit_tests {
             &media_args(&["-bogus", "a.mp4"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(fp_unknown.exit_code, 1);
         assert_eq!(fp_unknown.stderr, "ffprobe: Unknown option -bogus\n");
@@ -29048,12 +29055,12 @@ mod media_unit_tests {
             &media_args(&["-of", "invalid", "a.mp4"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(fp_writer.exit_code, 1);
         assert_eq!(fp_writer.stderr, "ffprobe: Unknown output format invalid\n");
 
-        let fp_missing = cmd_media_doc("ffprobe", &media_args(&["missing.mp4"]), "", "/work", &vfs);
+        let fp_missing = cmd_media_doc("ffprobe", &media_args(&["missing.mp4"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(fp_missing.exit_code, 1);
         assert_eq!(
             fp_missing.stderr,
@@ -29065,7 +29072,7 @@ mod media_unit_tests {
             &media_args(&["--headless", "--convert-to", "pdf", "missing.docx"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(soffice_err.exit_code, 1);
         assert_eq!(
@@ -29073,14 +29080,14 @@ mod media_unit_tests {
             "Error: source file could not be loaded: missing.docx\n"
         );
 
-        let svgo_err = cmd_media_doc("svgo", &media_args(&["missing.svg"]), "", "/work", &vfs);
+        let svgo_err = cmd_media_doc("svgo", &media_args(&["missing.svg"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(svgo_err.exit_code, 1);
         assert_eq!(
             svgo_err.stderr,
             "svgo: ENOENT: no such file or directory, readFile '/work/missing.svg'\n"
         );
 
-        let soxi_err = cmd_media_doc("soxi", &media_args(&["missing.wav"]), "", "/work", &vfs);
+        let soxi_err = cmd_media_doc("soxi", &media_args(&["missing.wav"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(soxi_err.exit_code, 1);
         assert_eq!(
             soxi_err.stderr,
@@ -29092,7 +29099,7 @@ mod media_unit_tests {
             &media_args(&["-r", "missing.txt", "-o", "-"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(qr_err.exit_code, 1);
         assert_eq!(qr_err.stderr, "Cannot read input file missing.txt.\n");
@@ -29102,7 +29109,7 @@ mod media_unit_tests {
             &media_args(&["only_one.html"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(wk_err.exit_code, 1);
         assert_eq!(
@@ -29110,7 +29117,7 @@ mod media_unit_tests {
             "wkhtmltopdf: MISSING_OBJECT: Expected at least one input object and exactly one output\n"
         );
 
-        let qpdf_err = cmd_media_doc("qpdf", &media_args(&["--check"]), "", "/work", &vfs);
+        let qpdf_err = cmd_media_doc("qpdf", &media_args(&["--check"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(qpdf_err.exit_code, 2);
         assert_eq!(qpdf_err.stderr, "qpdf: an input file is required\n");
 
@@ -29119,7 +29126,7 @@ mod media_unit_tests {
             &media_args(&["-f", "webp"]),
             "<svg width=\"10\" height=\"10\"/>",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(rsvg_err.exit_code, 1);
         assert_eq!(rsvg_err.stderr, "rsvg-convert: unsupported format webp\n");
@@ -29127,18 +29134,18 @@ mod media_unit_tests {
 
     #[test]
     fn unit_pdftk_pdftoppm_pdftocairo_pdftotext_pdftohtml_magick_and_exiftool_diagnostics() {
-        let vfs = MemoryVfs::new();
-        let _ = vfs.mkdir_all("/work");
-        let _ = vfs.write_file("/work/bad.pdf", b"not a pdf");
+        let vfs = MemoryVfs::new().fuse();
+        let _ = fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ());
+        let _ = fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/work/bad.pdf", b"not a pdf", &Default::default()));
 
-        let pdftk_help = cmd_media_doc("pdftk", &media_args(&["--help"]), "", "/work", &vfs);
+        let pdftk_help = cmd_media_doc("pdftk", &media_args(&["--help"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(pdftk_help.exit_code, 0);
         assert_eq!(
             pdftk_help.stdout,
             "Usage: pdftk <input PDF files | [handle]=filename ...> [<operation> <operation arguments>] [output <output filename>] [flatten]\n"
         );
 
-        let pdftk_ver = cmd_media_doc("pdftk", &media_args(&["--version"]), "", "/work", &vfs);
+        let pdftk_ver = cmd_media_doc("pdftk", &media_args(&["--version"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(pdftk_ver.exit_code, 0);
         assert_eq!(
             pdftk_ver.stdout,
@@ -29150,7 +29157,7 @@ mod media_unit_tests {
             &media_args(&["missing.pdf", "cat", "output", "out.pdf"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(pdftk_missing.exit_code, 1);
         assert_eq!(
@@ -29163,7 +29170,7 @@ mod media_unit_tests {
             &media_args(&["bad.pdf", "cat", "output", "out.pdf"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(pdftk_bad.exit_code, 1);
         assert_eq!(
@@ -29176,7 +29183,7 @@ mod media_unit_tests {
             &media_args(&["bad.pdf", "-"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(pdftotext_bad.exit_code, 1);
         assert_eq!(
@@ -29189,7 +29196,7 @@ mod media_unit_tests {
             &media_args(&["-stdout", "bad.pdf"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(pdftohtml_bad.exit_code, 1);
         assert_eq!(
@@ -29197,7 +29204,7 @@ mod media_unit_tests {
             "PDF Error: Invalid PDF header: missing %PDF- signature\n"
         );
 
-        let ppm_ver = cmd_media_doc("pdftoppm", &media_args(&["-v"]), "", "/work", &vfs);
+        let ppm_ver = cmd_media_doc("pdftoppm", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(ppm_ver.exit_code, 0);
         assert_eq!(ppm_ver.stdout, "pdftoppm version 24.08.0\n");
 
@@ -29206,12 +29213,12 @@ mod media_unit_tests {
             &media_args(&["-bogus", "bad.pdf"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(ppm_unknown.exit_code, 99);
         assert_eq!(ppm_unknown.stderr, "Unknown option '-bogus'\n");
 
-        let ppm_missing_val = cmd_media_doc("pdftoppm", &media_args(&["-r"]), "", "/work", &vfs);
+        let ppm_missing_val = cmd_media_doc("pdftoppm", &media_args(&["-r"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(ppm_missing_val.exit_code, 99);
         assert_eq!(ppm_missing_val.stderr, "Missing value for '-r'\n");
 
@@ -29220,7 +29227,7 @@ mod media_unit_tests {
             &media_args(&["-png", "-antialias", "bogus", "bad.pdf"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(cairo_bad_aa.exit_code, 99);
         assert_eq!(
@@ -29228,7 +29235,7 @@ mod media_unit_tests {
             "Bad '-antialias' value on command line\n"
         );
 
-        let magick_help = cmd_media_doc("magick", &media_args(&["-help"]), "", "/work", &vfs);
+        let magick_help = cmd_media_doc("magick", &media_args(&["-help"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(magick_help.exit_code, 0);
         assert_eq!(
             magick_help.stdout,
@@ -29236,7 +29243,7 @@ mod media_unit_tests {
         );
 
         let magick_no_img =
-            cmd_media_doc("magick", &media_args(&["only_out.png"]), "", "/work", &vfs);
+            cmd_media_doc("magick", &media_args(&["only_out.png"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(magick_no_img.exit_code, 1);
         assert_eq!(
             magick_no_img.stderr,
@@ -29248,7 +29255,7 @@ mod media_unit_tests {
             &media_args(&["-if", "$ImageWidth > 10", "a.png"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(exif_if.exit_code, 1);
         assert_eq!(
@@ -29261,7 +29268,7 @@ mod media_unit_tests {
             &media_args(&["-X", "-T", "a.png"]),
             "",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(exif_conflict.exit_code, 1);
         assert_eq!(
@@ -29269,34 +29276,34 @@ mod media_unit_tests {
             "Error: Conflicting ExifTool output modes\n"
         );
 
-        let unite_ver = cmd_media_doc("pdfunite", &media_args(&["-v"]), "", "/work", &vfs);
+        let unite_ver = cmd_media_doc("pdfunite", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(unite_ver.exit_code, 0);
         assert_eq!(unite_ver.stderr, "pdfunite version 24.08.0\n");
 
-        let sep_ver = cmd_media_doc("pdfseparate", &media_args(&["-v"]), "", "/work", &vfs);
+        let sep_ver = cmd_media_doc("pdfseparate", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(sep_ver.exit_code, 0);
         assert_eq!(sep_ver.stderr, "pdfseparate version 24.08.0\n");
 
-        let detach_ver = cmd_media_doc("pdfdetach", &media_args(&["-v"]), "", "/work", &vfs);
+        let detach_ver = cmd_media_doc("pdfdetach", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(detach_ver.exit_code, 0);
         assert_eq!(detach_ver.stdout, "pdfdetach version 24.08.0\n");
 
-        let info_ver = cmd_media_doc("pdfinfo", &media_args(&["-v"]), "", "/work", &vfs);
+        let info_ver = cmd_media_doc("pdfinfo", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(info_ver.exit_code, 0);
         assert_eq!(
             info_ver.stdout,
             "pdfinfo version 26.09.90 (@poe-code/pdf-ast)\n"
         );
 
-        let fonts_ver = cmd_media_doc("pdffonts", &media_args(&["-v"]), "", "/work", &vfs);
+        let fonts_ver = cmd_media_doc("pdffonts", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(fonts_ver.exit_code, 0);
         assert_eq!(fonts_ver.stdout, "pdffonts version 24.08.0\n");
 
-        let imgs_ver = cmd_media_doc("pdfimages", &media_args(&["-v"]), "", "/work", &vfs);
+        let imgs_ver = cmd_media_doc("pdfimages", &media_args(&["-v"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(imgs_ver.exit_code, 0);
         assert_eq!(imgs_ver.stdout, "pdfimages version 24.08.0\n");
 
-        let cmp_help = cmd_media_doc("compare", &media_args(&["-help"]), "", "/work", &vfs);
+        let cmp_help = cmd_media_doc("compare", &media_args(&["-help"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(cmp_help.exit_code, 0);
         assert_eq!(
             cmp_help.stdout,
@@ -29307,8 +29314,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_matroska_crc_option_matches_reference_and_rejects_invalid_values() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         for (flag, hash) in [
             (
@@ -29322,7 +29329,7 @@ mod media_unit_tests {
             ("2", ""),
             ("false", ""),
         ] {
-            fs.write_file("/out.mkv", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.mkv", b"keep", &Default::default())).unwrap();
             let args = media_args(&[
                 "-y",
                 "-i",
@@ -29333,8 +29340,8 @@ mod media_unit_tests {
                 flag,
                 "out.mkv",
             ]);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
-            let bytes = fs.read_file("/out.mkv").unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mkv", &Default::default())).unwrap();
             if hash.is_empty() {
                 assert_eq!(
                     (result.exit_code, result.stderr.as_str()),
@@ -29350,16 +29357,16 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_rejects_unsupported_webm_stream_copy_before_writing() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         for (flags, kind, codec) in [("", "video", "h264"), ("-vn", "audio", "aac")] {
-            fs.write_file("/out.webm", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.webm", b"keep", &Default::default())).unwrap();
             let args = format!("-y -i av.mp4 -c copy {flags} out.webm")
                 .split_whitespace()
                 .map(str::to_owned)
                 .collect::<Vec<_>>();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 1);
             assert_eq!(
                 result.stderr,
@@ -29367,18 +29374,15 @@ mod media_unit_tests {
                     "ffmpeg: Cannot copy {kind} codec '{codec}' to webm; use {kind} transcoding.\n"
                 )
             );
-            assert_eq!(fs.read_file("/out.webm").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.webm", &Default::default())).unwrap(), b"keep");
         }
     }
 
 
     #[test]
     fn ffprobe_reports_subrip_cues_without_mov_gap_samples() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/captions.srt",
-            b"1\n00:00:01,250 --> 00:00:03,500\nHello\n",
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/captions.srt", b"1\n00:00:01,250 --> 00:00:03,500\nHello\n", &Default::default()))
         .unwrap();
         for show in [false, true] {
             let mut args = media_args(&[
@@ -29391,15 +29395,15 @@ mod media_unit_tests {
             if show {
                 args.insert(0, "-show_packets".into());
             }
-            let r = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let r = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stdout), (0, "1250,2250,5,2\n".into()));
         }
     }
 
     #[test]
     fn ffmpeg_explicit_mov_and_filename_select_quicktime_muxer() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"))
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/av.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         for (args, brand) in [
             (vec!["-i", "av.mp4", "named.mov"], b"qt  "),
@@ -29408,10 +29412,10 @@ mod media_unit_tests {
             (vec!["-i", "av.mp4", "-f", "qt", "explicit.mp4"], b"qt  "),
             (vec!["-i", "av.mp4", "-f", "mj2", "explicit.mj2"], b"isom"),
         ] {
-            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stderr), (0, String::new()));
             assert_eq!(
-                &fs.read_file(&format!("/{}", args.last().unwrap())).unwrap()[8..12],
+                &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", args.last().unwrap())), &Default::default())).unwrap()[8..12],
                 brand
             );
         }
@@ -29420,20 +29424,20 @@ mod media_unit_tests {
             &media_args(&["-i", "av.mp4", "named.mj2"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 1);
         assert_eq!(
             r.stderr,
             "ffmpeg: Unable to find a suitable output format for 'named.mj2' (format AST not registered)\n"
         );
-        assert!(!fs.exists("/named.mj2"));
+        assert!(!fuse_io::stat_fuse_path(&fs, b"/named.mj2", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
     #[test]
     fn ffmpeg_resamples_lavfi_without_consuming_reused_frame_buffers() {
-        let fs = MemoryVfs::new();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         for filter in ["fps=4", "fps=4,hflip"] {
             let r = run(&[
                 "-y",
@@ -29447,7 +29451,7 @@ mod media_unit_tests {
             ]);
             assert_eq!((r.exit_code, r.stderr), (0, String::new()));
             let r = run(&["-i", "v.mp4", "-f", "yuv4mpegpipe", "pipe:1"]);
-            let raw = crate::vfs::stream_string_to_bytes(&r.stdout);
+            let raw = path_bytes(&r.stdout);
             let ys: Vec<_> = raw
                 .windows(7)
                 .filter(|s| &s[..6] == b"FRAME\n")
@@ -29463,7 +29467,7 @@ mod media_unit_tests {
         for source in [include_str!("../../tests/fixtures/lrc-input.json"), include_str!("../../tests/fixtures/mov-text-decode.json"), include_str!("../../tests/fixtures/subtitle-extraction.json"), include_str!("../../tests/fixtures/vplayer.json"), include_str!("../../tests/fixtures/text-subtitles.json"), include_str!("../../tests/fixtures/mpl2-pjs.json"), include_str!("../../tests/fixtures/ass-subtitles.json"), include_str!("../../tests/fixtures/subviewer.json"), include_str!("../../tests/fixtures/aqtitle.json"), include_str!("../../tests/fixtures/microdvd.json"), include_str!("../../tests/fixtures/realtext.json"), include_str!("../../tests/fixtures/sami.json"), include_str!("../../tests/fixtures/ttml.json"), include_str!("../../tests/fixtures/jacosub.json")] {
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else { panic!("fixture object") };
             let JVal::Array(cases) = &fixture.iter().find(|(key, _)| key == "cases").unwrap().1 else { panic!("fixture cases") };
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             for case in cases {
                 let JVal::Object(fields) = case else { panic!("fixture case") };
                 if fields.iter().any(|(key, value)| key == "command" && matches!(value, JVal::Str(s) if s != "ffmpeg")) { continue; }
@@ -29473,8 +29477,8 @@ mod media_unit_tests {
                 let args: Vec<_> = args.iter().map(|a| match a { JVal::Str(s) => s.clone(), _ => panic!("arg") }).collect();
                 let input = &args[args.iter().position(|s| s == "-i").unwrap() + 1];
                 let bytes = if fields.iter().any(|(key, _)| key == "inputHex") { hex_dec(string("inputHex")) } else { string("input").as_bytes().to_vec() };
-                fs.write_file(&format!("/{input}"), &bytes).unwrap();
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{input}")), &bytes, &Default::default())).unwrap();
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else { panic!("status") };
                 assert_eq!(f64::from(result.exit_code), *code, "{}: {}", string("name"), result.stderr);
                 assert_eq!(result.stdout, string("output").replace("; Script generated by FFmpeg/Lavc61.3.100", "; Script generated by FFmpeg/Lavc61.19.100"), "{}", string("name"));
@@ -29484,10 +29488,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_ttml_selects_subtitles_and_preserves_rejected_files() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n", &Default::default()))
             .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let result = run(&[
             "-f",
             "lavfi",
@@ -29511,19 +29515,19 @@ mod media_unit_tests {
             vec!["-sn"],
             vec!["-map", "0:s", "-map", "0:s"],
         ] {
-            fs.write_file("/out.ttml", b"keep this").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.ttml", b"keep this", &Default::default())).unwrap();
             let mut args = vec!["-y", "-i", "input.srt"];
             args.extend(options);
             args.push("out.ttml");
             assert_ne!(run(&args).exit_code, 0);
-            assert_eq!(fs.read_file("/out.ttml").unwrap(), b"keep this");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.ttml", &Default::default())).unwrap(), b"keep this");
         }
-        fs.write_file("/out.srt", b"keep this").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.srt", b"keep this", &Default::default())).unwrap();
         assert_ne!(
             run(&["-y", "-i", "input.srt", "-c:s", "ttml", "out.srt"]).exit_code,
             0
         );
-        assert_eq!(fs.read_file("/out.srt").unwrap(), b"keep this");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.srt", &Default::default())).unwrap(), b"keep this");
         let result = run(&[
             "-i",
             "input.srt",
@@ -29549,13 +29553,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_sami_reports_rejected_cues_and_preserves_failed_outputs() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.smi",
-            b"<SAMI><SYNC Start=1000><P>&nbsp;<SYNC Start=3000><P>Done",
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.smi", b"<SAMI><SYNC Start=1000><P>&nbsp;<SYNC Start=3000><P>Done", &Default::default()))
         .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let result = run(&["-i", "input.smi", "-f", "srt", "-"]);
         assert_eq!(result.exit_code, 0);
         assert_eq!(
@@ -29566,29 +29567,26 @@ mod media_unit_tests {
             result.stderr,
             "ffmpeg: Error decoding subtitles: Operation not permitted\n"
         );
-        fs.write_file(
-            "/input.smi",
-            b"<SAMI><SYNC Start=1000><P>&nbsp;<SYNC Start=3000><P>&nbsp;",
-        )
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.smi", b"<SAMI><SYNC Start=1000><P>&nbsp;<SYNC Start=3000><P>&nbsp;", &Default::default()))
         .unwrap();
-        fs.write_file("/out.srt", b"keep this").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.srt", b"keep this", &Default::default())).unwrap();
         let result = run(&["-y", "-i", "input.smi", "out.srt"]);
         assert_eq!(result.exit_code, 69);
         assert_eq!(
             result.stderr,
             "ffmpeg: Error decoding subtitles: Operation not permitted\nffmpeg: Error decoding subtitles: Operation not permitted\nffmpeg: Decode error rate 1 exceeds maximum 0.6666666865348816\n"
         );
-        assert_eq!(fs.read_file("/out.srt").unwrap(), b"keep this");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.srt", &Default::default())).unwrap(), b"keep this");
     }
 
     #[test]
     fn ffmpeg_subfps_is_scoped_to_its_input() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.aqt", b"-->> 25\nOne\n-->> 50\n")
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.aqt", b"-->> 25\nOne\n-->> 50\n", &Default::default()))
             .unwrap();
-        fs.write_file("/input.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n\n")
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.srt", b"1\n00:00:01,000 --> 00:00:02,000\nHello\n\n", &Default::default()))
             .unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             run(&[
                 "-subfps",
@@ -29633,7 +29631,7 @@ mod media_unit_tests {
             else {
                 panic!("fixture cases")
             };
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             for case in cases {
                 let JVal::Object(fields) = case else {
                     panic!("case")
@@ -29655,9 +29653,9 @@ mod media_unit_tests {
                 };
                 let input_args = args("args");
                 let input = &input_args[input_args.iter().position(|s| s == "-i").unwrap() + 1];
-                fs.write_file(&format!("/{input}"), string("input").as_bytes())
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{input}")), string("input").as_bytes(), &Default::default()))
                     .unwrap();
-                let result = cmd_media_doc("ffmpeg", &input_args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &input_args, "", "/", &fs, &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("status")
                 };
@@ -29669,7 +29667,7 @@ mod media_unit_tests {
                     result.stderr
                 );
                 if result.exit_code == 0 {
-                    let result = cmd_media_doc("ffmpeg", &args("after"), "", "/", &fs);
+                    let result = cmd_media_doc("ffmpeg", &args("after"), "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
                     assert_eq!(result.stdout, string("output"), "{}", string("name"));
                 }
@@ -29694,7 +29692,7 @@ mod media_unit_tests {
             else {
                 panic!("fixture cases")
             };
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             for case in cases {
                 let JVal::Object(fields) = case else {
                     panic!("fixture case")
@@ -29725,8 +29723,8 @@ mod media_unit_tests {
                 } else {
                     string("input").as_bytes().to_vec()
                 };
-                fs.write_file(&format!("/{input}"), &bytes).unwrap();
-                let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{input}")), &bytes, &Default::default())).unwrap();
+                let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("status")
                 };
@@ -29753,9 +29751,9 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_reused_frames_keep_their_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
-            let r = cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+            let r = cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(r.exit_code, 0, "{args:?}: {}", r.stderr);
             r
         };
@@ -29804,7 +29802,7 @@ mod media_unit_tests {
                     "yuv4mpegpipe",
                     "-",
                 ]);
-                let bytes = crate::vfs::stream_string_to_bytes(&result.stdout);
+                let bytes = path_bytes(&result.stdout);
                 let stream = y4m::Stream::parse(&bytes).unwrap();
                 let frames: Vec<_> = stream.frames().collect();
                 assert_eq!(frames.len(), 3, "{args:?}");
@@ -29832,7 +29830,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -29862,11 +29860,11 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file(&format!("/{}", string("filename")), &bytes)
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", string("filename"))), &bytes, &Default::default()))
                 .unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -29886,12 +29884,12 @@ mod media_unit_tests {
                         panic!("file")
                     };
                     assert_eq!(
-                        hex_enc(&fs.read_file(path).unwrap()),
+                        hex_enc(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(path), &Default::default())).unwrap()),
                         *expected,
                         "{} {path}",
                         string("name")
                     );
-                    fs.remove_path(path).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::remove_fuse_path(&fs, &path_bytes(path), &fuse_io::FuseRemovePathOptions { recursive: false, ..Default::default() })).unwrap();
                 }
             }
             if string("command") == "ffprobe" {
@@ -29907,9 +29905,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 if hex_enc(&sha256_bytes(&output)) != string("sha256") {
                     failures.push(format!(
@@ -29973,7 +29971,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30003,11 +30001,11 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file(&format!("/{}", string("filename")), &bytes)
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", string("filename"))), &bytes, &Default::default()))
                 .unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -30034,9 +30032,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 if hex_enc(&sha256_bytes(&output)) != string("sha256") {
                     failures.push(format!(
@@ -30096,13 +30094,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30124,12 +30122,12 @@ mod media_unit_tests {
                 })
                 .collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
-            let bytes = fs.read_file("/output.wv").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.wv", &Default::default())).unwrap();
             let doc = wavpack::Document::read(&bytes, 1024 * 1024).unwrap();
             let JVal::Object(probe) = field("probe") else {
                 panic!("probe")
@@ -30157,14 +30155,14 @@ mod media_unit_tests {
         };
         let mut broken = hex_dec(bytes);
         broken[22..24].copy_from_slice(&64u16.to_le_bytes());
-        fs.write_file("/broken.wav", &broken).unwrap();
-        fs.write_file("/keep.wv", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/broken.wav", &broken, &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/keep.wv", b"keep", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-y", "-i", "broken.wav", "-ac", "2", "keep.wv"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(result.exit_code, 0);
         assert!(
@@ -30172,7 +30170,7 @@ mod media_unit_tests {
             "{}",
             result.stderr
         );
-        assert_eq!(fs.read_file("/keep.wv").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/keep.wv", &Default::default())).unwrap(), b"keep");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
@@ -30192,12 +30190,12 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30226,7 +30224,7 @@ mod media_unit_tests {
                     args.extend(media_args(&["-f", "wv"]));
                 }
                 args.push(output.into());
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     result.exit_code,
                     0,
@@ -30235,9 +30233,9 @@ mod media_unit_tests {
                     result.stderr
                 );
                 let bytes = if output == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file(&format!("/{output}")).unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{output}")), &Default::default())).unwrap()
                 };
                 if output != "output.mkv" {
                     let doc = wavpack::Document::read(&bytes, 1024 * 1024).unwrap();
@@ -30251,13 +30249,13 @@ mod media_unit_tests {
                         text("name")
                     );
                 }
-                fs.write_file("/encoded", &bytes).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/encoded", &bytes, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &media_args(&["-y", "-i", "encoded", "-f", "f64le", "pcm"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(
                     result.exit_code,
@@ -30267,7 +30265,7 @@ mod media_unit_tests {
                     result.stderr
                 );
                 assert_eq!(
-                    hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())),
+                    hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())),
                     text("pcm"),
                     "{} {output}",
                     text("name")
@@ -30292,13 +30290,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30320,15 +30318,15 @@ mod media_unit_tests {
                 })
                 .collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
             let output = if args.last().unwrap() == "-" {
-                crate::vfs::stream_string_to_bytes(&result.stdout)
+                path_bytes(&result.stdout)
             } else {
-                fs.read_file("/output.wv").unwrap()
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.wv", &Default::default())).unwrap()
             };
             if field("copy") == &JVal::Bool(true) && output != hex_dec(text("output")) {
                 failures.push(format!(
@@ -30343,19 +30341,19 @@ mod media_unit_tests {
             if field("length") == &JVal::Number(0., None) {
                 continue;
             }
-            fs.write_file("/encoded.wv", &output).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/encoded.wv", &output, &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&["-y", "-i", "encoded.wv", "-f", "f64le", "pcm"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0 {
                 failures.push(format!("{} decode: {}", text("name"), result.stderr));
                 continue;
             }
-            if hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())) != text("pcm") {
+            if hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())) != text("pcm") {
                 failures.push(format!("{}: PCM differs", text("name")));
             }
             let probe = cmd_media_doc(
@@ -30363,7 +30361,7 @@ mod media_unit_tests {
                 &media_args(&["-show_entries", "format_tags", "-of", "json", "encoded.wv"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(probe.exit_code, 0, "{}", probe.stderr);
             let JVal::Object(probe) = parse_json_stream(&probe.stdout).unwrap().remove(0) else {
@@ -30400,13 +30398,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30427,16 +30425,16 @@ mod media_unit_tests {
                 })
                 .collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            fs.write_file("/output.wv", b"keep").unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.wv", b"keep", &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
             let output = if args.last().unwrap() == "-" {
-                crate::vfs::stream_string_to_bytes(&result.stdout)
+                path_bytes(&result.stdout)
             } else {
-                fs.read_file("/output.wv").unwrap()
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.wv", &Default::default())).unwrap()
             };
             let reference = hex_dec(text("output"));
             if output != reference {
@@ -30452,19 +30450,19 @@ mod media_unit_tests {
                 if bytes.is_empty() {
                     continue;
                 }
-                fs.write_file("/copy.wv", &bytes).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/copy.wv", &bytes, &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &media_args(&["-y", "-i", "copy.wv", "-f", "f64le", "pcm"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0 {
                     failures.push(format!("{} {name}: {}", text("name"), result.stderr));
                     continue;
                 }
-                if hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())) != text("pcm") {
+                if hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())) != text("pcm") {
                     failures.push(format!("{} {name}: PCM mismatch", text("name")));
                 }
             }
@@ -30475,7 +30473,7 @@ mod media_unit_tests {
                 let last = mkv_args.len() - 1;
                 mkv_args[last] = "copy.mkv".into();
                 mkv_args[last - 1] = "matroska".into();
-                let result = cmd_media_doc("ffmpeg", &mkv_args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &mkv_args, "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != 0 {
                     failures.push(format!("{} mkv copy: {}", text("name"), result.stderr));
                     continue;
@@ -30485,13 +30483,13 @@ mod media_unit_tests {
                     &media_args(&["-y", "-i", "copy.mkv", "-f", "f64le", "pcm"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0 {
                     failures.push(format!("{} mkv decode: {}", text("name"), result.stderr));
                     continue;
                 }
-                if &hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())) != expected {
+                if &hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())) != expected {
                     failures.push(format!("{} mkv PCM mismatch", text("name")));
                 }
             }
@@ -30509,7 +30507,7 @@ mod media_unit_tests {
         else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -30518,7 +30516,7 @@ mod media_unit_tests {
                 JVal::Str(s) => s.as_str(),
                 _ => panic!("text"),
             };
-            fs.write_file("/input.mkv", &hex_dec(text("input")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.mkv", &hex_dec(text("input")), &Default::default()))
                 .unwrap();
             let JVal::Object(native) = &fields.iter().find(|(k, _)| k == "probe").unwrap().1 else {
                 panic!("probe")
@@ -30549,7 +30547,7 @@ mod media_unit_tests {
                 "json",
                 "input.mkv",
             ]);
-            let probe = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let probe = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(probe.exit_code, 0, "{}", probe.stderr);
             let JVal::Object(probe) = parse_json_stream(&probe.stdout).unwrap().remove(0) else {
                 panic!("probe")
@@ -30587,7 +30585,7 @@ mod media_unit_tests {
                     &media_args(&[flag, "-of", "json", "input.mkv"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(report.exit_code, 0, "{}", report.stderr);
                 let JVal::Object(values) = parse_json_stream(&report.stdout).unwrap().remove(0)
@@ -30620,7 +30618,7 @@ mod media_unit_tests {
                     })
                     .collect::<Vec<_>>();
                 args.insert(0, "-y".into());
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     result.exit_code,
                     0,
@@ -30632,7 +30630,7 @@ mod media_unit_tests {
                     panic!("hash")
                 };
                 assert_eq!(
-                    &hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())),
+                    &hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())),
                     hash,
                     "{} {args:?}",
                     text("name")
@@ -30646,20 +30644,20 @@ mod media_unit_tests {
                 .unwrap()
                 + 8;
             broken[checksum] ^= 1;
-            fs.write_file("/broken.mkv", &broken).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/broken.mkv", &broken, &Default::default())).unwrap();
             for format in ["f64le", "null"] {
-                fs.write_file("/keep", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/keep", b"keep", &Default::default())).unwrap();
                 let args = media_args(&["-y", "-i", "broken.mkv", "-f", format, "keep"]);
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_ne!(
                     result.exit_code,
                     0,
                     "{} {format}: corrupted checksum accepted",
                     text("name")
                 );
-                assert_eq!(fs.read_file("/keep").unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/keep", &Default::default())).unwrap(), b"keep");
             }
-            fs.write_file("/source.wv", &hex_dec(text("source")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.wv", &hex_dec(text("source")), &Default::default()))
                 .unwrap();
             for (extra, output) in [
                 ("-i input.mkv -f f64le", "pcm"),
@@ -30672,7 +30670,7 @@ mod media_unit_tests {
                     .split_whitespace()
                     .map(str::to_owned)
                     .collect::<Vec<_>>();
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     result.exit_code,
                     0,
@@ -30682,7 +30680,7 @@ mod media_unit_tests {
                 );
                 if output != "pcm" {
                     let args = media_args(&["-y", "-i", output, "-f", "f64le", "pcm"]);
-                    let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                    let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(
                         result.exit_code,
                         0,
@@ -30704,7 +30702,7 @@ mod media_unit_tests {
                     text("pcm")
                 };
                 assert_eq!(
-                    hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())),
+                    hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())),
                     expected,
                     "{} {output}",
                     text("name")
@@ -30717,7 +30715,7 @@ mod media_unit_tests {
                         "csv=p=0",
                         output,
                     ]);
-                    let probe = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+                    let probe = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(probe.stdout, "8000\n", "{} {output}", text("name"));
                 }
             }
@@ -30740,7 +30738,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "commands").unwrap().1 else {
             panic!("commands")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30760,8 +30758,8 @@ mod media_unit_tests {
             let JVal::Str(bytes) = &input.iter().find(|(k, _)| k == "input").unwrap().1 else {
                 panic!("bytes")
             };
-            fs.write_file("/input.raw", &hex_dec(bytes)).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.raw", &hex_dec(bytes), &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let JVal::Array(packets) = &input.iter().find(|(k, _)| k == "packets").unwrap().1
             else {
                 panic!("packets")
@@ -30776,7 +30774,7 @@ mod media_unit_tests {
                 };
                 encoded.extend(hex_dec(data));
             }
-            fs.write_file("/input.wv", &encoded).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wv", &encoded, &Default::default())).unwrap();
             let JVal::Array(args) = field("args") else {
                 panic!("args")
             };
@@ -30787,7 +30785,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -30795,7 +30793,7 @@ mod media_unit_tests {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
-            let output = fs.read_file("/output").unwrap();
+            let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
             if let Some((_, JVal::Str(expected))) =
                 fields.iter().find(|(key, _)| key == "nativePcm")
             {
@@ -30804,13 +30802,13 @@ mod media_unit_tests {
                     &media_args(&["-y", "-i", "/output", "-f", "f64le", "/pcm"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0 {
                     failures.push(format!("{} native decode: {}", text("name"), result.stderr));
                     continue;
                 }
-                if &hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap())) != expected {
+                if &hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())) != expected {
                     failures.push(format!("{} native PCM differs", text("name")));
                 }
                 continue;
@@ -30843,13 +30841,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30871,7 +30869,7 @@ mod media_unit_tests {
                 })
                 .collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
@@ -30881,13 +30879,13 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "output.wv", "-f", "f32le", "pcm"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0 {
                 failures.push(format!("{} decode: {}", text("name"), result.stderr));
                 continue;
             }
-            let pcm = fs.read_file("/pcm").unwrap();
+            let pcm = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap();
             if hex_enc(&sha256_bytes(&pcm)) != text("pcm") {
                 failures.push(format!("{}: IEEE samples differ", text("name")));
             }
@@ -30897,10 +30895,10 @@ mod media_unit_tests {
 
     #[test]
     fn wavpack_encoder_rejects_unsupported_filters_without_replacing_files() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.raw", &2f64.to_le_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.raw", &2f64.to_le_bytes(), &Default::default())).unwrap();
         for format in ["f32le", "f64le"] {
-            fs.write_file("/out.wv", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.wv", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&[
@@ -30919,7 +30917,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 1);
             assert!(
@@ -30927,24 +30925,24 @@ mod media_unit_tests {
                     .stderr
                     .contains("WavPack audio filter is not supported")
             );
-            assert_eq!(fs.read_file("/out.wv").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wv", &Default::default())).unwrap(), b"keep");
         }
     }
 
     #[test]
     fn wavpack_output_rejects_uncompressed_packets_before_replacing_files() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/in.raw", &[0; 8]).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.raw", &[0; 8], &Default::default())).unwrap();
         for codec in ["copy", "pcm_s16le"] {
-            fs.write_file("/out.wv", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.wv", b"keep", &Default::default())).unwrap();
             let args = [
                 "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw", "-c:a", codec,
                 "/out.wv",
             ]
             .map(str::to_owned);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 1, "{codec}: {}", result.stderr);
-            assert_eq!(fs.read_file("/out.wv").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wv", &Default::default())).unwrap(), b"keep");
         }
     }
 
@@ -30964,7 +30962,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -30980,7 +30978,7 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input", &bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &bytes, &Default::default())).unwrap();
             let JVal::Array(args) = field("args") else {
                 panic!("args")
             };
@@ -30991,7 +30989,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect::<Vec<_>>();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
@@ -31011,7 +31009,7 @@ mod media_unit_tests {
 
     #[test]
     fn elementary_audio_copies_packets_without_decoding() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (format, bytes) in [
             (
                 "amr",
@@ -31026,14 +31024,14 @@ mod media_unit_tests {
                 include_bytes!("../../../mp4-ast/src/fixtures/loas.latm").as_slice(),
             ),
         ] {
-            fs.write_file("/input", bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", bytes, &Default::default())).unwrap();
             let args = [
                 "-y", "-i", "/input", "-c:a", "copy", "-f", format, "/output",
             ]
             .map(str::to_owned);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
-            assert_eq!(fs.read_file("/output").unwrap(), bytes);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), bytes);
         }
     }
 
@@ -31052,7 +31050,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &f.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -31070,7 +31068,7 @@ mod media_unit_tests {
             else {
                 panic!("input")
             };
-            fs.write_file("/in.pnm", &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pnm", &hex_dec(input), &Default::default())).unwrap();
             let JVal::Array(args) = value("args") else {
                 panic!("args")
             };
@@ -31084,11 +31082,11 @@ mod media_unit_tests {
                     }
                 })
                 .collect::<Vec<_>>();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let actual = if args.last().unwrap() == "-" {
-                crate::vfs::stream_string_to_bytes(&result.stdout)
+                path_bytes(&result.stdout)
             } else {
-                fs.read_file(args.last().unwrap()).unwrap_or_default()
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(args.last().unwrap()), &Default::default())).unwrap_or_default()
             };
             let expected = hex_dec(text("output"));
             let mask = fields.iter().find(|(k, _)| k == "mask").map(|(_, v)| {
@@ -31113,7 +31111,7 @@ mod media_unit_tests {
 
     #[test]
     fn pnm_truncated_rasters_do_not_replace_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for data in [
             b"notapgm".as_slice(),
             b"P5\n",
@@ -31122,58 +31120,58 @@ mod media_unit_tests {
             b"P2\n3 1\n255\n0 1\n",
             b"P1\n3 1\n01\n",
         ] {
-            fs.write_file("/in.pgm", data).unwrap();
-            fs.write_file("/out.pgm", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pgm", data, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.pgm", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "in.pgm", "out.pgm"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{data:?}");
-            assert_eq!(fs.read_file("/out.pgm").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pgm", &Default::default())).unwrap(), b"keep");
         }
         for data in [
             b"P5\n1 1\n255\n\x7f".as_slice(),
             b"P5\n1 1\n65535\n\x12\x34",
         ] {
-            fs.write_file("/in.pgm", data).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pgm", data, &Default::default())).unwrap();
             for path in ["/out.pgm", "/out.pbm", "/out.png", "/out.qoi"] {
-                fs.write_file(path, b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(path), b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &["-y", "-i", "in.pgm", "-frames:v", "0", path].map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                assert_eq!(fs.read_file(path).unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(path), &Default::default())).unwrap(), b"keep");
             }
         }
     }
 
     #[test]
     fn qoi_invalid_signatures_do_not_replace_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.qoi", b"notaqoi").unwrap();
-        fs.write_file("/output.qoi", b"keep").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.qoi", b"notaqoi", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.qoi", b"keep", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
             &["-y", "-i", "input.qoi", "output.qoi"].map(str::to_owned),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/output.qoi").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.qoi", &Default::default())).unwrap(), b"keep");
         let probe = cmd_media_doc(
             "ffprobe",
             &["-show_streams", "input.qoi"].map(str::to_owned),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(probe.exit_code, 0);
         let copy = cmd_media_doc(
@@ -31192,10 +31190,10 @@ mod media_unit_tests {
             .map(str::to_owned),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(copy.exit_code, 0, "{}", copy.stderr);
-        assert_eq!(fs.read_file("/output.raw").unwrap(), b"notaqoi");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.raw", &Default::default())).unwrap(), b"notaqoi");
     }
 
     #[test]
@@ -31210,7 +31208,7 @@ mod media_unit_tests {
         let JVal::Object(inputs) = &f.iter().find(|(k, _)| k == "inputs").unwrap().1 else {
             panic!("inputs")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for section in ["cases", "probes"] {
             let JVal::Array(cases) = &f.iter().find(|(k, _)| k == section).unwrap().1 else {
@@ -31232,7 +31230,7 @@ mod media_unit_tests {
                 else {
                     panic!("input")
                 };
-                fs.write_file("/in.qoi", &hex_dec(input)).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.qoi", &hex_dec(input), &Default::default())).unwrap();
                 let JVal::Array(args) = value("args") else {
                     panic!("args")
                 };
@@ -31255,7 +31253,7 @@ mod media_unit_tests {
                     &args,
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 let matches = if section == "probes" {
                     if args.iter().any(|s| s == "json") {
@@ -31266,9 +31264,9 @@ mod media_unit_tests {
                     }
                 } else {
                     let out = if args.last().unwrap() == "-" {
-                        crate::vfs::stream_string_to_bytes(&result.stdout)
+                        path_bytes(&result.stdout)
                     } else {
-                        fs.read_file(args.last().unwrap()).unwrap_or_default()
+                        fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(args.last().unwrap()), &Default::default())).unwrap_or_default()
                     };
                     out == hex_dec(text("output"))
                 };
@@ -31293,7 +31291,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &f.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -31303,7 +31301,7 @@ mod media_unit_tests {
                 JVal::Str(s) => s.as_str(),
                 _ => panic!("text"),
             };
-            fs.write_file("/input", &hex_dec(text("input"))).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec(text("input")), &Default::default())).unwrap();
             let extra = |key| match fields.iter().find(|(k, _)| k == key) {
                 Some((_, JVal::Array(a))) => a
                     .iter()
@@ -31331,9 +31329,9 @@ mod media_unit_tests {
                 ["-f", format, "/output"].map(str::to_owned).to_vec(),
             ]
             .concat();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let expected = hex_dec(text("output"));
-            let actual = fs.read_file("/output").unwrap_or_default();
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default();
             if result.exit_code != 0 || actual.len() != expected.len() {
                 failures.push(format!(
                     "{}: {} bytes {} expected {}",
@@ -31397,7 +31395,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &f.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -31407,7 +31405,7 @@ mod media_unit_tests {
                 JVal::Str(s) => s.as_str(),
                 _ => panic!("text"),
             };
-            fs.write_file("/input", &hex_dec(text("input"))).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec(text("input")), &Default::default())).unwrap();
             let extra = |key| match fields.iter().find(|(k, _)| k == key) {
                 Some((_, JVal::Array(a))) => a
                     .iter()
@@ -31435,9 +31433,9 @@ mod media_unit_tests {
                 ["-f", format, "/output"].map(str::to_owned).to_vec(),
             ]
             .concat();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let expected = hex_dec(text("output"));
-            let actual = fs.read_file("/output").unwrap_or_default();
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default();
             if result.exit_code != 0 || actual.len() != expected.len() {
                 failures.push(format!(
                     "{}: {} bytes {} expected {}",
@@ -31500,10 +31498,10 @@ mod media_unit_tests {
         for bitrate in ["0", "-1", "NaN", "inf", "nonsense"] {
             assert!(aac::encode(&[0; 4], 16000, 1, Some(bitrate), 1024 * 1024).is_err());
         }
-        let fs = MemoryVfs::new();
-        fs.write_file("/input", &f32::NAN.to_le_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &f32::NAN.to_le_bytes(), &Default::default())).unwrap();
         for filter in ["atempo=2", "volume=banana", "aecho=0.8:0.9:10:0.5"] {
-            fs.write_file("/out.aac", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.aac", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&[
@@ -31518,11 +31516,11 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0);
             assert!(result.stderr.contains("AAC audio filter is not supported"));
-            assert_eq!(fs.read_file("/out.aac").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(), b"keep");
         }
         for args in [
             vec![
@@ -31532,28 +31530,29 @@ mod media_unit_tests {
                 "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "input", "-c:a", "copy",
             ],
         ] {
-            fs.write_file("/out.aac", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out.aac", b"keep", &Default::default())).unwrap();
             let args = [&["-y"][..], &args, &["out.aac"]].concat();
             assert_ne!(
-                cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             );
-            assert_eq!(fs.read_file("/out.aac").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.aac", &Default::default())).unwrap(), b"keep");
         }
     }
 
     #[test]
     fn adts_rejects_non_audio_and_multiple_explicit_stream_maps() {
-        let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let fs = shell.fs().clone();
         for command in [
             "ffmpeg -y -f lavfi -i sine=d=0.1 -map 0:a -map 0:a out.aac",
             "ffmpeg -y -f lavfi -i color=s=16x16:d=0.1 out.aac",
             "ffmpeg -y -f lavfi -i color=s=16x16:d=0.1 -f lavfi -i sine=d=0.1 -map 0:v -map 1:a out.aac",
         ] {
-            fs.write_file("/out.aac", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/out.aac", b"keep", &Default::default())).unwrap();
             let result = shell.exec(command).unwrap();
             assert_ne!(result.exit_code, 0);
-            assert_eq!(fs.read_file("/out.aac").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/out.aac", &Default::default())).unwrap(), b"keep");
         }
     }
 
@@ -31573,12 +31572,12 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -31605,12 +31604,12 @@ mod media_unit_tests {
                 })
                 .collect();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
-            let bytes = fs.read_file(&format!("/{}", args.last().unwrap())).unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", args.last().unwrap())), &Default::default())).unwrap();
             let output = args.last().unwrap();
             if let Some((_, JVal::Str(pts))) = fields.iter().find(|(k, _)| k == "pts") {
                 let probe = cmd_media_doc(
@@ -31625,7 +31624,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(&probe.stdout, pts, "{}", text("name"));
             }
@@ -31653,7 +31652,7 @@ mod media_unit_tests {
                 ),
             ] {
                 if let Some((_, JVal::Str(expected))) = fields.iter().find(|(k, _)| k == key) {
-                    let probe = cmd_media_doc("ffprobe", &media_args(&args), "", "/", &fs);
+                    let probe = cmd_media_doc("ffprobe", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(&probe.stdout, expected, "{} {key}", text("name"));
                 }
             }
@@ -31671,7 +31670,7 @@ mod media_unit_tests {
                     &media_args(&["-y", "-i", output, "-f", "f32le", "/pcm"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0 {
                     failures.push(format!("{} decode: {}", text("name"), result.stderr));
@@ -31680,7 +31679,7 @@ mod media_unit_tests {
                 (
                     number("rate") as u32,
                     number("channels") as u32,
-                    fs.read_file("/pcm").unwrap(),
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap(),
                 )
             };
             assert_eq!(
@@ -31745,12 +31744,12 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -31773,7 +31772,7 @@ mod media_unit_tests {
                 })
                 .collect();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             for (key, args) in [
                 (
@@ -31800,7 +31799,7 @@ mod media_unit_tests {
                     ],
                 ),
             ] {
-                let result = cmd_media_doc("ffprobe", &media_args(&args), "", "/", &fs);
+                let result = cmd_media_doc("ffprobe", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != 0 || result.stdout != text(key) {
                     failures.push(format!(
                         "{} {key}: {:?}, expected {:?}",
@@ -31815,13 +31814,13 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "out.mp4", "-map", "0:a", "-f", "f32le", "/pcm"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let JVal::Number(expected, _) = field("samples") else {
                 panic!("samples")
             };
-            let pcm = fs.read_file("/pcm").unwrap();
+            let pcm = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap();
             let actual = pcm.len() / 4;
             if actual != *expected as usize {
                 failures.push(format!(
@@ -31861,10 +31860,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -31886,7 +31885,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let matches = if args.iter().any(|a| a == "json") {
                 parse_json_stream(&result.stdout).ok() == parse_json_stream(text("expected")).ok()
             } else {
@@ -31903,11 +31902,11 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input", &fs.read_file("/input.m4a").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/input.m4a", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 256,
@@ -31919,8 +31918,8 @@ mod media_unit_tests {
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            limited.read_file("/input").unwrap(),
-            fs.read_file("/input.m4a").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/input.m4a", &Default::default())).unwrap()
         );
         for (before, after) in [
             (
@@ -31945,13 +31944,13 @@ mod media_unit_tests {
                         .collect::<Vec<_>>(),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 )
             };
             assert_eq!(run(before).stdout, run(after).stdout, "{after}");
         }
         let legacy = MediaDoc::default_video().serialize();
-        fs.write_file("/legacy.mp4", &legacy).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/legacy.mp4", &legacy, &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffprobe",
             &media_args(&[
@@ -31965,11 +31964,11 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(result.stdout, "64,48\n");
-        assert_eq!(fs.read_file("/legacy.mp4").unwrap(), legacy);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/legacy.mp4", &Default::default())).unwrap(), legacy);
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
@@ -31989,10 +31988,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32014,7 +32013,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let matches = if args.iter().any(|a| a == "json") {
                 parse_json_stream(&result.stdout).ok() == parse_json_stream(text("expected")).ok()
             } else {
@@ -32031,11 +32030,11 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input", &fs.read_file("/source.mov.m4a").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 64,
@@ -32047,8 +32046,8 @@ mod media_unit_tests {
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            limited.read_file("/input").unwrap(),
-            fs.read_file("/source.mov.m4a").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap()
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32069,10 +32068,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32090,7 +32089,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 result.exit_code,
                 0,
@@ -32109,7 +32108,7 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32130,10 +32129,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32154,7 +32153,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 }))
                 .collect();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
@@ -32170,7 +32169,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             let JVal::Object(probe) = parse_json_stream(&result.stdout).unwrap().remove(0) else {
@@ -32199,13 +32198,13 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "output", "-f", "f32le", "decoded"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0 {
                 failures.push(format!("{} decode: {}", text("name"), result.stderr));
                 continue;
             }
-            let actual = fs.read_file("/decoded").unwrap();
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap();
             let expected = hex_dec(text("pcm"));
             if actual.len() != expected.len() {
                 failures.push(format!(
@@ -32231,13 +32230,13 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input.m4a", &fs.read_file("/scaled.m4a").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input.m4a", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/scaled.m4a", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
-        limited.write_file("/output", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/output", b"keep", &Default::default())).unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 24_000,
             ..Default::default()
@@ -32246,7 +32245,7 @@ mod media_unit_tests {
             .exec("ffmpeg -y -i input.m4a -c:a pcm_s16le -f mov output")
             .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(limited.read_file("/output").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/output", &Default::default())).unwrap(), b"keep");
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
@@ -32266,10 +32265,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32290,9 +32289,9 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 }))
                 .collect();
-            fs.write_file("/output", b"keep").unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
-            let actual = fs.read_file("/output").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
             let expected = hex_dec(text("pcm"));
             if result.exit_code != 0 || actual.len() != expected.len() {
                 failures.push(format!(
@@ -32326,13 +32325,13 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input.m4a", &fs.read_file("/source.mov.m4a").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input.m4a", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
-        limited.write_file("/output", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/output", b"keep", &Default::default())).unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 24_000,
             ..Default::default()
@@ -32341,10 +32340,10 @@ mod media_unit_tests {
             .exec("ffmpeg -y -i input.m4a -f f32le output")
             .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(limited.read_file("/output").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/output", &Default::default())).unwrap(), b"keep");
         assert_eq!(
-            limited.read_file("/input.m4a").unwrap(),
-            fs.read_file("/source.mov.m4a").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input.m4a", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap()
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32365,10 +32364,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32390,13 +32389,13 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let input = fs.read_file(&format!("/{}", text("input"))).unwrap();
+            let input = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffprobe",
                 &args,
                 &crate::vfs::bytes_to_stream_string(&input),
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             let matches = if args.iter().any(|a| a == "json") {
                 let read = |value: &str| {
@@ -32430,11 +32429,11 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input.m4a", &fs.read_file("/source.mov.m4a").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input.m4a", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 64,
@@ -32446,8 +32445,8 @@ mod media_unit_tests {
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            limited.read_file("/input.m4a").unwrap(),
-            fs.read_file("/source.mov.m4a").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input.m4a", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap()
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32468,10 +32467,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32493,7 +32492,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(expected_code, _) = field("exitCode") else {
                 panic!("exit code")
             };
@@ -32516,7 +32515,7 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32537,10 +32536,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32562,13 +32561,13 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let input = fs.read_file(&format!("/{}", text("input"))).unwrap();
+            let input = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffprobe",
                 &args,
                 &crate::vfs::bytes_to_stream_string(&input),
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             let matches = if args.iter().any(|a| a == "json") {
                 parse_json_stream(&result.stdout).ok() == parse_json_stream(text("expected")).ok()
@@ -32586,36 +32585,36 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        fs.write_file("/invalid.mp4", b"invalid").unwrap();
-        fs.mkdir_all("/directory").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/invalid.mp4", b"invalid", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/directory", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         for input in ["missing.mp4", "invalid.mp4", "directory"] {
             let result = cmd_media_doc(
                 "ffprobe",
                 &media_args(&["-of", "json", input]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{input}");
         }
-        fs.write_file("/legacy.mp4", b"\0\0\0\x18ftypmp42\n__MEDIA__:type=video;codec=h264;fmt=mp4;w=64;h=48;n=4;fps=10;dur=0.400000;sr=16000;ch=1;ha=0;title=;tags=;subs=;chaps=\n").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/legacy.mp4", b"\0\0\0\x18ftypmp42\n__MEDIA__:type=video;codec=h264;fmt=mp4;w=64;h=48;n=4;fps=10;dur=0.400000;sr=16000;ch=1;ha=0;title=;tags=;subs=;chaps=\n", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffprobe",
             &media_args(&["-of", "json", "legacy.mp4"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
             parse_json_stream(&result.stdout).unwrap(),
             parse_json_stream("{}").unwrap()
         );
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input.srt", &fs.read_file("/input.srt").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input.srt", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/input.srt", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 48,
@@ -32625,8 +32624,8 @@ mod media_unit_tests {
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            limited.read_file("/input.srt").unwrap(),
-            fs.read_file("/input.srt").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input.srt", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/input.srt", &Default::default())).unwrap()
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32647,10 +32646,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32672,7 +32671,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let matches = if args.iter().any(|a| a == "json") {
                 parse_json_stream(&result.stdout).ok() == parse_json_stream(text("expected")).ok()
             } else {
@@ -32689,11 +32688,11 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input", &fs.read_file("/basic.srt").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/basic.srt", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 64,
@@ -32705,8 +32704,8 @@ mod media_unit_tests {
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            limited.read_file("/input").unwrap(),
-            fs.read_file("/basic.srt").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/basic.srt", &Default::default())).unwrap()
         );
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 128,
@@ -32726,8 +32725,8 @@ mod media_unit_tests {
             result.stderr
         );
         assert_eq!(
-            limited.read_file("/input").unwrap(),
-            fs.read_file("/basic.srt").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/basic.srt", &Default::default())).unwrap()
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32748,10 +32747,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32773,7 +32772,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let matches = if args.iter().any(|a| a == "json") {
                 parse_json_stream(&result.stdout).ok() == parse_json_stream(text("expected")).ok()
             } else {
@@ -32790,11 +32789,11 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input", &fs.read_file("/source.mov.m4a").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 256,
@@ -32806,8 +32805,8 @@ mod media_unit_tests {
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            limited.read_file("/input").unwrap(),
-            fs.read_file("/source.mov.m4a").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/input", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov.m4a", &Default::default())).unwrap()
         );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -32828,12 +32827,12 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(bytes) = value else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{name}"), &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(bytes), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
         for case in cases {
@@ -32856,7 +32855,7 @@ mod media_unit_tests {
                 })
                 .collect();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
@@ -32884,7 +32883,7 @@ mod media_unit_tests {
                     ],
                 ),
             ] {
-                let result = cmd_media_doc("ffprobe", &media_args(&args), "", "/", &fs);
+                let result = cmd_media_doc("ffprobe", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != 0
                     || if key == "packet_json" {
                         parse_json_stream(&result.stdout).unwrap()
@@ -32910,13 +32909,13 @@ mod media_unit_tests {
                     &media_args(&["-y", "-i", "output", "-map", "0:a", "-f", "f32le", "/pcm"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0 {
                     failures.push(format!("{} decode: {}", text("name"), result.stderr));
                     continue;
                 }
-                let actual = fs.read_file("/pcm").unwrap().len() / 4;
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap().len() / 4;
                 if actual != *expected as usize {
                     failures.push(format!(
                         "{}: {actual} samples, expected {expected}",
@@ -32927,38 +32926,39 @@ mod media_unit_tests {
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
-        let (mut shell, limited) = crate::shell::Shell::with_memory_fs();
-        limited
-            .write_file("/input", &fs.read_file("/delayed.mov").unwrap())
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let limited = shell.fs().clone();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/input", &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/delayed.mov", &Default::default())).unwrap(), &Default::default()))
             .unwrap();
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 65536,
             ..Default::default()
         });
         for args in ["", "-stream_loop 2", "-ss 0.03"] {
-            limited.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(limited.as_ref(), b"/output", b"keep", &Default::default())).unwrap();
             let result = shell
                 .exec(&format!(
                     "ffmpeg -y {args} -i input -map 0:a -c:a aac -f mp4 output"
                 ))
                 .unwrap();
             assert_ne!(result.exit_code, 0);
-            assert_eq!(limited.read_file("/output").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(limited.as_ref(), b"/output", &Default::default())).unwrap(), b"keep");
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]
     fn latm_encoding_preserves_packets_and_rejects_invalid_outputs() {
-        let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let fs = shell.fs().clone();
         let source = "-f lavfi -i sine=f=713:r=48000:d=0.55 -ac 2 -b:a 192000";
         for output in ["encoded.latm", "encoded.aac"] {
             let result = shell.exec(&format!("ffmpeg {source} {output}")).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
         }
-        let encoded = fs.read_file("/encoded.latm").unwrap();
+        let encoded = fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/encoded.latm", &Default::default())).unwrap();
         let doc = elementary_audio::Document::read(&encoded, "latm", 1 << 20).unwrap();
         assert!(doc.packets.len() > 20);
         assert!(doc.packets.iter().any(|p| p.len() > 255));
@@ -32972,10 +32972,10 @@ mod media_unit_tests {
         ] {
             let result = shell.exec(command).unwrap();
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-            assert_eq!(fs.read_file("/copied.latm").unwrap(), encoded, "{command}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/copied.latm", &Default::default())).unwrap(), encoded, "{command}");
         }
-        fs.write_file("/bad.amr", b"#!AMR\n\x3c\0").unwrap();
-        fs.write_file("/bad.latm", &encoded[..6]).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/bad.amr", b"#!AMR\n\x3c\0", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/bad.latm", &encoded[..6], &Default::default())).unwrap();
         for options in [
             "-f lavfi -i color=s=16x16:d=0.1 -map 0:v",
             "-i encoded.aac -map 0:a -map 0:a",
@@ -32986,12 +32986,12 @@ mod media_unit_tests {
             "-i bad.amr",
             "-f latm -i bad.latm",
         ] {
-            fs.write_file("/output.latm", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(fs.as_ref(), b"/output.latm", b"keep", &Default::default())).unwrap();
             let result = shell
                 .exec(&format!("ffmpeg -y {options} output.latm"))
                 .unwrap();
             assert_ne!(result.exit_code, 0, "{options}");
-            assert_eq!(fs.read_file("/output.latm").unwrap(), b"keep", "{options}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/output.latm", &Default::default())).unwrap(), b"keep", "{options}");
         }
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 65536,
@@ -32999,12 +32999,12 @@ mod media_unit_tests {
         });
         let result = shell.exec("ffmpeg -y -i encoded.aac output.latm").unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/output.latm").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(fs.as_ref(), b"/output.latm", &Default::default())).unwrap(), b"keep");
     }
 
     #[test]
     fn amr_wb_handles_concealment_and_rejects_truncation_and_small_budgets() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (mode, len) in [18usize, 24, 33, 37, 41, 47, 51, 59, 61]
             .into_iter()
             .enumerate()
@@ -33055,42 +33055,42 @@ mod media_unit_tests {
             b"#!AMR-WB\n\x74",
             b"#!AMR-WB\n\x44\0",
         ] {
-            fs.write_file("/input", data).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", data, &Default::default())).unwrap();
             for format in ["wav", "f32le", "null"] {
-                fs.write_file("/output", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &["-y", "-f", "amr", "-i", "/input", "-f", format, "/output"]
                         .map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_ne!(result.exit_code, 0, "{format}: {data:?}");
-                assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
             }
         }
         for bytes in [
             include_bytes!("../../../mp4-ast/src/fixtures/amr-copy-wb.amr").as_slice(),
             include_bytes!("../../../mp4-ast/src/fixtures/amr-copy-wb.3gp").as_slice(),
         ] {
-            fs.write_file("/input", bytes).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", bytes, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/input", "-f", "amr", "/output"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0);
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
         }
     }
 
     #[test]
     fn amr_nb_rejects_truncated_frames_unsupported_modes_and_small_budgets() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (mode, len) in [13usize, 14, 16, 18, 20, 21, 27, 32]
             .into_iter()
             .enumerate()
@@ -33128,36 +33128,33 @@ mod media_unit_tests {
             b"#!AMR\n\x7c",
             b"#!AMR\n\x3c\0",
         ] {
-            fs.write_file("/input", data).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", data, &Default::default())).unwrap();
             for format in ["wav", "f32le", "null"] {
-                fs.write_file("/output", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &["-y", "-f", "amr", "-i", "/input", "-f", format, "/output"]
                         .map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_ne!(result.exit_code, 0, "{format}: {data:?}");
-                assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
             }
         }
-        fs.write_file(
-            "/input",
-            include_bytes!("../../../mp4-ast/src/fixtures/amr-copy-nb.amr"),
-        )
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", include_bytes!("../../../mp4-ast/src/fixtures/amr-copy-nb.amr"), &Default::default()))
         .unwrap();
-        fs.write_file("/output", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
             &["-y", "-i", "/input", "-f", "amr", "/output"].map(str::to_owned),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
     }
 
     #[test]
@@ -33173,7 +33170,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &f.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -33183,7 +33180,7 @@ mod media_unit_tests {
                 JVal::Str(s) => s.clone(),
                 _ => panic!("string"),
             };
-            fs.write_file("/input", &hex_dec(&text("input"))).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec(&text("input")), &Default::default())).unwrap();
             let extra = |key| match fields.iter().find(|(k, _)| k == key).map(|(_, v)| v) {
                 Some(JVal::Array(a)) => a
                     .iter()
@@ -33214,9 +33211,9 @@ mod media_unit_tests {
                     .to_vec(),
             ]
             .concat();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             let expected = hex_dec(&text("output"));
-            let actual = fs.read_file("/output").unwrap_or_default();
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default();
             if result.exit_code != 0 || actual.len() != expected.len() {
                 failures.push(format!(
                     "{}: {} bytes {} expected {}",
@@ -33302,25 +33299,25 @@ mod media_unit_tests {
         let mut trailing = valid.clone();
         trailing.push(0xff);
         broken.push(trailing);
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for bytes in broken {
             assert!(
                 aac::decode_adts(&bytes, 0, 1024 * 1024).is_err(),
                 "{bytes:?}"
             );
-            fs.write_file("/bad.aac", &bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/bad.aac", &bytes, &Default::default())).unwrap();
             for format in ["wav", "f32le", "null"] {
-                fs.write_file("/output", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &["-y", "-f", "aac", "-i", "/bad.aac", "-f", format, "/output"]
                         .map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_ne!(result.exit_code, 0, "{format}: {bytes:?}");
-                assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
             }
         }
         // Truncate payload bits while retaining a valid transport length, then mutate
@@ -33386,7 +33383,7 @@ mod media_unit_tests {
                 panic!("string")
             }
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for group in ["cases", "probes"] {
             let JVal::Array(cases) = root(group) else {
@@ -33398,12 +33395,9 @@ mod media_unit_tests {
                 };
                 let field = |key| &fields.iter().find(|(k, _)| k == key).unwrap().1;
                 let input = string(field("input"));
-                fs.write_file(
-                    "/input.exr",
-                    &hex_dec(&string(
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.exr", &hex_dec(&string(
                         &inputs.iter().find(|(k, _)| k == &input).unwrap().1,
-                    )),
-                )
+                    )), &Default::default()))
                 .unwrap();
                 if group == "probes" {
                     let result = cmd_media_doc(
@@ -33422,7 +33416,7 @@ mod media_unit_tests {
                         .map(str::to_owned),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0
                         || parse_json_stream(&result.stdout).ok()
@@ -33444,13 +33438,13 @@ mod media_unit_tests {
                         &args.iter().map(string).collect::<Vec<_>>(),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0
-                        || fs.read_file("/output").unwrap_or_default()
+                        || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default()
                             != hex_dec(&string(field("output")))
                     {
-                        let actual = fs.read_file("/output").unwrap_or_default();
+                        let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default();
                         let expected = hex_dec(&string(field("output")));
                         let pos = actual
                             .iter()
@@ -33476,22 +33470,22 @@ mod media_unit_tests {
 
     #[test]
     fn exr_malformed_bounded_and_unsupported_requests_preserve_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let bytes = exr::encode(2, 2, true, false, &[[0.1, 0.2, 0.3, 0.5]; 4], None, 4096).unwrap();
-        fs.write_file("/output.exr", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.exr", b"keep", &Default::default())).unwrap();
         for length in 0..bytes.len() {
-            fs.write_file("/input.exr", &bytes[..length]).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.exr", &bytes[..length], &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/input.exr", "/output.exr"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "truncation {length}");
-            assert_eq!(fs.read_file("/output.exr").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.exr", &Default::default())).unwrap(), b"keep");
         }
-        fs.write_file("/input.exr", &bytes).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.exr", &bytes, &Default::default())).unwrap();
         for args in [
             vec!["-compression", "zip16"],
             vec!["-format", "half"],
@@ -33506,10 +33500,10 @@ mod media_unit_tests {
                 &argv.into_iter().map(str::to_owned).collect::<Vec<_>>(),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{result:?}");
-            assert_eq!(fs.read_file("/output.exr").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.exr", &Default::default())).unwrap(), b"keep");
         }
         for limit in [0, 16, 79, 128, 255] {
             let result = exr::Image::read(&bytes, limit).and_then(|im| im.decode(limit));
@@ -33541,26 +33535,26 @@ mod media_unit_tests {
             JVal::Number(n, _) => n.to_string(),
             _ => panic!("text"),
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
             };
             let text = |key| string(field(fields, key));
-            fs.write_file("/native.wav", &hex_dec(&text("encoded")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.wav", &hex_dec(&text("encoded")), &Default::default()))
                 .unwrap();
-            fs.write_file("/input.raw", &hex_dec(&text("input")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.raw", &hex_dec(&text("input")), &Default::default()))
                 .unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/native.wav", "-f", "s16le", "/decoded"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || fs.read_file("/decoded").unwrap_or_default() != hex_dec(&text("decoded"))
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default() != hex_dec(&text("decoded"))
             {
                 failures.push(format!("{} decode: {}", text("name"), result.stderr));
             }
@@ -33580,7 +33574,7 @@ mod media_unit_tests {
                 .map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if probe.exit_code != 0
                 || parse_json_stream(&probe.stdout).ok() != parse_json_stream(&text("probe")).ok()
@@ -33610,10 +33604,10 @@ mod media_unit_tests {
                 .map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || fs.read_file("/output.wav").unwrap_or_default() != hex_dec(&text("encoded"))
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.wav", &Default::default())).unwrap_or_default() != hex_dec(&text("encoded"))
             {
                 failures.push(format!("{} encode: {}", text("name"), result.stderr));
             }
@@ -33640,10 +33634,10 @@ mod media_unit_tests {
                 .map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if pipe.exit_code != 0
-                || crate::vfs::stream_string_to_bytes(&pipe.stdout) != hex_dec(&text("pipe"))
+                || path_bytes(&pipe.stdout) != hex_dec(&text("pipe"))
             {
                 failures.push(format!("{} pipe: {}", text("name"), pipe.stderr));
             }
@@ -33658,17 +33652,17 @@ mod media_unit_tests {
                 panic!("case")
             };
             let text = |key| string(field(fields, key));
-            fs.write_file("/native.wav", &hex_dec(&text("input")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.wav", &hex_dec(&text("input")), &Default::default()))
                 .unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/native.wav", "-f", "s16le", "/decoded"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || fs.read_file("/decoded").unwrap_or_default() != hex_dec(&text("output"))
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default() != hex_dec(&text("output"))
             {
                 failures.push(format!("{} decode: {}", text("name"), result.stderr));
             }
@@ -33688,7 +33682,7 @@ mod media_unit_tests {
                 .map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if probe.exit_code != 0
                 || parse_json_stream(&probe.stdout).ok() != parse_json_stream(&text("probe")).ok()
@@ -33719,7 +33713,7 @@ mod media_unit_tests {
                     }
                 })
                 .unwrap();
-            fs.write_file("/native.wav", &hex_dec(&input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.wav", &hex_dec(&input), &Default::default())).unwrap();
             let JVal::Array(args) = field(fields, "args") else {
                 panic!("args")
             };
@@ -33728,13 +33722,13 @@ mod media_unit_tests {
                 &args.into_iter().map(string).collect::<Vec<_>>(),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || fs.read_file("/output").unwrap_or_default()
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default()
                     != hex_dec(&string(field(fields, "output")))
             {
-                let actual = fs.read_file("/output").unwrap_or_default();
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default();
                 let expected = hex_dec(&string(field(fields, "output")));
                 let at = actual
                     .iter()
@@ -33769,7 +33763,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -33781,19 +33775,19 @@ mod media_unit_tests {
                 JVal::Number(n, _) => n.to_string(),
                 _ => panic!("text"),
             };
-            fs.write_file("/native.wav", &hex_dec(&text("encoded")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.wav", &hex_dec(&text("encoded")), &Default::default()))
                 .unwrap();
-            fs.write_file("/input.raw", &hex_dec(&text("input")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.raw", &hex_dec(&text("input")), &Default::default()))
                 .unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/native.wav", "-f", "s16le", "/decoded"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || fs.read_file("/decoded").unwrap_or_default() != hex_dec(&text("decoded"))
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default() != hex_dec(&text("decoded"))
             {
                 failures.push(format!("{} decode: {}", text("name"), result.stderr));
             }
@@ -33813,7 +33807,7 @@ mod media_unit_tests {
                 .map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if probe.exit_code != 0
                 || parse_json_stream(&probe.stdout).ok() != parse_json_stream(&text("probe")).ok()
@@ -33847,9 +33841,9 @@ mod media_unit_tests {
                 ]);
             }
             args.extend(["-map_metadata", "-1", "-bitexact", "/output.wav"].map(str::to_owned));
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0
-                || fs.read_file("/output.wav").unwrap_or_default() != hex_dec(&text("encoded"))
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.wav", &Default::default())).unwrap_or_default() != hex_dec(&text("encoded"))
             {
                 failures.push(format!("{} encode: {}", text("name"), result.stderr));
             }
@@ -33871,7 +33865,7 @@ mod media_unit_tests {
         else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -33880,18 +33874,18 @@ mod media_unit_tests {
                 JVal::Str(s) => s.as_str(),
                 _ => panic!("text"),
             };
-            fs.write_file("/input.wav", &hex_dec(text("input")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &hex_dec(text("input")), &Default::default()))
                 .unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/input.wav", "-f", "s16le", "/output"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             assert_eq!(
-                fs.read_file("/output").unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(),
                 hex_dec(text("output")),
                 "{}",
                 text("name")
@@ -33915,7 +33909,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "operations").unwrap().1 else {
             panic!("operations")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         let field = |fields: &[(String, JVal)], key: &str| {
             fields.iter().find(|(k, _)| k == key).unwrap().1.clone()
@@ -33946,7 +33940,7 @@ mod media_unit_tests {
                     }
                 })
                 .unwrap();
-            fs.write_file("/native.wav", &hex_dec(&input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.wav", &hex_dec(&input), &Default::default())).unwrap();
             let JVal::Array(args) = field(fields, "args") else {
                 panic!("args")
             };
@@ -33955,10 +33949,10 @@ mod media_unit_tests {
                 &args.into_iter().map(string).collect::<Vec<_>>(),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || fs.read_file("/output").unwrap_or_default()
+                || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default()
                     != hex_dec(&string(field(fields, "output")))
             {
                 failures.push(format!(
@@ -33973,11 +33967,8 @@ mod media_unit_tests {
 
     #[test]
     fn elementary_audio_adts_alias_uses_the_aac_muxer_and_demuxer() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.m4a",
-            include_bytes!("../../../mp4-ast/src/fixtures/loas-control.m4a"),
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.m4a", include_bytes!("../../../mp4-ast/src/fixtures/loas-control.m4a"), &Default::default()))
         .unwrap();
         for format in ["aac", "adts"] {
             let output = format!("/{format}");
@@ -33986,13 +33977,13 @@ mod media_unit_tests {
                 &["-i", "/input.m4a", "-c", "copy", "-f", format, &output].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
         }
         assert_eq!(
-            fs.read_file("/adts").unwrap(),
-            fs.read_file("/aac").unwrap()
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/adts", &Default::default())).unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/aac", &Default::default())).unwrap()
         );
         let probe = |format| {
             cmd_media_doc(
@@ -34000,7 +33991,7 @@ mod media_unit_tests {
                 &["-f", format, "-show_streams", "-of", "json", "/aac"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
         };
         let actual = probe("adts");
@@ -34025,7 +34016,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "copies").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -34038,7 +34029,7 @@ mod media_unit_tests {
             else {
                 panic!("input")
             };
-            fs.write_file("/input", &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec(input), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &[
@@ -34054,11 +34045,11 @@ mod media_unit_tests {
                 .map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}: {}", text("input"), result.stderr);
             assert_eq!(
-                fs.read_file("/output").unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(),
                 hex_dec(text("output")),
                 "{}",
                 text("input")
@@ -34068,7 +34059,7 @@ mod media_unit_tests {
 
     #[test]
     fn elementary_audio_amr_roundtrips_through_mp4_and_extracts_native_3gp() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (raw, movie) in [
             (
                 include_bytes!("../../../mp4-ast/src/fixtures/amr-copy-nb.amr").as_slice(),
@@ -34079,14 +34070,14 @@ mod media_unit_tests {
                 include_bytes!("../../../mp4-ast/src/fixtures/amr-copy-wb.3gp").as_slice(),
             ),
         ] {
-            fs.write_file("/input.amr", raw).unwrap();
-            fs.write_file("/native.3gp", movie).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.amr", raw, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.3gp", movie, &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &["-y", "-i", "/input.amr", "-c", "copy", "/roundtrip.mp4"].map(str::to_owned),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             for input in ["/roundtrip.mp4", "/native.3gp"] {
@@ -34095,10 +34086,10 @@ mod media_unit_tests {
                     &["-y", "-i", input, "-c", "copy", "/output.amr"].map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{input}: {}", result.stderr);
-                assert_eq!(fs.read_file("/output.amr").unwrap(), raw, "{input}");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.amr", &Default::default())).unwrap(), raw, "{input}");
             }
         }
     }
@@ -34140,10 +34131,10 @@ mod media_unit_tests {
             let JVal::Array(cases) = field(&fixture, "cases") else {
                 panic!("cases")
             };
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             let mut failures = Vec::new();
             for (name, data) in inputs {
-                fs.write_file(&format!("/{name}"), &hex_dec(&string(data)))
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(&string(data)), &Default::default()))
                     .unwrap();
             }
             for (name, expected) in probes {
@@ -34158,7 +34149,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0
                     || parse_json_stream(&result.stdout).unwrap() != vec![expected]
@@ -34176,10 +34167,10 @@ mod media_unit_tests {
                 };
                 let mut args = args.into_iter().map(string).collect::<Vec<_>>();
                 args.insert(0, "-y".into());
-                fs.write_file("/output", b"keep").unwrap();
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 if field(&fields, "exit") != JVal::Number(0., None) {
-                    if result.exit_code == 0 || fs.read_file("/output").unwrap() != b"keep" {
+                    if result.exit_code == 0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() != b"keep" {
                         failures.push(format!(
                             "{name}: unsupported layout must fail before replacing output"
                         ));
@@ -34193,7 +34184,7 @@ mod media_unit_tests {
                 if let Some((_, JVal::Number(expected, _))) =
                     fields.iter().find(|(k, _)| k == "movieTimescale")
                 {
-                    let bytes = fs.read_file("/output").unwrap();
+                    let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                     let header = bytes.windows(4).position(|b| b == b"mvhd").unwrap();
                     let scale =
                         u32::from_be_bytes(bytes[header + 16..header + 20].try_into().unwrap());
@@ -34204,7 +34195,7 @@ mod media_unit_tests {
                     }
                 }
                 if let Some((_, expected)) = fields.iter().find(|(k, _)| k == "rawSha256") {
-                    if hex_enc(&sha256_bytes(&fs.read_file("/output").unwrap()))
+                    if hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()))
                         != string(expected.clone())
                     {
                         failures.push(format!("{name}: raw channel samples differ"));
@@ -34222,7 +34213,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if fields.iter().any(|(k, _)| k == "probeExit") {
                     if result.exit_code == 0 {
@@ -34252,7 +34243,7 @@ mod media_unit_tests {
                             ]),
                             "",
                             "/",
-                            &fs,
+                            &fs, &crate::ExecutionBudget::default(),
                         );
                         if result.exit_code != 0 || result.stdout.trim() != expected {
                             failures.push(format!("{name}: {entry} differs: {}", result.stdout));
@@ -34262,7 +34253,7 @@ mod media_unit_tests {
                 if let Some((_, JVal::Number(mask, _))) =
                     fields.iter().find(|(k, _)| k == "waveMask")
                 {
-                    let bytes = fs.read_file("/output").unwrap();
+                    let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                     if f64::from(ffmpeg_wave::Wave::read(&bytes).unwrap().channel_mask) != *mask {
                         failures.push(format!("{name}: WAV/Wave64 mask differs"));
                     }
@@ -34282,7 +34273,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0 || result.stdout != *expected {
                         failures.push(format!(
@@ -34302,7 +34293,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0
                         || result.stdout.trim() != string(field(&fields, "packetCount"))
@@ -34323,7 +34314,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0
                         || parse_json_stream(&result.stdout).unwrap() != vec![expected.clone()]
@@ -34349,7 +34340,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0 || result.stdout != *expected {
                         failures.push(format!(
@@ -34358,23 +34349,23 @@ mod media_unit_tests {
                         ));
                     }
                 }
-                fs.write_file("/decoded", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/decoded", b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &media_args(&["-y", "-i", "output", "-f", "f64le", "decoded"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if fields.iter().any(|(k, _)| k == "decodeExit") {
-                    if result.exit_code == 0 || fs.read_file("/decoded").unwrap() != b"keep" {
+                    if result.exit_code == 0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap() != b"keep" {
                         failures.push(format!(
                             "{name}: empty container decoded or replaced output"
                         ));
                     }
                     continue;
                 }
-                let actual = fs.read_file("/decoded").unwrap_or_default();
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default();
                 let matches = if let Some((_, JVal::Str(expected))) =
                     fields.iter().find(|(k, _)| k == "pcmF64le")
                 {
@@ -34431,10 +34422,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = field(&fixture, "cases") else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, data) in inputs {
-            fs.write_file(&format!("/{name}"), &hex_dec(&string(data)))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(&string(data)), &Default::default()))
                 .unwrap();
         }
         for (name, expected) in probes {
@@ -34449,7 +34440,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0 || parse_json_stream(&result.stdout).unwrap() != vec![expected]
             {
@@ -34466,7 +34457,7 @@ mod media_unit_tests {
             };
             let mut args = args.into_iter().map(string).collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{name}: {}", result.stderr));
                 continue;
@@ -34482,13 +34473,13 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap() != vec![field(&fields, "probe")] {
                 failures.push(format!("{name}: output layout: {}", result.stdout));
             }
             if let Some((_, JVal::Number(mask, _))) = fields.iter().find(|(k, _)| k == "waveMask") {
-                let bytes = fs.read_file("/output").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                 let wave = ffmpeg_wave::Wave::read(&bytes).unwrap();
                 if f64::from(wave.channel_mask) != *mask {
                     failures.push(format!(
@@ -34502,10 +34493,10 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "output", "-f", "f64le", "decoded"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || hex_enc(&sha256_bytes(&fs.read_file("/decoded").unwrap_or_default()))
+                || hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default()))
                     != string(field(&fields, "pcmSha256"))
             {
                 failures.push(format!("{name}: decoded samples differ: {}", result.stderr));
@@ -34549,10 +34540,10 @@ mod media_unit_tests {
         let JVal::Array(cases) = field(&fixture, "cases") else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, data) in inputs {
-            fs.write_file(&format!("/{name}"), &hex_dec(&string(data)))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(&string(data)), &Default::default()))
                 .unwrap();
         }
         for (name, expected) in probes {
@@ -34569,7 +34560,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0 || parse_json_stream(&result.stdout).unwrap() != vec![expected]
             {
@@ -34589,7 +34580,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
                 || parse_json_stream(&result.stdout).unwrap() != vec![field(&packets, &name)]
@@ -34601,10 +34592,10 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", &name, "-f", "f64le", "decoded"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || hex_enc(&sha256_bytes(&fs.read_file("/decoded").unwrap_or_default()))
+                || hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default()))
                     != string(field(&pcm, &name))
             {
                 failures.push(format!("{name}: input decode differs: {}", result.stderr));
@@ -34620,7 +34611,7 @@ mod media_unit_tests {
             };
             let mut args = args.into_iter().map(string).collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{name}: {}", result.stderr));
                 continue;
@@ -34638,7 +34629,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap() != vec![field(&fields, "probe")] {
                 failures.push(format!("{name}: header differs: {}", result.stdout));
@@ -34654,7 +34645,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap() != vec![field(&fields, "brand")] {
                 failures.push(format!(
@@ -34676,7 +34667,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap() != vec![field(&fields, "packets")] {
                 failures.push(format!("{name}: packets differ"));
@@ -34695,10 +34686,10 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || hex_enc(&sha256_bytes(&fs.read_file("/pcm").unwrap_or_default()))
+                || hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap_or_default()))
                     != string(field(&fields, "pcmSha256"))
             {
                 failures.push(format!("{name}: payload differs: {}", result.stderr));
@@ -34708,10 +34699,10 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "output", "-f", "f64le", "decoded"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || hex_enc(&sha256_bytes(&fs.read_file("/decoded").unwrap_or_default()))
+                || hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default()))
                     != string(field(&fields, "decodedSha256"))
             {
                 failures.push(format!("{name}: decoded samples differ: {}", result.stderr));
@@ -34743,18 +34734,18 @@ mod media_unit_tests {
         };
         let input = hex_dec(input);
         let offset = input.windows(4).position(|s| s == b"pcmC").unwrap() + 4;
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (field, value) in [(0, 1), (3, 1), (5, 8)] {
             let mut invalid = input.clone();
             invalid[offset + field] = value;
-            fs.write_file("/input.mp4", &invalid).unwrap();
-            fs.write_file("/output.wav", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.mp4", &invalid, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.wav", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffprobe",
                 &media_args(&["-show_streams", "input.mp4"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "pcmC byte {field}");
             let result = cmd_media_doc(
@@ -34762,16 +34753,16 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "input.mp4", "output.wav"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "pcmC byte {field}");
-            assert_eq!(fs.read_file("/output.wav").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.wav", &Default::default())).unwrap(), b"keep");
         }
     }
 
     #[test]
     fn mp4_rejects_unsupported_pcm_without_replacing_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for codec in [
             "pcm_s8",
             "pcm_u8",
@@ -34780,7 +34771,7 @@ mod media_unit_tests {
             "pcm_alaw",
             "pcm_mulaw",
         ] {
-            fs.write_file("/output.mp4", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.mp4", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&[
@@ -34799,10 +34790,10 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{codec}");
-            assert_eq!(fs.read_file("/output.mp4").unwrap(), b"keep", "{codec}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.mp4", &Default::default())).unwrap(), b"keep", "{codec}");
         }
     }
 
@@ -34822,13 +34813,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (path, input) in inputs {
             let JVal::Str(input) = input else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{path}"), &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{path}")), &hex_dec(input), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -34850,7 +34841,7 @@ mod media_unit_tests {
                 })
                 .collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
@@ -34868,7 +34859,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap() != vec![field("probe").clone()] {
                 failures.push(format!(
@@ -34891,7 +34882,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap() != vec![field("packets").clone()] {
                 failures.push(format!(
@@ -34921,9 +34912,9 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
-            if result.exit_code != 0 || fs.read_file("/pcm").unwrap() != hex_dec(text("pcm")) {
+            if result.exit_code != 0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap() != hex_dec(text("pcm")) {
                 failures.push(format!(
                     "{}: payload differs: {}",
                     text("name"),
@@ -34935,10 +34926,10 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "output.mov", "-f", "f64le", "decoded"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0
-                || hex_enc(&sha256_bytes(&fs.read_file("/decoded").unwrap()))
+                || hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap()))
                     != text("decodedSha256")
             {
                 failures.push(format!(
@@ -34953,9 +34944,9 @@ mod media_unit_tests {
 
     #[test]
     fn mov_unsupported_pcm_preserves_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for codec in ["pcm_u16le", "pcm_s64le", "pcm_vidc"] {
-            fs.write_file("/output.mov", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.mov", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&[
@@ -34972,10 +34963,10 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{codec}");
-            assert_eq!(fs.read_file("/output.mov").unwrap(), b"keep", "{codec}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.mov", &Default::default())).unwrap(), b"keep", "{codec}");
         }
     }
 
@@ -34995,11 +34986,11 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let arguments = |value: &JVal| {
             let JVal::Array(args) = value else {
@@ -35020,7 +35011,7 @@ mod media_unit_tests {
             let JVal::Str(name) = field("name") else {
                 panic!("name")
             };
-            let result = cmd_media_doc("ffmpeg", &arguments(field("args")), "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &arguments(field("args")), "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{name}: {}", result.stderr));
                 continue;
@@ -35037,7 +35028,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 let JVal::Object(probe) = parse_json_stream(&result.stdout).unwrap().remove(0)
@@ -35049,7 +35040,7 @@ mod media_unit_tests {
                 }
             }
             let path = if let Some((_, args)) = fields.iter().find(|(k, _)| k == "decode") {
-                let result = cmd_media_doc("ffmpeg", &arguments(args), "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &arguments(args), "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != 0 {
                     failures.push(format!("{name}: decoding: {}", result.stderr));
                     continue;
@@ -35058,7 +35049,7 @@ mod media_unit_tests {
             } else {
                 "/output"
             };
-            let data = fs.read_file(path).unwrap();
+            let data = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(path), &Default::default())).unwrap();
             if JVal::Str(hex_enc(&sha256_bytes(&data))) != *field("sha256") {
                 failures.push(format!("{name}: {} decoded bytes differ", data.len()));
             }
@@ -35078,7 +35069,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(reference.exit_code, 0, "{}", reference.stderr);
             for source in ["delayed.mov", "delayed.mp4"] {
@@ -35090,7 +35081,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 let (actual, expected) = if format == "mp4" {
@@ -35109,7 +35100,7 @@ mod media_unit_tests {
                             ]),
                             "",
                             "/",
-                            &fs,
+                            &fs, &crate::ExecutionBudget::default(),
                         );
                         assert_eq!(result.exit_code, 0, "{}", result.stderr);
                     }
@@ -35118,15 +35109,15 @@ mod media_unit_tests {
                     ("/output", "/expected")
                 };
                 assert_eq!(
-                    fs.read_file(actual).unwrap(),
-                    fs.read_file(expected).unwrap(),
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(actual), &Default::default())).unwrap(),
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(expected), &Default::default())).unwrap(),
                     "{source} to {format}"
                 );
             }
         }
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("input") };
-            assert_eq!(fs.read_file(&format!("/{name}")).unwrap(), hex_dec(hex));
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
@@ -35154,13 +35145,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = field("cases") else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (path, input) in inputs {
             let JVal::Str(input) = input else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{path}"), &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{path}")), &hex_dec(input), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffprobe",
                 &media_args(&[
@@ -35172,7 +35163,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             let expected = JVal::Object(vec![
                 ("programs".into(), JVal::Array(vec![])),
@@ -35199,7 +35190,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if parse_json_stream(&result.stdout).unwrap()
                 != vec![packets.iter().find(|(k, _)| k == path).unwrap().1.clone()]
@@ -35227,13 +35218,13 @@ mod media_unit_tests {
                 })
                 .collect::<Vec<_>>();
             args.insert(0, "-y".into());
-            fs.write_file("/output", b"keep").unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
-            if fs.read_file("/output").unwrap() != hex_dec(text("pcm")) {
+            if fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() != hex_dec(text("pcm")) {
                 failures.push(format!("{}: samples differ", text("name")));
             }
         }
@@ -35257,7 +35248,7 @@ mod media_unit_tests {
             let JVal::Str(reference) = reference else {
                 panic!("PCM")
             };
-            fs.write_file("/reference", &hex_dec(&reference)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/reference", &hex_dec(&reference), &Default::default())).unwrap();
             for format in ["aac", "mp4", "latm"] {
                 let r = cmd_media_doc(
                     "ffmpeg",
@@ -35277,7 +35268,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
                 let r = cmd_media_doc(
@@ -35285,7 +35276,7 @@ mod media_unit_tests {
                     &media_args(&["-y", "-i", path, "-f", format, "output"]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if r.exit_code != 0 {
                     failures.push(format!("{path} to {format}: {}", r.stderr));
@@ -35305,7 +35296,7 @@ mod media_unit_tests {
                             ]),
                             "",
                             "/",
-                            &fs,
+                            &fs, &crate::ExecutionBudget::default(),
                         );
                         probes.push(r.stdout);
                         let r = cmd_media_doc(
@@ -35322,17 +35313,17 @@ mod media_unit_tests {
                             ]),
                             "",
                             "/",
-                            &fs,
+                            &fs, &crate::ExecutionBudget::default(),
                         );
                         assert_eq!(r.exit_code, 0, "{}", r.stderr);
                     }
                     assert_eq!(probes[0], probes[1], "{path}");
                     assert_eq!(
-                        fs.read_file("/output.aac").unwrap(),
-                        fs.read_file("/expected.aac").unwrap(),
+                        fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.aac", &Default::default())).unwrap(),
+                        fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/expected.aac", &Default::default())).unwrap(),
                         "{path}"
                     );
-                } else if fs.read_file("/output").unwrap() != fs.read_file("/expected").unwrap() {
+                } else if fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() != fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/expected", &Default::default())).unwrap() {
                     failures.push(format!("{path} to {format}: AAC differs"));
                 }
             }
@@ -35357,11 +35348,11 @@ mod media_unit_tests {
             let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
                 panic!("cases")
             };
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             let mut failures = Vec::new();
             for (name, hex) in inputs {
                 let JVal::Str(hex) = hex else { panic!("input") };
-                fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
             }
             for case in cases {
                 let JVal::Object(fields) = case else {
@@ -35380,7 +35371,7 @@ mod media_unit_tests {
                         _ => panic!("arg"),
                     }))
                     .collect::<Vec<_>>();
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != 0 {
                     failures.push(format!("{name}: {}", result.stderr));
                     continue;
@@ -35397,7 +35388,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(result.exit_code, 0, "{name}: {}", result.stderr);
                     let JVal::Object(probe) = parse_json_stream(&result.stdout).unwrap().remove(0)
@@ -35409,7 +35400,7 @@ mod media_unit_tests {
                         failures.push(format!("{name}: streams differ: {}", result.stdout));
                     }
                 }
-                let output = fs.read_file("/output").unwrap();
+                let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                 let probe = cmd_media_doc(
                     "ffprobe",
                     &media_args(&[
@@ -35422,7 +35413,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(probe.exit_code, 0, "{name}: {}", probe.stderr);
                 let JVal::Object(mut probe) = parse_json_stream(&probe.stdout).unwrap().remove(0)
@@ -35458,13 +35449,13 @@ mod media_unit_tests {
                     failures.push(format!("{name}: packets differ: {packets:?}"));
                 }
             }
-            if let Ok(original) = fs.read_file("/source.mov") {
+            if let Ok(original) = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.mov", &Default::default())) {
                 let entry = original.windows(4).position(|b| b == b"sowt").unwrap() + 4;
                 for range in [entry + 16..entry + 18, entry + 24..entry + 28] {
                     let mut invalid = original.clone();
                     invalid[range].fill(0);
-                    fs.write_file("/invalid.mov", &invalid).unwrap();
-                    fs.write_file("/output", b"keep").unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/invalid.mov", &invalid, &Default::default())).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                     let result = cmd_media_doc(
                         "ffmpeg",
                         &media_args(&[
@@ -35485,7 +35476,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_ne!(result.exit_code, 0);
                     assert!(
@@ -35493,13 +35484,13 @@ mod media_unit_tests {
                         "{}",
                         result.stderr
                     );
-                    assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
                 }
             }
             for (name, hex) in inputs {
                 let JVal::Str(hex) = hex else { panic!("input") };
                 assert_eq!(
-                    fs.read_file(&format!("/{name}")).unwrap(),
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(),
                     hex_dec(hex),
                     "{name}"
                 );
@@ -35524,11 +35515,11 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("hex") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -35547,13 +35538,13 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 }))
                 .collect::<Vec<_>>();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{name}: {}", result.stderr));
                 continue;
             }
             if let Some((_, hash)) = fields.iter().find(|(k, _)| k == "sha256") {
-                let bytes = fs.read_file("/output").unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
                 if *hash != JVal::Str(hex_enc(&sha256_bytes(&bytes))) {
                     failures.push(format!("{name}: pixels differ ({} bytes)", bytes.len()));
                 }
@@ -35569,7 +35560,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 if result.exit_code != 0 {
                     failures.push(format!("{name}: probe: {}", result.stderr));
@@ -35590,7 +35581,7 @@ mod media_unit_tests {
                         &media_args(&["-show_entries", "stream=duration", "-of", "json", "output"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     let JVal::Object(probe) = parse_json_stream(&result.stdout).unwrap().remove(0)
                     else {
@@ -35627,12 +35618,12 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if result.exit_code != 0
                         || *hash
                             != JVal::Str(hex_enc(&sha256_bytes(
-                                &fs.read_file("/decoded").unwrap_or_default(),
+                                &fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default(),
                             )))
                     {
                         failures.push(format!("{name}: stream {i} pixels: {}", result.stderr));
@@ -35643,7 +35634,7 @@ mod media_unit_tests {
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("hex") };
             assert_eq!(
-                fs.read_file(&format!("/{name}")).unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(),
                 hex_dec(hex),
                 "{name}"
             );
@@ -35667,11 +35658,11 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("hex") };
-            fs.write_file(&format!("/{name}"), &hex_dec(hex)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -35690,7 +35681,7 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 }))
                 .collect::<Vec<_>>();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{name}: {}", result.stderr));
                 continue;
@@ -35706,7 +35697,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             let JVal::Object(probe) = parse_json_stream(&result.stdout).unwrap().remove(0) else {
                 panic!("probe")
@@ -35733,9 +35724,9 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
-                let actual = fs.read_file("/decoded").unwrap_or_default();
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap_or_default();
                 if result.exit_code != 0 || *hash != JVal::Str(hex_enc(&sha256_bytes(&actual))) {
                     let probe = cmd_media_doc(
                         "ffprobe",
@@ -35749,7 +35740,7 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     failures.push(format!(
                         "{name}: stream {i} samples ({} bytes, {}): {} {}",
@@ -35764,7 +35755,7 @@ mod media_unit_tests {
         for (name, hex) in inputs {
             let JVal::Str(hex) = hex else { panic!("hex") };
             assert_eq!(
-                fs.read_file(&format!("/{name}")).unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(),
                 hex_dec(hex),
                 "{name}"
             );
@@ -35788,13 +35779,13 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for (path, input) in inputs {
             let JVal::Str(input) = input else {
                 panic!("input")
             };
-            fs.write_file(&format!("/{path}"), &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{path}")), &hex_dec(input), &Default::default())).unwrap();
         }
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -35815,17 +35806,17 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect::<Vec<_>>();
-            fs.write_file("/output", b"keep").unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if matches!(field("exit"), JVal::Number(0.0, _)) {
                 if result.exit_code != 0 {
                     failures.push(format!("{}: {}", text("name"), result.stderr));
                     continue;
                 }
                 let pcm = if args[args.len() - 2] == "s16le" {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 } else {
-                    fs.write_file("/decoded", b"keep").unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/decoded", b"keep", &Default::default())).unwrap();
                     let decoded = cmd_media_doc(
                         "ffmpeg",
                         &media_args(&[
@@ -35840,10 +35831,10 @@ mod media_unit_tests {
                         ]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     if fields.iter().any(|(k, _)| k == "decodeExit") {
-                        if decoded.exit_code == 0 || fs.read_file("/decoded").unwrap() != b"keep" {
+                        if decoded.exit_code == 0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap() != b"keep" {
                             failures.push(format!(
                                 "{}: invalid empty container decoded or replaced output",
                                 text("name")
@@ -35855,7 +35846,7 @@ mod media_unit_tests {
                         failures.push(format!("{}: {}", text("name"), decoded.stderr));
                         continue;
                     }
-                    fs.read_file("/decoded").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/decoded", &Default::default())).unwrap()
                 };
                 if pcm != hex_dec(text("pcm")) {
                     failures.push(format!(
@@ -35864,7 +35855,7 @@ mod media_unit_tests {
                         pcm.len()
                     ));
                 }
-            } else if result.exit_code == 0 || fs.read_file("/output").unwrap() != b"keep" {
+            } else if result.exit_code == 0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() != b"keep" {
                 failures.push(format!(
                     "{}: accepted missing/incompatible streams or replaced output",
                     text("name")
@@ -35875,14 +35866,14 @@ mod media_unit_tests {
         // decoder, an explicit error must replace the old silence/tone fallback.
         for format in ["wav", "w64"] {
             for filter in [&[][..], &["-af", "volume=0.5"][..], &["-ar", "8000"][..]] {
-                fs.write_file("/output", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                 let mut args = media_args(&["-y", "-i", "opus.mp4"]);
                 args.extend(media_args(filter));
                 args.extend(media_args(&["-f", format, "output"]));
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code == 0
                     || !result.stderr.contains("Audio decoding is not supported")
-                    || fs.read_file("/output").unwrap() != b"keep"
+                    || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() != b"keep"
                 {
                     failures.push(format!(
                         "{format} {filter:?}: undecoded audio was fabricated: {}",
@@ -35896,33 +35887,33 @@ mod media_unit_tests {
 
     #[test]
     fn elementary_audio_missing_decoders_never_produce_silence_or_replace_files() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for bytes in [include_bytes!("../../../mp4-ast/src/fixtures/packet-copy.ac3").as_slice()] {
-            fs.write_file("/input", bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", bytes, &Default::default())).unwrap();
             for format in ["wav", "aac", "null", "mp4", "latm", "amr"] {
-                fs.write_file("/output", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &["-y", "-i", "/input", "-f", format, "/output"].map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_ne!(result.exit_code, 0, "{format}: {}", result.stderr);
-                assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
             }
             for format in ["wav", "aac", "s16le"] {
-                fs.write_file("/output", b"keep").unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
                 let result = cmd_media_doc(
                     "ffmpeg",
                     &["-y", "-i", "/input", "-c", "copy", "-f", format, "/output"]
                         .map(str::to_owned),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_ne!(result.exit_code, 0, "{format}: {}", result.stderr);
-                assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
             }
         }
     }
@@ -35943,7 +35934,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -35959,7 +35950,7 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input.wv", &bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wv", &bytes, &Default::default())).unwrap();
             let JVal::Array(args) = field("args") else {
                 panic!("args")
             };
@@ -35975,7 +35966,7 @@ mod media_unit_tests {
                 &args,
                 &crate::vfs::bytes_to_stream_string(&bytes),
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
@@ -36010,7 +36001,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -36040,10 +36031,10 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input.wv", &bytes).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wv", &bytes, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36060,9 +36051,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 if hex_enc(&sha256_bytes(&output)) != string("sha256") {
                     failures.push(format!(
@@ -36125,7 +36116,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -36155,10 +36146,10 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input.nut", &bytes).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.nut", &bytes, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36175,9 +36166,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 if fields.iter().any(|(key, _)| key == "nativeWav") {
                     let native = hex_dec(string("nativeWav"));
@@ -36187,16 +36178,16 @@ mod media_unit_tests {
                         &media_args(&["-y", "-i", "output", "-f", "s16le", "pcm"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(decoded.exit_code, 0, "{}", decoded.stderr);
                     assert_eq!(
-                        fs.read_file("/pcm").unwrap(),
+                        fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap(),
                         expected.data,
                         "{}",
                         string("name")
                     );
-                    fs.write_file("/native.wav", &native).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.wav", &native, &Default::default())).unwrap();
                     let probe = |path| {
                         cmd_media_doc(
                             "ffprobe",
@@ -36209,7 +36200,7 @@ mod media_unit_tests {
                             ]),
                             "",
                             "/",
-                            &fs,
+                            &fs, &crate::ExecutionBudget::default(),
                         )
                     };
                     assert_eq!(
@@ -36248,7 +36239,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -36278,10 +36269,10 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input.caf", &bytes).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.caf", &bytes, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36298,9 +36289,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 if hex_enc(&sha256_bytes(&output)) != string("sha256") {
                     failures.push(format!(
@@ -36332,7 +36323,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -36361,11 +36352,11 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file(&format!("/{}", string("filename")), &bytes)
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", string("filename"))), &bytes, &Default::default()))
                 .unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36387,9 +36378,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 assert_eq!(
                     hex_enc(&sha256_bytes(&output)),
@@ -36418,7 +36409,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -36447,14 +36438,14 @@ mod media_unit_tests {
             else {
                 panic!("input")
             };
-            fs.write_file("/input.m4a", &hex_dec(input)).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.m4a", &hex_dec(input), &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             if result.exit_code != 0 {
                 failures.push(format!("{}: {}", string("name"), result.stderr));
                 continue;
             }
-            let output = fs.read_file("/output").unwrap();
+            let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
             if hex_enc(&sha256_bytes(&output)) != string("sha256") {
                 failures.push(format!(
                     "{}: {} bytes hash {}",
@@ -36483,7 +36474,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut failures = Vec::new();
         for case in cases {
             let JVal::Object(fields) = case else {
@@ -36513,11 +36504,11 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file(&format!("/{}", string("filename")), &bytes)
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", string("filename"))), &bytes, &Default::default()))
                 .unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36539,9 +36530,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 if hex_enc(&sha256_bytes(&output)) != string("sha256") {
                     failures.push(format!(
@@ -36568,12 +36559,12 @@ mod media_unit_tests {
             else {
                 panic!("input")
             };
-            fs.write_file("/native.aiff", &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.aiff", &hex_dec(input), &Default::default())).unwrap();
             let args = ["-y", "-i", "native.aiff", "-f", "s16le", "output"].map(str::to_owned);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                fs.read_file("/output").unwrap(),
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(),
                 hex_dec(string("pcm")),
                 "native {}",
                 string("input")
@@ -36593,13 +36584,13 @@ mod media_unit_tests {
             let JVal::Str(input) = &inputs.iter().find(|(k, _)| k == name).unwrap().1 else {
                 panic!("input")
             };
-            fs.write_file("/native.aiff", &hex_dec(input)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/native.aiff", &hex_dec(input), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffprobe",
                 &media_args(&["-show_format", "-of", "json", "native.aiff"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             let JVal::Object(report) = parse_json_stream(&result.stdout).unwrap().remove(0) else {
@@ -36634,7 +36625,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -36663,11 +36654,11 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file(&format!("/{}", string("filename")), &bytes)
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", string("filename"))), &bytes, &Default::default()))
                 .unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36689,9 +36680,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 assert_eq!(
                     hex_enc(&sha256_bytes(&output)),
@@ -36720,7 +36711,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -36749,10 +36740,10 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input", &bytes).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &bytes, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs);
+            let result = cmd_media_doc(string("command"), &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36774,9 +36765,9 @@ mod media_unit_tests {
                 }
             } else {
                 let output = if args.last().unwrap() == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file("/output").unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
                 };
                 assert_eq!(
                     hex_enc(&sha256_bytes(&output)),
@@ -36791,12 +36782,12 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_au_preserves_annotations_and_rejects_invalid_input_without_writing() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let mut bytes = hex_dec("2e736e640000003a000000090000000300001f4000000001");
         bytes.extend_from_slice(b"Title=Song\nArtist=Alice\nAlbum=LP\0\0");
         bytes.extend_from_slice(&hex_dec("0064ff38012cfe7058"));
-        fs.write_file("/input.snd", &bytes).unwrap();
-        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.snd", &bytes, &Default::default())).unwrap();
+        let run = |args: &[&str]| cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default());
         let result = run(&["-i", "input.snd", "-f", "ffmetadata", "-"]);
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
@@ -36831,7 +36822,7 @@ mod media_unit_tests {
                 "output",
             ]);
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let output = fs.read_file("/output").unwrap();
+            let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
             let data = if format == "au" {
                 au::Document::read(&output, usize::MAX).unwrap().data
             } else {
@@ -36840,10 +36831,10 @@ mod media_unit_tests {
             assert_eq!(hex_enc(data), expected);
         }
         for format in ["mp3", "flac", "ogg", "mp4"] {
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let result = run(&["-y", "-i", "input.snd", "-f", format, "output"]);
             assert_ne!(result.exit_code, 0, "{format}");
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
         }
         for (field, value) in [
             (4, 0u32),
@@ -36857,11 +36848,11 @@ mod media_unit_tests {
         ] {
             let mut invalid = bytes.clone();
             invalid[field..field + 4].copy_from_slice(&value.to_be_bytes());
-            fs.write_file("/input.snd", &invalid).unwrap();
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.snd", &invalid, &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let result = run(&["-y", "-i", "input.snd", "-f", "au", "output"]);
             assert_ne!(result.exit_code, 0, "field {field} = {value}");
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
         }
     }
 
@@ -36881,7 +36872,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -36910,9 +36901,9 @@ mod media_unit_tests {
                 panic!("input")
             };
             let bytes = hex_dec(input);
-            fs.write_file("/input.au", &bytes).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.au", &bytes, &Default::default())).unwrap();
             let stdin = crate::vfs::bytes_to_stream_string(&bytes);
-            let result = cmd_media_doc("ffprobe", &args, &stdin, "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, &stdin, "/", &fs, &crate::ExecutionBudget::default());
             let JVal::Number(status, _) = field("exitCode") else {
                 panic!("status")
             };
@@ -36949,7 +36940,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -36977,13 +36968,13 @@ mod media_unit_tests {
             else {
                 panic!("input")
             };
-            fs.write_file("/input", &hex_dec(input)).unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec(input), &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", string("name"), result.stderr);
             let output = if args.last().unwrap() == "-" {
-                crate::vfs::stream_string_to_bytes(&result.stdout)
+                path_bytes(&result.stdout)
             } else {
-                fs.read_file("/output").unwrap()
+                fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()
             };
             assert_eq!(
                 hex_enc(&sha256_bytes(&output)),
@@ -36997,10 +36988,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_raw_audio_rejects_unavailable_container_codecs_without_writing() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input", &hex_dec("004000c0")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec("004000c0"), &Default::default())).unwrap();
         for format in ["avi", "mp3", "flac", "ogg"] {
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&[
@@ -37008,42 +36999,42 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{format}");
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep", "{format}");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep", "{format}");
         }
-        fs.write_file("/input.mp3", b"ID3\x04\0\0\0\0\0\0").unwrap();
-        fs.write_file("/output", b"keep").unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.mp3", b"ID3\x04\0\0\0\0\0\0", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
             &media_args(&["-y", "-i", "input.mp3", "-f", "s16le", "output"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
         let payload = adts::silent(1);
         let mut aac = adts::frame_header(payload, 8000, 1).unwrap().to_vec();
         aac.extend_from_slice(payload);
-        fs.write_file("/input.aac", &aac).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.aac", &aac, &Default::default())).unwrap();
         for filter in [vec![], vec!["-af", "volume=0.5"]] {
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let mut args = media_args(&["-y", "-i", "input.aac"]);
             args.extend(filter.into_iter().map(str::to_owned));
             args.extend(media_args(&["-f", "s16le", "output"]));
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert_eq!(fs.read_file("/output").unwrap(), vec![0; 2048]);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), vec![0; 2048]);
         }
     }
 
     #[test]
     fn ffmpeg_lists_raw_audio_codecs() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for flag in ["-codecs", "-encoders", "-decoders"] {
-            let result = cmd_media_doc("ffmpeg", &media_args(&[flag]), "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &media_args(&[flag]), "", "/", &fs, &crate::ExecutionBudget::default());
             for &(format, ..) in media_format::FORMATS {
                 if ffmpeg_pcm::Format::parse(format).is_none() || format == "vidc" {
                     continue;
@@ -37058,9 +37049,9 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_raw_audio_compands_every_pcm16_value() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let bytes: Vec<_> = (i16::MIN..=i16::MAX).flat_map(i16::to_le_bytes).collect();
-        fs.write_file("/input", &bytes).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &bytes, &Default::default())).unwrap();
         for (format, expected) in [
             (
                 "mulaw",
@@ -37078,11 +37069,11 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                hex_enc(&sha256_bytes(&fs.read_file("/output").unwrap())),
+                hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap())),
                 expected,
                 "{format}"
             );
@@ -37091,9 +37082,9 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_raw_audio_keeps_input_settings_and_validates_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/a", &hex_dec("0040004000400040")).unwrap();
-        fs.write_file("/b", &hex_dec("1234abcd76540000")).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a", &hex_dec("0040004000400040"), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/b", &hex_dec("1234abcd76540000"), &Default::default())).unwrap();
         for (map, rate, channels, data) in [
             ("0:a", 8000, 1, "0040004000400040"),
             ("1:a", 16000, 2, "3412cdab54760000"),
@@ -37106,10 +37097,10 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/out.wav").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wav", &Default::default())).unwrap();
             let wave = ffmpeg_wave::Wave::read(&bytes).unwrap();
             assert_eq!(
                 (wave.rate, wave.channels, hex_enc(wave.data)),
@@ -37123,16 +37114,16 @@ mod media_unit_tests {
             vec!["-c:a", "pcm_s24le", "-f", "s16le"],
             vec!["-c:a", "copy", "-af", "anull", "-f", "s16le"],
         ] {
-            fs.write_file("/output", b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output", b"keep", &Default::default())).unwrap();
             let mut args = media_args(&["-y", "-f", "s16le", "-i", "a"]);
             args.extend(tail.into_iter().map(str::to_owned));
             args.push("output".into());
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_ne!(result.exit_code, 0, "{args:?}");
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap(), b"keep");
         }
         for (format, bytes) in [("s16le", "0040ff"), ("f64be", "3fe0000000000000ff")] {
-            fs.write_file("/a", &hex_dec(bytes)).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a", &hex_dec(bytes), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&[
@@ -37140,10 +37131,10 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert_eq!(hex_enc(&fs.read_file("/output").unwrap()), bytes);
+            assert_eq!(hex_enc(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap()), bytes);
         }
     }
 
@@ -37160,7 +37151,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -37188,12 +37179,9 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            fs.write_file(
-                "/input",
-                &(0..*size as usize).map(|n| n as u8).collect::<Vec<_>>(),
-            )
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &(0..*size as usize).map(|n| n as u8).collect::<Vec<_>>(), &Default::default()))
             .unwrap();
-            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffprobe", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 f64::from(result.exit_code),
                 *status,
@@ -37228,7 +37216,7 @@ mod media_unit_tests {
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else {
             panic!("inputs")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("case")
@@ -37256,10 +37244,10 @@ mod media_unit_tests {
             else {
                 panic!("input")
             };
-            fs.write_file("/input", &hex_dec(input)).unwrap();
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input", &hex_dec(input), &Default::default())).unwrap();
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", string("name"), result.stderr);
-            let actual = fs.read_file("/output").unwrap();
+            let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap();
             let data = if let Some((_, JVal::Array(properties))) =
                 fields.iter().find(|(key, _)| key == "wave")
             {
@@ -37310,7 +37298,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(key, _)| key == "cases").unwrap().1 else {
             panic!("fixture cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("fixture case")
@@ -37319,18 +37307,18 @@ mod media_unit_tests {
                 JVal::Str(s) => s.as_str(),
                 _ => panic!("fixture string"),
             };
-            fs.write_file("/input.w64", &hex_dec(field("input")))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.w64", &hex_dec(field("input")), &Default::default()))
                 .unwrap();
             let pipe = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&["-i", "input.w64", "-f", "w64", "-"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(pipe.exit_code, 0, "{}", pipe.stderr);
             assert_eq!(
-                hex_enc(&crate::vfs::stream_string_to_bytes(&pipe.stdout)),
+                hex_enc(&path_bytes(&pipe.stdout)),
                 field("pipe"),
                 "{}",
                 field("codec")
@@ -37351,10 +37339,10 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(concat.exit_code, 0, "{}", concat.stderr);
-                let output = crate::vfs::stream_string_to_bytes(&concat.stdout);
+                let output = path_bytes(&concat.stdout);
                 assert_eq!(hex_enc(&output[104..]), field("pcm16").repeat(2));
             }
             for dest in ["out.wav", "out.w64"] {
@@ -37363,10 +37351,10 @@ mod media_unit_tests {
                     &media_args(&["-y", "-i", "input.w64", dest]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(result.exit_code, 0, "{}: {}", field("codec"), result.stderr);
-                let bytes = fs.read_file(&format!("/{dest}")).unwrap();
+                let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{dest}")), &Default::default())).unwrap();
                 if dest == "out.w64" {
                     assert_eq!(hex_enc(&bytes), field("output"), "{}", field("codec"));
                 } else {
@@ -37383,26 +37371,26 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_reads_wave64_duration_and_packet_positions() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/wave64.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
         let JVal::Object(fields) = &cases[2] else { panic!("case") };
         let JVal::Str(input) = &fields.iter().find(|(k, _)| k == "input").unwrap().1 else { panic!("input") };
-        fs.write_file("/clip", &hex_dec(input)).unwrap();
-        let result = cmd_media_doc("ffprobe", &media_args(&["-show_packets", "-show_frames", "-show_entries", "packet=pts,duration,size,pos:frame=pkt_size,nb_samples:stream=codec_name,duration_ts,duration:format=format_name,duration,size", "-of", "csv=p=0", "clip"]), "", "/", &fs);
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip", &hex_dec(input), &Default::default())).unwrap();
+        let result = cmd_media_doc("ffprobe", &media_args(&["-show_packets", "-show_frames", "-show_entries", "packet=pts,duration,size,pos:frame=pkt_size,nb_samples:stream=codec_name,duration_ts,duration:format=format_name,duration,size", "-of", "csv=p=0", "clip"]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(result.stdout, "0,10,32,128\n32,10\npcm_s24le,11,0.001375\nw64,0.001375,160\n");
     }
 
     #[test]
     fn ffprobe_wav_keeps_sample_precision_with_writer_options() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pcm = PcmAudio {
             sample_rate: 8000,
             channels: vec![vec![0.5]],
         };
-        fs.write_file("/input.wav", &encode_wav_pcm(&pcm, 64, true).unwrap())
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 64, true).unwrap(), &Default::default()))
             .unwrap();
         for (writer, expected) in [
             ("csv=p=0", "pcm_f64le,64\n"),
@@ -37420,7 +37408,7 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout, expected, "{writer}");
@@ -37429,11 +37417,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_writes_lrc_with_native_rounding_and_ordered_metadata() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.srt",
-            b"1\n00:00:01,235 --> 00:00:02,500\nFirst\ncontinuation\n",
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.srt", b"1\n00:00:01,235 --> 00:00:02,500\nFirst\ncontinuation\n", &Default::default()))
         .unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
@@ -37451,7 +37436,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
@@ -37462,11 +37447,8 @@ mod media_unit_tests {
 
     #[test]
     fn ffprobe_reads_lrc_timestamps_offsets_and_native_packet_boundaries() {
-        let fs = MemoryVfs::new();
-        fs.write_file(
-            "/input.lrc",
-            b"[offset:250]\n[00:01.00]one\n[00:05.00]end\n",
-        )
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.lrc", b"[offset:250]\n[00:01.00]one\n[00:05.00]end\n", &Default::default()))
         .unwrap();
         let result = cmd_media_doc(
             "ffprobe",
@@ -37481,7 +37463,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(result.stdout, "750,4000,4,13\n4750,-1,4,27\n");
@@ -37489,7 +37471,7 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_rejects_filters_only_when_copied_audio_is_selected() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let result = cmd_media_doc(
             "ffmpeg",
             &media_args(&[
@@ -37505,7 +37487,7 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for (selection, expected) in [
@@ -37517,7 +37499,7 @@ mod media_unit_tests {
             let mut args = media_args(&["-i", "av.mp4", "-c", "copy", "-af", "anull"]);
             args.extend(media_args(&selection));
             args.extend(media_args(&["-f", "null", "-"]));
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 result.exit_code, expected,
                 "{selection:?}: {}",
@@ -37535,9 +37517,9 @@ mod media_unit_tests {
             sample_rate: 8000,
             channels: vec![vec![0.5]],
         };
-        fs.write_file("/input.wav", &encode_wav_pcm(&pcm, 16, false).unwrap())
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 16, false).unwrap(), &Default::default()))
             .unwrap();
-        fs.write_file("/preserved.wav", b"preserve destination")
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/preserved.wav", b"preserve destination", &Default::default()))
             .unwrap();
         let result = cmd_media_doc(
             "ffmpeg",
@@ -37553,11 +37535,11 @@ mod media_unit_tests {
             ]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 218, "{}", result.stderr);
         assert_eq!(
-            fs.read_file("/preserved.wav").unwrap(),
+            fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/preserved.wav", &Default::default())).unwrap(),
             b"preserve destination"
         );
     }
@@ -37585,15 +37567,12 @@ mod media_unit_tests {
             JVal::Str(s) => s,
             _ => panic!("string"),
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Number(index, _) = field(&case, "input") else {
                 panic!("input index")
             };
-            fs.write_file(
-                "/input.wav",
-                &hex_dec(&string(&inputs[index as usize], "wav")),
-            )
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &hex_dec(&string(&inputs[index as usize], "wav")), &Default::default()))
             .unwrap();
             let codec = string(&case, "codec");
             let filter = string(&case, "filter");
@@ -37611,10 +37590,10 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/out.wav").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wav", &Default::default())).unwrap();
             assert_eq!(
                 hex_enc(&sha256_bytes(ffmpeg_wave::Wave::read(&bytes).unwrap().data)),
                 string(&case, "pcm_sha256"),
@@ -37625,12 +37604,12 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_matches_native_float32_conversion_packet_tails() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pcm = PcmAudio {
             sample_rate: 8000,
             channels: vec![vec![f64::INFINITY; 1055]],
         };
-        fs.write_file("/input.wav", &encode_wav_pcm(&pcm, 32, true).unwrap())
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &encode_wav_pcm(&pcm, 32, true).unwrap(), &Default::default()))
             .unwrap();
         for filter in ["anull", "areverse"] {
             let result = cmd_media_doc(
@@ -37638,10 +37617,10 @@ mod media_unit_tests {
                 &media_args(&["-y", "-i", "input.wav", "-af", filter, "out.wav"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/out.wav").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wav", &Default::default())).unwrap();
             let wave = ffmpeg_wave::Wave::read(&bytes).unwrap();
             assert_eq!(wave.data.len(), 2110);
             for (i, sample) in wave.data.as_chunks::<2>().0.iter().enumerate() {
@@ -37682,13 +37661,13 @@ mod media_unit_tests {
             JVal::Str(s) => s,
             _ => panic!("string"),
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Number(index, _) = field(&case, "input") else {
                 panic!("input index")
             };
             let input = hex_dec(&string(&inputs[index as usize], "wav"));
-            fs.write_file("/input.wav", &input).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &input, &Default::default())).unwrap();
             let codec = string(&case, "codec");
             for dest in ["out.wav", "out.w64", "-"] {
                 let option = if index == 0. && codec == "pcm_u8" {
@@ -37701,16 +37680,16 @@ mod media_unit_tests {
                     args.extend(media_args(&["-f", "w64"]));
                 }
                 args.push(dest.into());
-                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     result.exit_code, 0,
                     "input {index}, {codec}, {dest}: {}",
                     result.stderr
                 );
                 let bytes = if dest == "-" {
-                    crate::vfs::stream_string_to_bytes(&result.stdout)
+                    path_bytes(&result.stdout)
                 } else {
-                    fs.read_file(&format!("/{dest}")).unwrap()
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{dest}")), &Default::default())).unwrap()
                 };
                 let (actual, expected) = if dest == "out.wav" {
                     (
@@ -37752,12 +37731,12 @@ mod media_unit_tests {
         let JVal::Array(cases) = &root.iter().find(|(k, _)| k == "cases").unwrap().1 else {
             panic!("cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (kind, input) in containers {
             let JVal::Str(input) = input else {
                 panic!("input")
             };
-            fs.write_file(&format!("/input.{kind}"), &hex_dec(input))
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/input.{kind}")), &hex_dec(input), &Default::default()))
                 .unwrap();
             for case in cases {
                 let JVal::Object(fields) = case else {
@@ -37783,9 +37762,9 @@ mod media_unit_tests {
                         args.extend(media_args(&["-af", filter]));
                     }
                     args.push("out.wav".into());
-                    let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+                    let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                     assert_eq!(result.exit_code, 0, "{kind}, {codec}: {}", result.stderr);
-                    let bytes = fs.read_file("/out.wav").unwrap();
+                    let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wav", &Default::default())).unwrap();
                     let expected = hex_dec(pcm);
                     // The native mono fixture has 30 complete sample frames.
                     let expected = if filter == Some("areverse") {
@@ -37821,7 +37800,7 @@ mod media_unit_tests {
         let JVal::Array(cases) = &fixture.iter().find(|(key, _)| key == "cases").unwrap().1 else {
             panic!("fixture cases")
         };
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for case in cases {
             let JVal::Object(fields) = case else {
                 panic!("fixture case")
@@ -37835,16 +37814,16 @@ mod media_unit_tests {
             else {
                 panic!("fixture channels")
             };
-            fs.write_file("/input.wav", &hex_dec(field("wav"))).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.wav", &hex_dec(field("wav")), &Default::default())).unwrap();
             let result = cmd_media_doc(
                 "ffmpeg",
                 &media_args(&["-y", "-i", "input.wav", "out.wav"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/out.wav").unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.wav", &Default::default())).unwrap();
             let wave = ffmpeg_wave::Wave::read(&bytes).unwrap();
             assert_eq!(
                 (wave.rate, wave.channels, wave.tag, wave.bits),
@@ -37856,10 +37835,10 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_loops_align_audio_and_honor_total_input_duration() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
@@ -37881,7 +37860,7 @@ mod media_unit_tests {
             run(&args);
             if let Some(expected) = expected {
                 assert_eq!(
-                    hex_enc(&sha256_bytes(&fs.read_file("/out.mp4").unwrap())),
+                    hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap())),
                     expected
                 );
             } else {
@@ -37901,7 +37880,7 @@ mod media_unit_tests {
                     ]),
                     "",
                     "/",
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 );
                 assert_eq!(r.stdout, "-1000,1024,Skip Samples,1000,0,0,0\n24,976\n");
             }
@@ -37910,9 +37889,9 @@ mod media_unit_tests {
 
     #[test]
     fn ffmpeg_rejects_looping_nonseekable_generated_audio() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for path in ["o.mp4", "o.wav", "o.aac"] {
-            fs.write_file(&format!("/{path}"), b"keep").unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{path}")), b"keep", &Default::default())).unwrap();
             let args = media_args(&[
                 "-y",
                 "-ss",
@@ -37927,36 +37906,36 @@ mod media_unit_tests {
                 "sine=f=631:r=11025:d=0.24",
                 path,
             ]);
-            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs);
+            let result = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_ne!(result.exit_code, 0);
             assert!(result.stderr.contains("loop seeking"));
-            assert_eq!(fs.read_file(&format!("/{path}")).unwrap(), b"keep");
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{path}")), &Default::default())).unwrap(), b"keep");
         }
     }
 
 
     #[test]
     fn ffmpeg_encodes_wav_to_aac_with_source_rate_and_channels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let run = |args: &[&str]| {
             assert_eq!(
-                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs).exit_code,
+                cmd_media_doc("ffmpeg", &media_args(args), "", "/", &fs, &crate::ExecutionBudget::default()).exit_code,
                 0
             )
         };
         run(&["-f", "lavfi", "-i", "sine=r=8000:d=0.2", "s.wav"]);
         run(&["-i", "s.wav", "a.mp4"]);
         run(&["-i", "a.mp4", "o.wav"]);
-        let bytes = fs.read_file("/o.wav").unwrap();
+        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.wav", &Default::default())).unwrap();
         assert_eq!(u16::from_le_bytes(bytes[22..24].try_into().unwrap()), 1);
         assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 8000);
         run(&["-i", "a.mp4", "o.aac"]);
-        assert_eq!((fs.read_file("/o.aac").unwrap()[2] >> 2) & 15, 11);
+        assert_eq!((fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/o.aac", &Default::default())).unwrap()[2] >> 2) & 15, 11);
     }
 
     #[test]
     fn png_preserves_webp_pixel_alpha_even_when_the_header_claims_opacity() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let pixels = vec![[230, 40, 80, 120], [10, 20, 30, 0]];
         let image = png_pixels::Raster {
             quantum: None,
@@ -37968,32 +37947,32 @@ mod media_unit_tests {
         // Clear only the alpha hint in an otherwise complete lossless bitstream.
         encoded[24] &= !0x10;
         assert!(!webp::header(&encoded).unwrap().alpha);
-        fs.write_file("/damaged", &encoded).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/damaged", &encoded, &Default::default())).unwrap();
         let r = cmd_media_doc(
             "convert",
             &media_args(&["damaged", "-flop", "out.png"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0);
-        let output = png_pixels::Raster::decode(&fs.read_file("/out.png").unwrap(), 4096).unwrap();
+        let output = png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap(), 4096).unwrap();
         assert!(output.alpha);
         assert_eq!(output.pixels, pixels.into_iter().rev().collect::<Vec<_>>());
     }
 
     #[test]
     fn rsvg_convert_preserves_small_canvas_dimensions_and_transparent_pixels() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (width, height) in [(2, 1), (1, 2)] {
             let svg = format!(
                 r#"<svg width="{width}" height="{height}"><rect width="1" height="1" fill="red"/></svg>"#
             );
             let result = cmd_media_doc(
-                "rsvg-convert", &media_args(&["-o", "/out.png"]), &svg, "/", &fs,
+                "rsvg-convert", &media_args(&["-o", "/out.png"]), &svg, "/", &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let raster = png_pixels::Raster::decode(&fs.read_file("/out.png").unwrap(), 4096).unwrap();
+            let raster = png_pixels::Raster::decode(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.png", &Default::default())).unwrap(), 4096).unwrap();
             assert_eq!((raster.width, raster.height), (width, height));
             assert_eq!(raster.pixels, vec![[255, 0, 0, 255], [0, 0, 0, 0]]);
         }
@@ -38001,13 +37980,13 @@ mod media_unit_tests {
 
     #[test]
     fn rsvg_convert_enforces_the_svg_parser_limits() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for body in [
             "<g/>".repeat(10_000),
             format!("{}{}", "<g>".repeat(128), "</g>".repeat(128)),
         ] {
             let svg = format!("<svg width=\"1\" height=\"1\">{body}</svg>");
-            let result = cmd_media_doc("rsvg-convert", &media_args(&["-f", "pdf"]), &svg, "/", &fs);
+            let result = cmd_media_doc("rsvg-convert", &media_args(&["-f", "pdf"]), &svg, "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(
                 (result.exit_code, result.stderr.as_str()),
                 (1, "rsvg-convert: XML resource limit exceeded\n")
@@ -38018,20 +37997,20 @@ mod media_unit_tests {
 
     #[test]
     fn rsvg_convert_reports_write_failures_and_preserves_the_destination() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let svg = r#"<svg width="2" height="1"><rect width="2" height="1" fill="red"/></svg>"#;
-        fs.mkdir_all("/directory").unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/directory", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
         let result = cmd_media_doc(
             "rsvg-convert",
             &media_args(&["-o", "/directory"]),
             svg,
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert!(result.stderr.contains("EISDIR"), "{}", result.stderr);
-        assert!(fs.is_dir("/directory"));
-        let result = cmd_media_doc("rsvg-convert", &media_args(&["-o", ""]), svg, "/", &fs);
+        assert!(fuse_io::stat_fuse_path(&fs, b"/directory", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory));
+        let result = cmd_media_doc("rsvg-convert", &media_args(&["-o", ""]), svg, "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             (result.exit_code, result.stderr.as_str()),
             (1, "rsvg-convert: missing output path\n")
@@ -38051,14 +38030,14 @@ mod media_unit_tests {
             ],
             "",
         );
-        let fs = MemoryVfs::new();
-        fs.write_file("/page.pdf", pdf.as_bytes()).unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/page.pdf", pdf.as_bytes(), &Default::default())).unwrap();
         let xml = cmd_media_doc(
             "pdftohtml",
             &media_args(&["-stdout", "-xml", "-zoom", "1", "page.pdf"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert!(
             xml.stdout.contains(
@@ -38230,13 +38209,13 @@ mod media_unit_tests {
                     let JVal::Number(code, _) = field("exitCode") else {
                         panic!("code")
                     };
-                    let fs = MemoryVfs::new();
-                    fs.mkdir_all("/out").unwrap();
+                    let fs = MemoryVfs::new().fuse();
+                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
                     let input = format!("/{name}{extension}");
-                    fs.write_file(&input, &bytes).unwrap();
-                    fs.write_file(text("dest"), b"existing output").unwrap();
-                    let result = cmd_media_doc("soffice", &args, "", "/", &fs);
-                    let output = fs.read_file(text("dest")).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&input), &bytes, &Default::default())).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"existing output", &Default::default())).unwrap();
+                    let result = cmd_media_doc("soffice", &args, "", "/", &fs, &crate::ExecutionBudget::default());
+                    let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(text("dest")), &Default::default())).unwrap();
                     let expected = hex_dec(text("bytes"));
                     let same = if *code == 0.
                         && text("stderr").is_empty()
@@ -38278,7 +38257,7 @@ mod media_unit_tests {
                             output.iter().zip(&expected).position(|(a, b)| a != b)
                         ));
                     }
-                    assert_eq!(fs.read_file(&input).unwrap(), bytes);
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&input), &Default::default())).unwrap(), bytes);
                 }
             }
         }
@@ -38345,15 +38324,15 @@ mod media_unit_tests {
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("code")
                 };
-                let fs = MemoryVfs::new();
-                fs.mkdir_all("/out").unwrap();
-                fs.write_file("/date.xlsx", &bytes).unwrap();
-                fs.write_file(text("dest"), b"existing output").unwrap();
-                let result = cmd_media_doc("soffice", &args, "", "/", &fs);
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/date.xlsx", &bytes, &Default::default())).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"existing output", &Default::default())).unwrap();
+                let result = cmd_media_doc("soffice", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != *code as i32
                     || result.stdout != text("stdout")
                     || result.stderr != text("stderr")
-                    || fs.read_file(text("dest")).unwrap() != text("output").as_bytes()
+                    || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(text("dest")), &Default::default())).unwrap() != text("output").as_bytes()
                 {
                     failures.push(format!(
                         "{name} {}: status {} stderr {:?}",
@@ -38362,7 +38341,7 @@ mod media_unit_tests {
                         result.stderr
                     ));
                 }
-                assert_eq!(fs.read_file("/date.xlsx").unwrap(), bytes);
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/date.xlsx", &Default::default())).unwrap(), bytes);
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -38391,8 +38370,8 @@ mod media_unit_tests {
                 JVal::Str(s) => s.as_str(),
                 _ => panic!("text"),
             };
-            let fs = MemoryVfs::new();
-            fs.write_file(&format!("/{}.csv", text("name")), text("source").as_bytes())
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}.csv", text("name"))), text("source").as_bytes(), &Default::default()))
                 .unwrap();
             let JVal::Array(args) = field("args") else {
                 panic!("args")
@@ -38404,17 +38383,17 @@ mod media_unit_tests {
                     _ => panic!("arg"),
                 })
                 .collect();
-            let result = cmd_media_doc("soffice", &args, "", "/", &fs);
+            let result = cmd_media_doc("soffice", &args, "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             assert_eq!(result.stdout, text("stdout"));
-            let bytes = fs.read_file(text("dest")).unwrap();
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(text("dest")), &Default::default())).unwrap();
             let parts = read_office_archive(&bytes);
             let cat = cmd_media_doc(
                 "soffice",
                 &media_args(&["--cat", text("dest")]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             if cat.exit_code != 0 || cat.stdout != text("cat") {
                 failures.push(format!("{} cat", text("name")));
@@ -38453,9 +38432,9 @@ mod media_unit_tests {
                         _ => panic!("arg"),
                     })
                     .collect();
-                let result = cmd_media_doc("soffice", &args, "", "/", &fs);
+                let result = cmd_media_doc("soffice", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                let actual = fs.read_file(value("dest")).unwrap();
+                let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(value("dest")), &Default::default())).unwrap();
                 if actual != value("output").as_bytes() {
                     failures.push(format!("{} roundtrip {}", text("name"), value("dest")));
                 }
@@ -38488,13 +38467,13 @@ mod media_unit_tests {
                     JVal::Str(s) => s.as_str(),
                     _ => panic!("text"),
                 };
-                let fs = MemoryVfs::new();
-                fs.write_file(&format!("/{}", text("input")), &hex_dec(text("bytes")))
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &hex_dec(text("bytes")), &Default::default()))
                     .unwrap();
                 if !text("stderr").is_empty() && fields.iter().any(|(k, _)| k == "dest") {
-                    fs.mkdir_all(&crate::vfs::dirname_posix_path(text("dest")))
+                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, &path_bytes(&crate::vfs::dirname_posix_path(text("dest"))), &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ())
                         .unwrap();
-                    fs.write_file(text("dest"), b"existing output").unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"existing output", &Default::default())).unwrap();
                 }
                 let JVal::Array(args) = field("args") else {
                     panic!("args")
@@ -38506,7 +38485,7 @@ mod media_unit_tests {
                         _ => panic!("arg"),
                     })
                     .collect();
-                let result = cmd_media_doc("soffice", &args, "", "/", &fs);
+                let result = cmd_media_doc("soffice", &args, "", "/", &fs, &crate::ExecutionBudget::default());
                 if result.exit_code != 0
                     || result.stdout != text("stdout")
                     || result.stderr != text("stderr")
@@ -38521,7 +38500,7 @@ mod media_unit_tests {
                     ));
                 }
                 if fields.iter().any(|(k, _)| k == "dest") {
-                    let bytes = fs.read_file(text("dest")).unwrap();
+                    let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(text("dest")), &Default::default())).unwrap();
                     let hash = crate::commands::archive::sha256_bytes(&bytes)
                         .iter()
                         .map(|b| format!("{b:02x}"))
@@ -38584,20 +38563,20 @@ mod media_unit_tests {
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("code")
                 };
-                let fs = MemoryVfs::new();
-                fs.write_file(&format!("/{}", text("input")), &hex_dec(input))
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &hex_dec(input), &Default::default()))
                     .unwrap();
-                fs.mkdir_all("/output").unwrap();
-                fs.write_file(text("dest"), b"destination sentinel")
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/output", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"destination sentinel", &Default::default()))
                     .unwrap();
-                fs.write_file("/output/unrelated", b"keep").unwrap();
-                let result = cmd_soffice(&args, "/", &fs);
+                fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output/unrelated", b"keep", &Default::default())).unwrap();
+                let result = cmd_soffice(&args, "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
-                    fs.read_file(&format!("/{}", text("input"))).unwrap(),
+                    fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &Default::default())).unwrap(),
                     hex_dec(input)
                 );
-                assert_eq!(fs.read_file("/output/unrelated").unwrap(), b"keep");
-                let output = fs.read_file(text("dest")).unwrap();
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output/unrelated", &Default::default())).unwrap(), b"keep");
+                let output = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(text("dest")), &Default::default())).unwrap();
                 if result.exit_code != *code as i32
                     || result.stdout != text("stdout")
                     || result.stderr != text("stderr")
@@ -38644,14 +38623,14 @@ mod media_unit_tests {
                     return false;
                 }
                 let render = |bytes: &[u8]| {
-                    let fs = MemoryVfs::new();
-                    fs.write_file("/input.pdf", bytes).unwrap();
+                    let fs = MemoryVfs::new().fuse();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.pdf", bytes, &Default::default())).unwrap();
                     let result = cmd_pdftoppm(
                         "pdftoppm",
                         &media_args(&["-png", "-r", "72", "/input.pdf", "-"]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
                     result.stdout
@@ -38710,17 +38689,17 @@ mod media_unit_tests {
                     target.split(':').next().unwrap()
                 );
                 for existing in [false, true] {
-                    let fs = MemoryVfs::new();
-                    fs.write_file(&name, &source).unwrap();
-                    fs.mkdir_all("/out").unwrap();
+                    let fs = MemoryVfs::new().fuse();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&name), &source, &Default::default())).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
                     if existing {
-                        fs.write_file(&dest, b"destination sentinel").unwrap();
+                        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&dest), b"destination sentinel", &Default::default())).unwrap();
                     }
-                    fs.write_file("/unrelated", b"keep").unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/unrelated", b"keep", &Default::default())).unwrap();
                     let result = cmd_soffice(
                         &media_args(&["--convert-to", target, "--outdir", "/out", &name]),
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     let JVal::Number(code, _) = value("exitCode") else {
                         panic!("exitCode")
@@ -38739,14 +38718,14 @@ mod media_unit_tests {
                     }
                     if !text("stderr").is_empty() {
                         if existing {
-                            if fs.read_file(&dest).unwrap() != b"destination sentinel" {
+                            if fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&dest), &Default::default())).unwrap() != b"destination sentinel" {
                                 failures.push(format!("{name} {target}: replaced refused output"));
                             }
-                        } else if fs.read_file(&dest).is_ok() {
+                        } else if fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&dest), &Default::default())).is_ok() {
                             failures.push(format!("{name} {target}: created refused output"));
                         }
                     } else {
-                        let actual = fs.read_file(&dest).unwrap_or_default();
+                        let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&dest), &Default::default())).unwrap_or_default();
                         let expected = hex_dec(text("hex"));
                         let same = if matches!(target.split(':').next(), Some("xlsx" | "pdf")) {
                             same_output(&actual, &expected)
@@ -38759,8 +38738,8 @@ mod media_unit_tests {
                             ));
                         }
                     }
-                    assert_eq!(fs.read_file(&name).unwrap(), source);
-                    assert_eq!(fs.read_file("/unrelated").unwrap(), b"keep");
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&name), &Default::default())).unwrap(), source);
+                    assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/unrelated", &Default::default())).unwrap(), b"keep");
                 }
             }
             let JVal::Array(multi) = &fixture.iter().find(|(k, _)| k == "multi").unwrap().1 else {
@@ -38786,8 +38765,8 @@ mod media_unit_tests {
                 let JVal::Object(outputs) = value("outputs") else {
                     panic!("outputs")
                 };
-                let fs = MemoryVfs::new();
-                fs.mkdir_all("/out").unwrap();
+                let fs = MemoryVfs::new().fuse();
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
                 let mut args = media_args(&["--convert-to", target, "--outdir", "/out"]);
                 for name in names {
                     let JVal::Str(name) = name else {
@@ -38798,14 +38777,14 @@ mod media_unit_tests {
                         panic!("source")
                     };
                     let path = format!("/{name}");
-                    fs.write_file(&path, &hex_dec(source)).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&path), &hex_dec(source), &Default::default())).unwrap();
                     args.push(path);
                 }
                 for (name, _) in outputs {
-                    fs.write_file(&format!("/out/{name}"), b"destination sentinel")
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/out/{name}")), b"destination sentinel", &Default::default()))
                         .unwrap();
                 }
-                let result = cmd_soffice(&args, "/", &fs);
+                let result = cmd_soffice(&args, "/", &fs, &crate::ExecutionBudget::default());
                 let JVal::Str(stdout) = value("stdout") else {
                     panic!("stdout")
                 };
@@ -38822,7 +38801,7 @@ mod media_unit_tests {
                     let JVal::Str(expected) = expected else {
                         panic!("expected")
                     };
-                    let actual = fs.read_file(&format!("/out/{name}")).unwrap();
+                    let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/out/{name}")), &Default::default())).unwrap();
                     let expected = hex_dec(expected);
                     let same = if name.ends_with(".xlsx") || name.ends_with(".pdf") {
                         same_output(&actual, &expected)
@@ -38848,30 +38827,27 @@ mod media_unit_tests {
                     continue;
                 }
                 for blocked_parent in [false, true] {
-                    let fs = MemoryVfs::new();
-                    fs.write_file(
-                        &format!("/{input}"),
-                        if input.ends_with("html") {
+                    let fs = MemoryVfs::new().fuse();
+                    fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{input}")), if input.ends_with("html") {
                             b"<p>source</p>"
                         } else if input.ends_with("csv") {
                             b"value\n42\n"
                         } else {
                             br"{\rtf1 source}"
-                        },
-                    )
+                        }, &Default::default()))
                     .unwrap();
                     let destination = format!("/out/source.{ext}");
                     if blocked_parent {
-                        fs.write_file("/out", b"saved").unwrap();
+                        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"saved", &Default::default())).unwrap();
                     } else {
-                        fs.mkdir_all(&destination).unwrap();
+                        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, &path_bytes(&destination), &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
                     }
                     let result = cmd_media_doc(
                         "soffice",
                         &media_args(&["--convert-to", ext, "--outdir", "/out", input]),
                         "",
                         "/",
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_ne!(
                         result.exit_code, 0,
@@ -38880,9 +38856,9 @@ mod media_unit_tests {
                     assert!(result.stdout.is_empty());
                     assert!(result.stderr.starts_with("Error: conversion failed:"));
                     if blocked_parent {
-                        assert_eq!(fs.read_file("/out").unwrap(), b"saved");
+                        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"saved");
                     } else {
-                        assert!(fs.is_dir(&destination));
+                        assert!(fuse_io::stat_fuse_path(&fs, &path_bytes(&destination), &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory));
                     }
                 }
             }
@@ -38891,15 +38867,15 @@ mod media_unit_tests {
 
     #[test]
     fn soffice_unknown_output_extensions_follow_public_text_fallback() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/source.html", b"<p>source</p>").unwrap();
-        fs.write_file("/source.unknown", b"saved").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.html", b"<p>source</p>", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.unknown", b"saved", &Default::default())).unwrap();
         let result = cmd_media_doc(
             "soffice",
             &media_args(&["--convert-to", "unknown", "/source.html"]),
             "",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0);
         assert_eq!(
@@ -38907,24 +38883,24 @@ mod media_unit_tests {
             "convert /source.html -> /source.unknown using filter : unknown_Export\n"
         );
         assert!(result.stderr.is_empty());
-        assert_eq!(fs.read_file("/source.unknown").unwrap(), b"source\n");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/source.unknown", &Default::default())).unwrap(), b"source\n");
     }
 
     #[test]
     fn soffice_preserves_output_links_permissions_and_sequential_inputs() {
         for link in ["file", "symlink", "hardlink"] {
-            let fs = MemoryVfs::new();
-            fs.mkdir_all("/out").unwrap();
-            fs.write_file("/source.html", b"<p>source</p>").unwrap();
-            fs.write_file("/out/source.txt", b"saved").unwrap();
-            fs.chmod("/out/source.txt", 0o640).unwrap();
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.html", b"<p>source</p>", &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out/source.txt", b"saved", &Default::default())).unwrap();
+            fuse_io::run_fuse_future(fuse_io::setattr_fuse_path(&fs, b"/out/source.txt", &crate::vfs::fuse::FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
             if link == "symlink" {
-                fs.rename("/out/source.txt", "/target", false).unwrap();
-                fs.symlink("/target", "/out/source.txt").unwrap();
+                fuse_io::run_fuse_future(fuse_io::rename_fuse_path(&fs, b"/out/source.txt", b"/target", false, &Default::default())).unwrap();
+                fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"/target", b"/out/source.txt", &Default::default())).unwrap();
             } else if link == "hardlink" {
-                fs.hard_link("/out/source.txt", "/target").unwrap();
+                fuse_io::run_fuse_future(fuse_io::link_fuse_path(&fs, b"/out/source.txt", b"/target", false, &Default::default())).unwrap();
             }
-            let before = fs.stat("/out/source.txt").unwrap();
+            let before = fuse_io::stat_fuse_path(&fs, b"/out/source.txt", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).map(|s| s.metadata).unwrap();
             let result = cmd_media_doc(
                 "libreoffice",
                 &media_args(&[
@@ -38937,25 +38913,30 @@ mod media_unit_tests {
                 ]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert_eq!(fs.read_file("/out/source.txt").unwrap(), b"source\n");
-            let after = fs.stat("/out/source.txt").unwrap();
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out/source.txt", &Default::default())).unwrap(), b"source\n");
+            let after = fuse_io::stat_fuse_path(&fs, b"/out/source.txt", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).map(|s| s.metadata).unwrap();
             assert_eq!(before.mode, after.mode);
             assert_eq!(before.identity, after.identity);
             if link != "file" {
-                assert_eq!(fs.read_file("/target").unwrap(), b"source\n");
+                assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/target", &Default::default())).unwrap(), b"source\n");
             }
             if link == "symlink" {
-                assert_eq!(fs.readlink("/out/source.txt").unwrap(), "/target");
+                assert_eq!((|| -> Result<String, String> {
+            let mut entry = fuse_io::resolve_fuse_path(&fs, b"/out/source.txt", &fuse_io::ResolveFusePathOptions { follow_final: false, ..Default::default() })?;
+            let result = crate::vfs::fuse::FuseFileSystem::readlink(&fs, entry.entry.ino, &Default::default());
+            let cleanup = entry.forget();
+            result.and_then(|bytes| cleanup.map(|_| crate::vfs::bytes_to_stream_string(&bytes)))
+        })().unwrap(), "/target");
             }
         }
     }
 
     #[test]
     fn exiftool_file_sizes_use_native_unit_thresholds_and_rounding() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (size, expected) in [
             (999, "999 bytes"),
             (1000, "1000 bytes"),
@@ -38970,13 +38951,13 @@ mod media_unit_tests {
             (1999999, "2000 kB"),
             (2000000, "2.0 MB"),
         ] {
-            fs.write_file("/file", &vec![0; size]).unwrap();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/file", &vec![0; size], &Default::default())).unwrap();
             let out = cmd_media_doc(
                 "exiftool",
                 &media_args(&["-s3", "-FileSize", "/file"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(
                 (out.exit_code, out.stdout),
@@ -38988,7 +38969,7 @@ mod media_unit_tests {
                 &media_args(&["-s3", "-FileSize#", "/file"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(out.stdout, format!("{size}\n"));
         }

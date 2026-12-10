@@ -1,5 +1,5 @@
 use super::{
-    BuiltinOutcome, SafeBashFs, err_out, magick_resize::Kernel, magick_stack, png_pixels::Raster,
+    BuiltinOutcome,  err_out, magick_resize::Kernel, magick_stack, png_pixels::Raster,
 };
 
 pub(super) fn blend(s: [u8; 4], mut d: [u8; 4], mode: &str, ws: f64, wd: f64) -> [u8; 4] {
@@ -174,7 +174,7 @@ pub(super) fn run(
     cmd: &str,
     args: &[String],
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     let mut quality = 92.;
     let mut adjoin = true;
@@ -248,8 +248,8 @@ pub(super) fn run(
         &steps,
         0,
         |_, _, gif| Ok((true, gif)),
-        fs.max_input_bytes(),
-        |path| fs.read_file(&super::resolve_posix_path(cwd, path)),
+        budget.limits.max_input_bytes,
+        |path| crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)),
         &mut Default::default(),
     ) {
         Ok(images) => images?,
@@ -264,7 +264,7 @@ pub(super) fn run(
         if let Err(e) = overlay.resize(
             geometry,
             super::magick_resize::Kernel::Lanczos3,
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         ) {
             return Some(err_out(&format!("magick: {e}\n"), 1));
         }
@@ -338,14 +338,14 @@ pub(super) fn run(
                 | "saturate"
         ) || base.pixels.iter().any(|p| p[3] < 255);
     }
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let name = magick_stack::SceneName::parse(dest.1);
     if images.frames.len() > 1 && (!adjoin || !matches!(name, magick_stack::SceneName::Literal)) {
         let mut snapshots = magick_stack::Snapshots::default();
         if let Err(e) = images.stage_split(name, dest, quality, limit, &mut snapshots) {
             return fail(e);
         }
-        return Some(snapshots.publish(cwd, fs));
+        return Some(snapshots.publish(cwd, fs, budget));
     }
     let encoded = if dest.0 == "gif" {
         images.gif(Default::default(), kernel, limit)
@@ -353,7 +353,7 @@ pub(super) fn run(
         images.frames.pop()?.encode(dest.0, quality, limit)
     };
     Some(match encoded {
-        Ok(bytes) => Raster::publish_bytes(&bytes, dest.1, cwd, fs),
+        Ok(bytes) => Raster::publish_bytes(&bytes, dest.1, cwd, fs, budget),
         Err(e) => return fail(e),
     })
 }

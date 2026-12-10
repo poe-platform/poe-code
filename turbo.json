@@ -1279,6 +1279,11 @@
       "dependsOn": [
         "@poe-code/safe-fs#build"
       ]
+    },
+    "@poe-code/github-workflows#test:unit": {
+      "dependsOn": [
+        "@poe-code/safe-fs#build"
+      ]
     }
   }
 }

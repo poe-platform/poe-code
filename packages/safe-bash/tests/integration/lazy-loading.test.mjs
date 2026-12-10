@@ -45,6 +45,7 @@ test(`lazy optional loading in actual workerd (${consumer ? "installed" : "sourc
   }
   if (!consumer) delete alias["@poe-code/xml-ast"];
   alias["@poe-code/safe-fs/core"] = alias["poe-code/safe-fs/core"];
+  alias["lazy-fs"] = alias["poe-code/safe-fs/core"];
   const output = resolve(root, "out/lazy-workerd");
   const bundle = await build({
     ...recipe,
@@ -87,6 +88,8 @@ test(`lazy optional loading in actual workerd (${consumer ? "installed" : "sourc
                   (family === "pandoc"
                     ? ["src/implementation.ts", "src/command.ts", "dist/index.js", "dist/command.js"]
                         .some(entry => contents.includes(`// packages/safe-bash-command-pandoc/${entry}`))
+                    : family === "csvkit"
+                      ? contents.includes("// packages/safe-bash-command-csvkit/src/engine.ts")
                     : contents.includes(`// packages/safe-bash-command-${family}/`))
               );
               for (const [owner, label] of [
@@ -181,7 +184,7 @@ test(`lazy optional loading in actual workerd (${consumer ? "installed" : "sourc
       [],
       "shell/discovery/Python/LLM must not evaluate heavy command adapters"
     );
-    assert.equal(result.discovery, 43);
+    assert.equal(result.discovery, 44);
     for (const name of [
       "ordinary",
       "first",
@@ -197,6 +200,7 @@ test(`lazy optional loading in actual workerd (${consumer ? "installed" : "sourc
     assert.match(result.pdf.stdout, /Lazy PDF/);
     assert.match(result.spreadsheet.stdout, /Ada,2/);
     assert.match(result.pandoc.stdout, /Worker document/);
+    assert.ok(result.afterCsv.includes("csvkit"), "CSV execution must evaluate the CSV engine");
     assert.ok(
       !result.afterCsv.some((name) =>
         [

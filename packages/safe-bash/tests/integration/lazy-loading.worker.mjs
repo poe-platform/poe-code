@@ -1,18 +1,18 @@
 import {
   Shell,
-  createMemoryFileSystem,
   agentCommands,
   optionalCommands,
   optionalCommandCatalog
 } from "lazy-shell";
 import { pythonCommands } from "lazy-python";
 import { llmCommands } from "lazy-llm";
+import { createMemoryFuseFileSystem } from "lazy-fs";
 
 export default {
   async fetch(request) {
     try {
       const began = performance.now();
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const shell = new Shell({ fs, cwd: "/", env: { MARK: "worker" } })
         .use(agentCommands())
         .use(optionalCommands({ profile: "full" }))

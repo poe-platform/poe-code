@@ -9,25 +9,31 @@ const consumer = process.env.SAFE_BASH_LAZY_CONSUMER_ROOT;
 
 test(`optional public profile executes under Node (${consumer ? "installed" : "source"})`, async (t) => {
   let entry = resolve(root, "packages/safe-bash/src/index.ts");
+  let filesystemEntry = resolve(root, "packages/safe-fs/src/core.ts");
   if (consumer) {
     const directory = resolve(consumer, "node_modules/@poe-platform/safe-bash");
     assert.equal((await lstat(directory)).isSymbolicLink(), false);
     const manifest = JSON.parse(await readFile(resolve(directory, "package.json"), "utf8"));
     entry = resolve(directory, manifest.exports["."].import);
+    const filesystem = resolve(consumer, "node_modules/@poe-platform/safe-fs");
+    assert.equal((await lstat(filesystem)).isSymbolicLink(), false);
+    const filesystemManifest = JSON.parse(await readFile(resolve(filesystem, "package.json"), "utf8"));
+    filesystemEntry = resolve(filesystem, filesystemManifest.exports["./core"].import);
   }
   const importedAt = performance.now();
-  const { Shell, createMemoryFileSystem, agentCommands, optionalCommands, optionalCommandCatalog } =
+  const { Shell, agentCommands, optionalCommands, optionalCommandCatalog } =
     await import(pathToFileURL(entry).href);
+  const { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } = await import(pathToFileURL(filesystemEntry).href);
   const coldImportMs = performance.now() - importedAt;
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const setupAt = performance.now();
   const shell = new Shell({ fs, cwd: "/work", env: { MARK: "node" } })
     .use(agentCommands())
     .use(optionalCommands({ profile: "full" }));
   const setupMs = performance.now() - setupAt;
   try {
-    assert.equal(optionalCommandCatalog.length, 43);
+    assert.equal(optionalCommandCatalog.length, 44);
     const firstAt = performance.now();
     const results = await Promise.all([
       shell.exec("printf 'name,value\\na,2\\nb,1\\n' | csvsort -c value | csvcut -c name"),
@@ -45,7 +51,7 @@ test(`optional public profile executes under Node (${consumer ? "installed" : "s
     assert.match(results[1].stdout, /Node PDF/);
     assert.match(results[2].stdout, /Node document/);
     assert.match(results[5].stdout, /Ada,2/);
-    assert.ok((await fs.readFile("/work/result.pdf")).length > 0);
+    assert.ok((await readFuseFile(fs, "/work/result.pdf")).length > 0);
     const repeatAt = performance.now();
     const repeat = await shell.exec("printf 'name,value\\nc,3\\n' | csvsort -c value");
     const repeatUseMs = performance.now() - repeatAt;

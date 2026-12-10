@@ -58,6 +58,21 @@ test("directory sync carries the typed inode and directory handle and one flag",
   }
 });
 
+test("empty native guard lists stay absent while real bindings and directory pages survive", () => {
+  const name = Uint8Array.of(100);
+  const mkdir = options => decodeRequest(encodeRequest("mkdir", [handle, name, 0o755, options], refs), refs).args[3];
+  for (const options of [{}, { entries: [], ancestors: [] }]) {
+    const decoded = mkdir(options);
+    assert.equal(Object.hasOwn(decoded, "entries"), false);
+    assert.equal(Object.hasOwn(decoded, "ancestors"), false);
+  }
+  const entries = [{ parent: handle, name, expected: null }], ancestors = [{ parent: handle, name, ino: handle }];
+  assert.deepEqual(mkdir({ entries }).entries, entries);
+  assert.deepEqual(mkdir({ ancestors }).ancestors, ancestors);
+  const page = { entries: [], eof: true };
+  assert.deepEqual(decodeResult("readdir", encodeResult("readdir", page, refs), refs), page);
+});
+
 test("guarded publication preserves byte names, absence, exact limits and timestamps", () => {
   const name = Uint8Array.of(255);
   const options = { expected: null, maxBytes: 5, mtimeNs: -(1n << 95n), preserveIdentity: false,

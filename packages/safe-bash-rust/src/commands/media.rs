@@ -4769,7 +4769,7 @@ struct Hls<'a> {
 
 fn write_streaming_file(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, path: &str, bytes: &[u8]) -> Result<(), String> {
     let dir = crate::vfs::dirname_posix_path(path);
-    budget.fuse_path_options(&dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ()).map_err(|e| {
+    budget.fuse_path_options(&dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, ..Default::default() }))).map(|_| ()).map_err(|e| {
         if e.starts_with("ENOTDIR:") {
             format!("ENOTDIR: not a directory, stat '{dir}'")
         } else {
@@ -6349,7 +6349,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             )
         }
     };
-    if let Err(error) = budget.fuse_path_options(&outdir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&outdir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ()) {
+    if let Err(error) = budget.fuse_path_options(&outdir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&outdir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, ..Default::default() }))).map(|_| ()) {
         return err_out(&format!("Error: conversion failed: {error}\n"), 1);
     }
     let first_colon = conv_spec.find(':');
@@ -6985,7 +6985,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     };
     let publish = |operand: &str, bytes: &[u8]| {
         let path = crate::vfs::path::absolute_operand(cwd, operand);
-        budget.fuse_path_options(&crate::vfs::dirname_posix_path(&path)).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(&path)), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ())
+        budget.fuse_path_options(&crate::vfs::dirname_posix_path(&path)).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(&path)), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: Some(0o755), ..Default::default() }))).map(|_| ())
             .and_then(|()| {
                 use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
                 use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
@@ -9361,7 +9361,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 .rsplit_once('/')
                 .map(|(d, _)| if d.is_empty() { "/" } else { d })
                 .unwrap_or(cwd);
-            let _ = budget.fuse_path_options(burst_dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(burst_dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ());
+            let _ = budget.fuse_path_options(burst_dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(burst_dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, ..Default::default() }))).map(|_| ());
             let doc_data_p = format!("{}/doc_data.txt", burst_dir.trim_end_matches('/'));
             let (bytes, password) = &inputs[&input_order[0]];
             let mut source = if is_legacy_pdf(bytes) {
@@ -9512,7 +9512,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 };
                 files
             };
-            let _ = budget.fuse_path_options(&out_dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&out_dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, mode: 0o755, ..Default::default() }))).map(|_| ());
+            let _ = budget.fuse_path_options(&out_dir).and_then(|resolution| crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&out_dir), &crate::vfs::fuse_runtime::FuseMkdirPathOptions { resolution, recursive: true, ..Default::default() }))).map(|_| ());
             for (name, bytes) in files {
                 if name == "-" && local {
                     continue;
@@ -15919,7 +15919,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         preserve_identity: in_place,
                         backup: backup.as_ref().filter(|target| target.entry.is_none()).map(|target| FusePublicationBackup {
                             mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
-                            parent: target.parent, name: &target.name, expected: None,
+                            parent: target.parent, name: target.name.clone(), expected: None,
                         }),
                         ..Default::default()
                     };

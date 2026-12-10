@@ -1,4 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { discoverOAuthMetadata, OAuthMetadataError } from "tiny-mcp-client";
 import { errorDetails } from "./commands.js";
 
@@ -28,8 +30,9 @@ it.each([403, 502])("retains SDK HTTP %s metadata status/diagnostics while withh
 });
 
 it("recognizes separately bundled native metadata diagnostics inside aggregate causes", async () => {
-  vi.resetModules();
-  const foreign = await import("tiny-mcp-client");
+  const bundle = await build({ stdin: { contents: 'export { OAuthMetadataError } from "tiny-mcp-client";', resolveDir: fileURLToPath(new URL("..", import.meta.url)) },
+    bundle: true, write: false, platform: "node", format: "esm" });
+  const foreign = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
   expect(foreign.OAuthMetadataError).not.toBe(OAuthMetadataError);
   const cause = new foreign.OAuthMetadataError("protected-resource", "private-reflected-resource");
   const nested = new foreign.OAuthMetadataError("authorization-server", "private-reflected-issuer");

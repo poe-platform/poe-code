@@ -3,8 +3,8 @@ import { expect, it, vi } from "vitest";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { HttpTransportFetch } from "tiny-mcp-client";
-import type { RemoteMcpServer } from "./schema.js";
-import { accessRemoteMcpResources, createRemoteMcpManagementCommand } from "./index.js";
+import type { RemoteMcpServer } from "safe-bash-command-mcp";
+import { accessRemoteMcpResources, createRemoteMcpManagementCommand } from "safe-bash-command-mcp";
 
 const server = { name: "docs", url: "https://docs.example/mcp", protocolVersion: "2025-03-26" as const };
 const listed = { resources: [{ name: "memo", uri: "memo://one", mimeType: "text/plain" }], nextCursor: "next=a=b", _meta: { trace: "list" } };

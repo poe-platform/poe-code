@@ -8,7 +8,7 @@ import {
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { CallToolResult, HttpTransportFetch, Tool } from "tiny-mcp-client";
 import type { DefaultOAuthClientProviderOptions } from "mcp-oauth";
-import { createRemoteMcpCommands, remoteMcpCommands } from "./index.js";
+import { createRemoteMcpCommands, remoteMcpCommands } from "safe-bash-command-mcp";
 
 const tool: Tool = { name: "search_items", description: "Find catalog items", inputSchema: {
   type: "object", properties: { query: { type: "string" }, limit: { type: "integer", default: 10 },

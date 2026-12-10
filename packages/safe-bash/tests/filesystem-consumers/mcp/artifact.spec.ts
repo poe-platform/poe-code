@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { HttpTransportFetch, Tool } from "tiny-mcp-client";
-import { generateRemoteMcpArtifact, initRemoteMcpConfiguration, parseRemoteMcpArtifact, remoteMcpArtifactPlugin } from "./index.js";
+import { generateRemoteMcpArtifact, initRemoteMcpConfiguration, parseRemoteMcpArtifact, remoteMcpArtifactPlugin } from "safe-bash-command-mcp";
 
 const tool: Tool = { name: "search_items", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   outputSchema: { type: "object", properties: { query: { type: "string" } } }, annotations: { readOnlyHint: true } };

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry, createCommandArguments, toByteSource, type CommandContext } from "@poe-platform/safe-bash/contracts";
-import { createRemoteMcpManagementCommand, initRemoteMcpConfiguration } from "./index.js";
+import { createRemoteMcpManagementCommand, initRemoteMcpConfiguration } from "safe-bash-command-mcp";
 
 const servers = [{ name: "catalog", url: "https://catalog.example/mcp", auth: {
   type: "oauth" as const, clientMode: "static" as const, env: { clientId: "GOOGLE_APP_ID", clientSecret: "GOOGLE_APP_SECRET" },

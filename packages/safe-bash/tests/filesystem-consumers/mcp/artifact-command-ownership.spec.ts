@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
-import { createRemoteMcpCommands, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin, type RemoteMcpCommandOptions } from "./index.js";
+import { createRemoteMcpCommands, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin, type RemoteMcpCommandOptions } from "safe-bash-command-mcp";
 
 async function artifact() {
   return (await generateRemoteMcpArtifact(initRemoteMcpConfiguration([{

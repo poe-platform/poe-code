@@ -2,7 +2,7 @@ import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
-import { createRemoteMcpManagementCommand, parseRemoteMcpArtifact, type RemoteMcpManagementOptions, type InitRemoteMcpServer } from "./index.js";
+import { createRemoteMcpManagementCommand, parseRemoteMcpArtifact, type RemoteMcpManagementOptions, type InitRemoteMcpServer } from "safe-bash-command-mcp";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 
 const server = { name: "catalog", url: "https://catalog.example/mcp", protocolVersion: "2025-03-26" as const,

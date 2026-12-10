@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
-import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "./index.js";
+import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "safe-bash-command-mcp";
 
 vi.mock("node:crypto", async importOriginal => {
   const actual = await importOriginal<typeof import("node:crypto")>();

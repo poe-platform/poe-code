@@ -3,8 +3,7 @@ import { expect, it, vi } from "vitest";
 import type { StoredOAuthSession } from "mcp-oauth";
 import { authenticateRemoteMcpServer, bindRemoteMcpConfiguration, initRemoteMcpConfiguration, type ConfigurationBindingOptions } from "./index.js";
 
-vi.mock("../../mcp-oauth/src/client/loopback-authorization.js", async importOriginal => ({ ...await importOriginal<typeof import("../../mcp-oauth/src/client/loopback-authorization.js")>(),
-  createLoopbackAuthorizationSession: async () => ({ redirectUri: "http://127.0.0.1:49152/callback", waitForCode: async () => "005930", close() {} }) }));
+
 
 const resource = "https://resource.example/mcp", issuer = "https://auth.example";
 const server = { name: "catalog", url: resource, tools: [], protocolVersion: "2025-03-26" as const, auth: { type: "oauth" as const, clientMode: "static" as const, scope: "read", env: { clientId: "APP_ID" } } };
@@ -39,9 +38,11 @@ it.each((["binding", "authentication"] as const).flatMap(route => (["now", "sess
 );
 
 it("retains nonenumerable opt-in to interactive binding", async () => {
-  const oauth = { allowInteractive: true, sessionStore: () => ({ load: async () => null, save: async () => {}, clear: async () => {} }) };
+  const oauth = { browser: { waitForCallback: async ({ authorizationUrl, redirectUri }: { authorizationUrl: string; redirectUri: string }) => {
+      const callback = new URL(redirectUri); callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!); callback.searchParams.set("code", "005930"); return callback.href;
+    } }, allowInteractive: true, sessionStore: () => ({ load: async () => null, save: async () => {}, clear: async () => {} }) };
   Object.defineProperty(oauth, "allowInteractive", { enumerable: false });
-  const [bound] = bindRemoteMcpConfiguration(configuration, { env: { APP_ID: "original" }, oauth });
+  const [bound] = bindRemoteMcpConfiguration(configuration, { env: { APP_ID: "original", MCP_CATALOG_REDIRECT_URI: "https://callback.example/callback" }, oauth });
   expect(await bound.oauth!.provider.authenticate!({ requestUrl: new URL(resource), fetch: async () => Response.json({ access_token: "consented", token_type: "Bearer", scope: "read" }),
     discover: async () => ({ resource, resourceMetadataUrl: `${resource}/metadata`, resourceMetadata: saved.discovery.resourceMetadata, authorizationServer: issuer,
       authorizationServerMetadataUrl: `${issuer}/metadata`, authorizationServerMetadata: metadata }) })).toMatchObject({ accessToken: "consented" });

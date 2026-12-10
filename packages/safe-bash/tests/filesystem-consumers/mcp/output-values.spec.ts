@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
-import { createRemoteMcpCommands, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "./index.js";
+import { createRemoteMcpCommands, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "safe-bash-command-mcp";
 
 it.each([0, false, null, ["001", 0, false, null]])("preserves modern structured JSON value %j through direct and recreated commands", async structuredContent => {
   const tool = { name: "primitive", inputSchema: { type: "object" }, outputSchema: { const: structuredContent } };

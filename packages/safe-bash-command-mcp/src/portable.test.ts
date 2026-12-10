@@ -8,7 +8,6 @@ it.each(["workerd", "browser"])("bundles the %s MCP entry without desktop depend
     entryPoints: ["packages/safe-bash-command-mcp/src/index.browser.ts"], bundle: true,
     platform: "neutral", mainFields: ["module", "main"], format: "esm", conditions: [condition], write: false, metafile: true,
     external: ["node:*"],
-    alias: { "tiny-mcp-client": "./packages/tiny-mcp-client/src/index.browser.ts", "mcp-oauth": "./packages/mcp-oauth/src/index.browser.ts", "tiny-stdio-mcp-server/protocol": "./packages/tiny-stdio-mcp-server/src/protocol.ts", "tiny-stdio-mcp-server/headers": "./packages/tiny-stdio-mcp-server/src/headers.ts", "toolcraft-schema": "./packages/toolcraft-schema/src/index.ts" }
   });
   const bundled = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);
   const redirectUris = ["https://deployment.workers.dev/callback", "https://poe.example/callback"];

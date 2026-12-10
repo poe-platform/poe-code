@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import * as oauth from "mcp-oauth";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
-import { createRemoteMcpManagementCommand, importRemoteMcpAuthentication, initRemoteMcpConfiguration, resetRemoteMcpAuthentication, type RemoteMcpCredentialImportOptions } from "./index.js";
+import { createRemoteMcpManagementCommand, importRemoteMcpAuthentication, initRemoteMcpConfiguration, resetRemoteMcpAuthentication, type RemoteMcpCredentialImportOptions } from "safe-bash-command-mcp";
 
 const resource = "https://catalog.example/mcp", issuer = "https://auth.example";
 const entry = { name: "catalog", url: resource, tools: [], auth: { type: "oauth" as const, clientMode: "dynamic" as const } };

@@ -3,7 +3,7 @@ import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
 import { accessRemoteMcpResources, bindRemoteMcpConfiguration, createRemoteMcpCommands, createRemoteMcpManagementCommand, fetchRemoteMcpSchema,
-  generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "./index.js";
+  generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "safe-bash-command-mcp";
 
 it.each(["discovery", "command", "artifact", "resource", "resource-command"] as const)("preserves default headless policy through the real %s path on repeated 401s", async path => {
   const resource = "https://catalog.example/mcp", issuer = "https://auth.example";

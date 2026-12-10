@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions } from "mcp-oauth";
-import { fetchRemoteMcpSchema, createRemoteMcpCommands, accessRemoteMcpResources } from "./index.js";
+import { fetchRemoteMcpSchema, createRemoteMcpCommands, accessRemoteMcpResources } from "safe-bash-command-mcp";
 
 const url = "https://resource.example/mcp";
 const tool = { name: "echo", inputSchema: { type: "object" } };

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { initRemoteMcpConfiguration, bindRemoteMcpConfiguration, authenticateRemoteMcpServer, generateRemoteMcpArtifact,
-  remoteMcpArtifactPlugin, createRemoteMcpManagementCommand, type ConfigurationBindingOptions } from "./index.js";
+  remoteMcpArtifactPlugin, createRemoteMcpManagementCommand, type ConfigurationBindingOptions } from "safe-bash-command-mcp";
 const url = "https://resource.example/mcp";
 const tools = ["first", "second"].map(name => ({ name, inputSchema: { type: "object" } }));
 const entry = { name: "catalog", url, tools, protocolVersion: "2025-03-26" as const, auth: { type: "bearer" as const, env: "TOKEN" } };

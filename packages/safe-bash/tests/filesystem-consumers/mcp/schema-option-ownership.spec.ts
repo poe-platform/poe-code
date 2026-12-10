@@ -3,7 +3,7 @@ import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import { fetchRemoteMcpSchema, resolveRemoteMcpSchemas, createRemoteMcpCommands, accessRemoteMcpResources,
   initRemoteMcpConfiguration, authenticateRemoteMcpServer, generateRemoteMcpArtifact, remoteMcpArtifactPlugin,
-  createRemoteMcpManagementCommand, type SchemaFetchOptions } from "./index.js";
+  createRemoteMcpManagementCommand, type SchemaFetchOptions } from "safe-bash-command-mcp";
 const url = "https://resource.example/mcp";
 const tools = ["echo", "second"].map(name => ({ name, inputSchema: { type: "object" } }));
 const server = { name: "catalog", url, protocolVersion: "2025-03-26" as const };

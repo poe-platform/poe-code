@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry, createCommandArguments, toByteSource, type CommandContext } from "@poe-platform/safe-bash/contracts";
-import { createRemoteMcpManagementCommand } from "./index.js";
+import { createRemoteMcpManagementCommand } from "safe-bash-command-mcp";
 const server = { name: "catalog", url: "https://resource.example/mcp", tools: [], protocolVersion: "2025-03-26" as const,
   auth: { type: "bearer" as const, env: "TOKEN" } };
 function createListener() {

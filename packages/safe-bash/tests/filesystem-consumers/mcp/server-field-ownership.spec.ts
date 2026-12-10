@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
-import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema, resolveRemoteMcpSchemas, type RemoteMcpServer } from "./index.js";
+import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema, resolveRemoteMcpSchemas, type RemoteMcpServer } from "safe-bash-command-mcp";
 
 const tools = [{ name: "echo", inputSchema: { type: "object" } }];
 const routes = ["schema", "registry", "command", "resource"] as const;

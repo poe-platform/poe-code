@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
-import { createRemoteMcpManagementCommand, generateRemoteMcpArtifact, initRemoteMcpConfiguration } from "./index.js";
+import { createRemoteMcpManagementCommand, generateRemoteMcpArtifact, initRemoteMcpConfiguration } from "safe-bash-command-mcp";
 
 const resource = "https://catalog.example/mcp", uri = "https://schemas.example/query";
 it.each((["sdk", "management"] as const).flatMap(route => (["maxArtifactBytes", "maxConfigurationBytes", "maxTools", "binding", "schemaRegistry", "schema"] as const).map(field => ({ route, field }))))(

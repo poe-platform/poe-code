@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
-import { createRemoteMcpCommands, fetchRemoteMcpSchema, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "./index.js";
+import { createRemoteMcpCommands, fetchRemoteMcpSchema, generateRemoteMcpArtifact, initRemoteMcpConfiguration, remoteMcpArtifactPlugin } from "safe-bash-command-mcp";
 
 it.each(["2025-06-18", "2025-11-25"] as const)("uses legacy %s across discovery, direct commands and artifacts", async protocolVersion => {
   const tool = { name: "echo", inputSchema: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } };

@@ -2,7 +2,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import type { HttpTransportFetch, Tool } from "tiny-mcp-client";
-import { remoteMcpCommands, type RemoteMcpCommandOptions } from "./index.js";
+import { remoteMcpCommands, type RemoteMcpCommandOptions } from "safe-bash-command-mcp";
 
 const tool: Tool = { name: "echo", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } };
 

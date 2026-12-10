@@ -2,7 +2,7 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry, createCommandArguments, type CommandContext } from "@poe-platform/safe-bash/contracts";
-import { createRemoteMcpManagementCommand, type RemoteMcpCredentialImportOptions } from "./index.js";
+import { createRemoteMcpManagementCommand, type RemoteMcpCredentialImportOptions } from "safe-bash-command-mcp";
 import type { StoredOAuthSession } from "mcp-oauth";
 const resource = "https://resource.example/mcp", issuer = "https://auth.example";
 const payload = { tokens: { access_token: "private-access", refresh_token: "private-refresh", token_type: "Bearer", expires_in: 3600 },

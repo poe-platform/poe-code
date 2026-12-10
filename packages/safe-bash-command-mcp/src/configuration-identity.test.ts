@@ -7,17 +7,17 @@ vi.mock("node:crypto", async importOriginal => {
     queueMicrotask(() => done(null, actual.createHash("shake256", { outputLength: size }).update(password).update(salt).digest()));
   } };
 });
-vi.mock("../../mcp-oauth/src/client/loopback-authorization.js", async importOriginal => ({
-  ...await importOriginal<typeof import("../../mcp-oauth/src/client/loopback-authorization.js")>(),
-  createLoopbackAuthorizationSession: async () => ({ redirectUri: "http://127.0.0.1:49152/callback", waitForCode: async () => "code", close: vi.fn() }) }));
+
 const original = "https://resource.example/mcp", changed = "https://other.example/mcp", issuer = "https://auth.example";
 it("gives native declarative servers durable independent named URL trust histories", async () => {
   const fs = createMemoryFuseFileSystem();
   const authStore = { backend: "file" as const, fileStore: { fs, filePath: "/home/test/binding.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } };
-  const bind = (url: string, name = "catalog") => bindRemoteMcpConfiguration(initRemoteMcpConfiguration([{ name, url, tools: [], auth: { type: "oauth", clientMode: "dynamic" } }]).configuration,
-    { env: {}, oauth: { authStore, allowInteractive: true, now: () => 1000 } })[0].oauth!.provider;
+  const bind = (url: string, name = "catalog") => bindRemoteMcpConfiguration(initRemoteMcpConfiguration([{ name, url, tools: [], auth: { type: "oauth", clientMode: "dynamic", redirectUri: "https://callback.example/callback" } }]).configuration,
+    { env: {}, oauth: { browser: { waitForCallback: async ({ authorizationUrl, redirectUri }: { authorizationUrl: string; redirectUri: string }) => {
+      const callback = new URL(redirectUri); callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!); callback.searchParams.set("code", "005930"); return callback.href;
+    } }, authStore, allowInteractive: true, now: () => 1000 } })[0].oauth!.provider;
   const fetch = vi.fn(async (url: string | URL) => Response.json(String(url).endsWith("/register")
-    ? { client_id: "original", redirect_uris: ["http://localhost/callback"] } : { access_token: "private-access", token_type: "Bearer", expires_in: 3600 }));
+    ? { client_id: "original", redirect_uris: ["https://callback.example/callback"] } : { access_token: "private-access", token_type: "Bearer", expires_in: 3600 }));
   expect(await bind(original).handleUnauthorized({ requestUrl: new URL(original), response: new Response(null, { status: 401 }), challenge: null,
     discovery: { resource: original, resourceMetadataUrl: `${original}/metadata`, resourceMetadata: { resource: original, authorization_servers: [issuer] },
       authorizationServer: issuer, authorizationServerMetadataUrl: `${issuer}/metadata`, authorizationServerMetadata: {

@@ -2,10 +2,9 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
-import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "./index.js";
+import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "safe-bash-command-mcp";
 
-vi.mock("../../mcp-oauth/src/client/loopback-authorization.js", async importOriginal => ({ ...await importOriginal<typeof import("../../mcp-oauth/src/client/loopback-authorization.js")>(),
-  createLoopbackAuthorizationSession: async () => ({ redirectUri: "http://127.0.0.1:49152/callback", waitForCode: async () => "005930", close() {} }) }));
+
 
 const fields = ["mode", "clientId", "clientSecret", "tokenEndpointAuthMethod", "scope", "clientName", "softwareId", "softwareVersion"] as const;
 it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map(field => ({ route, field }))))(
@@ -20,7 +19,13 @@ it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map
     Object.defineProperty(owner, field, { enumerable: false });
     let stored: StoredOAuthSession | null = null;
     const registrations: Record<string, unknown>[] = [], redemptions: URLSearchParams[] = [];
-    const oauth: DefaultOAuthClientProviderOptions = { client, browser: {}, sessionStore: { load: async () => stored,
+    const oauth: DefaultOAuthClientProviderOptions = { client, browser: { redirectUri: "https://callback.example/callback",
+      waitForCallback: async ({ authorizationUrl, redirectUri }) => {
+        const callback = new URL(redirectUri);
+        callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!);
+        callback.searchParams.set("code", "005930");
+        return callback.href;
+      } }, sessionStore: { load: async () => stored,
       save: async (_key, value) => { stored = value; }, clear: async () => { stored = null; } } };
     const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const target = String(input);

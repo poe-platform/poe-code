@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { HttpTransportFetch } from "tiny-mcp-client";
-import { createRemoteMcpManagementCommand, type RemoteMcpManagementOptions } from "./index.js";
+import { createRemoteMcpManagementCommand, type RemoteMcpManagementOptions } from "safe-bash-command-mcp";
 
 const tools = ["one", "two"].map(name => ({ name, inputSchema: { type: "object" } }));
 const server = { name: "catalog", url: "https://catalog.example/mcp", protocolVersion: "2025-03-26" as const };

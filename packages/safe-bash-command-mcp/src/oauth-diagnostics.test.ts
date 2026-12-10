@@ -1,4 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { build } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { OAuthAuthorizationError, OAuthError } from "mcp-oauth";
 import { errorDetails } from "./commands.js";
 it("summarizes known OAuth failures without mutating the SDK error", () => {
@@ -30,8 +32,9 @@ it.each(["access_denied", "private-reflected-code"])("preserves SDK callback dia
 });
 
 it.each(["token", "callback"] as const)("sanitizes a %s OAuth error from an independent native module copy", async phase => {
-  vi.resetModules();
-  const foreign = await import("mcp-oauth");
+  const bundle = await build({ stdin: { contents: 'export { OAuthError, OAuthAuthorizationError } from "mcp-oauth";', resolveDir: fileURLToPath(new URL("..", import.meta.url)) },
+    bundle: true, write: false, platform: "node", format: "esm" });
+  const foreign = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
   expect(foreign.OAuthError).not.toBe(OAuthError);
   expect(foreign.OAuthAuthorizationError).not.toBe(OAuthAuthorizationError);
   const error = phase === "token"

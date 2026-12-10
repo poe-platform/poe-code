@@ -2,15 +2,24 @@ import { expect, it, vi } from "vitest";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 import type { DefaultOAuthClientProviderOptions, StoredOAuthSession } from "mcp-oauth";
-import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "./index.js";
+import { accessRemoteMcpResources, createRemoteMcpCommands, fetchRemoteMcpSchema } from "safe-bash-command-mcp";
 
 const selected = vi.hoisted(() => ({ options: undefined as Record<string, unknown> | undefined }));
-vi.mock("../../mcp-oauth/src/client/loopback-authorization.js", async importOriginal => ({ ...await importOriginal<typeof import("../../mcp-oauth/src/client/loopback-authorization.js")>(),
-  createLoopbackAuthorizationSession: async (options: Record<string, unknown>) => {
-    selected.options = options;
-    (options.signal as AbortSignal | undefined)?.throwIfAborted();
-    return { redirectUri: options.redirectUri ?? "http://127.0.0.1:49152/callback", waitForCode: async () => "005930", close() {} };
-  } }));
+vi.mock("mcp-oauth", async importOriginal => {
+  const actual = await importOriginal<typeof import("mcp-oauth")>();
+  return { ...actual, createOAuthClientProvider(options: DefaultOAuthClientProviderOptions) {
+    selected.options = options.browser as Record<string, unknown>;
+    return actual.createDefaultOAuthClientProvider({ ...options, browser: { ...options.browser,
+      redirectUri: "https://callback.example/callback",
+      waitForCallback: async ({ authorizationUrl, redirectUri }) => {
+        const callback = new URL(redirectUri);
+        callback.searchParams.set("state", new URL(authorizationUrl).searchParams.get("state")!);
+        callback.searchParams.set("code", "005930");
+        return callback.href;
+      }
+    } });
+  } };
+});
 
 const fields = ["signal", "timeoutMs", "redirectUri", "createServer", "openBrowser", "readLine"] as const;
 it.each((["schema", "command", "resource"] as const).flatMap(route => fields.map(field => ({ route, field }))))(

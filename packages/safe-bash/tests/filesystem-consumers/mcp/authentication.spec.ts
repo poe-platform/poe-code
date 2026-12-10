@@ -8,7 +8,7 @@ vi.mock("node:crypto", async importOriginal => {
     queueMicrotask(() => done(null, actual.createHash("shake256", { outputLength: size }).update(password).update(salt).digest()));
   } };
 });
-import { authenticateRemoteMcpServer, createRemoteMcpManagementCommand, generateRemoteMcpArtifact, initRemoteMcpConfiguration } from "./index.js";
+import { authenticateRemoteMcpServer, createRemoteMcpManagementCommand, generateRemoteMcpArtifact, initRemoteMcpConfiguration } from "safe-bash-command-mcp";
 import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { CommandRegistry } from "@poe-platform/safe-bash/contracts";
 const resource = "https://resource.example/mcp", issuer = "https://auth.example";

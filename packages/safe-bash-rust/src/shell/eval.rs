@@ -306,6 +306,11 @@ impl CommandCaller for DispatchFrame<'_, '_> {
 }
 
 impl CommandContext<'_> {
+    /// The live execution budget shared with native filesystem and output operations.
+    pub fn budget(&self) -> &ExecutionBudget {
+        self.budget
+    }
+
     /// Limits for the current shell execution, including host overrides.
     pub fn limits(&self) -> &crate::ShellLimits {
         &self.budget.limits

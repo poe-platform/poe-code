@@ -26,7 +26,7 @@ pub struct ShellLimits {
 }
 
 impl ShellLimits {
-    pub(crate) fn limit_error(name: &str, maximum: usize) -> String {
+    pub fn limit_error(name: &str, maximum: usize) -> String {
         format!("Execution aborted: Shell limit exceeded: {name} ({maximum})")
     }
 

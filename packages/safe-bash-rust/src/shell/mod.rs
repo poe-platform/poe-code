@@ -332,9 +332,9 @@ mod tests {
         let token = CancellationToken::new();
         let stop = token.clone();
         shell.register_command("stop", Arc::new(move |ctx| {
-            let wait = ctx.budget.cancel_token.cancelled();
+            let wait = ctx.budget().cancel_token.cancelled();
             stop.cancel();
-            assert!(ctx.budget.cancel_token.is_cancelled());
+            assert!(ctx.budget().cancel_token.is_cancelled());
             run_fuse_future(wait);
             Ok(crate::CommandResult {
                 stdout: String::new(), stderr: String::new(), exit_code: 0,

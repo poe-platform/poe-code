@@ -89,7 +89,7 @@ describe("resolvePair", () => {
   it("does not rewrite stat failures with inherited missing-file codes", async () => {
     const fs: FuseFileSystem = {
       ...(await createFs()),
-      getattr: async () => {
+      lookup: async () => {
         throw new Error("pair stat denied");
       }
     };

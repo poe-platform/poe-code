@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ObjectIoMetrics, delayObjectIoBackend, createObjectIoReadbackStream, measureObjectIoStore } from "../src/testing/object-io-metrics.js";
+import { ObjectIoMetrics, delayObjectIoBackend, createObjectIoReadbackStream, measureObjectIoStore } from "../src/testing/object-publication.js";
 import { createObjectPublicationTestStore } from "./helpers/object-publication.js";
 import { openFuseFile, readFuseFile } from "../src/fs/fuse-runtime.js";
 

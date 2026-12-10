@@ -4,6 +4,7 @@ import type { FuseFileSystem } from "../contracts/fuse.js";
 import { openFuseFile, readFuseFile, writeFuseFile } from "../fs/fuse-runtime.js";
 import { createObjectPublicationFuseFileSystem } from "../fs/object-publication/fuse.js";
 import type { ObjectPublicationOptions, ObjectPublicationStore } from "../fs/object-publication/fuse.js";
+export { ObjectIoMetrics, delayObjectIoBackend, createObjectIoReadbackStream, measureObjectIoStore } from "./object-io-metrics.js";
 
 export interface ObjectFilePublicationConformanceFixture {
   readonly store: ObjectPublicationStore;

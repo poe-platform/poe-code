@@ -19,19 +19,7 @@ export function scopeFor(signal: AbortSignal | undefined, timeout: number | unde
   };
 }
 
-export async function abortable<Value>(pending: Promise<Value>, signal: AbortSignal): Promise<Value> {
-  let abort: (() => void) | undefined;
-  try {
-    return await new Promise<Value>((resolve, reject) => {
-      abort = () => reject(signal.reason);
-      signal.addEventListener("abort", abort, { once: true });
-      pending.then(resolve, reject);
-      if (signal.aborted) abort();
-    });
-  } finally {
-    if (abort) signal.removeEventListener("abort", abort);
-  }
-}
+export { abortable } from "../../../contracts/abort.js";
 
 export interface WireResponse {
   readonly message: { readonly statusCode?: number | undefined; readonly headersDistinct: Record<string, string[] | undefined> };

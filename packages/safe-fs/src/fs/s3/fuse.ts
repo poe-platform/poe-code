@@ -1,7 +1,7 @@
 import { registerFuseIdentity } from "../fuse-identity.js";
 import { fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from '../../contracts/errors.js';
-import { composeAbortSignals } from '../../contracts/abort.js';
+import { abortable, composeAbortSignals } from '../../contracts/abort.js';
 import type { FsOptions } from '../../contracts/filesystem.js';
 import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseDirectoryHandle, FuseRevision, FuseStat, FuseDirectoryEntry, FuseMutationOptions, FuseRemovalContext } from '../../contracts/fuse.js';
 import { BytePath, fileOffset } from '../../contracts/object.js';
@@ -173,8 +173,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     return key;
   };
   const head = async (key: string, controls: FsOptions) => {
-    try { return await request(controls, () => client.headObject({ Bucket: bucket, Key: key }, transportOptions(controls))); }
-    catch (error) { if (error instanceof FsError && error.code === 'ENOENT') return undefined; throw error; }
+    try { return await request(controls, () => abortable(client.headObject({ Bucket: bucket, Key: key }, transportOptions(controls)), controls.signal)); }
+    catch (error) { controls.signal?.throwIfAborted(); if (error instanceof FsError && error.code === 'ENOENT') return undefined; throw error; }
   };
   const listing = async (key: string, controls: FsOptions, delimiter?: string, inspection?: 'first' | 'empty') => {
     const contents: S3ObjectSummary[] = [], prefixes: string[] = [], seen = new Set<string>();
@@ -183,8 +183,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const removal = removalBudget(controls);
       const pageSize = Math.min(inspection === 'first' ? 1 : inspection === 'empty' ? 2 : options.pageSize ?? 1000,
         removal ? (options.removalLimits?.maxListEntries ?? Infinity) - removal.entries + 1 : Infinity);
-      const page = await request(controls, () => client.listObjectsV2({ Bucket: bucket, Prefix: key,
-        MaxKeys: pageSize, ...(delimiter ? { Delimiter: delimiter } : {}), ...(token ? { ContinuationToken: token } : {}) }, transportOptions(controls)));
+      const page = await request(controls, () => abortable(client.listObjectsV2({ Bucket: bucket, Prefix: key,
+        MaxKeys: pageSize, ...(delimiter ? { Delimiter: delimiter } : {}), ...(token ? { ContinuationToken: token } : {}) }, transportOptions(controls)), controls.signal));
       const count = (page.Contents?.length ?? 0) + (page.CommonPrefixes?.length ?? 0);
       if (count > pageSize) throw new FsError('EIO');
       if (removal) {
@@ -761,8 +761,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             return { entries: [], eof: true };
           }
           const pageSize = Math.min(maximum, options.pageSize ?? 1000);
-          const page = await request(controls, () => client.listObjectsV2({ Bucket: bucket, Prefix: node.key, Delimiter: '/',
-            MaxKeys: pageSize, ...(held.started && held.token ? { ContinuationToken: held.token } : {}) }, transportOptions(controls)));
+          const page = await request(controls, () => abortable(client.listObjectsV2({ Bucket: bucket, Prefix: node.key, Delimiter: '/',
+            MaxKeys: pageSize, ...(held.started && held.token ? { ContinuationToken: held.token } : {}) }, transportOptions(controls)), controls.signal));
           controls.signal?.throwIfAborted();
           const count = (page.Contents?.length ?? 0) + (page.CommonPrefixes?.length ?? 0);
           if (count > pageSize || typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');

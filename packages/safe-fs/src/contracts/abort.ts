@@ -1,3 +1,5 @@
+import { listenForAbort } from "./io.js";
+
 export interface AbortSignalScope {
   readonly signal: AbortSignal;
   dispose(): void;
@@ -32,4 +34,18 @@ export function composeAbortSignals(signals: readonly AbortSignal[]): AbortSigna
     throw error;
   }
   return { signal: controller.signal, dispose };
+}
+
+export async function abortable<Value>(pending: Promise<Value>, signal?: AbortSignal): Promise<Value> {
+  if (!signal) return pending;
+  let dispose: (() => void) | undefined;
+  try {
+    return await new Promise<Value>((resolve, reject) => {
+      pending.then(resolve, reject);
+      dispose = listenForAbort(signal, () => reject(signal.reason));
+      if (signal.aborted) reject(signal.reason);
+    });
+  } finally {
+    dispose?.();
+  }
 }

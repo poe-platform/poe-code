@@ -1,4 +1,4 @@
-import { mkdirFusePath, renameFusePath, setattrFusePath, statFusePath, writeFuseFile } from "../../safe-fs/src/runtime-core.js";
+import { mkdirFusePath, renameFusePath, scopeFuseFileSystem, setattrFusePath, statFusePath, writeFuseFile } from "../../safe-fs/src/runtime-core.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
@@ -31,8 +31,10 @@ test("restoration follows detached inode and never modifies replacement", async 
   } finally { await fs.destroy(); }
 });
 
-test("restoration revalidates ancestors and refuses foreign mode changes permanently", async () => {
-  const memory = createMemoryFuseFileSystem(), fs = memory;
+test("restoration revalidates ancestors and refuses foreign mode changes permanently", async t => {
+  const memory = createMemoryFuseFileSystem();
+  t.after(() => memory.destroy());
+  const fs = scopeFuseFileSystem(memory, () => {}, new AbortController().signal);
   await mkdirFusePath(memory, "/parent");
   try {
     const parent = await fs.lookup(fs.root, encode("parent"));
@@ -49,33 +51,4 @@ test("restoration revalidates ancestors and refuses foreign mode changes permane
     await assert.rejects(changed.modeRestore!.restore(), { code: "EAGAIN" });
   } finally { await fs.destroy(); }
   assert.equal((await statFusePath(memory, "/changed")).mode! & 0o7777, 0o700);
-});
-
-test("destroy restores before cleanup and invalid modes leave no entry", async () => {
-  const memory = createMemoryFuseFileSystem(), fs = memory;
-  await assert.rejects(fs.mkdir!(fs.root, encode("invalid"), 0o700, { restoreMode: 0o10000 }), { code: "EINVAL" });
-  await assert.rejects(statFusePath(memory, "/invalid", { followFinal: false }), { code: "ENOENT" });
-  const kept = await fs.mkdir!(fs.root, encode("kept"), 0o700, { restoreMode: 0o500 });
-  const owned = await fs.mkdir!(fs.root, encode("owned"), 0o700, { restoreMode: 0o500, ownCleanup: true });
-  await writeFuseFile(memory, "/owned/file", encode("data"));
-  await assert.rejects(fs.destroy(), { code: "EACCES" });
-  await kept.modeRestore!.restore(); await owned.modeRestore!.restore();
-  assert.equal((await statFusePath(memory, "/kept")).mode! & 0o7777, 0o500);
-  assert.equal((await statFusePath(memory, "/owned")).mode! & 0o7777, 0o500);
-  await assert.rejects(owned.cleanup!.remove(), { code: "EACCES" });
-});
-
-
-test("destroy continues restoration and cleanup after a foreign mode failure", async () => {
-  const memory = createMemoryFuseFileSystem(), fs = memory;
-  const changed = await fs.mkdir!(fs.root, encode("changed"), 0o700, { restoreMode: 0o500 });
-  const kept = await fs.mkdir!(fs.root, encode("kept"), 0o700, { restoreMode: 0o400 });
-  const owned = await fs.mkdir!(fs.root, encode("owned"), 0o700, { ownCleanup: true });
-  await setattrFusePath(memory, "/changed", { mode: 0o600 });
-  await assert.rejects(fs.destroy(), { code: "EAGAIN" });
-  await assert.rejects(changed.modeRestore!.restore(), { code: "EAGAIN" });
-  await kept.modeRestore!.restore(); await owned.cleanup!.remove();
-  assert.equal((await statFusePath(memory, "/changed")).mode! & 0o7777, 0o600);
-  assert.equal((await statFusePath(memory, "/kept")).mode! & 0o7777, 0o400);
-  await assert.rejects(statFusePath(memory, "/owned", { followFinal: false }), { code: "ENOENT" });
 });

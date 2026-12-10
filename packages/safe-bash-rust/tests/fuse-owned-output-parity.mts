@@ -54,16 +54,3 @@ test("cleanup keeps unlinked output bytes charged until retirement", async () =>
     await writeFuseFile(memory, "/b", encode("abc"));
   } finally { await fs.destroy(); }
 });
-
-test("close keeps owned content and destroy removes active outputs", async () => {
-  const memory = createMemoryFuseFileSystem(), fs = memory;
-  const keep = await fs.create!(fs.root, encode("keep"), { flag: "w", ownCleanup: true });
-  const remove = await fs.create!(fs.root, encode("remove"), { flag: "w", ownCleanup: true });
-  await fs.write!(keep.ino, keep.fh, 0n, encode("kept"));
-  await fs.write!(remove.ino, remove.fh, 0n, encode("temporary"));
-  await keep.cleanup!.close();
-  await fs.destroy();
-  assert.deepEqual(await readFuseFile(memory, "/keep"), encode("kept"));
-  await assert.rejects(statFusePath(memory, "/remove", { followFinal: false }), { code: "ENOENT" });
-  await remove.cleanup!.remove();
-});

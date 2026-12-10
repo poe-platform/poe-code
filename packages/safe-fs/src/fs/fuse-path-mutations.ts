@@ -54,7 +54,25 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
   if (!fs.mkdir) throw new FsError("ENOTSUP");
   let firstCreated: BytePath | undefined;
   if (options.recursive) {
-    const existing = await walkFusePath(fs, path, options, "optional");
+    let existing = await walkFusePath(fs, path, options, "optional");
+    if (isFsError(existing)) {
+      let split;
+      try { split = splitPath(fs, path, options); }
+      catch (error) { if (isFsError(error, "EBUSY")) throw existing; throw error; }
+      const { parent, name } = split;
+      if (name.length === 1 && name[0] === 46 && parent.bytes().length === 1 && parent.bytes()[0] === 46) throw existing;
+      firstCreated = await mkdirFusePath(fs, parent, options);
+      if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
+        const entry = await resolveFusePath(fs, path, options);
+        let failed = false;
+        try { if (entry.attr.type !== "directory") throw new FsError("ENOTDIR"); }
+        catch (error) { failed = true; throw error; }
+        finally { await finishCleanup(entry.forget, failed); }
+        return firstCreated;
+      }
+      // Creating a missing prefix can make a later component reachable through "..".
+      if (firstCreated !== undefined) existing = await walkFusePath(fs, path, options, "optional");
+    }
     if (!isFsError(existing)) {
       let failed = false;
       try {
@@ -70,20 +88,6 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
       }
       catch (error) { failed = true; throw error; }
       finally { await finishCleanup(existing.forget, failed); }
-      return;
-    }
-    let split;
-    try { split = splitPath(fs, path, options); }
-    catch (error) { if (isFsError(error, "EBUSY")) throw existing; throw error; }
-    const { parent, name } = split;
-    if (name.length === 1 && name[0] === 46 && parent.bytes().length === 1 && parent.bytes()[0] === 46) throw existing;
-    firstCreated = await mkdirFusePath(fs, parent, options);
-    if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
-      const entry = await resolveFusePath(fs, path, options);
-      let failed = false;
-      try { if (entry.attr.type !== "directory") throw new FsError("ENOTDIR"); }
-      catch (error) { failed = true; throw error; }
-      finally { await finishCleanup(entry.forget, failed); }
       return firstCreated;
     }
   }

@@ -172,7 +172,10 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
         // Validate now, including prefixes overwritten later in the stanza.
         for await (const part of raw.text()) { signal.throwIfAborted(); void part; }
         plPrefix = raw.text;
-      } else if (mode === "info" && raw.field === "InfoKey:") {
+      } else if (raw.field === "InfoKey:") {
+        flushStanza();
+        yield* pending; pending.length = 0;
+        mode = "info";
         let nonempty = false; for await (const part of raw.text()) nonempty ||= !!part.length;
         curKey = nonempty ? raw.text : "";
       } else if (mode === "info" && curKey && raw.field === "InfoValue:") {

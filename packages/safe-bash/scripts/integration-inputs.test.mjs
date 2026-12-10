@@ -169,6 +169,7 @@ test("QR pipeline regressions remain in active discovery", () => {
 test("PDF command roundtrip regressions remain in active discovery", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/pdf-tools-integration.test.ts"));
+  assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/pdftk-info-sources.test.ts"));
 });
 
 test("hash query regression remains in active discovery", () => {

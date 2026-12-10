@@ -1,5 +1,5 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { compareAttachmentPaths } from "./attachment-order.js";
 import { assembleRetainedPdftk } from "./retained-assembly.js";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
@@ -53,7 +53,12 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     for (const input of [...options.inputs, ...attachmentPaths.map(file => ({ file })), ...(overlayPath !== undefined ? [{ file: overlayPath }] : []), ...(infoPath !== undefined ? [{ file: infoPath }] : []), ...(formPath !== undefined ? [{ file: formPath }] : [])]) {
       if (inputs.has(input.file)) continue;
       let source: PdfFileSource;
-      try { source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, input.file), { signal, maxInputBytes: maximum - total }); }
+      try {
+        const path = resolvePath(context.cwd, input.file);
+        source = input.file === infoPath
+          ? await PdfFileSource.fromStream(context.fs, storage.directory, readFuseFileStream(context.fs, path, { signal }), { signal, maxInputBytes: maximum - total })
+          : await PdfFileSource.open(context.fs, path, { signal, maxInputBytes: maximum - total });
+      }
       catch (error) {
         signal.throwIfAborted();
         if ((error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR", "EACCES", "EISDIR"].includes(String(error.code))) || (error instanceof PdfError && error.message === "PDF source must be a regular file")) { inputs.set(input.file, undefined); continue; }

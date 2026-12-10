@@ -712,6 +712,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       held.cursor = cursor; if (cursor.ordinal > held.highWater) held.highWater = cursor.ordinal;
       return { entries, eof: cursor.phase === 2 };
     },
+    async fsyncdir(ino, dh, dataOnly, options = {}) {
+      directory(ino, dh);
+      options.signal?.throwIfAborted();
+      if (typeof dataOnly !== "boolean") fail("EINVAL");
+      // Overlay whiteouts live in memory even when the upper directory is durable.
+      return fail("ENOTSUP");
+    },
     async releasedir(ino, dh) {
       const held = directory(ino, dh); directories.delete(dh);
       let failed: unknown;

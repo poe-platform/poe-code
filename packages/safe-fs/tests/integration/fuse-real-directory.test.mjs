@@ -238,7 +238,7 @@ test("worker termination retires directory streams after settled and queued nati
 });
 
 
-test("direct native directory close races retire storage after all admitted readers", async context => {
+test("direct native directory close races retire storage after admitted reads and syncs", async context => {
   const f = await fixture(context);
   await writeFile(join(f.root, "file"), "x");
   const binding = await loadBinding();
@@ -249,8 +249,10 @@ test("direct native directory close races retire storage after all admitted read
       const directory = await binding.realOpendir(root.fd);
       assert.equal(directory.errno, 0);
       const reads = Array.from({ length: 8 }, () => binding.realReaddir(directory.fd, 0n, 256));
+      const syncing = binding.realFsyncdir(directory.fd, iteration % 2);
       const closing = binding.realReleasedir(directory.fd);
-      const results = await Promise.all(reads);
+      const [syncResult, ...results] = await Promise.all([syncing, ...reads]);
+      assert.ok(syncResult.errno === 0 || syncResult.errno === 9);
       for (const result of results) {
         assert.ok(result.errno === 0 || result.errno === 9);
         if (!result.errno) assert.deepEqual(result.entries.map(e => hex(e.name)), [hex(bytes("file"))]);
@@ -259,6 +261,7 @@ test("direct native directory close races retire storage after all admitted read
       assert.equal((await binding.realReaddir(directory.fd, 0n, 1)).errno, 9);
       assert.equal((await binding.realReleasedir(directory.fd)).errno, 9);
     }
+    assert.equal((await binding.realFsyncdir(root.fd, 0)).errno, 9);
     assert.equal((await binding.realReaddir(root.fd, 0n, 1)).errno, 9);
     assert.equal((await binding.realReleasedir(root.fd)).errno, 9);
     assert.equal((await binding.realGetattr(root.fd)).errno, 0);
@@ -327,4 +330,21 @@ test("native zero pages validate authority without changing stream position or i
     await binding.realReleasedir(directory.fd);
     assert.equal((await binding.realReaddir(directory.fd, 0n, 0)).errno, 9);
   } finally { await binding.realClose(root.fd); }
+});
+
+test("directory sync uses a retained open directory after rename and rejects other handles", async context => {
+  const f = await fixture(context);
+  await mkdir(join(f.root, "before"));
+  const core = await f.open(), entry = await core.lookup(core.root, bytes("before"));
+  const dh = await core.opendir(entry.ino);
+  await rename(join(f.root, "before"), join(f.root, "after"));
+  await writeFile(join(f.root, "before"), "replacement");
+  for (const dataOnly of [false, true]) await core.fsyncdir(entry.ino, dh, dataOnly);
+  await assert.rejects(core.fsyncdir(core.root, dh, true), { code: "EBADF" });
+  await assert.rejects(core.fsyncdir(entry.ino, dh, 1), { code: "EINVAL" });
+  const reason = Error("cancel directory sync");
+  await assert.rejects(core.fsyncdir(entry.ino, dh, false, { signal: AbortSignal.abort(reason) }), error => error === reason);
+  await core.releasedir(entry.ino, dh);
+  await assert.rejects(core.fsyncdir(entry.ino, dh, true), { code: "EBADF" });
+  await core.forget(entry.ino, 1);
 });

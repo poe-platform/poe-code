@@ -1077,6 +1077,18 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, held.node, held);
       });
     },
+    fsyncdir(ino, dh, dataOnly, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        const held = directory(ino, dh), node = held.node;
+        return invoke(async () => {
+          options.signal?.throwIfAborted();
+          if (typeof dataOnly !== "boolean") fail("EINVAL");
+          if (held.backing === undefined || !node.mount.core.fsyncdir) return fail("ENOTSUP");
+          return dispatchMutation(node.mount.core, node.mount.core.fsyncdir, options, node.backing!, held.backing, dataOnly, options);
+        }, node, held);
+      });
+    },
     releasedir(ino, dh) { return invoke(() => releasedir(dh, directory(ino, dh))); },
   };
   const core: FuseFileSystem = {

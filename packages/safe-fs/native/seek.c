@@ -164,7 +164,7 @@ static napi_value seek_end(napi_env env, napi_callback_info info) {
 typedef enum { REAL_ROOT, REAL_LOOKUP, REAL_STAT, REAL_ACCESS, REAL_OPEN,
                REAL_READ, REAL_READLINK, REAL_CLOSE, REAL_OPENDIR, REAL_READDIR, REAL_RELEASEDIR,
                REAL_WRITE, REAL_APPEND, REAL_SETATTR, REAL_FSYNC, REAL_CREATE, REAL_MKDIR, REAL_UNLINK,
-               REAL_RENAME, REAL_LINK, REAL_SYMLINK, REAL_RETAIN, REAL_CREATE_ANONYMOUS, REAL_GETPATH } RealOperation;
+               REAL_RENAME, REAL_LINK, REAL_SYMLINK, REAL_RETAIN, REAL_CREATE_ANONYMOUS, REAL_GETPATH, REAL_FSYNCDIR } RealOperation;
 
 typedef struct RealDescriptor {
   int descriptor;
@@ -638,12 +638,22 @@ static void execute_real(napi_env env, void* data) {
       break;
     }
     case REAL_FSYNC:
+    case REAL_FSYNCDIR: {
+      RealDescriptor* held = request->directory;
+      if (held) pthread_mutex_lock(&held->directory_lock);
+      if (held && !held->directory) { result = -1; errno = EBADF; }
+      else {
 #if defined(__APPLE__)
-      result = fsync(request->descriptor);
+        result = fsync(request->descriptor);
 #else
-      result = request->mask ? fdatasync(request->descriptor) : fsync(request->descriptor);
+        result = request->mask ? fdatasync(request->descriptor) : fsync(request->descriptor);
 #endif
+      }
+      const int saved_errno = errno;
+      if (held) pthread_mutex_unlock(&held->directory_lock);
+      errno = saved_errno;
       break;
+    }
     case REAL_GETPATH: {
       struct stat metadata;
       if (retained_stat(request->descriptor, &metadata) < 0) { result = -1; break; }
@@ -1020,7 +1030,7 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
   CHECK(napi_get_cb_info(env, info, &count, args, NULL, &operation));
   const RealOperation kind = (RealOperation)(uintptr_t)operation;
   const size_t expected = kind == REAL_RENAME ? 5 : kind == REAL_CREATE ? 4
-    : kind == REAL_MKDIR || kind == REAL_UNLINK || kind == REAL_LINK || kind == REAL_SYMLINK ? 3 : kind == REAL_LOOKUP || kind == REAL_ACCESS || kind == REAL_OPEN || kind == REAL_APPEND || kind == REAL_SETATTR || kind == REAL_FSYNC || kind == REAL_CREATE_ANONYMOUS ? 2 : kind == REAL_READ || kind == REAL_READDIR || kind == REAL_WRITE ? 3 : 1;
+    : kind == REAL_MKDIR || kind == REAL_UNLINK || kind == REAL_LINK || kind == REAL_SYMLINK ? 3 : kind == REAL_LOOKUP || kind == REAL_ACCESS || kind == REAL_OPEN || kind == REAL_APPEND || kind == REAL_SETATTR || kind == REAL_FSYNC || kind == REAL_FSYNCDIR || kind == REAL_CREATE_ANONYMOUS ? 2 : kind == REAL_READ || kind == REAL_READDIR || kind == REAL_WRITE ? 3 : 1;
   if (count != expected) { napi_throw_type_error(env, NULL, "invalid native operation arguments"); return NULL; }
   RealRequest* request = calloc(1, sizeof(*request));
   if (!request) { napi_throw_error(env, NULL, "Unable to allocate native real request"); return NULL; }
@@ -1047,7 +1057,7 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
   for (RealDescriptor* entry = request->state->descriptors; !request->descriptor_owned && entry; entry = entry->next) {
     if (entry->descriptor == request->descriptor) { request->descriptor_owned = true; authority = entry; }
   }
-  if (authority && authority->directory_lock_ready != (kind == REAL_READDIR || kind == REAL_RELEASEDIR))
+  if (authority && authority->directory_lock_ready != (kind == REAL_READDIR || kind == REAL_FSYNCDIR || kind == REAL_RELEASEDIR))
     request->descriptor_owned = false;
   if (kind == REAL_RENAME || kind == REAL_LINK) {
     if (!real_integer(env, args[kind == REAL_RENAME ? 2 : 1], INT_MAX, &request->descriptor2)) goto invalid;
@@ -1093,7 +1103,8 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
     }
   } else if (kind == REAL_ACCESS) {
     if (!real_integer(env, args[1], 7, &request->mask)) goto invalid;
-  } else if (kind == REAL_OPEN || kind == REAL_FSYNC) {
+  } else if (kind == REAL_OPEN || kind == REAL_FSYNC || kind == REAL_FSYNCDIR) {
+    if (kind == REAL_FSYNCDIR && request->descriptor_owned) request->directory = authority;
     if (!real_integer(env, args[1], kind == REAL_OPEN ? 2 : 1, &request->mask)) goto invalid;
   } else if (kind == REAL_SETATTR) {
     napi_valuetype type;
@@ -1858,7 +1869,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
   napi_value seek;
   CHECK(napi_create_function(env, "seekEnd", NAPI_AUTO_LENGTH, seek_end, NULL, &seek));
   CHECK(napi_set_named_property(env, exports, "seekEnd", seek));
-  const char* names[] = { "realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir", "realWrite", "realAppend", "realSetattr", "realFsync", "realCreate", "realMkdir", "realUnlink", "realRename", "realLink", "realSymlink", "realRetain", "realCreateAnonymous", "realGetpath" };
+  const char* names[] = { "realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir", "realWrite", "realAppend", "realSetattr", "realFsync", "realCreate", "realMkdir", "realUnlink", "realRename", "realLink", "realSymlink", "realRetain", "realCreateAnonymous", "realGetpath", "realFsyncdir" };
   for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index++) {
     napi_value method;
     CHECK(napi_create_function(env, names[index], NAPI_AUTO_LENGTH, real_operation, (void*)(uintptr_t)index, &method));

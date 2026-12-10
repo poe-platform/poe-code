@@ -68,14 +68,14 @@ describe("public command API", () => {
       const source = resolve(root, `packages/safe-bash/src/commands/${adapter}/index.ts`);
       const exported = new Set(sdk);
       const companion = manifest.poeCode?.safeLibraryExports?.["safe-bash"]?.[`./commands/${adapter}`];
+      const nodeOnly = name === "tesseract" || name === "ocrmypdf";
       if (existsSync(source)) {
-        if (companion === undefined) expect(metadata.exports).toHaveProperty(`./commands/${adapter}`);
+        if (companion === undefined || nodeOnly) expect(metadata.exports).toHaveProperty(`./commands/${adapter}`);
         else expect(metadata.exports).not.toHaveProperty(`./commands/${adapter}`);
         for (const symbol of exportedNames(source)) exported.add(symbol);
       }
       if (companion !== undefined) {
         const entry = manifest.exports[companion];
-        const nodeOnly = name === "tesseract" || name === "ocrmypdf";
         expect(entry).toMatchObject(nodeOnly
           ? { types: "./dist/index.d.ts", import: "./dist/index.js", browser: null, workerd: null }
           : { browser: expect.any(String), workerd: expect.any(String) });
@@ -83,7 +83,7 @@ describe("public command API", () => {
           const source = resolve(root, `packages/${workspace}`, target.replace("./dist/", "./src/").replace(".js", ".ts"));
           for (const symbol of exportedNames(source)) exported.add(symbol);
         }
-      } else {
+      } else if (!nodeOnly) {
         expect(metadata.poeCode.integration.privateWorkspaces[workspace]).toHaveProperty("portable", true);
       }
       const packageExports = exportedNames(resolve(root, `packages/${workspace}/src/index.ts`));

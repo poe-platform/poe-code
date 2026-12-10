@@ -63,11 +63,16 @@ describe("root command API", () => {
           ? ["pythonCommands", "createPythonCommands", "PythonCommandsOptions", "pythonExecutorCommands", "createPythonExecutorCommands"]
           : [`${pluginName}Commands`, `create${title}Commands`, `create${title}Command`, `${title}CommandsOptions`];
       if (name === "tesseract" || name === "ocrmypdf") {
-        expect(manifest.poeCode.safeLibraryExports["safe-bash"]).toEqual({ [`./commands/${name}`]: "." });
+        expect(metadata.exports[`./commands/${name}`]).toEqual({
+          types: `./dist/commands/${name}/index.d.ts`, browser: null, workerd: null,
+          import: `./dist/commands/${name}/index.js`
+        });
         expect(manifest.exports["."]).toEqual({ types: "./dist/index.d.ts", browser: null, workerd: null, import: "./dist/index.js" });
         const companion = exportedNames(resolve(root, `packages/${workspace}/src/index.ts`));
+        const adapter = exportedNames(resolve(root, `packages/safe-bash/src/commands/${name}/index.ts`));
         for (const symbol of symbols) {
           expect(companion.has(symbol), `commands/${name}: ${symbol}`).toBe(true);
+          expect(adapter.has(symbol), `commands/${name} adapter: ${symbol}`).toBe(true);
           expect(core.has(symbol), `core must not load optional OCR: ${symbol}`).toBe(false);
           expect(index.has(symbol), `root must not load optional OCR: ${symbol}`).toBe(false);
         }

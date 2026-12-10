@@ -212,6 +212,7 @@ struct CopySettings<'a> {
     archive: bool,
     dereference: char,
     mode: bool,
+    umask: u32,
     timestamps: bool,
     force: bool,
     remove_destination: bool,
@@ -327,7 +328,7 @@ fn copy_ordinary_file(
     let options = OpenFuseOutputOptions {
         resolution,
         flag: FuseCreateFlag::WriteExclusive,
-        mode: Some(input.stat.metadata.mode & 0o7777),
+        mode: Some(input.stat.metadata.mode & if settings.mode { 0o7777 } else { 0o777 & !settings.umask }),
         write_operation: Some(FuseWriteOperation::Write),
         ..Default::default()
     };
@@ -595,7 +596,7 @@ fn copy_leaf(
             budget.limits.max_input_bytes as u64
         }),
         mode: if settings.mode || replace || backup.is_some() || existing.is_none() {
-            Some(st.metadata.mode & 0o7777)
+            Some(st.metadata.mode & if settings.mode { 0o7777 } else { 0o777 & !settings.umask })
         } else {
             existing.map(|existing| existing.stat.metadata.mode & 0o7777)
         },
@@ -842,7 +843,7 @@ fn copy_entry<'a>(
         }
         let publish = matches!(pass, CopyPass::Publish(_));
         let created = existing.is_none();
-        let mode = st.mode & 0o777;
+        let mode = st.mode & 0o777 & if settings.mode { !0 } else { !settings.umask };
         let dirs = if publish && created {
             let atomic = fs
                 .getattr(target.parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?
@@ -1108,7 +1109,10 @@ pub(super) fn cmd_cp(
         .cloned()
         .unwrap_or_else(|| "~".to_string());
     let mut deref_opt: Option<char> = None;
-    let mut settings = CopySettings::default();
+    let mut settings = CopySettings {
+        umask: env.get("\0umask").and_then(|s| u32::from_str_radix(s, 8).ok()).unwrap_or(0o022),
+        ..Default::default()
+    };
     let mut preserve_links = false;
     let mut i = 0usize;
     while i < args.len() {

@@ -8256,6 +8256,57 @@ mod tests {
     }
 
     #[test]
+    fn cp_applies_umask_only_when_creating_without_preserve_mode() {
+        for mask in [None, Some("027")] {
+            let fs = MemoryVfs::new().fuse();
+            fixture_file(&fs, "/src", b"new").unwrap();
+            fixture_mode(&fs, "/src", 0o666).unwrap();
+            let env = mask.map_or_else(BTreeMap::new, |mask| {
+                BTreeMap::from([("\0umask".into(), mask.into())])
+            });
+            let created_mode = if mask.is_some() { 0o640 } else { 0o644 };
+            for (flags, existing, expected) in [
+                (vec![], false, created_mode),
+                (vec![], true, 0o604),
+                (vec!["-p"], false, 0o666),
+                (vec!["-p"], true, 0o666),
+                (vec!["--remove-destination"], true, created_mode),
+                (vec!["-b"], true, created_mode),
+            ] {
+                let target = format!("/dst-{}-{existing}", flags.join(""));
+                if existing {
+                    fixture_file(&fs, &target, b"old").unwrap();
+                    fixture_mode(&fs, &target, 0o604).unwrap();
+                }
+                let mut argv = flags.clone();
+                argv.extend(["/src", &target]);
+                let result = try_run_fs_command("cp", &args(&argv), "", "/", &env, &fs).unwrap();
+                assert_eq!(result.exit_code, 0, "{argv:?}: {}", result.stderr);
+                assert_eq!(metadata(&fs, &target, true).unwrap().mode & 0o777, expected, "{argv:?}");
+                assert_eq!(contents(&fs, &target).unwrap(), b"new");
+            }
+            fixture_file(&fs, "/tree/child", b"nested").unwrap();
+            fixture_mode(&fs, "/tree", 0o777).unwrap();
+            fixture_mode(&fs, "/tree/child", 0o666).unwrap();
+            let result = try_run_fs_command("cp", &args(&["-R", "/tree", "/copy"]), "", "/", &env, &fs).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(metadata(&fs, "/copy", true).unwrap().mode & 0o777, if mask.is_some() { 0o750 } else { 0o755 });
+            assert_eq!(metadata(&fs, "/copy/child", true).unwrap().mode & 0o777, created_mode);
+            fixture_mode(&fs, "/src", 0o6755).unwrap();
+            for (flags, target, expected) in [
+                (vec![], "/special", if mask.is_some() { 0o750 } else { 0o755 }),
+                (vec!["-p"], "/preserved-special", 0o6755),
+            ] {
+                let mut argv = flags;
+                argv.extend(["/src", target]);
+                let result = try_run_fs_command("cp", &args(&argv), "", "/", &env, &fs).unwrap();
+                assert_eq!(result.exit_code, 0, "{argv:?}: {}", result.stderr);
+                assert_eq!(metadata(&fs, target, true).unwrap().mode & 0o7777, expected);
+            }
+        }
+    }
+
+    #[test]
     fn recursive_cp_respects_existing_directory_permissions() {
         let fs = MemoryVfs::new().fuse();
         fixture_file(&fs, "/src/file", b"new").unwrap();

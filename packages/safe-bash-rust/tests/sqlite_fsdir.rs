@@ -273,7 +273,7 @@ fn fsdir_reports_filesystem_metadata() {
         &fs.fuse(),
         b"/f",
         &FuseAttributes {
-            mtime_ns: Some((1_700_000_123_456) as i128 * 1_000_000),
+            mtime_ns: Some(1_700_000_123_456 * 1_000_000),
             ..Default::default()
         },
         &Default::default(),

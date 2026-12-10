@@ -1,16 +1,17 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext, type InvocationCleanup } from "safe-bash-contracts";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { ZipScope, spoolZipSource } from "./zip/safety.js";
 
 for (const end of ["abort", "cleanup"] as const) test(`ZIP spool drains admitted source before ${end} settlement`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const cleanups: InvocationCleanup[] = [];
-  const context: CommandContext = { command: "zip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+  const context: CommandContext = { command: "zip", args: [], cwd: "/", env: {}, fs: fs,
     signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
   };
@@ -38,16 +39,16 @@ for (const end of ["abort", "cleanup"] as const) test(`ZIP spool drains admitted
   await closing;
   await scope.close();
   assert.equal(retired, true);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("ZIP spool cleanup drains a retained range before closing its handle", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let enter!: () => void, release!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   const held = new Promise<void>(resolve => { release = resolve; });
   let reading = false, closed = false;
-  const core = fs.fuse!;
+  const core = fs;
   const view = { ...core,
     async read(...args: Parameters<typeof core.read>) {
       reading = true; enter(); await held;
@@ -68,26 +69,26 @@ test("ZIP spool cleanup drains a retained range before closing its handle", asyn
   release();
   await read; await cleanup; await scope.close();
   assert.equal(closed, true);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("ZIP spool bounds aggregate bytes and removes staging after admission failure", async () => {
-  const fs = createMemoryFileSystem();
-  const scope = new ZipScope({ command: "zip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+  const fs = createMemoryFuseFileSystem();
+  const scope = new ZipScope({ command: "zip", args: [], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, settings({ limits: { chunkSize: 1024 } }));
   let retired = false;
   const source = (async function* () { try { yield new Uint8Array(1024); yield Uint8Array.of(1); } finally { retired = true; } })();
   await assert.rejects(spoolZipSource(scope, "/", source, 1024), /spool byte limit/);
   assert.equal(retired, true);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   await scope.close();
 });
 
 test("ZIP member spools retain no per-member cleanup history", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const cleanups: InvocationCleanup[] = [];
-  const scope = new ZipScope({ command: "unzip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+  const scope = new ZipScope({ command: "unzip", args: [], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
   }, settings({}));
@@ -96,6 +97,6 @@ test("ZIP member spools retain no per-member cleanup history", async () => {
     await spool.close();
   }
   assert.equal(cleanups.length, 2);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   await Promise.all(cleanups.map(cleanup => cleanup()));
 });

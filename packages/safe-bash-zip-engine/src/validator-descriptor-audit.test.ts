@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type AdmittedHandles, type CommandContext } from "safe-bash-contracts";
 import { DEFAULT_ARCHIVE_LIMITS, type Budget } from "safe-bash-io-engine/commands/archive/internal";
 import { spoolZipSource, ZipScope } from "./zip/safety.js";
 import { testZipCommand } from "./zip/test-command.js";
 
 test("ZIP validator leases serialize their shared cursor and reject admission after invocation", async () => {
-  const backing = new MemoryFileSystem(), fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem(), fs = backing;
   const signal = new AbortController().signal;
   let manager: AdmittedHandles | undefined;
   const context: CommandContext = { fs, command: "zip", args: [], cwd: "/", env: {}, signal, stdin: toByteSource(""),

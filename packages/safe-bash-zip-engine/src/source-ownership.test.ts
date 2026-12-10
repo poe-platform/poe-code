@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, setattrFusePath, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { FsError, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { FsError, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, toByteSource, type CommandContext, type FuseFileSystem, type InvocationCleanup } from "safe-bash-contracts";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { openZipSource, publishZip, ZipScope } from "./zip/safety.js";
@@ -13,18 +14,18 @@ function context(fs: FuseFileSystem): CommandContext {
 
 for (const mutation of ["growth", "shrink", "mtime", "rename"] as const) {
   for (const range of [false, true]) test(`ZIP retained ${range ? "range" : "stream"} rejects source ${mutation}`, async () => {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/a", Uint8Array.of(1, 2, 3));
-    const fs = backing.fuse!;
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/a", Uint8Array.of(1, 2, 3));
+    const fs = backing;
     let changed = false;
     const view: FuseFileSystem = { ...fs, async read(...args) {
       const bytes = await fs.read(...args);
       if (!changed) {
         changed = true;
-        if (mutation === "growth") await backing.writeFile("/a", new Uint8Array(4));
-        else if (mutation === "shrink") await backing.writeFile("/a", new Uint8Array(2));
-        else if (mutation === "mtime") await backing.utimes!("/a", 0, 1000);
-        else { await backing.rename("/a", "/moved"); await backing.writeFile("/a", Uint8Array.of(9)); }
+        if (mutation === "growth") await writeFuseFile(backing, "/a", new Uint8Array(4));
+        else if (mutation === "shrink") await writeFuseFile(backing, "/a", new Uint8Array(2));
+        else if (mutation === "mtime") await setattrFusePath(backing, "/a", { atimeNs: 0n, mtimeNs: 1000000000n });
+        else { await renameFusePath(backing, "/a", "/moved"); await writeFuseFile(backing, "/a", Uint8Array.of(9)); }
       }
       return bytes;
     } };
@@ -40,24 +41,24 @@ for (const mutation of ["growth", "shrink", "mtime", "rename"] as const) {
 }
 
 for (const failure of ["source", "race", "limit"] as const) test(`ZIP atomic publication preserves destination on ${failure}`, async () => {
-  const fs = createMemoryFileSystem();
-  const scope = new ZipScope(context(fs.fuse!), settings({ limits: { maxArchiveBytes: 3 } }));
+  const fs = createMemoryFuseFileSystem();
+  const scope = new ZipScope(context(fs), settings({ limits: { maxArchiveBytes: 3 } }));
   const source = (async function* () {
     yield new Uint8Array(failure === "limit" ? 4 : 2);
     if (failure === "source") throw new Error("source changed");
-    if (failure === "race") await fs.writeFile("/out.zip", Uint8Array.of(42));
+    if (failure === "race") await writeFuseFile(fs, "/out.zip", Uint8Array.of(42));
   })();
   try {
     await assert.rejects(publishZip(scope, { output: "/out.zip", parent: "/", parentName: "/", parentStat: (await scope.stat("/"))!, existing: undefined, source }));
-    if (failure === "race") assert.deepEqual(await fs.readFile("/out.zip"), Uint8Array.of(42));
-    else await assert.rejects(fs.stat("/out.zip"), { code: "ENOENT" });
+    if (failure === "race") assert.deepEqual(await readFuseFile(fs, "/out.zip"), Uint8Array.of(42));
+    else await assert.rejects(statFusePath(fs, "/out.zip"), { code: "ENOENT" });
   } finally { await scope.close(); }
 });
 
 test("ZIP retained archive bounds range reads independently of whole-file memory limits", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/a", new Uint8Array(1024).fill(1));
-  const scope = new ZipScope(context(backing.fuse!), settings({ limits: { maxBufferedFileBytes: 1, maxInputMemoryBytes: 512, chunkSize: 512 } }));
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/a", new Uint8Array(1024).fill(1));
+  const scope = new ZipScope(context(backing), settings({ limits: { maxBufferedFileBytes: 1, maxInputMemoryBytes: 512, chunkSize: 512 } }));
   try {
     const input = await openZipSource(scope, "/a");
     assert.deepEqual(await input.source.read(0, 1024), new Uint8Array(512).fill(1));
@@ -70,9 +71,9 @@ test("ZIP retained archive bounds range reads independently of whole-file memory
 });
 
 for (const capability of ["nonseekable", "absent", "unsupported"] as const) test(`ZIP spools ${capability} retained input to EOF without trusting its size`, async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/a", Uint8Array.of(1, 2, 3));
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/a", Uint8Array.of(1, 2, 3));
+  const fs = backing;
   const original = await fs.lookup(fs.root, new TextEncoder().encode("a"));
   let position = 0n, opened = 0, released = 0;
   const view: FuseFileSystem = { ...fs,
@@ -108,14 +109,14 @@ for (const capability of ["nonseekable", "absent", "unsupported"] as const) test
     } finally { await input.close(); }
     assert.equal(opened, 1);
     assert.equal(released, 1);
-    assert.deepEqual(await backing.readdir("/"), [{ name: "a", type: "file" }]);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => ({name: new TextDecoder().decode(entry.name), type: entry.type})), [{ name: "a", type: "file" }]);
   } finally { await scope.close(); await fs.forget(original.ino, 1); await fs.destroy(); }
 });
 
 test("ZIP seekable range admission counts the returned backing allocation", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/a", Uint8Array.of(1));
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/a", Uint8Array.of(1));
+  const fs = backing;
   const view: FuseFileSystem = { ...fs, async read() { return new Uint8Array(513).subarray(0, 1); } };
   const scope = new ZipScope(context(view), settings({ limits: { maxInputMemoryBytes: 512 } }));
   try {
@@ -126,9 +127,9 @@ test("ZIP seekable range admission counts the returned backing allocation", asyn
 });
 
 for (const end of ["abort", "cleanup"] as const) test(`ZIP streaming input drains its admitted native read before ${end} releases handles`, async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/a", Uint8Array.of(1));
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/a", Uint8Array.of(1));
+  const fs = backing;
   const controller = new AbortController();
   const cleanups: InvocationCleanup[] = [];
   let enter!: () => void, resume!: () => void;

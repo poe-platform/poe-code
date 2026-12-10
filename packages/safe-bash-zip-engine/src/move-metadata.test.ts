@@ -1,20 +1,21 @@
+import { linkFusePath, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { settings, type Budget } from "safe-bash-io-engine/commands/archive/internal";
 import { inspectZipMoveSource, removeZipSources } from "./zip/move.js";
 import { ZipScope } from "./zip/safety.js";
 import { toByteSource, type FuseEntry } from "safe-bash-contracts";
 
 for (const foreign of [false, true]) test(`ZIP move uses backed ordering and advances only owned revisions (foreign=${foreign})`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work/deep", {recursive:true});
-  await fs.writeFile("/work/deep/a", new Uint8Array([1]));
-  await fs.link!("/work/deep/a", "/work/b");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/deep", {recursive:true});
+  await writeFuseFile(fs, "/work/deep/a", new Uint8Array([1]));
+  await linkFusePath(fs, "/work/deep/a", "/work/b");
+  const core = fs;
   const view = foreign ? { ...core, async unlink(...args: Parameters<NonNullable<typeof core.unlink>>) {
     const receipt = await core.unlink!(...args);
-    if (new TextDecoder().decode(args[1]) === "a") await fs.writeFile("/work/b", new Uint8Array([9]));
+    if (new TextDecoder().decode(args[1]) === "a") await writeFuseFile(fs, "/work/b", new Uint8Array([9]));
     return receipt;
   } } : core;
   const signal = new AbortController().signal;
@@ -35,11 +36,11 @@ for (const foreign of [false, true]) test(`ZIP move uses backed ordering and adv
   await removeZipSources(scope,(async function*(){yield* sources;})(),budget,false,backing);
   if (foreign) {
     assert.match(warning, /error deleting \/work\/b/);
-    assert.deepEqual(await fs.readFile("/work/b"), new Uint8Array([9]));
-    await assert.rejects(fs.lstat("/work/deep"), {code:"ENOENT"});
+    assert.deepEqual(await readFuseFile(fs, "/work/b"), new Uint8Array([9]));
+    await assert.rejects(statFusePath(fs, "/work/deep", { followFinal: false }), {code:"ENOENT"});
   } else {
     assert.equal(warning, "");
-    await assert.rejects(fs.lstat("/work"), {code:"ENOENT"});
+    await assert.rejects(statFusePath(fs, "/work", { followFinal: false }), {code:"ENOENT"});
   }
   await scope.close();
 });

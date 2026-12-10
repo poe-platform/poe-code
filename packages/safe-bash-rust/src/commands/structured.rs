@@ -407,7 +407,8 @@ fn extract_yaml_doc_meta(
 }
 
 use crate::shell::builtins::BuiltinOutcome;
-use crate::vfs::{SafeBashFs, resolve_posix_path};
+use crate::ExecutionBudget;
+use crate::vfs::{fuse::FuseFileSystem, resolve_posix_path};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn try_run_structured_command(
@@ -416,7 +417,7 @@ pub fn try_run_structured_command(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     let expanded;
     let mut args = args;
@@ -444,8 +445,8 @@ pub fn try_run_structured_command(
         }
     }
     match cmd {
-        "jq" => Some(cmd_jq_with_env(args, stdin, cwd, env, fs)),
-        "yq" => Some(cmd_yq(args, stdin, cwd, env, fs)),
+        "jq" => Some(cmd_jq_with_env(args, stdin, cwd, env, fs, budget)),
+        "yq" => Some(cmd_yq(args, stdin, cwd, env, fs, budget)),
         "xq" => Some(cmd_xq(
             args,
             super::CommandInput {
@@ -454,30 +455,30 @@ pub fn try_run_structured_command(
             },
             cwd,
             env,
-            fs,
+            fs, budget,
         )),
-        "csvcut" => Some(cmd_csvcut(args, stdin, cwd, fs)),
-        "csvgrep" => Some(cmd_csvgrep(args, stdin, cwd, fs)),
-        "csvstat" => Some(cmd_csvstat(args, stdin, cwd, fs)),
-        "csvsort" => Some(cmd_csvsort(args, stdin, cwd, fs)),
-        "csvstack" => Some(cmd_csvstack(args, stdin, cwd, fs)),
-        "csvjoin" => Some(cmd_csvjoin(args, stdin, cwd, fs)),
-        "csvjson" => Some(cmd_csvjson(args, stdin, cwd, fs)),
-        "in2csv" => Some(cmd_in2csv(args, stdin, cwd, fs)),
-        "csvformat" => Some(cmd_csvformat(args, stdin, cwd, fs)),
-        "csvlook" => Some(cmd_csvlook(args, stdin, cwd, fs)),
-        "csvsql" | "sql2csv" => Some(cmd_csvsql(cmd, args, stdin, cwd, fs)),
-        "csvclean" => Some(cmd_csvclean(args, stdin, cwd, fs)),
-        "csvpy" => Some(cmd_csvpy(args, stdin, cwd, fs)),
-        "htmlq" => Some(cmd_htmlq(args, stdin, cwd, fs)),
-        "mdq" => Some(utf8_output(cmd_mdq(args, stdin, cwd, fs))),
-        "unrtf" => Some(cmd_unrtf(args, stdin, cwd, fs)),
-        "pandoc" => Some(cmd_pandoc(args, stdin, cwd, fs)),
-        "ast-grep" | "sg" => Some(cmd_ast_grep(cmd, args, stdin, cwd, fs)),
-        "ssconvert" => Some(cmd_ssconvert(args, stdin, cwd, env, fs)),
-        "html-to-markdown" => Some(cmd_html_to_markdown(args, stdin, cwd, env, fs)),
-        "mmdc" => Some(cmd_mmdc(args, stdin, cwd, fs)),
-        "xan" => Some(cmd_xan(args, stdin, cwd, fs)),
+        "csvcut" => Some(cmd_csvcut(args, stdin, cwd, fs, budget)),
+        "csvgrep" => Some(cmd_csvgrep(args, stdin, cwd, fs, budget)),
+        "csvstat" => Some(cmd_csvstat(args, stdin, cwd, fs, budget)),
+        "csvsort" => Some(cmd_csvsort(args, stdin, cwd, fs, budget)),
+        "csvstack" => Some(cmd_csvstack(args, stdin, cwd, fs, budget)),
+        "csvjoin" => Some(cmd_csvjoin(args, stdin, cwd, fs, budget)),
+        "csvjson" => Some(cmd_csvjson(args, stdin, cwd, fs, budget)),
+        "in2csv" => Some(cmd_in2csv(args, stdin, cwd, fs, budget)),
+        "csvformat" => Some(cmd_csvformat(args, stdin, cwd, fs, budget)),
+        "csvlook" => Some(cmd_csvlook(args, stdin, cwd, fs, budget)),
+        "csvsql" | "sql2csv" => Some(cmd_csvsql(cmd, args, stdin, cwd, fs, budget)),
+        "csvclean" => Some(cmd_csvclean(args, stdin, cwd, fs, budget)),
+        "csvpy" => Some(cmd_csvpy(args, stdin, cwd, fs, budget)),
+        "htmlq" => Some(cmd_htmlq(args, stdin, cwd, fs, budget)),
+        "mdq" => Some(utf8_output(cmd_mdq(args, stdin, cwd, fs, budget))),
+        "unrtf" => Some(cmd_unrtf(args, stdin, cwd, fs, budget)),
+        "pandoc" => Some(cmd_pandoc(args, stdin, cwd, fs, budget)),
+        "ast-grep" | "sg" => Some(cmd_ast_grep(cmd, args, stdin, cwd, fs, budget)),
+        "ssconvert" => Some(cmd_ssconvert(args, stdin, cwd, env, fs, budget)),
+        "html-to-markdown" => Some(cmd_html_to_markdown(args, stdin, cwd, env, fs, budget)),
+        "mmdc" => Some(cmd_mmdc(args, stdin, cwd, fs, budget)),
+        "xan" => Some(cmd_xan(args, stdin, cwd, fs, budget)),
         "xmllint" => Some(cmd_xmllint(
             args,
             super::CommandInput {
@@ -485,9 +486,9 @@ pub fn try_run_structured_command(
                 file: None,
             },
             cwd,
-            fs,
+            fs, budget,
         )),
-        "sqlite3" => Some(cmd_sqlite3(args, stdin, cwd, fs)),
+        "sqlite3" => Some(cmd_sqlite3(args, stdin, cwd, fs, budget)),
         _ => None,
     }
 }
@@ -788,8 +789,14 @@ fn parse_single_json_strict(input: &str) -> Result<JVal, String> {
     Ok(vals.into_iter().next().unwrap())
 }
 
+fn mkdir_operand_directory(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<(), String> {
+    use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, run_fuse_future};
+    let options = FuseMkdirPathOptions { resolution: budget.fuse_path_options(path)?, recursive: true, ..Default::default() };
+    run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)).map(|_| ())
+}
+
 fn read_utf8_source(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     file: Option<(&str, usize)>,
     remaining: &mut usize,
     mut consume: impl FnMut(&str) -> Result<(), String>,
@@ -799,7 +806,7 @@ fn read_utf8_source(
     let mut append = |chunk: &[u8]| {
         *remaining = remaining
             .checked_sub(chunk.len())
-            .ok_or_else(|| fs.limit_error("maxInputBytes", fs.max_input_bytes()))?;
+            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)))?;
         for part in chunk.chunks(4096) {
             bytes.extend_from_slice(part);
             let end = match std::str::from_utf8(&bytes) {
@@ -817,15 +824,13 @@ fn read_utf8_source(
         Ok(true)
     };
     if let Some((path, size)) = file {
-        if fs.is_dir(path) {
-            return Err("EISDIR: illegal operation on a directory".into());
+        let mut read = super::coreutils::open_record_input(path, "/", fs, budget, false)?;
+        let mut chunk = Vec::new();
+        loop {
+            read(&mut chunk)?;
+            if chunk.is_empty() { break; }
+            for part in chunk.chunks(size) { append(part)?; }
         }
-        fs.read_chunks(path, &mut |chunk| {
-            for part in chunk.chunks(size) {
-                append(part)?;
-            }
-            Ok(true)
-        })?;
     } else {
         stdin(&mut append)?;
     }
@@ -836,7 +841,7 @@ fn read_utf8_source(
 }
 
 fn read_xml_operand(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     file: Option<(&str, usize)>,
     stdin: &mut Option<super::CommandInput<'_>>,
     remaining: &mut usize,
@@ -846,13 +851,11 @@ fn read_xml_operand(
     let mut first = true;
     let mut encoding = None;
     let mut bytes = Vec::new();
-    let entry = file.map(|(path, _)| fs.access_path(path, true)).transpose();
-    let read = entry
-        .and_then(|entry| {
+    let read = (|| {
             let mut append = |chunk: &[u8]| {
                 *remaining = remaining
                     .checked_sub(chunk.len())
-                    .ok_or_else(|| fs.limit_error("maxInputBytes", fs.max_input_bytes()))?;
+                    .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)))?;
                 for part in chunk.chunks(4096) {
                     bytes.extend_from_slice(part);
                     if encoding.is_none() {
@@ -909,16 +912,14 @@ fn read_xml_operand(
                 }
                 Ok(true)
             };
-            if let Some(path) = entry {
-                if fs.is_dir(&path) {
-                    return Err("EISDIR: illegal operation on a directory".into());
+            if let Some((path, size)) = file {
+                let mut read = super::coreutils::open_record_input(path, "/", fs, budget, false)?;
+                let mut chunk = Vec::new();
+                loop {
+                    read(&mut chunk)?;
+                    if chunk.is_empty() { break; }
+                    for part in chunk.chunks(size) { append(part)?; }
                 }
-                fs.read_chunks(&path, &mut |chunk| {
-                    for part in chunk.chunks(file.unwrap().1) {
-                        append(part)?;
-                    }
-                    Ok(true)
-                })?;
             } else if let Some(mut input) = stdin.take() {
                 let mut result = Ok(true);
                 input.read_stdin(|chunk| {
@@ -928,7 +929,7 @@ fn read_xml_operand(
                 result?;
             }
             Ok(())
-        })
+        })()
         .or_else(|e| {
             if let Some((path, _)) = file
                 && !e.starts_with("Invalid XML:")
@@ -965,8 +966,8 @@ fn read_xml_operand(
     })
 }
 
-fn read_stream_diag(full_path: &str, fs: &dyn SafeBashFs) -> String {
-    if fs.is_dir(full_path) {
+fn read_stream_diag(full_path: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> String {
+    if crate::commands::operand_stat(fs, budget, full_path, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
         format!("EISDIR: illegal operation on a directory, readStream '{full_path}'")
     } else {
         format!("ENOENT: no such file or directory, readStream '{full_path}'")
@@ -1062,14 +1063,14 @@ pub(crate) fn cmd_jq_with_env(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     utf8_output(cmd_jq_core(
         args,
         jq_input::Source::ShellJson(Some(stdin)),
         cwd,
         env,
-        fs,
+        fs, budget,
         None,
         None,
     ))
@@ -1081,7 +1082,7 @@ pub(super) fn cmd_jq(
     mut stdin: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> Result<BuiltinOutcome, super::CommandFailure> {
     if cmd == "xq" && args.iter().any(|a| crate::vfs::stream_utf8(a).is_err()) {
@@ -1109,7 +1110,7 @@ pub(super) fn cmd_jq(
     let sink = Box::new(|fd, text: &str| {
         failure.borrow().is_none() && write(fd, &crate::vfs::shell_text(text), &mut published)
     });
-    let tail = utf8_output(cmd_jq_core(args, source, cwd, env, fs, None, Some(sink)));
+    let tail = utf8_output(cmd_jq_core(args, source, cwd, env, fs, budget, None, Some(sink)));
     if let Some(message) = failure.into_inner() {
         return Err(super::CommandFailure {
             output: published,
@@ -1130,7 +1131,7 @@ pub(super) fn cmd_xq(
     stdin: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     if args.iter().any(|a| crate::vfs::stream_utf8(a).is_err()) {
         return err_out("xq: filters and filenames require valid UTF-8\n", 2);
@@ -1140,7 +1141,7 @@ pub(super) fn cmd_xq(
         jq_input::Source::Xml(Some(stdin)),
         cwd,
         env,
-        fs,
+        fs, budget,
         None,
         None,
     ))
@@ -1151,7 +1152,7 @@ fn cmd_jq_core(
     stdin: jq_input::Source,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     yq: Option<&YqDocuments<'_>>,
     publish: Option<Box<jq_input::Publisher<'_>>>,
 ) -> BuiltinOutcome {
@@ -1272,7 +1273,7 @@ fn cmd_jq_core(
                         vec![full],
                         stdin,
                         cwd,
-                        fs,
+                        fs, budget,
                         a == "--rawfile",
                         true,
                         false,
@@ -1434,7 +1435,7 @@ fn cmd_jq_core(
 
     let raw_filter = if let Some(pf) = program_file {
         let full = crate::vfs::path::absolute_operand(cwd, &pf);
-        match jq_parser::read_program(fs, &full, usize::MAX) {
+        match jq_parser::read_program(fs, budget, &full, usize::MAX) {
             Ok(source) => source,
             Err(jq_parser::ProgramError(code, e)) => {
                 return err_out(&diagnostic(&text_arg(&e)), code);
@@ -1447,7 +1448,7 @@ fn cmd_jq_core(
         files,
         stdin,
         cwd,
-        fs,
+        fs, budget,
         raw_input,
         slurp,
         seq_mode,
@@ -1459,8 +1460,8 @@ fn cmd_jq_core(
     let mut vars = JqScope {
         call_depth: 0,
         stack_origin: (&raw const inputs).addr(),
-        max_value_bytes: fs.shell_limits().max_memory_bytes,
-        remaining_loop_iterations: Rc::new(Cell::new(fs.shell_limits().max_loop_iterations)),
+        max_value_bytes: budget.limits.max_memory_bytes,
+        remaining_loop_iterations: Rc::new(Cell::new(budget.limits.max_loop_iterations)),
         labels: Default::default(),
         next_label: Default::default(),
         env,
@@ -1470,7 +1471,7 @@ fn cmd_jq_core(
         yq,
     };
     let filter_str = if yq.is_none() || !lib_dirs.is_empty() {
-        match jq_parser::compile(&raw_filter, &mut vars, &lib_dirs, cwd, fs) {
+        match jq_parser::compile(&raw_filter, &mut vars, &lib_dirs, cwd, fs, budget) {
             Ok(filter) => filter,
             Err(jq_parser::ProgramError(code, error)) => {
                 return err_out(
@@ -1487,7 +1488,7 @@ fn cmd_jq_core(
     };
     let drain_xml = null_input && xml_input && !inputs.borrow().reads_input;
 
-    let output_error = || fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes);
+    let output_error = || budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes));
     let mut out = String::new();
     let mut stderr = String::new();
     let mut last_truthy: Option<bool> = None;
@@ -5187,7 +5188,7 @@ fn cmd_yq(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let command_mode = mike_command_mode(args);
     let mut raw_output = None;
@@ -5403,13 +5404,13 @@ fn cmd_yq(
 
     let read_yq_file = |filename: &str| -> Result<String, BuiltinOutcome> {
         let full = resolve_posix_path(cwd, filename);
-        if fs.is_dir(&full) {
+        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return Err(err_out(
                 &format!("Error: read {filename}: is a directory\n"),
                 1,
             ));
         }
-        match fs.read_file(&full) {
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(b) => Ok(String::from_utf8_lossy(&b).into_owned()),
             Err(_) => Err(err_out(
                 &format!("Error: open {filename}: no such file or directory\n"),
@@ -5445,7 +5446,7 @@ fn cmd_yq(
         let mut exists = false;
         if !null_input && !inplace && files.len() == 1 {
             let full = resolve_posix_path(cwd, &files[0]);
-            exists = !fs.is_dir(&full) && fs.read_file(&full).is_ok();
+            exists = !crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) && crate::commands::collect_operand(fs, budget, &full).is_ok();
         }
         if !exists {
             filter = Some(files.remove(0));
@@ -5500,7 +5501,7 @@ fn cmd_yq(
     };
     let raw_output = raw_output.unwrap_or(output_format == "yaml");
     let yaml_indent = match usize::try_from(output_indent.max(2)) {
-        Ok(indent) if indent <= fs.shell_limits().max_memory_bytes => indent,
+        Ok(indent) if indent <= budget.limits.max_memory_bytes => indent,
         _ => return err_out("Error: yq limit exceeded: maxMemoryBytes\n", 1),
     };
 
@@ -5674,7 +5675,7 @@ fn cmd_yq(
         merge_spec,
         merge_warning: Cell::new(false),
         output_candidates: RefCell::new(Vec::new()),
-        remaining_output_bytes: Cell::new(fs.shell_limits().max_memory_bytes),
+        remaining_output_bytes: Cell::new(budget.limits.max_memory_bytes),
         any_truthy: Cell::new(false),
     };
     let mut result = (|| {
@@ -5683,7 +5684,7 @@ fn cmd_yq(
         jq_input::Source::Json(Some(&docs.join("\n"))),
         cwd,
         env,
-        fs,
+        fs, budget,
         (!xq_xml_mode).then_some(&yq),
         None,
     );
@@ -5742,7 +5743,7 @@ fn cmd_yq(
         }
         if inplace && let Some(first_file) = files.first() {
             let full = resolve_posix_path(cwd, first_file);
-            let _ = fs.write_file(&full, outcome.stdout.as_bytes());
+            let _ = crate::commands::write_operand(fs, budget, &full, outcome.stdout.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
             return ok_out("");
         }
         return finish_output(outcome.stdout);
@@ -5762,8 +5763,8 @@ fn cmd_yq(
         let mut base_vars = JqScope {
             call_depth: 0,
             stack_origin: (&raw const inputs).addr(),
-            max_value_bytes: fs.shell_limits().max_memory_bytes,
-            remaining_loop_iterations: Rc::new(Cell::new(fs.shell_limits().max_loop_iterations)),
+            max_value_bytes: budget.limits.max_memory_bytes,
+            remaining_loop_iterations: Rc::new(Cell::new(budget.limits.max_loop_iterations)),
             labels: Default::default(),
             next_label: Default::default(),
             env,
@@ -5804,9 +5805,8 @@ fn cmd_yq(
                     Ok(value) => value,
                     Err(error) => return err_out(&format!("Error: {error}\n"), 1),
                 };
-                if let Err(error) = fs
-                    .mkdir_all(&crate::vfs::dirname_posix_path(&target_path))
-                    .and_then(|_| fs.write_command_path(&target_path, doc_str.as_bytes(), false, 0o644))
+                if let Err(error) = mkdir_operand_directory(fs, budget, &crate::vfs::dirname_posix_path(&target_path))
+                    .and_then(|_| super::write_operand(fs, budget, &target_path, doc_str.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write))
                 {
                     return err_out(&format!("Error: {target_path}: {error}\n"), 1);
                 }
@@ -5978,7 +5978,7 @@ fn cmd_yq(
     }
     if inplace && let Some(first_file) = files.first() {
         let full = resolve_posix_path(cwd, first_file);
-        let _ = fs.write_file(&full, final_out.as_bytes());
+        let _ = crate::commands::write_operand(fs, budget, &full, final_out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
         return ok_out("");
     }
     finish_output(final_out)
@@ -9917,7 +9917,7 @@ fn render_rtf_events(
     Ok(out)
 }
 
-fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut format = "html".to_string();
     let mut profile: Option<String> = None;
     let mut quiet = false;
@@ -10007,7 +10007,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         None | Some("-") => stdin.as_bytes().to_vec(),
         Some(f) => {
             let path = resolve_posix_path(cwd, f);
-            if let Ok(meta) = fs.stat(&path)
+            if let Ok(meta) = crate::commands::operand_stat(fs, budget, &path, true).map(|entry| entry.metadata)
                 && meta.kind == crate::vfs::VfsEntryKind::Directory
             {
                 return err_out(
@@ -10017,11 +10017,11 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                     1,
                 );
             }
-            match fs.read_file(&path) {
+            match crate::commands::collect_operand(fs, budget, &path) {
                 Ok(b) => b,
                 Err(_) => {
                     let fallback = format!("{path}.rtf");
-                    if let Ok(meta) = fs.stat(&fallback)
+                    if let Ok(meta) = crate::commands::operand_stat(fs, budget, &fallback, true).map(|entry| entry.metadata)
                         && meta.kind == crate::vfs::VfsEntryKind::Directory
                     {
                         return err_out(
@@ -10031,7 +10031,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                             1,
                         );
                     }
-                    match fs.read_file(&fallback) {
+                    match crate::commands::collect_operand(fs, budget, &fallback) {
                         Ok(b) => b,
                         Err(_) => {
                             return err_out(
@@ -10284,9 +10284,9 @@ fn resolve_csvkit_columns(
     selected
 }
 
-fn decompress_gzip_if_needed(bytes: Vec<u8>, fs: &dyn SafeBashFs) -> Result<Vec<u8>, String> {
+fn decompress_gzip_if_needed(bytes: Vec<u8>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Result<Vec<u8>, String> {
     if bytes.starts_with(&[0x1f, 0x8b]) {
-        return super::codecs::gzip_decompress_bounded(&bytes, fs.max_input_bytes());
+        return super::codecs::gzip_decompress_bounded(&bytes, budget.limits.max_input_bytes);
     }
     Ok(bytes)
 }
@@ -10295,25 +10295,24 @@ fn read_csv_bytes_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     if files.is_empty() || files[0] == "-" {
-        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), fs);
+        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), fs, budget);
     }
     let full = resolve_posix_path(cwd, &files[0]);
-    let bytes = fs
-        .read_file(&full)
+    let bytes = crate::commands::collect_operand(fs, budget, &full)
         .map_err(|_| format!("{}: No such file or directory\n", files[0]))?;
-    decompress_gzip_if_needed(bytes, fs)
+    decompress_gzip_if_needed(bytes, fs, budget)
 }
 
 fn read_csv_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<String, String> {
-    let bytes = read_csv_bytes_input(files, stdin, cwd, fs)?;
+    let bytes = read_csv_bytes_input(files, stdin, cwd, fs, budget)?;
     let s = String::from_utf8_lossy(&bytes).into_owned();
     Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_string())
 }
@@ -10322,33 +10321,33 @@ fn read_csvkit_bytes_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     if files.is_empty() || files[0] == "-" {
-        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), fs);
+        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), fs, budget);
     }
     let raw_path = &files[0];
     let full = resolve_posix_path(cwd, raw_path);
-    if let Ok(meta) = fs.stat(&full)
+    if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
         && meta.kind == crate::vfs::VfsEntryKind::Directory
     {
         return Err(format!(
             "IsADirectoryError: [Errno 21] Is a directory: '{raw_path}'\n"
         ));
     }
-    let bytes = fs.read_file(&full).map_err(|_| {
+    let bytes = crate::commands::collect_operand(fs, budget, &full).map_err(|_| {
         format!("FileNotFoundError: [Errno 2] No such file or directory: '{raw_path}'\n")
     })?;
-    decompress_gzip_if_needed(bytes, fs)
+    decompress_gzip_if_needed(bytes, fs, budget)
 }
 
 fn read_csvkit_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<String, String> {
-    let bytes = read_csvkit_bytes_input(files, stdin, cwd, fs)?;
+    let bytes = read_csvkit_bytes_input(files, stdin, cwd, fs, budget)?;
     let s = String::from_utf8_lossy(&bytes).into_owned();
     Ok(s.strip_prefix('\u{feff}').unwrap_or(&s).to_string())
 }
@@ -11528,7 +11527,7 @@ fn csvkit_precheck(cmd: &str, args: &[String]) -> Option<BuiltinOutcome> {
     None
 }
 
-fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut cols_spec: Option<String> = None;
     let mut not_cols_spec: Option<String> = None;
     let mut list_names = false;
@@ -11593,7 +11592,7 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         );
     }
 
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -11668,7 +11667,7 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
     ok_out(&out)
 }
 
-fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut cols_spec: Option<String> = None;
     let mut match_str: Option<String> = None;
     let mut regex_str: Option<String> = None;
@@ -11739,7 +11738,7 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         );
     }
 
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -11758,7 +11757,7 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
 
     let match_set: Option<Vec<String>> = if let Some(ref mf) = match_file {
         let full = resolve_posix_path(cwd, mf);
-        match fs.read_file(&full) {
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(bytes) => {
                 let s = String::from_utf8_lossy(&bytes);
                 Some(s.lines().map(|l| l.trim_end().to_string()).collect())
@@ -11910,7 +11909,7 @@ pub(super) fn format_jval_with_indent(
     }
 }
 
-fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut decimal_format = "%.3f";
     let mut grouping = true;
     let mut count_only = false;
@@ -12023,7 +12022,7 @@ fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         );
     }
 
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -12107,7 +12106,7 @@ fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         freq_csv_str: String,
     }
 
-    let output_limit = fs.shell_limits().max_output_bytes;
+    let output_limit = budget.limits.max_output_bytes;
     let format_stat =
         |v: &str| csvkit_decimal::format_number(v, decimal_format, grouping, output_limit);
     let unsupported = |why| err_out(&format!("csvkit: unsupported or unqualified: {why}\n"), 78);
@@ -12588,7 +12587,7 @@ fn cmd_csvstat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     ok_out(&out)
 }
 
-fn cmd_csvjson(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvjson(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut indent: Option<usize> = None;
     let mut key_col: Option<String> = None;
     let mut lat_col: Option<String> = None;
@@ -12676,7 +12675,7 @@ fn cmd_csvjson(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         i += 1;
     }
 
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -13060,7 +13059,7 @@ fn xlsx_col_ref_to_idx(cell_ref: &str) -> Option<usize> {
     Some(idx - 1)
 }
 
-fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut format_opt: Option<String> = None;
     let mut schema_path: Option<String> = None;
     let mut key_prop: Option<String> = None;
@@ -13189,7 +13188,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
     };
 
     if fmt == "xlsx" {
-        let raw_bytes = match read_csvkit_bytes_input(&files, stdin, cwd, fs) {
+        let raw_bytes = match read_csvkit_bytes_input(&files, stdin, cwd, fs, budget) {
             Ok(b) => b,
             Err(e) => return err_out(&e, 1),
         };
@@ -13197,7 +13196,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             &raw_bytes,
             "Sheet1",
             ["False", "True"],
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         ) {
             Ok(sheets) => sheets,
             Err(error) => return err_out(&format!("in2csv: {error}\n"), 1),
@@ -13282,7 +13281,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             );
         };
         let full_schema = resolve_posix_path(cwd, spath);
-        let schema_bytes = match fs.read_file(&full_schema) {
+        let schema_bytes = match crate::commands::collect_operand(fs, budget, &full_schema) {
             Ok(b) => b,
             Err(e) => return err_out(&format!("in2csv: {spath}: {e}\n"), 1),
         };
@@ -13319,7 +13318,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         let one_based =
             specs.iter().all(|(_, st, _)| *st >= 1) && specs.iter().any(|(_, st, _)| *st == 1);
         let offset = if one_based { 1usize } else { 0usize };
-        let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+        let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
@@ -13351,7 +13350,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
     }
 
     if fmt == "geojson" {
-        let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+        let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
@@ -13484,7 +13483,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
     }
 
     if fmt == "csv" {
-        let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+        let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
@@ -13500,7 +13499,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         return finish_rows(headers, data_rows);
     }
 
-    let bytes = match read_csvkit_bytes_input(&files, stdin, cwd, fs) {
+    let bytes = match read_csvkit_bytes_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -13511,11 +13510,11 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         fmt == "ndjson",
         key_prop.as_deref(),
         &json_options,
-        &fs.shell_limits(),
+        &budget.limits,
     )
 }
 
-fn cmd_csvformat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvformat(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut in_delim = ',';
     let mut in_quote = '"';
     let mut skip_initial_space = false;
@@ -13589,7 +13588,7 @@ fn cmd_csvformat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
         }
         i += 1;
     }
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -13665,7 +13664,7 @@ fn cmd_csvformat(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -
     ok_out(&out)
 }
 
-fn cmd_csvlook(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvlook(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut delim = ',';
     let mut quotechar = '"';
     let mut skip_initial_space = false;
@@ -13720,7 +13719,7 @@ fn cmd_csvlook(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         i += 1;
     }
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -13852,7 +13851,7 @@ fn cmd_csvsql(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut query: Option<String> = None;
     let mut db_url: Option<String> = None;
@@ -13943,7 +13942,7 @@ fn cmd_csvsql(
     let resolve_sql_arg = |q: &str| -> String {
         if !q.contains(' ') && !q.contains('\n') {
             let full = resolve_posix_path(cwd, q);
-            if let Ok(bytes) = fs.read_file(&full) {
+            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
                 return String::from_utf8_lossy(&bytes).into_owned();
             }
         }
@@ -13958,7 +13957,7 @@ fn cmd_csvsql(
                 stdin.to_string()
             } else {
                 let full = resolve_posix_path(cwd, first);
-                fs.read_file(&full)
+                crate::commands::collect_operand(fs, budget, &full)
                     .map(|b| String::from_utf8_lossy(&b).into_owned())
                     .unwrap_or_else(|_| first.clone())
             }
@@ -13979,7 +13978,7 @@ fn cmd_csvsql(
             db_path,
             sql_text,
         ];
-        let res = cmd_sqlite3(&sq_args, "", cwd, fs);
+        let res = cmd_sqlite3(&sq_args, "", cwd, fs, budget);
         if res.exit_code != 0 || !line_numbers {
             let _ = &mut sq_args;
             return res;
@@ -14025,7 +14024,7 @@ fn cmd_csvsql(
             }
         } else {
             for (idx, f) in files.iter().enumerate() {
-                let text = read_csvkit_input(std::slice::from_ref(f), stdin, cwd, fs)?;
+                let text = read_csvkit_input(std::slice::from_ref(f), stdin, cwd, fs, budget)?;
                 let rows =
                     parse_csv_rows_opts(&text, delim, quotechar, skip_initial_space, skip_lines);
                 if !rows.is_empty() {
@@ -14055,7 +14054,7 @@ fn cmd_csvsql(
             return err_out("csvsql: --insert requires --db\n", 1);
         };
         let db_path = sqlite_db_path_from_url(u, cwd);
-        if let Err(error) = check_sqlite_rollback_journal(&db_path, fs) {
+        if let Err(error) = check_sqlite_rollback_journal(&db_path, fs, budget) {
             return err_out(error, 26);
         }
         let input_tables = match load_input_tables() {
@@ -14067,7 +14066,7 @@ fn cmd_csvsql(
         let mut indexes: Vec<String> = Vec::new();
         let mut user_version: i64 = 0;
         let mut application_id: i64 = 0;
-        if let Ok(existing) = fs.read_file(&db_path)
+        if let Ok(existing) = crate::commands::collect_operand(fs, budget, &db_path)
             && let Err(error) = deserialize_sql_db(
                 &existing,
                 &mut tables,
@@ -14088,9 +14087,9 @@ fn cmd_csvsql(
                     user_version,
                     application_id,
                 );
-                let _ = fs.write_file(&db_path, &bytes);
-                let _ = cmd_sqlite3(&[db_path.clone(), pre_sql.clone()], "", cwd, fs);
-                if let Ok(updated) = fs.read_file(&db_path)
+                let _ = crate::commands::write_operand(fs, budget, &db_path, &bytes, crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = cmd_sqlite3(&[db_path.clone(), pre_sql.clone()], "", cwd, fs, budget);
+                if let Ok(updated) = crate::commands::collect_operand(fs, budget, &db_path)
                     && let Err(error) = deserialize_sql_db(
                         &updated,
                         &mut tables,
@@ -14138,10 +14137,10 @@ fn cmd_csvsql(
                 user_version,
                 application_id,
             );
-            let _ = fs.write_file(&db_path, &bytes);
+            let _ = crate::commands::write_operand(fs, budget, &db_path, &bytes, crate::vfs::fuse::FuseCreateFlag::Write);
             if let Some(ref post_sql) = after_insert {
-                let _ = cmd_sqlite3(&[db_path.clone(), post_sql.clone()], "", cwd, fs);
-                if let Ok(updated) = fs.read_file(&db_path)
+                let _ = cmd_sqlite3(&[db_path.clone(), post_sql.clone()], "", cwd, fs, budget);
+                if let Ok(updated) = crate::commands::collect_operand(fs, budget, &db_path)
                     && let Err(error) = deserialize_sql_db(
                         &updated,
                         &mut tables,
@@ -14290,7 +14289,7 @@ fn cmd_csvsql(
     ok_out(&ddl_out)
 }
 
-fn cmd_csvclean(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvclean(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut delim = ',';
     let mut quotechar = '"';
     let mut skip_initial_space = false;
@@ -14361,7 +14360,7 @@ fn cmd_csvclean(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     if !check_length && !check_empty && !fill_short && !join_short && !norm_header && !omit_err {
         check_length = true;
     }
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -15068,7 +15067,7 @@ fn map_xan_short_option(sub: &str, ch: char) -> Option<&'static str> {
     }
 }
 
-fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> Option<BuiltinOutcome> {
+fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Option<BuiltinOutcome> {
     const HEADERS_USAGE: &str =
         "Usage:\n    xan headers [options] [<input>...]\n    xan h [options] [<input>...]\n\n";
     let raw_cmd = if args.first().map(|s| s.as_str()) == Some("h") {
@@ -15470,9 +15469,9 @@ fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> Option<
     for op in &operands {
         if op != "-" {
             let full = resolve_posix_path(cwd, op);
-            if fs.is_dir(&full) || fs.read_file(&full).is_err() {
+            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) || crate::commands::collect_operand(fs, budget, &full).is_err() {
                 return Some(err_out(
-                    &format!("xan {final_cmd}: {}\n", read_stream_diag(&full, fs)),
+                    &format!("xan {final_cmd}: {}\n", read_stream_diag(&full, fs, budget)),
                     1,
                 ));
             }
@@ -15481,11 +15480,11 @@ fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> Option<
     None
 }
 
-fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     if args.is_empty() {
         return err_out("xan: expected a CSV subcommand (use xan --help)\n", 1);
     }
-    if let Some(err) = validate_xan_args(args, cwd, fs) {
+    if let Some(err) = validate_xan_args(args, cwd, fs, budget) {
         return err;
     }
     let sub = args[0].as_str();
@@ -15571,7 +15570,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     1,
                 );
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -15676,7 +15675,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
             } else {
                 for f in &files {
-                    if let Ok(t) = read_csv_input(std::slice::from_ref(f), stdin, cwd, fs) {
+                    if let Ok(t) = read_csv_input(std::slice::from_ref(f), stdin, cwd, fs, budget) {
                         let delim = detect_xan_delim(&t, explicit_delim);
                         if let Some(hdr) = parse_csv_rows(&t, delim).first() {
                             per_file_hdrs.push(hdr.clone());
@@ -15793,8 +15792,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             let (spec_str, files): (String, &[String]) = if let Some(ef) = eval_file {
                 let full = resolve_posix_path(cwd, &ef);
-                let s = fs
-                    .read_file(&full)
+                let s = crate::commands::collect_operand(fs, budget, &full)
                     .map(|b| String::from_utf8_lossy(&b).trim().to_string())
                     .unwrap_or_default();
                 (s, &positional[..])
@@ -15805,7 +15803,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 (positional[0].clone(), &positional[1..])
             };
             let spec = spec_str.as_str();
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -15851,7 +15849,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = fs.write_file(&full, out.as_bytes());
+                let _ = crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
                 return ok_out("");
             }
             ok_out(&out)
@@ -15925,7 +15923,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16046,7 +16044,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16090,7 +16088,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = fs.write_file(&full, out.as_bytes());
+                let _ = crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
                 return ok_out("");
             }
             ok_out(&out)
@@ -16121,7 +16119,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16194,7 +16192,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             let spec = &positional[0];
             let files = &positional[1..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16244,7 +16242,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             let expr = &positional[0];
             let files = &positional[1..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16315,7 +16313,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 positional[0].clone()
             };
             let files = &positional[1..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16383,7 +16381,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16428,7 +16426,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 .next()
                 .unwrap_or_default();
             let files = &positional[1..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16484,7 +16482,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16529,7 +16527,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16608,7 +16606,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             let col_spec = &positional[0];
             let files = &positional[1..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16656,7 +16654,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16706,7 +16704,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     &positional[2..],
                 )
             };
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16752,7 +16750,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             let col_spec = &positional[0];
             let expr = &positional[1];
             let files = &positional[2..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16800,7 +16798,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             } else {
                 ("|", &positional[1..])
             };
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16851,7 +16849,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             } else {
                 ("|", &positional[1..])
             };
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -16925,7 +16923,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 (None, positional[0].as_str(), &positional[1..])
             };
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17152,7 +17150,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17227,7 +17225,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17417,7 +17415,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17495,7 +17493,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             let fmt = positional[0].as_str();
             let files = &positional[1..];
-            let text = match read_csv_input(files, stdin, cwd, fs) {
+            let text = match read_csv_input(files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17566,7 +17564,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = fs.write_file(&full, out.as_bytes());
+                let _ = crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
                 return ok_out("");
             }
             ok_out(&out)
@@ -17601,7 +17599,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     .and_then(|p| p.rsplit_once('.').map(|(_, ext)| ext.to_string()))
                     .unwrap_or_else(|| "json".to_string())
             });
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17708,7 +17706,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 let mut out = String::new();
                 let mut headers = None;
                 for f in files {
-                    let text = match read_csv_input(std::slice::from_ref(f), stdin, cwd, fs) {
+                    let text = match read_csv_input(std::slice::from_ref(f), stdin, cwd, fs, budget) {
                         Ok(t) => t,
                         Err(e) => return err_out(&e, 1),
                     };
@@ -17742,7 +17740,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             let mut tables: Vec<Vec<Vec<String>>> = Vec::new();
             let mut widths: Vec<usize> = Vec::new();
             for f in files {
-                let text = match read_csv_input(std::slice::from_ref(f), stdin, cwd, fs) {
+                let text = match read_csv_input(std::slice::from_ref(f), stdin, cwd, fs, budget) {
                     Ok(t) => t,
                     Err(e) => return err_out(&e, 1),
                 };
@@ -17806,7 +17804,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 }
                 i += 1;
             }
-            let text = match read_csv_input(&files, stdin, cwd, fs) {
+            let text = match read_csv_input(&files, stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
@@ -17823,7 +17821,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 size = data.len().div_ceil(ch).max(1);
             }
             let dir_path = resolve_posix_path(cwd, &out_dir);
-            let _ = fs.mkdir_all(&dir_path);
+            let _ = mkdir_operand_directory(fs, budget, &dir_path);
             let mut start = 0usize;
             while start < data.len().max(1) {
                 let label = if chunks_opt.is_some() {
@@ -17837,7 +17835,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 for r in &data[start..(start + size).min(data.len())] {
                     chunk_out.push_str(&format_csv_row(r, ','));
                 }
-                let _ = fs.write_file(&fpath, chunk_out.as_bytes());
+                let _ = crate::commands::write_operand(fs, budget, &fpath, chunk_out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
                 start += size;
                 if data.is_empty() {
                     break;
@@ -17899,11 +17897,11 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                         &positional[2],
                     )
                 };
-            let left_text = match read_csv_input(std::slice::from_ref(left_file), stdin, cwd, fs) {
+            let left_text = match read_csv_input(std::slice::from_ref(left_file), stdin, cwd, fs, budget) {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
             };
-            let right_text = match read_csv_input(std::slice::from_ref(right_file), stdin, cwd, fs)
+            let right_text = match read_csv_input(std::slice::from_ref(right_file), stdin, cwd, fs, budget)
             {
                 Ok(t) => t,
                 Err(e) => return err_out(&e, 1),
@@ -18098,7 +18096,7 @@ pub(super) fn cmd_xmllint(
     args: &[String],
     stdin: super::CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let invalid = || err_out("xmllint: XPath and filenames require valid UTF-8\n", 2);
     let mut xpath = None;
@@ -18202,8 +18200,8 @@ pub(super) fn cmd_xmllint(
         Ok(query) => query,
         Err(e) => return err_out(&format!("xmllint: {e}\n"), 10),
     };
-    let limit = fs.shell_limits().max_output_bytes;
-    let over_limit = || err_out(&fs.limit_error("maxOutputBytes", limit), 5);
+    let limit = budget.limits.max_output_bytes;
+    let over_limit = || err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)), 5);
     let render = |doc: xml::Document, warnings: Vec<&str>, available: usize| {
         let stderr: String = warnings
             .into_iter()
@@ -18228,7 +18226,7 @@ pub(super) fn cmd_xmllint(
         );
 
         let rendered = if let Some(xp) = &xpath {
-            let mut res = eval_xmllint_xpath(&dom, xp, available, fs);
+            let mut res = eval_xmllint_xpath(&dom, xp, available, fs, budget);
             if res.exit_code != 0 {
                 res.stderr.insert_str(0, &stderr);
                 return res;
@@ -18258,7 +18256,7 @@ pub(super) fn cmd_xmllint(
                 );
             }
             let path = crate::vfs::path::absolute_operand(cwd, of);
-            match xml::resolve_output(fs, &path) {
+            match xml::resolve_output(fs, budget, &path) {
                 Ok(entry) => Some((path, entry)),
                 Err(e) => return err_out(&format!("{stderr}xmllint: {e}\n"), 6),
             }
@@ -18310,7 +18308,7 @@ pub(super) fn cmd_xmllint(
             return over_limit();
         }
         if let Some((path, entry)) = destination {
-            if let Err(e) = xml::write_output(fs, &path, &entry, &bytes) {
+            if let Err(e) = xml::write_output(fs, budget, &path, entry, &bytes) {
                 return err_out(&format!("{stderr}xmllint: {e}\n"), 6);
             }
             return BuiltinOutcome {
@@ -18327,7 +18325,7 @@ pub(super) fn cmd_xmllint(
     };
     let mut result = ok_out("");
     let mut buffered = 0;
-    let mut remaining = fs.max_input_bytes();
+    let mut remaining = budget.limits.max_input_bytes;
     let mut stdin = Some(stdin);
     for file in files
         .iter()
@@ -18342,11 +18340,11 @@ pub(super) fn cmd_xmllint(
             !noout || xpath.is_some(),
         );
         let file = path.as_deref().map(|p| (p, remaining.clamp(1, 65536)));
-        let next = match read_xml_operand(fs, file, &mut stdin, &mut remaining, parser, Err) {
+        let next = match read_xml_operand(fs, budget, file, &mut stdin, &mut remaining, parser, Err) {
             Ok(doc) => render(
                 doc,
                 warnings,
-                fs.remaining_output_bytes().saturating_sub(buffered),
+                budget.remaining_output_bytes().saturating_sub(buffered),
             ),
             Err((5, e)) => err_out(&e, 5),
             Err((_, e)) => err_out(&format!("xmllint: {e}\n"), 1),
@@ -18354,7 +18352,7 @@ pub(super) fn cmd_xmllint(
         if next.exit_code != 5 {
             buffered += crate::vfs::stream_byte_len(&next.stdout)
                 + crate::vfs::stream_byte_len(&next.stderr);
-            if buffered > fs.remaining_output_bytes() {
+            if buffered > budget.remaining_output_bytes() {
                 return over_limit();
             }
         }
@@ -18812,7 +18810,7 @@ fn eval_xmllint_xpath(
     dom: &[XmlNode],
     program: &[xpath::Query],
     available: usize,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut doc = XPathDocument {
         program,
@@ -18832,7 +18830,7 @@ fn eval_xmllint_xpath(
                 return err_out("xmllint: XPath set is empty\n", 11);
             }
             let mut out = String::new();
-            let limit = fs.shell_limits().max_output_bytes;
+            let limit = budget.limits.max_output_bytes;
             for (_, item) in &items {
                 let text = match item {
                     XPathItem::Document(nodes) => {
@@ -18877,7 +18875,7 @@ fn eval_xmllint_xpath(
                     XPathItem::Markup(m) => (*m).into(),
                 };
                 if text.len() >= available - out.len() {
-                    return err_out(&fs.limit_error("maxOutputBytes", limit), 5);
+                    return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)), 5);
                 }
                 out.push_str(&text);
                 out.push('\n');
@@ -20336,7 +20334,7 @@ fn split_sql_stmts(sql: &str) -> (Vec<String>, bool) {
     (output, start.is_none())
 }
 
-fn cmd_csvstack(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvstack(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut groups: Option<Vec<String>> = None;
     let mut group_name = "group".to_string();
     let mut use_filenames = false;
@@ -20394,7 +20392,7 @@ fn cmd_csvstack(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     let mut parsed_files: Vec<(usize, Vec<String>, Vec<Vec<String>>)> = Vec::new();
     let mut union_headers: Vec<String> = Vec::new();
     for (f_idx, f) in files.iter().enumerate() {
-        let text = match read_csvkit_input(std::slice::from_ref(f), stdin, cwd, fs) {
+        let text = match read_csvkit_input(std::slice::from_ref(f), stdin, cwd, fs, budget) {
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
@@ -20461,7 +20459,7 @@ fn cmd_csvstack(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) ->
     ok_out(&out)
 }
 
-fn cmd_csvjoin(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvjoin(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut col_spec: Option<String> = None;
     let mut left_join = false;
     let mut right_join = false;
@@ -20520,7 +20518,7 @@ fn cmd_csvjoin(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     }
     let mut tables: Vec<(Vec<String>, Vec<Vec<String>>)> = Vec::new();
     for f in &files {
-        let text = match read_csvkit_input(std::slice::from_ref(f), stdin, cwd, fs) {
+        let text = match read_csvkit_input(std::slice::from_ref(f), stdin, cwd, fs, budget) {
             Ok(t) => t,
             Err(e) => return err_out(&e, 1),
         };
@@ -22609,18 +22607,23 @@ fn serialize_sql_db(
     out
 }
 
-fn check_sqlite_rollback_journal(path: &str, fs: &dyn SafeBashFs) -> Result<(), &'static str> {
-    let path = super::fs::canonicalize_posix_path(path, 'm', false, fs)
-        .map_err(|_| "Error: unable to resolve database path\n")?;
+fn check_sqlite_rollback_journal(path: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Result<(), &'static str> {
+    let failure = "Error: unable to resolve database path\n";
+    let resolution = budget.fuse_path_options(path).map_err(|_| failure)?;
+    let mut target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(
+        fs, &crate::vfs::stream_string_to_bytes(path), &resolution,
+    ).map_err(|_| failure)?;
+    let path = crate::vfs::bytes_to_stream_string(&target.canonical_path);
+    target.forget().map_err(|_| failure)?;
     let journal = format!("{path}-journal");
-    match fs.read_file(&journal) {
+    match crate::commands::collect_operand(fs, budget, &journal) {
         // SQLite invalidates PERSIST journals by zeroing the header. Empty
         // TRUNCATE journals also carry no recovery data. Reject other content
         // conservatively: this engine cannot recover it or inspect writer locks.
         Ok(bytes) if bytes.iter().take(28).any(|byte| *byte != 0) => Err(
             "Error: unsupported rollback journal; use SQLite to recover the database before importing\n",
         ),
-        Err(_) if fs.exists(&journal) => Err("Error: unable to read database rollback journal\n"),
+        Err(_) if crate::commands::operand_stat(fs, budget, &journal, true).is_ok() => Err("Error: unable to read database rollback journal\n"),
         _ => Ok(()),
     }
 }
@@ -23527,7 +23530,7 @@ fn parse_sqlite_exit_code(argument: &str) -> Option<i32> {
     }
 }
 
-fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut mode = "list".to_string();
     let mut header_mode = false;
     let mut headers_explicit = false;
@@ -23644,9 +23647,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     };
 
     let mut db_filename = db_path.clone();
-    let fallback_budget = crate::ExecutionBudget::new(fs.shell_limits(), None);
-    let budget = fs.execution_budget().unwrap_or(&fallback_budget);
-    let fsdir = std::rc::Rc::new(sqlite_fsdir::Context::new(fs, cwd));
+    let fsdir = std::rc::Rc::new(sqlite_fsdir::Context::new(fs, budget, cwd));
     let mut tables = SqlDatabase { budget: Some(budget), fsdir: Some(fsdir.clone()), ..SqlDatabase::default() };
     let mut views: BTreeMap<String, String> = BTreeMap::new();
     let mut indexes: Vec<String> = Vec::new();
@@ -23657,10 +23658,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut recursive_triggers_enabled = false;
     if db_path != ":memory:" {
         let full = resolve_posix_path(cwd, &db_path);
-        if let Err(error) = check_sqlite_rollback_journal(&full, fs) {
+        if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
             return err_out(error, 26);
         }
-        match fs.read_file(&full) {
+        match crate::commands::collect_operand(fs, budget, &full) {
             Ok(bytes) => {
                 if let Err(error) = deserialize_sql_db(
                     &bytes,
@@ -23673,7 +23674,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     return err_out(error, 26);
                 }
             }
-            Err(_) if fs.exists(&full) => {
+            Err(_) if crate::commands::operand_stat(fs, budget, &full, true).is_ok() => {
                 return err_out(
                     &format!(
                         "Error: unable to open database \"{db_path}\": unable to open database file\n"
@@ -23699,14 +23700,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
     let mut tx_snapshot = None;
     let mut savepoints = Vec::new();
 
-    fn expand_dot_reads(input: &str, cwd: &str, fs: &dyn SafeBashFs, out: &mut String) {
+    fn expand_dot_reads(input: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, out: &mut String) {
         for line in input.lines() {
             let trimmed = line.trim_matches(|ch: char| matches!(ch, '\t'..='\r' | ' '));
             if let Some(rest) = trimmed.strip_prefix(".read") {
                 let rpath =
                     resolve_posix_path(cwd, rest.trim().trim_matches('\'').trim_matches('"'));
-                if let Ok(bytes) = fs.read_file(&rpath) {
-                    expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, out);
+                if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &rpath) {
+                    expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, budget, out);
                 }
                 // The .read command finishes after its nested script, even when empty.
                 out.push_str(".read\n");
@@ -23724,16 +23725,16 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
 
     if let Some(init_f) = init_file {
         let full = resolve_posix_path(cwd, init_f);
-        if let Ok(bytes) = fs.read_file(&full) {
-            expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, &mut cleaned_sql);
+        if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
+            expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, budget, &mut cleaned_sql);
         }
     }
     for cs in &cmd_stmts {
-        expand_dot_reads(cs, cwd, fs, &mut cleaned_sql);
+        expand_dot_reads(cs, cwd, fs, budget, &mut cleaned_sql);
         cleaned_sql.push_str(";\n");
     }
     let input_start_line = cleaned_sql.lines().count();
-    expand_dot_reads(&sql_input, cwd, fs, &mut cleaned_sql);
+    expand_dot_reads(&sql_input, cwd, fs, budget, &mut cleaned_sql);
 
     let mut failed_batch = None;
     let mut pending_changes = None;
@@ -23752,9 +23753,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             };
             if let Some(op) = output_path {
                 let full = resolve_posix_path(cwd, op);
-                let mut existing = fs.read_file(&full).unwrap_or_default();
+                let mut existing = crate::commands::collect_operand(fs, budget, &full).unwrap_or_default();
                 existing.extend_from_slice(&file_bytes());
-                let _ = fs.write_file(&full, &existing);
+                let _ = crate::commands::write_operand(fs, budget, &full, &existing, crate::vfs::fuse::FuseCreateFlag::Write);
             } else {
                 out.push_str(&chunk);
             }
@@ -23922,7 +23923,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     user_version,
                     application_id,
                 );
-                if let Err(error) = fs.write_file(&resolve_posix_path(cwd, &db_path), &bytes) {
+                if let Err(error) = crate::commands::write_operand(fs, budget, &resolve_posix_path(cwd, &db_path), &bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
                     errors.push_str(&format!(
                         "Error: unable to write database \"{db_path}\": {error}\n"
                     ));
@@ -23949,27 +23950,29 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             if db_path != ":memory:" {
                 let full = resolve_posix_path(cwd, &db_path);
                 let bytes = (|| {
-                    if fs.is_dir(&full) {
+                    if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                         return Err("unable to open database file".to_string());
                     }
-                    if reset_new && fs.exists(&full) {
-                        fs.remove(&full, false)?;
+                    if reset_new && crate::commands::operand_stat(fs, budget, &full, true).is_ok() {
+                        use crate::vfs::fuse_runtime::{FuseRemovePathOptions, remove_fuse_path, run_fuse_future};
+                        let options = FuseRemovePathOptions { resolution: budget.fuse_path_options(&full)?, ..Default::default() };
+                        run_fuse_future(remove_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &options))?;
                     }
-                    if !fs.exists(&full) {
+                    if !crate::commands::operand_stat(fs, budget, &full, true).is_ok() {
                         let parent = full.rsplit_once('/').map_or("/", |(parent, _)| {
                             if parent.is_empty() { "/" } else { parent }
                         });
-                        if readonly || if_exists || !fs.is_dir(parent) {
+                        if readonly || if_exists || !crate::commands::operand_stat(fs, budget, parent, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                             return Err("unable to open database file".to_string());
                         }
-                        fs.write_file(&full, &[])?;
+                        crate::commands::write_operand(fs, budget, &full, &[], crate::vfs::fuse::FuseCreateFlag::Write)?;
                     }
-                    fs.read_file(&full)
+                    crate::commands::collect_operand(fs, budget, &full)
                 })();
                 match bytes {
                     Ok(bytes) => {
                         if let Err(error) =
-                            check_sqlite_rollback_journal(&full, fs).and_then(|()| {
+                            check_sqlite_rollback_journal(&full, fs, budget).and_then(|()| {
                                 deserialize_sql_db(
                                     &bytes,
                                     &mut tables,
@@ -24210,7 +24213,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             output_path = path;
             if let Some(path) = &output_path {
                 let full = resolve_posix_path(cwd, path);
-                if let Err(error) = fs.write_file(&full, b"") {
+                if let Err(error) = crate::commands::write_operand(fs, budget, &full, b"", crate::vfs::fuse::FuseCreateFlag::Write) {
                     errors.push_str(&format!("Error: cannot open \"{target}\": {error}\n"));
                     output_path = None;
                     if bail {
@@ -24335,10 +24338,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let target = rest.trim().trim_matches('\'').trim_matches('"');
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
-                if let Err(error) = check_sqlite_rollback_journal(&full, fs) {
+                if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
                     return err_out(error, 26);
                 }
-                if let Ok(existing) = fs.read_file(&full)
+                if let Ok(existing) = crate::commands::collect_operand(fs, budget, &full)
                     && let Err(error) = check_sqlite_journal_mode(&existing)
                 {
                     return err_out(error, 26);
@@ -24350,7 +24353,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
                     user_version,
                     application_id,
                 );
-                if fs.write_file(&full, &bytes).is_err() {
+                if crate::commands::write_operand(fs, budget, &full, &bytes, crate::vfs::fuse::FuseCreateFlag::Write).is_err() {
                     return err_out(&format!("Error: cannot open \"{target}\"\n"), 1);
                 }
             }
@@ -24361,10 +24364,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             let target = rest.trim().trim_matches('\'').trim_matches('"');
             if !target.is_empty() {
                 let full = resolve_posix_path(cwd, target);
-                if let Err(error) = check_sqlite_rollback_journal(&full, fs) {
+                if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
                     return err_out(error, 26);
                 }
-                if let Ok(bytes) = fs.read_file(&full) {
+                if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
                     dirty = true;
                     if let Err(error) = deserialize_sql_db(
                         &bytes,
@@ -24461,7 +24464,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             if pos_parts.len() >= 2 {
                 let full = resolve_posix_path(cwd, pos_parts[0]);
                 let tname = resolve_sql_table_name(&tables, pos_parts[1]).to_owned();
-                if let Ok(bytes) = fs.read_file(&full) {
+                if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
                     dirty = true;
                     let text = String::from_utf8_lossy(&bytes);
                     let rows = parse_csv_rows(&text, delimiter);
@@ -26191,7 +26194,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
             user_version,
             application_id,
         );
-        if let Err(error) = fs.write_file(&full, &bytes) {
+        if let Err(error) = crate::commands::write_operand(fs, budget, &full, &bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
             errors.push_str(&format!(
                 "Error: unable to write database \"{db_path}\": {error}\n"
             ));
@@ -35706,7 +35709,7 @@ fn eval_sql_predicate(
     ))
 }
 
-fn cmd_csvsort(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvsort(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut cols_spec: Option<String> = None;
     let mut reverse = false;
     let mut ignore_case = false;
@@ -35759,7 +35762,7 @@ fn cmd_csvsort(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         }
         i += 1;
     }
-    let text = match read_csvkit_input(&files, stdin, cwd, fs) {
+    let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
@@ -36196,7 +36199,7 @@ fn validate_htmlq_selector(source: &str) -> bool {
     p.list(false).is_some()
 }
 
-fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut file: Option<String> = None;
     let mut out_file: Option<String> = None;
     let mut attrs: Vec<String> = Vec::new();
@@ -36323,12 +36326,12 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
     let html = match file.as_deref() {
         Some(f) if f != "-" => {
             let full = resolve_posix_path(cwd, f);
-            if let Ok(st) = fs.stat(&full)
+            if let Ok(st) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
                 && st.kind == crate::vfs::VfsEntryKind::Directory
             {
                 return err_out("htmlq: E_IO\n", 1);
             }
-            match fs.read_file(&full) {
+            match crate::commands::collect_operand(fs, budget, &full) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
                 Err(_) => return err_out("htmlq: E_IO\n", 1),
             }
@@ -36399,7 +36402,7 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         && of != "-"
     {
         let full = resolve_posix_path(cwd, &of);
-        if let Ok(st) = fs.stat(&full)
+        if let Ok(st) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
             && st.kind == crate::vfs::VfsEntryKind::Directory
         {
             return err_out("htmlq: E_UNSUPPORTED\n", 1);
@@ -36408,11 +36411,11 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             Some(0) | None => "/".to_string(),
             Some(idx) => full[..idx].to_string(),
         };
-        match fs.stat(&parent) {
+        match crate::commands::operand_stat(fs, budget, &parent, true).map(|entry| entry.metadata) {
             Ok(st) if st.kind == crate::vfs::VfsEntryKind::Directory => {}
             _ => return err_out("htmlq: E_IO\n", 1),
         }
-        if fs.write_file(&full, out.as_bytes()).is_err() {
+        if crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).is_err() {
             return err_out("htmlq: E_IO\n", 1);
         }
         return ok_out("");
@@ -37178,7 +37181,7 @@ fn cmd_html_to_markdown(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut literal = false;
     let mut files: Vec<String> = Vec::new();
@@ -37225,7 +37228,7 @@ fn cmd_html_to_markdown(
             }
         } else {
             let full = resolve_posix_path(cwd, f);
-            if let Ok(meta) = fs.stat(&full)
+            if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
                 && meta.kind == crate::vfs::VfsEntryKind::Directory
             {
                 return err_out(
@@ -37235,7 +37238,7 @@ fn cmd_html_to_markdown(
                     1,
                 );
             }
-            match fs.read_file(&full) {
+            match crate::commands::collect_operand(fs, budget, &full) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
                 Err(_) => {
                     return err_out(
@@ -37639,7 +37642,40 @@ fn is_valid_mmdc_theme(t: &str) -> bool {
     )
 }
 
-fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn publish_structured_output(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    target: &crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
+    source: Option<&crate::vfs::fuse_runtime::FusePublicationTarget<'_>>,
+    bytes: &[u8],
+) -> Result<(), String> {
+    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+    let mut ancestors = target.ancestors.clone();
+    if let Some(source) = source {
+        ancestors.extend_from_slice(&source.ancestors);
+    }
+    let guard = source.map(|source| source.entry_binding()).transpose()?;
+    let options = FusePublicationOptions {
+        mutation: FuseMutationOptions {
+            operation: budget.fuse_path_options(path)?.operation,
+            entries: guard.as_slice(),
+            ancestors: &ancestors,
+            ..Default::default()
+        },
+        expected: target.expected_revision()?,
+        max_bytes: Some(budget.limits.max_output_bytes),
+        mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
+        ..Default::default()
+    };
+    budget.add_output_bytes(bytes.len())?;
+    let published = crate::vfs::fuse_runtime::run_fuse_future(fs.publish(
+        target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes)), &options,
+    ))?;
+    fs.forget(published.entry.ino, 1)
+}
+
+fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut in_file: Option<String> = None;
     let mut out_file: Option<String> = None;
     let mut explicit_format: Option<String> = None;
@@ -37844,7 +37880,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                 1,
             )
         };
-        if let Ok(meta) = fs.stat(&full_cfg) {
+        if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full_cfg, true).map(|entry| entry.metadata) {
             if meta.kind == crate::vfs::VfsEntryKind::Directory {
                 return err_out(
                     &format!(
@@ -37857,7 +37893,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                 return too_large();
             }
         }
-        let Ok(raw_cfg) = fs.read_file(&full_cfg) else {
+        let Ok(raw_cfg) = crate::commands::collect_operand(fs, budget, &full_cfg) else {
             return err_out(
                 &format!("mmdc: E_IO: ENOENT: no such file or directory, readFile '{full_cfg}'\n"),
                 1,
@@ -37954,65 +37990,49 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         }
     };
 
-    let output_version = if output == "-" {
-        None
-    } else {
-        match fs.observe_publication(
-            &resolve_posix_path(cwd, &output),
-            fs.generation(),
-            crate::vfs::PublicationMode::Write,
-        ) {
-            Ok(stamp) => Some(stamp),
-            Err(e) => return err_out(&format!("mmdc: E_IO: {e}\n"), 1),
-        }
-    };
-    let mut inputs = Vec::new();
-    if output != "-" {
-        let out = resolve_posix_path(cwd, &output);
+    use crate::vfs::fuse::compare_fuse_inodes;
+    use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, resolve_fuse_publication_target, run_fuse_future};
+    let io_error = |error: String| err_out(&format!("mmdc: E_IO: {error}\n"), 1);
+    let publication = (|| -> Result<_, String> {
+        if output == "-" { return Ok(None); }
+        let path = resolve_posix_path(cwd, &output);
         let input_path = (input != "-").then(|| resolve_posix_path(cwd, &input));
-        if input_path.as_ref() == Some(&out) {
-            return err_out(
-                "mmdc: E_IO: Input and output file paths must be distinct\n",
-                1,
-            );
+        if input_path.as_ref() == Some(&path) {
+            return Err("Input and output file paths must be distinct".into());
         }
-        let existing = fs.lstat(&out).ok();
-        if existing.as_ref().is_some_and(|e| {
-            e.kind != crate::vfs::VfsEntryKind::File || e.mode & 0o170000 == 0o020000
-        }) {
-            return err_out("mmdc: E_IO: Output target must be a regular file\n", 1);
+        let mut resolution = budget.fuse_path_options(&path)?;
+        resolution.follow_final = false;
+        let target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)
+            .map_err(|error| if error.starts_with("ENOENT:") {
+                format!("ENOENT: no such file or directory, realpath '{}'", crate::vfs::dirname_posix_path(&path))
+            } else { error })?;
+        if let Some(existing) = &target.entry
+            && (existing.stat.metadata.kind != crate::vfs::VfsEntryKind::File || existing.stat.metadata.mode & 0o170000 == 0o020000) {
+            return Err("Output target must be a regular file".into());
         }
-        if let Some(path) = input_path {
-            let Ok(meta) = fs.stat(&path) else {
-                return err_out(
-                    &format!("mmdc: E_IO: ENOENT: no such file or directory, realpath '{path}'\n"),
-                    1,
-                );
-            };
-            if meta.identity.is_some()
-                && meta.identity.as_ref() == existing.as_ref().and_then(|e| e.identity.as_ref())
-            {
-                return err_out(
-                    "mmdc: E_IO: Input and output VFS entries must not alias the same file\n",
-                    1,
-                );
+        let source = input_path.map(|input_path| {
+            let resolution = budget.fuse_path_options(&input_path)?;
+            let source = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&input_path), &resolution)?;
+            let observed = source.entry.as_ref()
+                .ok_or_else(|| format!("ENOENT: no such file or directory, realpath '{input_path}'"))?;
+            if let Some(existing) = &target.entry {
+                match compare_fuse_inodes(fs, observed.ino, fs, existing.ino, &resolution.operation)? {
+                    Some(true) => return Err("Input and output VFS entries must not alias the same file".into()),
+                    None => return Err("ENOTSUP: cannot compare input and output identities".into()),
+                    Some(false) => {}
+                }
             }
-            inputs.push(path);
-        }
-        let parent = crate::vfs::dirname_posix_path(&out);
-        if !fs.exists(&parent) {
-            return err_out(
-                &format!("mmdc: E_IO: ENOENT: no such file or directory, realpath '{parent}'\n"),
-                1,
-            );
-        }
-    }
+            Ok(source)
+        }).transpose()?;
+        Ok(Some((target, source)))
+    })();
+    let mut publication = match publication { Ok(value) => value, Err(error) => return io_error(error) };
 
     let mut src_text = if input == "-" {
         stdin.to_string()
     } else {
         let full = resolve_posix_path(cwd, &input);
-        if let Ok(meta) = fs.stat(&full)
+        if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
             && meta.kind == crate::vfs::VfsEntryKind::Directory
         {
             return err_out(
@@ -38022,17 +38042,36 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
                 1,
             );
         }
-        match fs.read_file(&full) {
-            Ok(b) => match String::from_utf8(b) {
-                Ok(s) => s,
+        let read = (|| -> Result<Vec<u8>, String> {
+            let Some(source) = publication.as_ref().and_then(|(_, source)| source.as_ref()) else {
+                return super::collect_operand(fs, budget, &full);
+            };
+            let options = FuseReadOptions {
+                resolution: budget.fuse_path_options(&full)?,
+                max_bytes: Some(budget.limits.max_input_bytes),
+                ..Default::default()
+            };
+            let mut stream = run_fuse_future(read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&full), &options))?;
+            let expected = source.expected_revision()?;
+            if stream.stat().revision != expected {
+                stream.close()?;
+                return Err("ESTALE: diagram input changed before reading".into());
+            }
+            let mut bytes = Vec::new();
+            for chunk in stream {
+                let chunk = chunk?;
+                bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient diagram input memory")?;
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(bytes)
+        })();
+        match read {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => text,
                 Err(_) => return err_out("mmdc: E_SYNTAX: Diagram input is not valid UTF-8\n", 1),
             },
-            Err(_) => {
-                return err_out(
-                    &format!("mmdc: E_IO: ENOENT: no such file or directory, readFile '{full}'\n"),
-                    1,
-                );
-            }
+            Err(error) if error.starts_with("ENOENT:") => return io_error(format!("ENOENT: no such file or directory, readFile '{full}'")),
+            Err(error) => return io_error(error),
         }
     };
 
@@ -38049,7 +38088,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
             );
         }
     };
-    let scanned = match mermaid::scanner::scan(&src_text, &mut metadata, fs.max_input_bytes()) {
+    let scanned = match mermaid::scanner::scan(&src_text, &mut metadata, budget.limits.max_input_bytes) {
         Ok(statements) => statements,
         Err(message) => {
             return err_out(
@@ -38131,7 +38170,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         (String::new(), String::new())
     };
 
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     enum Diagram<'a> {
         Pie(mermaid::pie::Pie),
         Gantt(mermaid::gantt::Gantt),
@@ -38277,29 +38316,14 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bui
         parts.join("\n").into_bytes()
     };
 
-    if output == "-" {
-        ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes))
-    } else {
-        let full = resolve_posix_path(cwd, &output);
-        match fs.publish_file(
-            &full,
-            &out_bytes,
-            &inputs,
-            output_version.as_ref().unwrap().version,
-        ) {
-            Ok(_) => {}
-            Err(e) if e.starts_with("UNSUPPORTED_CAPABILITY:") => {
-                if fs.write_file(&full, &out_bytes).is_err() {
-                    return err_out(
-                        &format!("mmdc: E_IO: failed to write output '{output}'\n"),
-                        1,
-                    );
-                }
-            }
-            Err(e) => return err_out(&format!("mmdc: E_IO: {e}\n"), 1),
-        }
-        ok_out("")
-    }
+    let Some((target, source)) = publication.as_mut() else {
+        return ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes));
+    };
+    let publish = publish_structured_output(fs, budget, &output, target, source.as_ref(), &out_bytes);
+    let source_cleanup = source.as_mut().map_or(Ok(()), |source| source.forget());
+    let outcome = publish.and(source_cleanup).and(target.forget());
+    match outcome { Ok(()) => ok_out(""), Err(error) => io_error(error) }
+
 }
 
 fn eval_jq_interpolated_strings_with_fmt(
@@ -40514,7 +40538,7 @@ fn parse_mdq_query(query: &str) -> Result<Vec<MdqSelector>, BuiltinOutcome> {
     Ok(stages)
 }
 
-fn cmd_mdq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_mdq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut output_fmt = "markdown".to_string();
     let mut link_format = "never-inline".to_string();
     let mut section_links = true;
@@ -40889,7 +40913,7 @@ fn cmd_mdq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             None,
         );
     }
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let mut remaining = limit;
     let mut md_input = String::new();
     let mut used_stdin = false;
@@ -40914,7 +40938,7 @@ fn cmd_mdq(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             let path = (!stdin_source).then(|| resolve_posix_path(cwd, f));
             used_stdin |= stdin_source;
             let read = read_utf8_source(
-                fs,
+                fs, budget,
                 path.as_deref().map(|p| (p, usize::MAX)),
                 &mut remaining,
                 |s| {
@@ -41810,36 +41834,35 @@ fn load_workbook_from_file(
     cwd: &str,
     encoding: Option<&str>,
     import_type: Option<&str>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     diagnostics: &mut String,
 ) -> Result<ssconvert::Workbook, String> {
     let full = resolve_posix_path(cwd, path);
-    if let Ok(meta) = fs.stat(&full)
+    if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
         && meta.kind == crate::vfs::VfsEntryKind::Directory
     {
         return Err(format!("E {full}: Is a directory\n"));
     }
-    let bytes = fs
-        .read_file(&full)
+    let bytes = crate::commands::collect_operand(fs, budget, &full)
         .map_err(|_| format!("E {full}: No such file or directory\n"))?;
     let fname = path.rsplit('/').next().unwrap_or(path);
     let lower = fname.to_ascii_lowercase();
-    let importer = ssconvert::import::select(import_type, &bytes, fname, fs.max_input_bytes())?;
+    let importer = ssconvert::import::select(import_type, &bytes, fname, budget.limits.max_input_bytes)?;
     let (mut typed, mut properties, source) = if importer == "Gnumeric_dif:dif" {
-        let (sheet, book) = ssconvert::dif::read(&bytes, fs.max_input_bytes(), diagnostics)?;
+        let (sheet, book) = ssconvert::dif::read(&bytes, budget.limits.max_input_bytes, diagnostics)?;
         (vec![sheet], book, None)
     } else if importer == "Gnumeric_sylk:sylk" {
-        let (sheet, book) = ssconvert::sylk::read(&bytes, fs.max_input_bytes(), diagnostics)?;
+        let (sheet, book) = ssconvert::sylk::read(&bytes, budget.limits.max_input_bytes, diagnostics)?;
         (vec![sheet], book, None)
     } else if importer == "Gnumeric_XmlIO:sax" {
         let (sheets, book) =
-            ssconvert::gnumeric_read::read(&bytes, fs.max_input_bytes(), diagnostics)?;
+            ssconvert::gnumeric_read::read(&bytes, budget.limits.max_input_bytes, diagnostics)?;
         (sheets, book, None)
     } else if importer == "Gnumeric_Excel:xlsx" {
         let (sheets, book, source) = crate::commands::archive::office::xlsx_gnumeric::read(
             &bytes,
             fname,
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
             diagnostics,
         )
         .map_err(
@@ -41855,7 +41878,7 @@ fn load_workbook_from_file(
             &bytes,
             fname,
             "xlsx",
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         )
         .map_err(|mut error| {
             if !error.ends_with('\n') {
@@ -41869,10 +41892,10 @@ fn load_workbook_from_file(
             .map_err(|_| "Unsupported ssconvert feature: uncaptured import charset\n")?;
         text.retain(|c| c != '\0');
         let rows = workbook_text_rows(&text, lower.ends_with(".csv"));
-        let (sheet, book) = ssconvert::text::read(fname, &rows, fs.max_input_bytes())?;
+        let (sheet, book) = ssconvert::text::read(fname, &rows, budget.limits.max_input_bytes)?;
         (vec![sheet], book, None)
     };
-    let mut remaining = fs.max_input_bytes();
+    let mut remaining = budget.limits.max_input_bytes;
     for sheet in &mut typed {
         for group in &sheet.arrays {
             if properties.calculation_cells.is_some() {
@@ -41913,7 +41936,7 @@ fn load_workbook_from_file(
         &mut typed,
         &properties,
         None,
-        fs.max_input_bytes(),
+        budget.limits.max_input_bytes,
     )
     .map_err(|error| match error {
         crate::commands::archive::office::formulas::Failure::Limit => {
@@ -41966,7 +41989,7 @@ fn write_workbook_to_file(
     workbook: &ssconvert::Workbook,
     options: &ssconvert::TextOptions,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<BuiltinOutcome, String> {
     if path.starts_with("fd://") && !matches!(path, "fd://1" | "fd://2") {
         return Err("ssconvert: unsupported output descriptor\n".into());
@@ -41977,8 +42000,7 @@ fn write_workbook_to_file(
         match path {
             "fd://1" => result.stdout = crate::vfs::bytes_to_stream_string(bytes),
             "fd://2" => result.stderr = crate::vfs::bytes_to_stream_string(bytes),
-            _ => fs
-                .write_file(&full, bytes)
+            _ => crate::commands::write_operand(fs, budget, &full, bytes, crate::vfs::fuse::FuseCreateFlag::Write)
                 .map_err(|e| format!("ssconvert: {path}: {e}\n"))?,
         }
         Ok(result)
@@ -41987,7 +42009,7 @@ fn write_workbook_to_file(
         "/",
         |(parent, _)| if parent.is_empty() { "/" } else { parent },
     );
-    if !path.starts_with("fd://") && fs.stat(parent).is_err() {
+    if !path.starts_with("fd://") && crate::commands::operand_stat(fs, budget, parent, true).map(|entry| entry.metadata).is_err() {
         return Err(format!(
             "E Can't open '{}' for writing: {}/.gsf-save-000000: No such file or directory\n",
             ssconvert::uri(cwd, path),
@@ -42009,7 +42031,7 @@ fn write_workbook_to_file(
                 .get(index)
                 .copied()
                 .unwrap_or((65536, 256));
-            ssconvert::sylk::expand(sheet, size, fs.max_input_bytes())?;
+            ssconvert::sylk::expand(sheet, size, budget.limits.max_input_bytes)?;
         }
         &expanded
     } else {
@@ -42020,11 +42042,11 @@ fn write_workbook_to_file(
             xlsx::Dialect::Gnumeric,
             &xlsx::typed_sheets(sheets).ok_or("ssconvert: XLSX output exceeds byte limit\n")?,
             &workbook.properties,
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         )
         .ok_or("ssconvert: XLSX output exceeds byte limit\n")?;
         let bytes = if let Some(source) = &workbook.source {
-            source.write(bytes, fs.max_input_bytes())?
+            source.write(bytes, budget.limits.max_input_bytes)?
         } else {
             bytes
         };
@@ -42037,14 +42059,14 @@ fn write_workbook_to_file(
             sheets,
             Some(&workbook.properties),
             exporter == "Gnumeric_OpenCalc:odf",
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         )?;
         publish(&bytes)
     } else if exporter.starts_with("Gnumeric_XmlIO:") {
         let mut bytes = ssconvert::gnumeric::write(
             workbook,
             env.contains_key("GNM_SHORTREP_FILES"),
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         )?;
         if exporter == "Gnumeric_XmlIO:sax" {
             bytes = crate::commands::codecs::gzip_compress(&bytes);
@@ -42061,14 +42083,14 @@ fn write_workbook_to_file(
             .copied()
             .unwrap_or((65536, 256));
         let bytes =
-            ssconvert::sylk_write::write(sheet, &workbook.properties, size, fs.max_input_bytes())?;
+            ssconvert::sylk_write::write(sheet, &workbook.properties, size, budget.limits.max_input_bytes)?;
         publish(&bytes)
     } else if exporter == "Gnumeric_dif:dif" {
         let sheet = selected
             .first()
             .and_then(|&index| sheets.get(index))
             .ok_or("Cannot get default sheet.\n")?;
-        let bytes = ssconvert::dif::write(sheet, &workbook.properties, fs.max_input_bytes())
+        let bytes = ssconvert::dif::write(sheet, &workbook.properties, budget.limits.max_input_bytes)
             .ok_or("ssconvert: DIF output exceeds byte limit\n")?;
         publish(&bytes)
     } else if exporter.starts_with("Gnumeric_html:") {
@@ -42076,7 +42098,7 @@ fn write_workbook_to_file(
             &selected.iter().map(|&i| &sheets[i]).collect::<Vec<_>>(),
             &workbook.properties,
             exporter,
-            fs.max_input_bytes(),
+            budget.limits.max_input_bytes,
         )
         .ok_or("ssconvert: document output exceeds byte limit\n")?;
         publish(&bytes)
@@ -42086,7 +42108,7 @@ fn write_workbook_to_file(
             let first = &sheets[index];
             let (_, _, end_row, end_col) = ssconvert::extent(first, true);
             let (height, width) = (end_row + 1, end_col + 1);
-            let limit = fs.shell_limits().max_memory_bytes;
+            let limit = budget.limits.max_memory_bytes;
             let mut work = limit;
             if width.saturating_mul(height) > limit {
                 return Err("ssconvert: text output exceeds byte limit\n".into());
@@ -42123,7 +42145,7 @@ fn write_workbook_to_file(
             &options.charset,
             options.transliterate,
             options.converter_locale,
-            fs.shell_limits().max_memory_bytes,
+            budget.limits.max_memory_bytes,
         );
         let bytes = match &encoded {
             Ok(bytes) => bytes.as_slice(),
@@ -42151,7 +42173,7 @@ fn cmd_ssconvert(
     _stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const SSCONVERT_HELP: &str = "Usage:\n  ssconvert [OPTION?] INFILE [OUTFILE]\n\nHelp Options:\n  -h, --help                         Show help options\n  --help-all                         Show all help options\n  --help-libspreadsheet              Show Gnumeric Options\n  --help-gtk                         Show GTK+ Options\n\nApplication Options:\n  --version                          Display program version\n  -v, --verbose                      Be somewhat more verbose during conversion\n  -E, --import-encoding=ENCODING     Optionally specify an encoding for imported content\n  -I, --import-type=ID               Optionally specify which importer to use\n  --list-importers                   List the available importers\n  -M, --merge-to=file                Merge listed files (all same format) to make this file\n  -T, --export-type=ID               Optionally specify which exporter to use\n  -O, --export-options=string        Detailed instructions for the chosen exporter\n  --list-exporters                   List the available exporters\n  -S, --export-file-per-sheet        Export a file for each sheet if the exporter only supports one sheet at a time\n  --export-graphs                    Export graphs\n  --list-image-formats               List the available image formats\n  --set                              Change the contents of a cell before writing --set A12=2\n  --recalc                           Recalculate all cells before writing the result\n  --display=DISPLAY                  X display to use\n\n";
     const SSCONVERT_HELP_ALL: &str = "Usage:\n  ssconvert [OPTION?] INFILE [OUTFILE]\n\nHelp Options:\n  -h, --help                         Show help options\n  --help-all                         Show all help options\n  --help-libspreadsheet              Show Gnumeric Options\n  --help-gtk                         Show GTK+ Options\n\nGnumeric Options\n  --libspreadsheet-version           Display Gnumeric's version\n  -L, --lib-dir=DIR                  Set the root library directory\n  -D, --data-dir=DIR                 Adjust the root data directory\n\nGTK+ Options\n  --class=CLASS                      Program class as used by the window manager\n  --name=NAME                        Program name as used by the window manager\n  --gtk-module=MODULES               Load additional GTK+ modules\n  --g-fatal-warnings                 Make all warnings fatal\n\nApplication Options:\n  --version                          Display program version\n  -v, --verbose                      Be somewhat more verbose during conversion\n  -E, --import-encoding=ENCODING     Optionally specify an encoding for imported content\n  -I, --import-type=ID               Optionally specify which importer to use\n  --list-importers                   List the available importers\n  -M, --merge-to=file                Merge listed files (all same format) to make this file\n  -T, --export-type=ID               Optionally specify which exporter to use\n  -O, --export-options=string        Detailed instructions for the chosen exporter\n  --list-exporters                   List the available exporters\n  -S, --export-file-per-sheet        Export a file for each sheet if the exporter only supports one sheet at a time\n  --export-graphs                    Export graphs\n  --list-image-formats               List the available image formats\n  --set                              Change the contents of a cell before writing --set A12=2\n  --recalc                           Recalculate all cells before writing the result\n  --display=DISPLAY                  X display to use\n\n";
@@ -42516,7 +42538,7 @@ fn cmd_ssconvert(
                     cwd,
                     import_encoding,
                     import_type,
-                    fs,
+                    fs, budget,
                     &mut import_diagnostics,
                 ) {
                     Ok(mut loaded) => {
@@ -42531,7 +42553,7 @@ fn cmd_ssconvert(
                             ssconvert::uri(cwd, infile)
                         ));
                         if let Err(error) =
-                            ssconvert::append_sheets(&mut merged, loaded, fs.max_input_bytes())
+                            ssconvert::append_sheets(&mut merged, loaded, budget.limits.max_input_bytes)
                         {
                             stderr.push_str(&error);
                             return err_out(&stderr, 1);
@@ -42549,7 +42571,7 @@ fn cmd_ssconvert(
                 &merged,
                 &text_options,
                 env,
-                fs,
+                fs, budget,
             ) {
                 Ok(mut output) => {
                     output.stderr.insert_str(0, &stderr);
@@ -42569,7 +42591,7 @@ fn cmd_ssconvert(
             cwd,
             import_encoding,
             import_type,
-            fs,
+            fs, budget,
             &mut import_diagnostics,
         ) {
             Ok(book) => book,
@@ -42587,7 +42609,7 @@ fn cmd_ssconvert(
                 &updates,
                 infile,
                 cwd,
-                fs.max_input_bytes(),
+                budget.limits.max_input_bytes,
             ) {
                 return err_out(&error, 1);
             }
@@ -42635,13 +42657,13 @@ fn cmd_ssconvert(
                 crate::commands::archive::office_ods::prepare_xlsx(
                     &mut typed,
                     &mut workbook.properties,
-                    fs.max_input_bytes(),
+                    budget.limits.max_input_bytes,
                 )
             } else {
                 crate::commands::archive::office::xlsx_gnumeric::prepare_xlsx(
                     &mut typed,
                     &mut workbook.properties,
-                    fs.max_input_bytes(),
+                    budget.limits.max_input_bytes,
                 )
             };
             if let Err(error) = prepared {
@@ -42692,7 +42714,7 @@ fn cmd_ssconvert(
                                 .iter()
                                 .map(|s| s.name.clone())
                                 .collect::<Vec<_>>(),
-                            fs.max_input_bytes(),
+                            budget.limits.max_input_bytes,
                             &mut diagnostics,
                             &mut differentials,
                         ) {
@@ -42749,7 +42771,7 @@ fn cmd_ssconvert(
                     &workbook,
                     &text_options,
                     env,
-                    fs,
+                    fs, budget,
                 ) {
                     Ok(output) => {
                         stdout.push_str(&output.stdout);
@@ -42772,7 +42794,7 @@ fn cmd_ssconvert(
             &workbook,
             &text_options,
             env,
-            fs,
+            fs, budget,
         ) {
             Ok(mut output) => {
                 output.stderr.insert_str(0, &diagnostics);
@@ -45376,7 +45398,7 @@ fn render_pandoc_rtf(blocks: &[PandocBlock]) -> String {
     out
 }
 
-fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     const PANDOC_INPUT_FORMATS: &str = concat!(
         "commonmark\ncommonmark_x\ncsv\ndocx\nepub\ngfm\nhtml\nhtml5\njson\nlatex\n",
         "markdown\nmarkdown_github\nmarkdown_mmd\nmarkdown_phpextra\nmarkdown_strict\n",
@@ -45667,7 +45689,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 );
             }
             let mfull = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(bytes) = fs.read_file(&mfull)
+            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &mfull)
                 && let Some(JVal::Object(obj)) = parse_json_stream(&String::from_utf8_lossy(&bytes))
                     .ok()
                     .and_then(|v| v.into_iter().next())
@@ -45687,7 +45709,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 );
             }
             let mfull = resolve_posix_path(cwd, mf);
-            if let Ok(bytes) = fs.read_file(&mfull)
+            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &mfull)
                 && let Some(JVal::Object(obj)) = parse_json_stream(&String::from_utf8_lossy(&bytes))
                     .ok()
                     .and_then(|v| v.into_iter().next())
@@ -45701,19 +45723,19 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             i += 1;
         } else if (a == "-H" || a == "--include-in-header") && i + 1 < args.len() {
             let full = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(b) = fs.read_file(&full) {
+            if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
                 header_inc.push_str(&String::from_utf8_lossy(&b));
             }
             i += 2;
         } else if (a == "-B" || a == "--include-before-body") && i + 1 < args.len() {
             let full = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(b) = fs.read_file(&full) {
+            if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
                 before_inc.push_str(&String::from_utf8_lossy(&b));
             }
             i += 2;
         } else if (a == "-A" || a == "--include-after-body") && i + 1 < args.len() {
             let full = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(b) = fs.read_file(&full) {
+            if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
                 after_inc.push_str(&String::from_utf8_lossy(&b));
             }
             i += 2;
@@ -46037,12 +46059,12 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
                 let full = resolve_posix_path(cwd, f);
-                if let Ok(meta) = fs.stat(&full)
+                if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
                     && meta.kind == crate::vfs::VfsEntryKind::Directory
                 {
                     return err_out("E_IO: Capability failed\n", 9);
                 }
-                match fs.read_file(&full) {
+                match crate::commands::collect_operand(fs, budget, &full) {
                     Ok(b) => b,
                     Err(_) => return err_out("E_IO: Capability failed\n", 9),
                 }
@@ -46072,10 +46094,10 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         && raw_inputs
             .iter()
             .try_fold(0usize, |sum, input| sum.checked_add(input.len()))
-            .is_none_or(|bytes| bytes > fs.shell_limits().max_input_bytes)
+            .is_none_or(|bytes| bytes > budget.limits.max_input_bytes)
     {
         return err_out(
-            &fs.limit_error("maxInputBytes", fs.shell_limits().max_input_bytes),
+            &budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)),
             1,
         );
     }
@@ -46112,13 +46134,13 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
     for raw_bytes in parse_inputs {
         let Some(input_blocks) = (match in_fmt.as_str() {
             "html" | "html5" => {
-                if raw_bytes.len() > fs.shell_limits().max_memory_bytes {
+                if raw_bytes.len() > budget.limits.max_memory_bytes {
                     return err_out("E_LIMIT: HTML source memory limit exceeded\n", 1);
                 }
                 let Some(mut nodes) = bounded_html_dom(&String::from_utf8_lossy(&raw_bytes)) else {
                     return err_out("E_LIMIT: HTML nesting limit exceeded\n", 1);
                 };
-                let metadata = match pandoc_metadata::html(&mut nodes, &fs.shell_limits()) {
+                let metadata = match pandoc_metadata::html(&mut nodes, &budget.limits) {
                     Ok(metadata) => metadata,
                     Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
                 };
@@ -46135,7 +46157,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                     portable_html_nodes.extend(nodes);
                     Some(Vec::new())
                 } else {
-                    let limits = fs.shell_limits();
+                    let limits = budget.limits;
                     let notes = match document_ast_rust::cooperate::block_on(
                         document_converter_rust::html::html_notes(
                             &nodes,
@@ -46193,7 +46215,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                     &raw_bytes,
                     fname,
                     ["false", "true"],
-                    fs.max_input_bytes(),
+                    budget.limits.max_input_bytes,
                 ) {
                     Ok(sheets) => sheets,
                     Err(error) => return err_out(&format!("pandoc: {error}\n"), 1),
@@ -46223,12 +46245,12 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 }
                 Some(b)
             }
-            "docx" => match pandoc_docx::read(&raw_bytes, fs.shell_limits().max_input_bytes) {
+            "docx" => match pandoc_docx::read(&raw_bytes, budget.limits.max_input_bytes) {
                 Ok(blocks) => Some(blocks),
                 Err((status, message)) => return err_out(message, status),
             },
             "epub" | "epub3" => {
-                match pandoc_epub::read(&raw_bytes, fs.shell_limits().max_input_bytes) {
+                match pandoc_epub::read(&raw_bytes, budget.limits.max_input_bytes) {
                     Ok(blocks) => Some(blocks),
                     Err((status, message)) => return err_out(message, status),
                 }
@@ -46250,7 +46272,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                         pandoc_list::Tasks::Markdown,
                         defs,
                         true,
-                        &fs.shell_limits(),
+                        &budget.limits,
                     )
                 } else if let Some(content_xml) = entries.get("content.xml") {
                     parse_pandoc_html(&String::from_utf8_lossy(content_xml))
@@ -46271,7 +46293,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                         pandoc_list::Tasks::Markdown,
                         defs,
                         true,
-                        &fs.shell_limits(),
+                        &budget.limits,
                     )
                 }
             }
@@ -46321,7 +46343,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 // Normalize Markdown source before YAML, code, raw HTML and
                 // containers observe its line boundaries and column positions.
                 let source = if source.contains(['\t', '\r', '\0']) {
-                    let maximum = fs.shell_limits().max_memory_bytes;
+                    let maximum = budget.limits.max_memory_bytes;
                     let mut expanded = String::with_capacity(source.len().min(maximum));
                     let mut column = 0;
                     let mut characters = source.chars().peekable();
@@ -46369,7 +46391,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 };
                 let raw_html = extension(from_fmt.as_deref(), &in_fmt, "raw_html");
                 let (body, metadata) =
-                    match pandoc_metadata::read(&source, &defs, raw_html, &fs.shell_limits()) {
+                    match pandoc_metadata::read(&source, &defs, raw_html, &budget.limits) {
                         Ok(document) => document,
                         Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
                     };
@@ -46382,7 +46404,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                         source_metadata.push((key, value));
                     }
                 }
-                parse_pandoc_markdown(body, tables, 0, tasks, defs, raw_html, &fs.shell_limits())
+                parse_pandoc_markdown(body, tables, 0, tasks, defs, raw_html, &budget.limits)
             }
         }) else {
             return err_out("pandoc: document nesting limit exceeded\n", 1);
@@ -46406,7 +46428,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             ("meta".into(), JVal::Object(source_metadata.clone())),
         ]);
         for path in &lua_filters {
-            let source = match fs.read_file(&crate::vfs::path::absolute_operand(cwd, path)) {
+            let source = match crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)) {
                 Ok(bytes) => bytes,
                 Err(_) => return err_out("E_IO: Capability failed\n", 9),
             };
@@ -46415,7 +46437,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 &source,
                 path,
                 &out_fmt,
-                fs.shell_limits().max_parse_units,
+                budget.limits.max_parse_units,
             ) {
                 Ok(document) => document,
                 Err(message)
@@ -46510,10 +46532,10 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             }
         })
         .unwrap_or_else(|| "Document".to_string());
-    let plain_limit = fs.remaining_output_bytes();
+    let plain_limit = budget.remaining_output_bytes();
     let output_limit_error = || {
         err_out(
-            &fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes),
+            &budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)),
             1,
         )
     };
@@ -46560,7 +46582,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             let limit = if out_path.as_deref().is_none_or(|p| p == "-") {
                 plain_limit
             } else {
-                fs.shell_limits().max_memory_bytes
+                budget.limits.max_memory_bytes
             };
             let bytes = if canonical_binary {
                 match pandoc_binary_json::convert(
@@ -46572,7 +46594,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                     shift_heading,
                     number_sections,
                     cwd,
-                    fs,
+                    fs, budget,
                     limit,
                 ) {
                     Ok(bytes) => bytes,
@@ -46588,7 +46610,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                     0,
                     number_sections,
                     cwd,
-                    fs,
+                    fs, budget,
                     limit,
                 ) {
                     Ok(bytes) => bytes,
@@ -46615,7 +46637,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                     };
                     nodes
                 };
-                let mut document = match portable_html_document(&nodes, cwd, fs) {
+                let mut document = match portable_html_document(&nodes, cwd, fs, budget) {
                     Ok(document) => document,
                     Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
                 };
@@ -46623,7 +46645,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                 if input_from_html && shift_heading != 0 {
                     shift_html_headings(&mut document.blocks, shift_heading);
                 }
-                let limits = fs.shell_limits();
+                let limits = budget.limits;
                 let mut options = crate::document::pdf::PdfOptions {
                     line_height: 1.2,
                     ..Default::default()
@@ -46643,7 +46665,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
                         0,
                         false,
                         cwd,
-                        fs,
+                        fs, budget,
                         limit,
                     ) {
                         Ok(document) => document,
@@ -46666,7 +46688,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             if bytes.len() > limit {
                 if out_path.as_deref().is_some_and(|p| p != "-") {
                     return err_out(
-                        &fs.limit_error("maxMemoryBytes", fs.shell_limits().max_memory_bytes),
+                        &budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", budget.limits.max_memory_bytes)),
                         1,
                     );
                 }
@@ -46674,11 +46696,11 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
             }
             bytes
         }
-        "odt" => match pandoc_odt::write(&blocks, cwd, fs) {
+        "odt" => match pandoc_odt::write(&blocks, cwd, fs, budget) {
             Ok(bytes) => bytes,
             Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
         },
-        "epub" | "epub3" => match pandoc_epub::write(&blocks, &title, cwd, fs) {
+        "epub" | "epub3" => match pandoc_epub::write(&blocks, &title, cwd, fs, budget) {
             Ok(bytes) => bytes,
             Err(message) => return err_out(&format!("pandoc: {message}\n"), 1),
         },
@@ -46701,7 +46723,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
         && p != "-"
     {
         let full = resolve_posix_path(cwd, p);
-        if let Err(e) = fs.write_file(&full, &out_bytes) {
+        if let Err(e) = crate::commands::write_operand(fs, budget, &full, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
             return err_out(&format!("pandoc: {p}: {e}\n"), 1);
         }
         return ok_out("");
@@ -46714,9 +46736,9 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> B
 fn portable_html_document(
     nodes: &[HtmlNode],
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<crate::document::Document, String> {
-    let limits = fs.shell_limits();
+    let limits = budget.limits;
     let notes = document_ast_rust::cooperate::block_on(document_converter_rust::html::html_notes(
         nodes,
         &document_ast_rust::TextStyle::default(),
@@ -46766,7 +46788,7 @@ fn portable_html_document(
         }
         pending.extend(element.children.iter().map(|child| (child, in_note)));
     }
-    let resources = pandoc_binary_json::read_resources(sources, cwd, fs)?;
+    let resources = pandoc_binary_json::read_resources(sources, cwd, fs, budget)?;
     document_converter_rust::html::from_html_nodes(
         nodes,
         &resources,
@@ -49893,7 +49915,7 @@ fn cmd_ast_grep(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut stdout = String::new();
     let mut run = || -> Result<i32, String> {
@@ -49909,10 +49931,10 @@ fn cmd_ast_grep(
                 None => "EFBIG: output exceeds maxBytes, collectBytes".into(),
             };
             let bytes = if let Some(p) = path {
-                if fs.stat(p).is_ok_and(|st| st.size > *remaining as u64) {
+                if crate::commands::operand_stat(fs, budget, p, true).map(|entry| entry.metadata).is_ok_and(|st| st.size > *remaining as u64) {
                     return Err(too_large());
                 }
-                fs.read_file(p).map_err(|e| {
+                crate::commands::collect_operand(fs, budget, p).map_err(|e| {
                     if e.starts_with("ENOENT:") {
                         format!("ENOENT: no such file or directory, readFile '{p}'")
                     } else if e.starts_with("EISDIR:") {
@@ -50002,9 +50024,18 @@ fn cmd_ast_grep(
                 if !seen.insert(path.clone()) {
                     continue;
                 }
-                match fs.lstat(path)?.kind {
+                match crate::commands::operand_stat(fs, budget, path, false).map(|entry| entry.metadata)?.kind {
                     crate::vfs::VfsEntryKind::Directory => {
-                        let mut children = fs.read_dir(path)?;
+                        let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
+                            resolution: budget.fuse_path_options(path)?,
+                            max_entries: Some(budget.limits.max_memory_bytes / 32),
+                            max_bytes: Some(budget.limits.max_memory_bytes),
+                        };
+                        let entries = crate::vfs::fuse_runtime::read_fuse_directory(
+                            fs, &crate::vfs::stream_string_to_bytes(path), &options,
+                        )?;
+                        let mut children: Vec<_> = entries.into_iter()
+                            .map(|entry| crate::vfs::bytes_to_stream_string(&entry.name)).collect();
                         children.sort_by(|a, b| b.cmp(a));
                         pending.extend(
                             children
@@ -50118,7 +50149,7 @@ fn cmd_ast_grep(
                     remaining_output = remaining_output
                         .checked_sub(rewritten.len())
                         .ok_or("output byte limit exceeded")?;
-                    fs.write_file(path, rewritten.as_bytes())?;
+                    crate::commands::write_operand(fs, budget, path, rewritten.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write)?;
                 }
             }
         }
@@ -50150,7 +50181,7 @@ const CSVPY_USAGE: &str = "usage: csvpy [-h] [-d DELIMITER] [-t] [-q QUOTECHAR] 
 
 const CSVPY_HELP: &str = "usage: csvpy [-h] [-d DELIMITER] [-t] [-q QUOTECHAR] [-u {0,1,2,3,4,5}] [-b]\n             [-p ESCAPECHAR] [-z FIELD_SIZE_LIMIT] [-e ENCODING] [-L LOCALE]\n             [-S] [--blanks] [--null-value NULL_VALUES [NULL_VALUES ...]]\n             [--date-format DATE_FORMAT] [--datetime-format DATETIME_FORMAT]\n             [--no-leading-zeroes] [-H] [-K SKIP_LINES] [-v] [-V] [--dict]\n             [--agate] [--no-number-ellipsis] [-y SNIFF_LIMIT] [-I]\n             [FILE]\n\nLoad a CSV file into a CSV reader and then drop into a Python shell.\n\npositional arguments:\n  FILE                  The CSV file to operate on. If omitted, will accept\n                        input as piped data via STDIN.\n\noptions:\n  -h, --help            show this help message and exit\n  -d, --delimiter DELIMITER\n                        Delimiting character of the input CSV file.\n  -t, --tabs            Specify that the input CSV file is delimited with\n                        tabs. Overrides \"-d\".\n  -q, --quotechar QUOTECHAR\n                        Character used to quote strings in the input CSV file.\n  -u, --quoting {0,1,2,3,4,5}\n                        Quoting style used in the input CSV file: 0 quote\n                        minimal, 1 quote all, 2 quote non-numeric, 3 quote\n                        none.\n  -b, --no-doublequote  Whether or not double quotes are doubled in the input\n                        CSV file.\n  -p, --escapechar ESCAPECHAR\n                        Character used to escape the delimiter if --quoting 3\n                        (\"quote none\") is specified and to escape the\n                        QUOTECHAR if --no-doublequote is specified.\n  -z, --maxfieldsize FIELD_SIZE_LIMIT\n                        Maximum length of a single field in the input CSV\n                        file.\n  -e, --encoding ENCODING\n                        Specify the encoding of the input CSV file.\n  -L, --locale LOCALE   Specify the locale (en_US) of any formatted numbers.\n  -S, --skipinitialspace\n                        Ignore whitespace immediately following the delimiter.\n  --blanks              Do not convert \"\", \"na\", \"n/a\", \"none\", \"null\", \".\" to\n                        NULL.\n  --null-value NULL_VALUES [NULL_VALUES ...]\n                        Convert this value to NULL. --null-value can be\n                        specified multiple times.\n  --date-format DATE_FORMAT\n                        Specify a strptime date format string like \"%m/%d/%Y\".\n  --datetime-format DATETIME_FORMAT\n                        Specify a strptime datetime format string like\n                        \"%m/%d/%Y %I:%M %p\".\n  --no-leading-zeroes   Do not convert a numeric value with leading zeroes to\n                        a number.\n  -H, --no-header-row   Specify that the input CSV file has no header row.\n                        Will create default headers (a,b,c,...).\n  -K, --skip-lines SKIP_LINES\n                        Specify the number of initial lines to skip before the\n                        header row (e.g. comments, copyright notices, empty\n                        rows).\n  -v, --verbose         Print detailed tracebacks when errors occur.\n  -V, --version         Display version information and exit.\n  --dict                Load the CSV file into a DictReader.\n  --agate               Load the CSV file into an agate table.\n  --no-number-ellipsis  Disable the ellipsis if the max precision is exceeded.\n  -y, --snifflimit SNIFF_LIMIT\n                        Limit CSV dialect sniffing to the specified number of\n                        bytes. Specify \"0\" to disable sniffing entirely, or\n                        \"-1\" to sniff the entire file.\n  -I, --no-inference    Disable type inference (and --locale, --date-format,\n                        --datetime-format, --no-leading-zeroes) when parsing\n                        the input.\n";
 
-fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut delim = ',';
     let mut as_dict = false;
     let mut as_agate = false;
@@ -50224,7 +50255,7 @@ fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
     }
 
     let full = resolve_posix_path(cwd, &raw_path);
-    let Ok(bytes) = fs.read_file(&full) else {
+    let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
         return err_out(
             &format!("FileNotFoundError: [Errno 2] No such file or directory: '{raw_path}'\n"),
             1,
@@ -50350,7 +50381,8 @@ fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
 mod tests {
 
     use super::*;
-    use crate::vfs::MemoryVfs;
+    use crate::vfs::{MemoryVfs, fuse::FuseAttributes};
+    use crate::vfs::fuse_runtime::{link_fuse_path, read_fuse_directory, run_fuse_future, setattr_fuse_path, symlink_fuse_path};
 
     #[test]
     fn rst_table_preserves_multiple_cell_blocks_and_rejects_spans() {
@@ -50401,7 +50433,7 @@ mod tests {
             input,
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new(),
+            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
@@ -50417,10 +50449,10 @@ mod tests {
             for filename in ["a.yaml", "b.yaml", "c.yaml", "d.yaml"] {
                 let start = &start;
                 scope.spawn(move || {
-                    let fs = MemoryVfs::new();
-                    fs.write_file(
+                    let fs = MemoryVfs::new().fuse();
+                    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
                         &format!("/{filename}"),
-                        ["1"; 512].join("\n---\n").as_bytes(),
+                        ["1"; 512].join("\n---\n").as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
                     )
                     .unwrap();
                     start.wait();
@@ -50429,7 +50461,7 @@ mod tests {
                         "",
                         "/",
                         &BTreeMap::new(),
-                        &fs,
+                        &fs, &crate::ExecutionBudget::default(),
                     );
                     assert_eq!(r.exit_code, 0, "{}", r.stderr);
                     let expected = format!("\"{filename}\"");
@@ -50453,10 +50485,10 @@ mod tests {
                 let start = &start;
                 jobs.push(scope.spawn(move || {
                     let input = format!("\"{value}\"\n").repeat(1024);
-                    let fs = MemoryVfs::new();
+                    let fs = MemoryVfs::new().fuse();
                     start.wait();
                     let r =
-                        cmd_jq_with_env(&args(&["-r", "."]), &input, "/", &BTreeMap::new(), &fs);
+                        cmd_jq_with_env(&args(&["-r", "."]), &input, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default());
                     assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
                     assert_eq!(r.stdout.lines().count(), 1024);
                     assert!(r.stdout.lines().all(|line| line == value));
@@ -50470,8 +50502,8 @@ mod tests {
 
     #[test]
     fn csvstat_groups_iso_datetimes_by_instant_and_retains_first_offset() {
-        let fs = MemoryVfs::new();
-        let run = |flag: &str, input: &str| cmd_csvstat(&args(&[flag]), input, "/", &fs).stdout;
+        let fs = MemoryVfs::new().fuse();
+        let run = |flag: &str, input: &str| cmd_csvstat(&args(&[flag]), input, "/", &fs, &crate::ExecutionBudget::default()).stdout;
         let data =
             "x\n2020-03-01T00:00Z\n2020-02-29T23:00:00-0100\n2020-02-29T23:59:59.9999999+00:00\n";
         assert_eq!(run("--type", data), "DateTime\n");
@@ -50489,8 +50521,8 @@ mod tests {
 
     #[test]
     fn csvstat_duration_statistics_use_signed_microseconds() {
-        let fs = MemoryVfs::new();
-        let run = |flag: &str, data: &str| cmd_csvstat(&args(&[flag]), data, "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |flag: &str, data: &str| cmd_csvstat(&args(&[flag]), data, "/", &fs, &crate::ExecutionBudget::default());
         let negative = "x\n-0.000001 seconds\n-0.000002 seconds\n";
         assert_eq!(run("--mean", negative).stdout, "-1 day, 23:59:59.999998\n");
         assert_eq!(run("--sum", "x\n-1.5h 2s\n1.5h 2s\n").stdout, "0:00:04\n");
@@ -50512,8 +50544,8 @@ mod tests {
 
     #[test]
     fn csvstat_preserves_record_boundaries_and_validates_table_width() {
-        let fs = MemoryVfs::new();
-        let run = |flags: &[&str], input: &str| cmd_csvstat(&args(flags), input, "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |flags: &[&str], input: &str| cmd_csvstat(&args(flags), input, "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(run(&["--count"], "").stdout, "-1\n");
         assert_eq!(run(&[], "").stdout, "Row count: 0\n");
         assert_eq!(run(&["--json"], "").stdout, "[]");
@@ -50534,10 +50566,10 @@ mod tests {
 
     #[test]
     fn csvstat_json_preserves_typed_tokens_and_layout() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let data = "x\n2\n";
         let run =
-            |options: &[&str], input: &str| cmd_csvstat(&args(options), input, "/", &fs).stdout;
+            |options: &[&str], input: &str| cmd_csvstat(&args(options), input, "/", &fs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(
             run(&["--json"], data),
             r#"[{"column_id": 1, "column_name": "x", "type": "Number", "nulls": false, "nonnulls": 1, "unique": 1, "min": 2.0, "max": 2.0, "sum": 2.0, "mean": 2.0, "median": 2.0, "maxprecision": 0, "freq": [{"value": 2.0, "count": 1}]}]"#
@@ -50559,9 +50591,9 @@ mod tests {
 
     #[test]
     fn csvstat_ranks_typed_values_and_counts_nulls_without_losing_first_spelling() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let input = "n,b\n2.50,yes\nNULL,no\n2.5,1\nmissing,F\n4.25,NA\n";
-        let run = |op| cmd_csvstat(&args(&[op, "--null-value", "missing"]), input, "/", &fs);
+        let run = |op| cmd_csvstat(&args(&[op, "--null-value", "missing"]), input, "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(run("--non-nulls").stdout, "  1. n: 3\n  2. b: 4\n");
         assert_eq!(run("--type").stdout, "  1. n: Number\n  2. b: Boolean\n");
         assert_eq!(
@@ -50572,14 +50604,14 @@ mod tests {
             &args(&["--unique", "--blanks", "-I"]),
             "x\nNA\nnull\n",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "2\n");
     }
 
     #[test]
     fn csvstat_formats_numeric_results_and_leaves_frequency_keys_unformatted() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let data = "x\n1234.625\n2345.375\n";
         for (flags, expected) in [
             (vec!["--min"], "1,234.625\n"),
@@ -50588,21 +50620,21 @@ mod tests {
             (vec!["--stdev"], "785.419\n"),
             (vec!["--freq"], "{ \"1234.625\": 1, \"2345.375\": 1 }\n"),
         ] {
-            let r = cmd_csvstat(&args(&flags), data, "/", &fs);
+            let r = cmd_csvstat(&args(&flags), data, "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stdout.as_str()), (0, expected), "{flags:?}");
         }
         let r = cmd_csvstat(
             &args(&["--min", "--decimal-format", "#,##0.###"]),
             "n\n1.2345\n2\n",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "1.234\n");
         let bad = cmd_csvstat(
             &args(&["--mean", "--decimal-format", "bad"]),
             data,
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(bad.exit_code, 78);
         assert!(bad.stderr.contains("portable locale"));
@@ -50610,7 +50642,7 @@ mod tests {
 
     #[test]
     fn csvstat_reports_decimal_places_with_the_28_digit_precision_limit() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (rows, expected) in [
             ("1e-100\n2e-100", "27"),
             ("1e28\n0.01", "-1"),
@@ -50619,16 +50651,16 @@ mod tests {
             ("2.0000000000000000000000000001\n4.0", "0"),
         ] {
             let input = format!("n\n{rows}\n");
-            let result = cmd_csvstat(&args(&["--max-precision"]), &input, "/", &fs);
+            let result = cmd_csvstat(&args(&["--max-precision"]), &input, "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.stdout.trim_end(), expected, "{rows}");
         }
-        let report = cmd_csvstat(&[], "n\n1\n2\n", "/", &fs);
+        let report = cmd_csvstat(&[], "n\n1\n2\n", "/", &fs, &crate::ExecutionBudget::default());
         assert!(report.stdout.contains("\tMost decimal places:   0\n"));
     }
 
     #[test]
     fn csvkit_passes_attached_option_values_to_the_command() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let env = BTreeMap::new();
         let r = try_run_structured_command(
             "in2csv",
@@ -50636,7 +50668,7 @@ mod tests {
             r#"{"rows":[{"n":1.00}]}"#,
             "/",
             &env,
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -50649,7 +50681,7 @@ mod tests {
             "first;second\n1;2\n",
             "/",
             &env,
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -50660,9 +50692,9 @@ mod tests {
 
     #[test]
     fn in2csv_decodes_declared_input_encoding_before_parsing_json() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/a", b"[{\"city\":\"Z\xfcrich\"}]").unwrap();
-        let run = |enc: &str| cmd_in2csv(&args(&["-f", "json", "-e", enc, "/a"]), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/a", b"[{\"city\":\"Z\xfcrich\"}]", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        let run = |enc: &str| cmd_in2csv(&args(&["-f", "json", "-e", enc, "/a"]), "", "/", &fs, &crate::ExecutionBudget::default());
         let r = run("latin1");
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "city\nZürich\n"));
         let r = run("utf-8");
@@ -50675,10 +50707,10 @@ mod tests {
 
     #[test]
     fn in2csv_converts_exact_json_cells_and_reports_ndjson_positions() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let raw =
             r#"[{"n":123456789012345678901234567890,"child":[1,2.50],"ok":true},{"n":3,"ok":2}]"#;
-        let r = cmd_in2csv(&args(&["-f", "json"]), raw, "/", &fs);
+        let r = cmd_in2csv(&args(&["-f", "json"]), raw, "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (
@@ -50687,7 +50719,7 @@ mod tests {
                 ""
             )
         );
-        let r = cmd_in2csv(&args(&["-f", "ndjson"]), "{\"x\":2}\r\n\r\n", "/", &fs);
+        let r = cmd_in2csv(&args(&["-f", "ndjson"]), "{\"x\":2}\r\n\r\n", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (
@@ -50700,7 +50732,7 @@ mod tests {
 
     #[test]
     fn pandoc_cli_option_errors() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let columns = "Argument of --columns must be a number greater than 0\n";
         let wrap = "--wrap must be auto, none, or preserve\n";
         let mut cases = vec![
@@ -50740,15 +50772,15 @@ mod tests {
         }
         for (options, message) in cases {
             for output in [vec![], args(&["-o", "/result"])] {
-                fs.write_file("/result", b"existing output").unwrap();
+                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/result", b"existing output", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
                 let mut argv = args(&["-f", "gfm", "-t", "plain"]);
                 argv.extend(output);
                 argv.extend(options.clone());
-                let result = cmd_pandoc(&argv, "hello", "/", &fs);
+                let result = cmd_pandoc(&argv, "hello", "/", &fs, &crate::ExecutionBudget::default());
                 assert_eq!(result.exit_code, 6);
                 assert_eq!(result.stdout, "");
                 assert_eq!(result.stderr, message);
-                assert_eq!(fs.read_file("/result").unwrap(), b"existing output");
+                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/result").unwrap(), b"existing output");
             }
         }
     }
@@ -50781,15 +50813,15 @@ mod tests {
                     _ => panic!("arg"),
                 })
                 .collect::<Vec<_>>();
-            let fs = MemoryVfs::new();
-            let result = cmd_sqlite3(&argv, text("input"), "/", &fs);
+            let fs = MemoryVfs::new().fuse();
+            let result = cmd_sqlite3(&argv, text("input"), "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
             assert_eq!(result.stderr, text("stderr"), "{}", text("name"));
             if let Some((_, JVal::Object(files))) = fields.iter().find(|(key, _)| key == "files") {
                 for (path, content) in files {
                     assert_eq!(
                         JVal::Str(
-                            String::from_utf8(fs.read_file(&format!("/{path}")).unwrap()).unwrap()
+                            String::from_utf8(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &format!("/{path}")).unwrap()).unwrap()
                         ),
                         *content,
                         "{}: {path}",
@@ -50823,7 +50855,7 @@ mod tests {
                 JVal::Str(value) => value.as_str(),
                 _ => panic!("fixture string"),
             };
-            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new());
+            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
         }
@@ -50846,7 +50878,7 @@ mod tests {
                 JVal::Str(value) => value.as_str(),
                 _ => panic!("fixture string"),
             };
-            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new());
+            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
         }
@@ -50855,7 +50887,7 @@ mod tests {
                 &args(&[":memory:", &format!("SELECT {expression};")]),
                 "",
                 "/",
-                &MemoryVfs::new(),
+                &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{expression}");
             assert!(result.stderr.contains("wrong number of arguments to function unhex()"));
@@ -50883,26 +50915,26 @@ mod tests {
             let name = text("name");
             let sql = text("sql");
             let argument = matches!(get("argument"), JVal::Bool(true));
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             let argv = if argument {
                 args(&["/db", sql])
             } else {
                 args(&["/db"])
             };
-            let result = cmd_sqlite3(&argv, if argument { "" } else { sql }, "/", &fs);
+            let result = cmd_sqlite3(&argv, if argument { "" } else { sql }, "/", &fs, &crate::ExecutionBudget::default());
             assert_ne!(result.exit_code, 0, "{name}");
             assert_eq!(result.stdout, text("stdout"), "{name}");
             assert!(!result.stderr.is_empty(), "{name}");
-            let saved = cmd_sqlite3(&args(&["/db", "SELECT n FROM t ORDER BY n;"]), "", "/", &fs);
+            let saved = cmd_sqlite3(&args(&["/db", "SELECT n FROM t ORDER BY n;"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(saved.exit_code, 0, "{name}: {}", saved.stderr);
             assert_eq!(saved.stdout, text("rows"), "{name}");
         }
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let result = cmd_sqlite3(
             &args(&[":memory:"]),
             "SELECT * FROM missing; SELECT 99;\nSELECT 2;\n",
             "/",
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert_eq!(result.stdout, "2\n");
@@ -50915,8 +50947,8 @@ mod tests {
                 "ROLLBACK TO nonexistent",
                 "ROLLBACK TO SAVEPOINT nonexistent",
             ] {
-                let fs = MemoryVfs::new();
-                let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs);
+                let fs = MemoryVfs::new().fuse();
+                let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs, &crate::ExecutionBudget::default());
                 let setup = run(
                     "CREATE TABLE t(id INTEGER PRIMARY KEY,k INT UNIQUE,v INT CHECK(v>=0)); INSERT INTO t VALUES(1,1,10),(2,2,20),(3,3,30);",
                 );
@@ -50949,12 +50981,12 @@ mod tests {
     #[test]
     fn sqlite_missing_rollback_savepoint_obeys_stdin_bail() {
         for bail in [false, true] {
-            let fs = MemoryVfs::new();
+            let fs = MemoryVfs::new().fuse();
             let setup = cmd_sqlite3(
                 &args(&["ledger.db", "CREATE TABLE t(id); INSERT INTO t VALUES(1);"]),
                 "",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
             let argv = if bail {
@@ -50966,14 +50998,14 @@ mod tests {
                 &argv,
                 "BEGIN;\nDELETE FROM t;\nROLLBACK TO nonexistent;\nCOMMIT;\n",
                 "/",
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(failed.exit_code, 1);
             assert_eq!(
                 failed.stderr,
                 "Error: stepping, no such savepoint: nonexistent\n"
             );
-            let reopened = cmd_sqlite3(&args(&["ledger.db", "SELECT id FROM t"]), "", "/", &fs);
+            let reopened = cmd_sqlite3(&args(&["ledger.db", "SELECT id FROM t"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(reopened.exit_code, 0, "{}", reopened.stderr);
             assert_eq!(reopened.stdout, if bail { "1\n" } else { "" });
         }
@@ -50981,8 +51013,8 @@ mod tests {
 
     #[test]
     fn sqlite_valid_rollback_savepoint_can_commit_after_rollback() {
-        let fs = MemoryVfs::new();
-        let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs, &crate::ExecutionBudget::default());
         let setup = run("CREATE TABLE t(id); INSERT INTO t VALUES(1),(2);");
         assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
         let result = run(
@@ -51080,22 +51112,22 @@ mod tests {
 
     #[test]
     fn sqlite_cli_checks_options_before_opening_and_preserves_readonly_databases() {
-        let fs = MemoryVfs::new();
-        let run = |argv: &[&str]| cmd_sqlite3(&args(argv), "", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let run = |argv: &[&str]| cmd_sqlite3(&args(argv), "", "/", &fs, &crate::ExecutionBudget::default());
         let bad = run(&["--bad", "/db", "CREATE TABLE t(x)"]);
         assert_eq!(
             (bad.exit_code, bad.stderr.as_str()),
             (1, "sqlite3: Error: unknown option: --bad\n")
         );
-        assert!(fs.stat("/db").is_err());
+        assert!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/db", true).map(|stat| stat.metadata).is_err());
         assert_eq!(run(&["--readonly", "/missing", "SELECT 1"]).stdout, "1\n");
-        assert!(fs.stat("/missing").is_err());
+        assert!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/missing", true).map(|stat| stat.metadata).is_err());
         assert_eq!(
             run(&["/db", "CREATE TABLE t(x); INSERT INTO t VALUES(1)"]).exit_code,
             0
         );
-        fs.set_times("/db", None, Some(123.)).unwrap();
-        let before = fs.read_file("/db").unwrap();
+        run_fuse_future(setattr_fuse_path(&fs, b"/db", &FuseAttributes { mtime_ns: Some(123_000_000), ..Default::default() }, &Default::default())).unwrap();
+        let before = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/db").unwrap();
         for sql in [
             "/*comment*/ INSERT INTO t VALUES(2)",
             "WITH s AS (SELECT 2) INSERT INTO t SELECT * FROM s",
@@ -51114,8 +51146,8 @@ mod tests {
             run(&["--header", "--csv", "/db", "SELECT * FROM t"]).stdout,
             "x\n1\n"
         );
-        assert_eq!(fs.read_file("/db").unwrap(), before);
-        assert_eq!(fs.stat("/db").unwrap().mtime_ms, 123.);
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/db").unwrap(), before);
+        assert_eq!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/db", true).map(|stat| stat.metadata).unwrap().mtime_ms, 123.);
     }
 
     #[test]
@@ -51168,14 +51200,14 @@ mod tests {
 
     #[test]
     fn sqlite_import_positive_tail_and_negative_skip() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let input: String = (0..40).map(|i| format!("\"é😀\",{i}\r\n")).collect();
-        fs.write_file("/input", input.as_bytes()).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input", input.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         for skip in [0, 29, -11] {
             let script = format!(
                 "CREATE TABLE t(x,y);\n.import --csv --skip {skip} /input t\nSELECT * FROM t;"
             );
-            let result = cmd_sqlite3(&args(&[":memory:", &script]), "", "/", &fs);
+            let result = cmd_sqlite3(&args(&[":memory:", &script]), "", "/", &fs, &crate::ExecutionBudget::default());
             let expected: String = (skip.max(0)..40).map(|i| format!("é😀|{i}\n")).collect();
             assert_eq!(result.exit_code, 0, "skip {skip}: {}", result.stderr);
             assert_eq!(result.stderr, "");
@@ -51185,8 +51217,8 @@ mod tests {
 
     #[test]
     fn sqlite_binary_format3_header_and_btree_roundtrip() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/db").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
         let out1 = cmd_sqlite3(
             &args(&[
                 "/db/test.sqlite",
@@ -51194,11 +51226,11 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(out1.exit_code, 0, "stderr: {}", out1.stderr);
 
-        let raw = vfs.read_file("/db/test.sqlite").unwrap();
+        let raw = crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/db/test.sqlite").unwrap();
         assert_eq!(&raw[..16], b"SQLite format 3\0");
         assert_eq!(raw.len() % 4096, 0);
         assert!(raw.len() >= 8192);
@@ -51213,7 +51245,7 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(out2.exit_code, 0);
         assert_eq!(out2.stdout, "bolt|50\nnut|120\n");
@@ -51221,17 +51253,17 @@ mod tests {
 
     #[test]
     fn sqlite_multipage_btree_persistence_over_120_rows() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/db").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
         let mut sql = String::from("CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);");
         for i in 1..=120 {
             sql.push_str(&format!(
                 "INSERT INTO logs VALUES ({i}, 'payload-entry-number-{i:04}-padding-text');"
             ));
         }
-        let init = cmd_sqlite3(&args(&["/db/multi.db", &sql]), "", "/db", &vfs);
+        let init = cmd_sqlite3(&args(&["/db/multi.db", &sql]), "", "/db", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(init.exit_code, 0);
-        let bytes = vfs.read_file("/db/multi.db").unwrap();
+        let bytes = crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/db/multi.db").unwrap();
         assert_eq!(bytes.len() % 4096, 0);
         assert!(
             bytes.len() >= 12288,
@@ -51246,7 +51278,7 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(check.exit_code, 0);
         assert_eq!(check.stdout.trim(), "120|1|120");
@@ -51254,8 +51286,8 @@ mod tests {
 
     #[test]
     fn sqlite_cte_window_functions_group_by_and_triggers() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/db").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
         let setup = cmd_sqlite3(
             &args(&[
                 "/db/win.db",
@@ -51268,7 +51300,7 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(setup.exit_code, 0);
 
@@ -51283,7 +51315,7 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(query.exit_code, 0);
         assert_eq!(
@@ -51294,25 +51326,25 @@ mod tests {
 
     #[test]
     fn jq_yq_and_csvpy_unit_verification() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
         let jq_out = cmd_jq_with_env(
             &args(&["-r", ".items | map(select(.v > 10)) | .[0].name"]),
             r#"{"items":[{"name":"low","v":5},{"name":"high","v":42}]}"#,
             "/work",
             &BTreeMap::new(),
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(jq_out.exit_code, 0);
         assert_eq!(jq_out.stdout.trim(), "high");
 
-        vfs.write_file("/work/data.csv", b"id,name\n1,alice\n2,bob\n")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/data.csv", b"id,name\n1,alice\n2,bob\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let py_out = cmd_csvpy(
             &args(&["/work/data.csv"]),
             "list(reader)\nexit()\n",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(py_out.exit_code, 0);
         assert!(py_out.stderr.contains("agate.csv.reader"));
@@ -51322,19 +51354,19 @@ mod tests {
             &args(&["--dict", "/work/data.csv"]),
             "len(list(reader))\nexit()\n",
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(py_dict_len.exit_code, 0);
         assert!(py_dict_len.stdout.contains("2\n>>> "));
 
-        let py_stdin_err = cmd_csvpy(&args(&[]), "a,b\n1,2\n", "/work", &vfs);
+        let py_stdin_err = cmd_csvpy(&args(&[]), "a,b\n1,2\n", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(py_stdin_err.exit_code, 2);
     }
 
     #[test]
     fn unit_sqlite_json_csv_line_modes_and_with_cte_insert_update() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/db").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
         let init = cmd_sqlite3(
             &args(&[
                 "/db/cte.db",
@@ -51347,7 +51379,7 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(init.exit_code, 0, "stderr: {}", init.stderr);
 
@@ -51359,14 +51391,14 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(
             json_out.stdout,
             "[{\"n\":1,\"label\":\"item-1\"},\n{\"n\":2,\"label\":\"item-2-updated\"},\n{\"n\":3,\"label\":\"item-3\"}]\n"
         );
 
-        let tbls = cmd_sqlite3(&args(&["/db/cte.db", ".tables"]), "", "/db", &vfs);
+        let tbls = cmd_sqlite3(&args(&["/db/cte.db", ".tables"]), "", "/db", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(tbls.stdout.trim(), "nums");
 
         let uidx = cmd_sqlite3(
@@ -51376,14 +51408,14 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(uidx.exit_code, 0);
         let dup_ins = cmd_sqlite3(
             &args(&["/db/cte.db", "INSERT INTO nums VALUES (9, 'item-1');"]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(dup_ins.exit_code, 19);
         assert!(
@@ -51398,14 +51430,14 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(drop_idx.exit_code, 0);
     }
 
     #[test]
     fn pandoc_plain_tables_keep_cells_and_align_display_columns() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         for (format, input, expected) in [
             (
                 "gfm",
@@ -51438,7 +51470,7 @@ mod tests {
                 &args(&["-f", format, "-t", "plain", "--wrap=none"]),
                 input,
                 "/",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout, expected, "{format}: {input}");
@@ -51453,19 +51485,19 @@ mod tests {
             ..Default::default()
         });
         let input = format!("a,b\n{},z\n{}", "x".repeat(256), "y,z\n".repeat(30));
-        fs.write_file("/input.csv", input.as_bytes()).unwrap();
-        fs.write_file("/out.txt", b"original").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.csv", input.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt", b"original", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let error = shell
             .exec("pandoc -f csv -t plain -o /out.txt /input.csv")
             .err()
             .unwrap();
         assert!(error.contains("maxOutputBytes"), "{error}");
-        assert_eq!(fs.read_file("/out.txt").unwrap(), b"original");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt").unwrap(), b"original");
     }
 
     #[test]
     fn pandoc_pipe_rows_follow_the_selected_markdown_reader() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         for (format, input, expected) in [
             (
                 "gfm",
@@ -51490,7 +51522,7 @@ mod tests {
                 &args(&["-f", format, "-t", "plain", "--wrap=none"]),
                 input,
                 "/",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout, expected, "{format}: {input}");
@@ -51499,28 +51531,28 @@ mod tests {
 
     #[test]
     fn pandoc_markdown_round_trip_keeps_literal_pipes_and_column_alignment() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let input = "a | b\n--- | ---:\nx\\|y | z\n";
-        let written = cmd_pandoc(&args(&["-f", "gfm", "-t", "gfm"]), input, "/", &vfs);
+        let written = cmd_pandoc(&args(&["-f", "gfm", "-t", "gfm"]), input, "/", &vfs, &crate::ExecutionBudget::default());
         let result = cmd_pandoc(
             &args(&["-f", "gfm", "-t", "plain"]),
             &written.stdout,
             "/",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.stdout, "  a       b\n  ----- ---\n  x|y     z\n");
     }
 
     #[test]
     fn pandoc_json_preserves_nested_quotes_rules_and_literal_code() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let source = "> a\n>\n> > ~~~foo\n> > one\n> >\n> > ~~~\n\n---\n";
         let wire = concat!(
             r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"BlockQuote","c":[{"t":"Para","c":[{"t":"Str","c":"a"}]},{"t":"BlockQuote","c":[{"t":"CodeBlock","c":[["",["foo"],[]],"one\n"]}]}]},{"t":"HorizontalRule"}]}"#,
             "\n"
         );
         let run =
-            |from, to, input| cmd_pandoc(&args(&["-f", from, "-t", to]), input, "/", &vfs).stdout;
+            |from, to, input| cmd_pandoc(&args(&["-f", from, "-t", to]), input, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(run("commonmark", "json", source), wire);
         let attributed = wire.replace(
             r#"["",["foo"],[]]"#,
@@ -51539,14 +51571,14 @@ mod tests {
 
     #[test]
     fn pandoc_markdown_break_nodes() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         for (source, kind) in [
             ("First  \nSecond\n", "LineBreak"),
             ("First\\\nSecond\n", "LineBreak"),
             ("First\nSecond\n", "SoftBreak"),
             ("First   \r\nSecond\r\n", "LineBreak"),
         ] {
-            let result = cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs);
+            let result = cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0);
             assert!(
                 result.stdout.contains(&format!(
@@ -51556,7 +51588,7 @@ mod tests {
                 result.stdout
             );
             let run =
-                |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), &result.stdout, "/", &vfs).stdout;
+                |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), &result.stdout, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
             assert_eq!(run("json"), result.stdout);
             assert_eq!(
                 run("html"),
@@ -51587,9 +51619,9 @@ mod tests {
 
     #[test]
     fn pandoc_breaks_in_containers_and_literals() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let run =
-            |source| cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs).stdout;
+            |source| cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
         let inlines = r#"[{"t":"Emph","c":[{"t":"Str","c":"First"},{"t":"LineBreak"},{"t":"Str","c":"Second"},{"t":"SoftBreak"},{"t":"Str","c":"Third"}]}]"#;
         assert!(
             run("*First  \nSecond\nThird*\n")
@@ -51607,7 +51639,7 @@ mod tests {
             &args(&["-f", "markdown", "-t", "markdown"]),
             escaped,
             "/",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .stdout;
         assert_eq!(run(&markdown), run(escaped));
@@ -51631,8 +51663,8 @@ mod tests {
             r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"LineBreak"},{"t":"LineBreak"},{"t":"Str","c":"x"},{"t":"SoftBreak"}]}]}"#,
             "\n"
         );
-        let vfs = MemoryVfs::new();
-        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs).stdout;
+        let vfs = MemoryVfs::new().fuse();
+        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(run("json"), wire);
         assert_eq!(run("html"), "<p><br><br>x\n</p>\n");
         assert_eq!(run("plain"), "\n\nx \n");
@@ -51645,8 +51677,8 @@ mod tests {
             r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["link",[],[]],[{"t":"Code","c":[["sample",["foo"],[]],"x"]}],["/a","a \"title\""]]},{"t":"Space"},{"t":"Strikeout","c":[{"t":"Str","c":"old"}]}]}]}"#,
             "\n"
         );
-        let vfs = MemoryVfs::new();
-        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs).stdout;
+        let vfs = MemoryVfs::new().fuse();
+        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
         assert_eq!(run("json"), wire);
         assert_eq!(
             run("html"),
@@ -51657,7 +51689,7 @@ mod tests {
 
     #[test]
     fn pandoc_lists_preserve_block_items_and_numbering_in_both_directions() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let source = r#"3) one
    - inner
 4) two
@@ -51671,7 +51703,7 @@ mod tests {
                 &args(&["-f", from, "-t", to, "--wrap=none"]),
                 input,
                 "/",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             )
             .stdout
         };
@@ -51704,7 +51736,7 @@ mod tests {
 
     #[test]
     fn pandoc_rejects_deep_list_inputs_before_overwriting_output() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let markdown = "- ".repeat(100) + "leaf";
         let json = format!(
             r#"{{"pandoc-api-version":[1,23,1,2],"meta":{{}},"blocks":[{}{}]}}"#,
@@ -51712,27 +51744,27 @@ mod tests {
             "]]}".repeat(100)
         );
         for (from, source) in [("commonmark", markdown), ("json", json)] {
-            vfs.write_file("/result", b"previous").unwrap();
+            crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/result", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let result = cmd_pandoc(
                 &args(&["-f", from, "-t", "plain", "-o", "/result"]),
                 &source,
                 "/",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{from}");
-            assert_eq!(vfs.read_file("/result").unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/result").unwrap(), b"previous");
         }
     }
 
     #[test]
     fn pandoc_retains_json_string_boundaries_in_list_items() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let run = |from, to, input| {
             cmd_pandoc(
                 &args(&["-f", from, "-t", to, "--wrap=none"]),
                 input,
                 "/",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             )
             .stdout
         };
@@ -51751,13 +51783,13 @@ mod tests {
 
     #[test]
     fn pandoc_task_lists_follow_reader_dialect_and_scope_html_labels() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let run = |from, to, input| {
             cmd_pandoc(
                 &args(&["-f", from, "-t", to, "--wrap=none"]),
                 input,
                 "/",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             )
             .stdout
         };
@@ -51856,9 +51888,9 @@ mod tests {
 
     #[test]
     fn pandoc_markdown_writer_preserves_separate_lists_and_selected_task_syntax() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let source = "- before\n- [X]\n- [ ] after\n1. first\n2) second\n";
-        let run = |to| cmd_pandoc(&args(&["-f", "gfm", "-t", to]), source, "/", &vfs).stdout;
+        let run = |to| cmd_pandoc(&args(&["-f", "gfm", "-t", to]), source, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
         for (to, check, empty) in [
             ("gfm", "[ ]", "[x]"),
             ("commonmark+task_lists", "[ ]", "[x]"),
@@ -51877,7 +51909,7 @@ mod tests {
 
     #[test]
     fn pandoc_docx_reads_wordprocessingml_instead_of_treating_it_as_html() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:body><w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Report</w:t></w:r></w:p>
 <w:p><w:r><w:t>Literal **stars** &amp; </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r>
@@ -51890,12 +51922,12 @@ mod tests {
             ("word/styles.xml", styles),
             ("word/document.xml", xml.as_bytes()),
         ]);
-        vfs.write_file("/input.docx", &zip).unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/input.docx", &zip, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let result = cmd_pandoc(
             &args(&["/input.docx", "-t", "html", "--wrap=none"]),
             "",
             "/",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
@@ -51906,7 +51938,7 @@ mod tests {
 
     #[test]
     fn pandoc_pipe_table_reader_selection() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let input = "| a | b |\n| --- | --- |\n| 1 | 2 |\n";
         for (format, is_table) in [
             ("commonmark", false),
@@ -51917,7 +51949,7 @@ mod tests {
             ("commonmark+pipe_tables-pipe_tables", true),
             ("gfm-pipe_tables+pipe_tables", true),
         ] {
-            let result = cmd_pandoc(&args(&["-f", format, "-t", "html"]), input, "/", &vfs);
+            let result = cmd_pandoc(&args(&["-f", format, "-t", "html"]), input, "/", &vfs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0);
             assert_eq!(
                 result.stdout.contains("<table"),
@@ -51933,17 +51965,17 @@ mod tests {
 
     #[test]
     fn unit_mdq_pandoc_unrtf_mmdc_and_html_to_markdown() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let env = BTreeMap::new();
         let md = "# Title\n\n- item1\n- item2\n";
         let mdq_out =
-            try_run_structured_command("mdq", &args(&["# Title"]), md, "/", &env, &vfs).unwrap();
+            try_run_structured_command("mdq", &args(&["# Title"]), md, "/", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(mdq_out.exit_code, 0);
         assert!(mdq_out.stdout.contains("Title"));
 
         let html = "<h1>Doc</h1><p>Hello <strong>world</strong></p>";
         let h2m =
-            try_run_structured_command("html-to-markdown", &[], html, "/", &env, &vfs).unwrap();
+            try_run_structured_command("html-to-markdown", &[], html, "/", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(h2m.exit_code, 0);
         assert!(h2m.stdout.contains("**world**"));
 
@@ -51953,7 +51985,7 @@ mod tests {
             "# Hi\n\nparagraph\n",
             "/",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pandoc.exit_code, 0);
@@ -51961,7 +51993,7 @@ mod tests {
     }
     #[test]
     fn unit_yq_dash_stdin_and_sqlite_json_extract_bool_window_concat() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let env = BTreeMap::new();
         let yq_out = try_run_structured_command(
             "yq",
@@ -51969,7 +52001,7 @@ mod tests {
             "{\"repo\":\"acme/app\",\"runs\":2}\n",
             "/",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(yq_out.exit_code, 0);
@@ -51984,16 +52016,16 @@ SELECT
   CASE WHEN json_extract(value, '$.pinned') THEN 1 ELSE 0 END
 FROM json_each('[{\"id\":1,\"owner\":\"alice\",\"pinned\":true},{\"id\":2,\"owner\":\"bob\",\"pinned\":false},{\"id\":3,\"owner\":\"alice\",\"pinned\":false}]');
 SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY owner) FROM items ORDER BY id;";
-        let sq_out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs);
+        let sq_out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(sq_out.exit_code, 0);
         assert_eq!(sq_out.stdout, "1:alice:1:2\n2:bob:0:1\n3:alice:0:2\n");
     }
 
     #[test]
     fn unit_sqlite3_quote_typeof_json_quote_null_and_string_literals_parity() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let sql = "SELECT QUOTE(NULL), TYPEOF(NULL), JSON_QUOTE(NULL), QUOTE('NULL'), TYPEOF('NULL'), QUOTE('null'), TYPEOF('null'), QUOTE(''), TYPEOF('');";
-        let out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs);
+        let out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(out.exit_code, 0);
         assert_eq!(
             out.stdout,
@@ -52003,8 +52035,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn unit_jq_reduce_foreach_yq_toml_xq_xmllint_htmlq_csvsql_xan_and_sg() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
         let jq = try_run_structured_command(
@@ -52016,7 +52048,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "[1,2,3,4]\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(jq.exit_code, 0);
@@ -52028,15 +52060,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "[pkg]\nname = \"safe-bash\"\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(yq.exit_code, 0);
         assert_eq!(yq.stdout, "\"safe-bash\"\n");
 
-        vfs.write_file(
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(),
             "/work/n.xml",
-            b"<root><item id=\"a\">10</item><item id=\"b\">20</item></root>",
+            b"<root><item id=\"a\">10</item><item id=\"b\">20</item></root>", crate::vfs::fuse::FuseCreateFlag::Write,
         )
         .unwrap();
         let xl = try_run_structured_command(
@@ -52045,7 +52077,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xl.exit_code, 0);
@@ -52057,7 +52089,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "<div><span class=\"hi\">hello</span></div>",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(hq.exit_code, 0);
@@ -52069,7 +52101,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "metric,q1,q2\nrev,10,20\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xn.exit_code, 0);
@@ -52078,8 +52110,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn unit_sqlite_fts5_returning_generated_columns_views_and_foreign_keys() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
         let fts = try_run_structured_command(
@@ -52091,7 +52123,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(fts.exit_code, 0);
@@ -52106,7 +52138,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(adv.exit_code, 0);
@@ -52121,7 +52153,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_ne!(fk.exit_code, 0);
@@ -52130,8 +52162,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_sqlite_fts5_validation_rejects_invalid_modules_options_ordinary_match_and_binary_persistence()
      {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
         let bad_mod = try_run_structured_command(
@@ -52140,7 +52172,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_mod.exit_code, 1);
@@ -52155,7 +52187,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_opt.exit_code, 1);
@@ -52170,7 +52202,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_match.exit_code, 1);
@@ -52182,7 +52214,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_persist.exit_code, 1);
@@ -52195,8 +52227,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_svg_matches_library_typography_and_shadow_layers() {
-        let fs = MemoryVfs::new();
-        let output = cmd_mmdc(&args(&["-i", "-", "-o", "-"]), "flowchart LR; A[Readable labels] --> B", "/", &fs);
+        let fs = MemoryVfs::new().fuse();
+        let output = cmd_mmdc(&args(&["-i", "-", "-o", "-"]), "flowchart LR; A[Readable labels] --> B", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
         assert!(output.stdout.contains("textLength="));
         assert!(output.stdout.contains("font-weight=\"400\""));
@@ -52207,11 +52239,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_preserves_existing_modes_and_rejects_aliases() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source = b"graph TD; A-->B;";
-        fs.write_file("/flow.mmd", source).unwrap();
-        fs.symlink("/flow.mmd", "/link.svg").unwrap();
-        fs.hard_link("/flow.mmd", "/alias.svg").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/flow.mmd", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        run_fuse_future(symlink_fuse_path(&fs, b"/flow.mmd", b"/link.svg", &Default::default())).unwrap();
+        run_fuse_future(link_fuse_path(&fs, b"/flow.mmd", b"/alias.svg", false, &Default::default())).unwrap();
         let run = |out| {
             try_run_structured_command(
                 "mmdc",
@@ -52219,7 +52251,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap()
         };
@@ -52231,17 +52263,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             run("alias.svg").stderr,
             "mmdc: E_IO: Input and output VFS entries must not alias the same file\n"
         );
-        assert_eq!(fs.read_file("/flow.mmd").unwrap(), source);
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/flow.mmd").unwrap(), source);
         assert_eq!(run("out.svg").exit_code, 0);
-        assert_eq!(fs.stat("/out.svg").unwrap().mode & 0o777, 0o666);
-        fs.chmod("/out.svg", 0o600).unwrap();
+        assert_eq!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/out.svg", true).map(|stat| stat.metadata).unwrap().mode & 0o777, 0o666);
+        run_fuse_future(setattr_fuse_path(&fs, b"/out.svg", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         assert_eq!(run("out.svg").exit_code, 0);
-        assert_eq!(fs.stat("/out.svg").unwrap().mode & 0o777, 0o600);
+        assert_eq!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/out.svg", true).map(|stat| stat.metadata).unwrap().mode & 0o777, 0o600);
     }
 
     #[test]
     fn mmdc_spaces_ranks_and_their_nodes_using_the_configured_gaps() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, config, hash) in [
             (
                 "flowchart TD; A;B;C",
@@ -52274,34 +52306,34 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "8b85c70cb3ef8bfb350c4d2588c8cd3eacff9142e96b0ded671af09cf62f28f7",
             ),
         ] {
-            fs.write_file("/c.json", config.as_bytes()).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.json", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-c", "/c.json", "-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                crate::commands::archive::sha256_bytes(&fs.read_file("/d.svg").unwrap())
+                crate::commands::archive::sha256_bytes(&crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap())
                     .iter()
                     .map(|b| format!("{b:02x}"))
                     .collect::<String>(),
                 hash
             );
         }
-        fs.write_file("/c.json", br#"{"rankGap":1}"#).unwrap();
-        fs.write_file("/d.svg", b"previous").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.json", br#"{"rankGap":1}"#, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "mmdc",
             &args(&["-c", "/c.json", "-i", "-", "-o", "/d.svg"]),
             "flowchart TD; A-->B-->C",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 1);
@@ -52309,13 +52341,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r.stderr,
             "mmdc: E_LIMIT: Scene geometry verification failed: Invariant 1 (node clearance): nodes 'A' and 'B' have clearance 1.00px (< 24px)\n"
         );
-        assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
     }
 
     #[test]
     fn mmdc_bounds_narrow_wrapping_before_replacing_output() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/config.json", br#"{"flowchart":{"wrappingWidth":1}}"#)
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/config.json", br#"{"flowchart":{"wrappingWidth":1}}"#, crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let targets = (0..80)
             .map(|n| format!("B{n}"))
@@ -52325,19 +52357,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             format!("flowchart TD; A[{}]", "W".repeat(70_000)),
             format!("flowchart TD; A -->|{}| {targets}", "W".repeat(900)),
         ] {
-            fs.write_file("/d.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-c", "/config.json", "-i", "-", "-o", "/d.svg"]),
                 &source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.stderr, "mmdc: E_LIMIT: Render work budget exceeded\n");
             assert_eq!(r.exit_code, 1);
-            assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
@@ -52785,7 +52817,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_uses_shared_dark_canvas_and_preserves_explicit_backgrounds() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for source in [
             "%%{init:{theme: dark}}%%\nflowchart LR; A-->B",
             "pie; %%{init:{theme: dark}}%% \"A\":2",
@@ -52794,7 +52826,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 let mut argv = args(&["-i", "-", "-o", "-"]);
                 argv.extend(args(extra));
                 let out =
-                    try_run_structured_command("mmdc", &argv, source, "/", &BTreeMap::new(), &fs)
+                    try_run_structured_command("mmdc", &argv, source, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default())
                         .unwrap();
                 assert_eq!(out.exit_code, 0, "{}", out.stderr);
                 out.stdout
@@ -52816,7 +52848,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_validates_active_theme_tokens_and_resolves_layout_overrides() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (config, source, expected) in [
             (
                 r#"{"theme":{"mode":"light","light":{"zebra":true}}}"#,
@@ -52884,18 +52916,18 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "mmdc: E_CONFIG: Unknown theme token 'unknown'\n",
             ),
         ] {
-            fs.write_file("/c", config.as_bytes()).unwrap();
-            fs.write_file("/chart.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-c", "/c", "-o", "/chart.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
-            let bytes = fs.read_file("/chart.svg").unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg").unwrap();
             if expected.starts_with("mmdc:") {
                 assert_eq!(r.stderr, expected, "{config}");
                 assert_eq!(
@@ -53009,22 +53041,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_bounds_repeated_theme_attributes_without_charging_unused_colors() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let slices = format!("pie\n{}", "\"Slice\":1\n".repeat(500));
         for (key, status) in [("fontFamily", 1), ("noteSurface", 0)] {
             let config = format!(
                 r#"{{"theme":{{"light":{{"{key}":"{}red"}}}}}}"#,
                 " ".repeat(40_000)
             );
-            fs.write_file("/cfg", config.as_bytes()).unwrap();
-            fs.write_file("/chart.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/cfg", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let result = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/chart.svg", "-c", "/cfg"]),
                 &slices,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, status, "{key}: {}", result.stderr);
@@ -53033,7 +53065,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     result.stderr,
                     "mmdc: E_LIMIT: Render work budget exceeded\n"
                 );
-                assert_eq!(fs.read_file("/chart.svg").unwrap(), b"previous");
+                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg").unwrap(), b"previous");
             }
         }
     }
@@ -54689,10 +54721,10 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             max_input_bytes: 1200,
             ..Default::default()
         });
-        fs.write_file("/chart.mmd", b"flowchart TD; A; B; C; D; E")
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/chart.mmd", b"flowchart TD; A; B; C; D; E", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         for path in ["/output.svg", "/output.png", "/output.pdf"] {
-            fs.write_file(path, b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let result = shell
                 .exec(&format!("mmdc -i /chart.mmd -o {path}"))
                 .unwrap();
@@ -54701,25 +54733,25 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 result.stderr,
                 "mmdc: E_LIMIT: Render work budget exceeded\n"
             );
-            assert_eq!(fs.read_file(path).unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
         }
     }
 
     fn assert_mermaid_outputs(cases: &[(&str, &str, &str)]) {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for &(source, format, expected) in cases {
             let path = format!("/chart.{format}");
-            fs.write_file(&path, b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), &path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let result = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", &path]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
-            let bytes = fs.read_file(&path).unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &path).unwrap();
             if expected.starts_with("mmdc:") {
                 assert_eq!(result.stderr, expected, "{source}");
                 assert_eq!(
@@ -54747,7 +54779,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_reads_frontmatter_preserving_body_positions_and_title_precedence() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, status, expected) in [
             (
                 "---\ntitle: Example\n---\n  notDiagram foo",
@@ -54790,18 +54822,18 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "mmdc: E_SYNTAX (line 1, column 1): Diagram source is empty\n",
             ),
         ] {
-            fs.write_file("/d.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, status, "{}", r.stderr);
-            let bytes = fs.read_file("/d.svg").unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap();
             if status == 0 {
                 assert_eq!(
                     crate::commands::archive::sha256_bytes(&bytes)
@@ -54819,7 +54851,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_resolves_init_directives_as_yaml_mappings() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let chart = "flowchart TD; A[Build release] -->|review| B; B-->C & D";
         for (directives, file, expected) in [
             (
@@ -54843,18 +54875,18 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 (file, format!("{directives}\n{chart}")),
                 (expected, chart.to_owned()),
             ] {
-                fs.write_file("/c", config.as_bytes()).unwrap();
+                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
                 let r = try_run_structured_command(
                     "mmdc",
                     &args(&["-i", "-", "-c", "/c", "-o", "/d.svg"]),
                     &source,
                     "/",
                     &BTreeMap::new(),
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
-                outputs.push(fs.read_file("/d.svg").unwrap());
+                outputs.push(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap());
             }
             assert_eq!(outputs[0], outputs[1], "{directives}");
         }
@@ -54866,25 +54898,25 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 9:\n\n { a: [ }\n        ^\n",
             ),
         ] {
-            fs.write_file("/d.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 &format!("%%{{init: {yaml}}}%%\n{chart}"),
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 2);
             assert_eq!(r.stderr, format!("mmdc: E_CONFIG: {message}\n"));
-            assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
     #[test]
     fn mmdc_validates_config_before_layout_and_keeps_the_output_on_error() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (config, message) in [
             (
                 r#"{"width":-1,"extra":0}"#,
@@ -54907,23 +54939,23 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "E_ARGUMENT: Viewport height must be a positive integer",
             ),
         ] {
-            fs.write_file("/c", config.as_bytes()).unwrap();
-            fs.write_file("/d.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-c", "/c", "-o", "/d.svg"]),
                 "flowchart TD; A-->B",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!((r.exit_code, r.stderr), (2, format!("mmdc: {message}\n")));
-            assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
-        fs.write_file(
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
             "/c",
-            "\u{feff}{\"width\":4294967296,\"themeVariables\":null,\"flowchart\":null}".as_bytes(),
+            "\u{feff}{\"width\":4294967296,\"themeVariables\":null,\"flowchart\":null}".as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
         )
         .unwrap();
         let r = try_run_structured_command(
@@ -54932,7 +54964,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "flowchart TD; A-->B",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
@@ -54944,7 +54976,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_pads_flowcharts_and_pie_charts() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, padding, path, expected) in [
             (
                 "flowchart TD; title Some longer chart title; A-->B",
@@ -54971,9 +55003,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "85e5a9fb66d8f673059432a511cebac6ca640a7e5ebbf81865e2393d5006635d",
             ),
         ] {
-            fs.write_file(
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
                 "/config.json",
-                format!(r#"{{"padding":{padding}}}"#).as_bytes(),
+                format!(r#"{{"padding":{padding}}}"#).as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
             )
             .unwrap();
             let r = try_run_structured_command(
@@ -54982,11 +55014,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = fs.read_file(path).unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -54995,16 +55027,16 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 expected
             );
         }
-        fs.write_file("/config.json", br#"{"padding":17.25}"#)
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/config.json", br#"{"padding":17.25}"#, crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
-        fs.write_file("/d.svg", b"previous").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "mmdc",
             &args(&["-c", "/config.json", "-i", "-", "-o", "/d.svg"]),
             "flowchart TD; title Some longer chart title; A-->B",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 1);
@@ -55012,12 +55044,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r.stderr,
             "mmdc: E_LIMIT: Scene geometry verification failed: Invariant 1 (node clearance): nodes 'B' and 'mmdc_title' have clearance 18.00px (< 24px)\n"
         );
-        assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
     }
 
     #[test]
     fn mmdc_wraps_node_and_edge_labels_at_the_configured_width() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, width, path, expected) in [
             (
                 "flowchart TD; A-->|1..n|B",
@@ -55038,9 +55070,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "d2649f25f64b8f3f68ade5133340ffffcad116c982427b8d4dea2de950e6a5a1",
             ),
         ] {
-            fs.write_file(
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
                 "/config.json",
-                format!(r#"{{"flowchart":{{"wrappingWidth":{width}}}}}"#).as_bytes(),
+                format!(r#"{{"flowchart":{{"wrappingWidth":{width}}}}}"#).as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
             )
             .unwrap();
             let r = try_run_structured_command(
@@ -55049,11 +55081,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = fs.read_file(path).unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55066,7 +55098,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_encodes_png_scanlines_and_embeds_the_raster_in_a_pdf() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, path, hash) in [
             (
                 "flowchart TD; A[(Data)]-->B{{OK}}; style A,B fill:#0055aa,stroke:#abc,stroke-width:3,color:white",
@@ -55135,11 +55167,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = fs.read_file(path).unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55152,20 +55184,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_renders_compacted_branches_that_previously_failed_geometry() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for source in ["flowchart LR; n0_0{Choice?}; n1_0[([Store])]; n1_1{Choice?}; n1_2[([Store])]; n0_0-->n1_0; n0_0-->n1_1; n0_0-->n1_3",
             "flowchart LR; n2_2((OK)); n0_0-->n1_2; n0_0-->n1_3; n1_0-->n2_0; n1_1-->n2_2; n1_3-->n2_0; n1_3-->n2_1; n2_0-->n3_1; n2_1-->n3_1; n2_2-->n3_0"] {
             for path in ["/d.svg", "/d.png", "/d.pdf"] {
-                let r = try_run_structured_command("mmdc", &args(&["-i", "-", "-o", path]), source, "/", &BTreeMap::new(), &fs).unwrap();
+                let r = try_run_structured_command("mmdc", &args(&["-i", "-", "-o", path]), source, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default()).unwrap();
                 assert_eq!(r.exit_code, 0, "{source}: {}", r.stderr);
-                assert!(!fs.read_file(path).unwrap().is_empty());
+                assert!(!crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap().is_empty());
             }
         }
     }
 
     #[test]
     fn mmdc_rejects_invalid_edge_geometry_before_replacing_output() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let crowded = format!("flowchart TD; {}", vec!["A-->A"; 55].join("; "));
         for (source, message) in [
             (
@@ -55186,14 +55218,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
         ] {
             for path in ["/d.svg", "/d.png", "/d.pdf"] {
-                fs.write_file(path, b"previous").unwrap();
+                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
                 let r = try_run_structured_command(
                     "mmdc",
                     &args(&["-i", "-", "-o", path]),
                     source,
                     "/",
                     &BTreeMap::new(),
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(r.exit_code, 1);
@@ -55201,23 +55233,23 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     r.stderr,
                     format!("mmdc: E_LIMIT: Scene geometry verification failed: {message}\n")
                 );
-                assert_eq!(fs.read_file(path).unwrap(), b"previous");
+                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
             }
         }
     }
 
     #[test]
     fn malformed_flowchart_preserves_raster_and_pdf_destinations() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for path in ["/chart.png", "/chart.pdf"] {
-            fs.write_file(path, b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", path]),
                 "flowchart TD; A-->|bad",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
@@ -55225,13 +55257,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 r.stderr,
                 "mmdc: E_SYNTAX (line 1, column 16): Unclosed edge label pipe '|'\n"
             );
-            assert_eq!(fs.read_file(path).unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
         }
     }
 
     #[test]
     fn mmdc_preserves_accessibility_text_after_subgraphs() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source =
             r#"flowchart TD; subgraph G; A-->B; end; title "G report"; accDescr: "group report""#;
         let result = try_run_structured_command(
@@ -55240,28 +55272,28 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             source,
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0);
-        let svg = String::from_utf8(fs.read_file("/d.svg").unwrap()).unwrap();
+        let svg = String::from_utf8(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap()).unwrap();
         assert!(svg.contains("<title>G report</title>"));
         assert!(svg.contains("<desc>group report</desc>"));
     }
 
     #[test]
     fn mmdc_bounds_group_expansion_before_writing() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let group = vec!["A"; 256].join(" & ");
         let source = format!("flowchart TD; {group} --> {group}");
-        fs.write_file("/d.svg", b"previous").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let result = try_run_structured_command(
             "mmdc",
             &args(&["-i", "-", "-o", "/d.svg"]),
             &source,
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 1);
@@ -55269,12 +55301,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             result.stderr,
             "mmdc: E_LIMIT: Render work budget exceeded\n"
         );
-        assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
     }
 
     #[test]
     fn mmdc_validates_backgrounds_after_parsing_before_rendering() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, color, status, message) in [
             (
                 "flowchart TD; A-->B",
@@ -55302,19 +55334,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
         ] {
             for path in ["/d.svg", "/d.png", "/d.pdf"] {
-                fs.write_file(path, b"previous").unwrap();
+                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
                 let result = try_run_structured_command(
                     "mmdc",
                     &args(&["-i", "-", "-o", path, "-b", color]),
                     source,
                     "/",
                     &BTreeMap::new(),
-                    &fs,
+                    &fs, &crate::ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(result.exit_code, status);
                 assert_eq!(result.stderr, format!("mmdc: {message}\n"));
-                assert_eq!(fs.read_file(path).unwrap(), b"previous");
+                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
             }
         }
         let result = try_run_structured_command(
@@ -55323,11 +55355,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "flowchart LR; A-->B",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0);
-        let pixels = crate::commands::archive::sha256_bytes(&fs.read_file("/d.png").unwrap());
+        let pixels = crate::commands::archive::sha256_bytes(&crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.png").unwrap());
         assert_eq!(
             pixels
                 .iter()
@@ -55339,7 +55371,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_rejects_invalid_flowchart_styles_before_writing() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, status, message) in [
             (
                 "flowchart TD; A-->B; style B stroke-width:-1px",
@@ -55367,25 +55399,25 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "E_CONFIG: Invalid hex color '#xyz'",
             ),
         ] {
-            fs.write_file("/d.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let result = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, status);
             assert_eq!(result.stderr, format!("mmdc: {message}\n"));
-            assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
     #[test]
     fn mmdc_label_errors_preserve_the_destination() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, message) in [
             (
                 "flowchart TD; A-->B[\"onerror=foo\"]",
@@ -55464,35 +55496,35 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "E_SYNTAX (line 1, column 15): Unterminated quoted string in diagram source",
             ),
         ] {
-            fs.write_file("/d.svg", b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
             assert_eq!(r.stderr, format!("mmdc: {message}\n"));
-            assert_eq!(fs.read_file("/d.svg").unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
     #[test]
     fn mmdc_pie_validates_before_write_and_draws_each_slice() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for ext in ["svg", "png", "pdf"] {
             let path = format!("/pie.{ext}");
-            fs.write_file(&path, b"previous").unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), &path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", &path]),
                 "pie\n   \"X\": -1",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
@@ -55500,7 +55532,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 r.stderr,
                 "mmdc: E_SYNTAX (line 2, column 4): Pie values must be finite nonnegative numbers\n"
             );
-            assert_eq!(fs.read_file(&path).unwrap(), b"previous");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &path).unwrap(), b"previous");
         }
         let r = try_run_structured_command(
             "mmdc",
@@ -55508,18 +55540,18 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "pie showData title Split\n\"big\":3\n\"small\":1",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let svg = String::from_utf8(fs.read_file("/pie.svg").unwrap()).unwrap();
+        let svg = String::from_utf8(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/pie.svg").unwrap()).unwrap();
         assert_eq!(svg.matches("class=\"mmdc-pie-slice\"").count(), 2);
         assert!(svg.contains(">big [3] (75.0%)</text>") && svg.contains("<title>Split</title>"));
     }
 
     #[test]
     fn mmdc_places_flowchart_nodes_and_connectors() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (source, hash) in [
             (
                 "flowchart RL; A-->B; C-->D",
@@ -55684,11 +55716,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = fs.read_file("/a.svg").unwrap();
+            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/a.svg").unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55717,16 +55749,16 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn ssconvert_exports_to_streams_without_creating_descriptor_paths() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/c.csv", b"4,99\n").unwrap();
-        let before = fs.list_dir("/").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.csv", b"4,99\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        let before = read_fuse_directory(&fs, b"/", &Default::default()).unwrap();
         for (descriptor, stdout, stderr) in [("fd://1", "4,99\n", ""), ("fd://2", "", "4,99\n")] {
             let r = cmd_ssconvert(
                 &args(&["-T", "Gnumeric_stf:stf_csv", "/c.csv", descriptor]),
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -55738,7 +55770,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_ne!(bad.exit_code, 0);
         assert!(bad.stdout.is_empty());
@@ -55747,23 +55779,23 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         let bytes = crate::vfs::stream_string_to_bytes(&r.stdout);
         assert_eq!(&bytes[..4], b"PK\x03\x04");
         assert_eq!(
-            read_xlsx_all_sheets(&bytes, "S", ["FALSE", "TRUE"], fs.max_input_bytes()).unwrap()[0]
+            read_xlsx_all_sheets(&bytes, "S", ["FALSE", "TRUE"], crate::ShellLimits::default().max_input_bytes).unwrap()[0]
                 .rows[0],
             ["4", "99"]
         );
-        assert_eq!(fs.list_dir("/").unwrap(), before);
+        assert_eq!(read_fuse_directory(&fs, b"/", &Default::default()).unwrap(), before);
     }
 
     #[test]
     fn ssconvert_writes_typed_cells_and_the_complete_ods_package() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/c.csv", b"id,name\n1,alpha\n2,beta\n")
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.csv", b"id,name\n1,alpha\n2,beta\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let r = try_run_structured_command(
             "ssconvert",
@@ -55771,11 +55803,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let bytes = fs.read_file("/out.ods").unwrap();
+        let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.ods").unwrap();
         let parts = read_office_archive(&bytes);
         let sheet = std::str::from_utf8(&parts["content.xml"]).unwrap();
         assert!(
@@ -55793,8 +55825,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn ssconvert_writes_typed_cells_and_the_complete_xlsx_package() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/c.csv", b"id,name\n1,alpha\n2,beta\n")
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.csv", b"id,name\n1,alpha\n2,beta\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let r = try_run_structured_command(
             "ssconvert",
@@ -55802,11 +55834,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let bytes = fs.read_file("/out.xlsx").unwrap();
+        let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.xlsx").unwrap();
         let parts = read_office_archive(&bytes);
         let sheet = std::str::from_utf8(&parts["xl/worksheets/sheet1.xml"]).unwrap();
         assert!(sheet.contains(r#"<c r="A2"><v>1</v></c>"#), "{sheet}");
@@ -55821,9 +55853,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn ast_grep_counts_rewrite_previews_and_file_bytes_against_the_same_limit() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source = b"f;f;f;";
-        fs.write_file("/a.js", source).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/a.js", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let replacement = "x".repeat(3 * 1024 * 1024);
         let r = try_run_structured_command(
             "sg",
@@ -55831,7 +55863,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -55843,22 +55875,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r.stdout.len(),
             "a.js:1:f;f;f;\n".len() + 3 * (replacement.len() + 1) + 1
         );
-        assert_eq!(fs.read_file("/a.js").unwrap(), source);
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/a.js").unwrap(), source);
     }
 
     #[test]
     fn ast_grep_match_limit_skips_the_file_that_exceeds_it() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source = "f;\n".repeat(10_000);
-        fs.write_file("/first.js", b"f;").unwrap();
-        fs.write_file("/rest.js", source.as_bytes()).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/first.js", b"f;", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/rest.js", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&["-p", "f", "-r", "g", "-U", "first.js", "rest.js"]),
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -55866,17 +55898,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (2, "sg: match limit exceeded\n")
         );
         assert_eq!(r.stdout, "first.js:1:f;\ng;\n");
-        assert_eq!(fs.read_file("/first.js").unwrap(), b"g;");
-        assert_eq!(fs.read_file("/rest.js").unwrap(), source.as_bytes());
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/first.js").unwrap(), b"g;");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/rest.js").unwrap(), source.as_bytes());
     }
 
     #[test]
     fn ast_grep_wildcards_only_cross_directory_boundaries_for_globstar() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/src/nested").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/src/nested").unwrap();
         for (glob, deep) in [("src/*.js", b"f(1);"), ("./src/**/*.js", b"g(1);")] {
             for path in ["/src/a.js", "/src/nested/b.js"] {
-                fs.write_file(path, b"f(1);").unwrap();
+                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"f(1);", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             }
             let r = try_run_structured_command(
                 "sg",
@@ -55884,22 +55916,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-            assert_eq!(fs.read_file("/src/a.js").unwrap(), b"g(1);", "{glob}");
-            assert_eq!(fs.read_file("/src/nested/b.js").unwrap(), deep, "{glob}");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/src/a.js").unwrap(), b"g(1);", "{glob}");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/src/nested/b.js").unwrap(), deep, "{glob}");
         }
     }
 
     #[test]
     fn ast_grep_excludes_sibling_paths_from_rewrites_relative_to_cwd() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/work/lib").unwrap();
-        fs.mkdir_all("/work/lib2").unwrap();
-        fs.write_file("/work/lib2/a.js", b"f(a);").unwrap();
-        fs.write_file("/work/b.js", b"f(b);").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/work/lib").unwrap();
+        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/work/lib2").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/work/lib2/a.js", b"f(a);", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/work/b.js", b"f(b);", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&[
@@ -55917,21 +55949,21 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work/lib",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-        assert_eq!(fs.read_file("/work/lib2/a.js").unwrap(), b"f(a);");
-        assert_eq!(fs.read_file("/work/b.js").unwrap(), b"g(b);");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/work/lib2/a.js").unwrap(), b"f(a);");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/work/b.js").unwrap(), b"g(b);");
         assert!(r.stdout.contains(r#""file":"../b.js""#));
     }
 
     #[test]
     fn ast_grep_checks_input_bytes_before_decoding_or_rewriting() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let bad = b"f(a);\xff";
-        fs.write_file("/bad.js", bad).unwrap();
-        fs.write_file("/rule.yml", bad).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/bad.js", bad, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/rule.yml", bad, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let stdin = crate::vfs::bytes_to_stream_string(bad);
         for (argv, stdout) in [
             (
@@ -55945,7 +55977,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
         ] {
             let r =
-                try_run_structured_command("sg", &args(&argv), &stdin, "/", &BTreeMap::new(), &fs)
+                try_run_structured_command("sg", &args(&argv), &stdin, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default())
                     .unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -55956,9 +55988,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 )
             );
         }
-        assert_eq!(fs.read_file("/bad.js").unwrap(), bad);
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/bad.js").unwrap(), bad);
         // The inline rule also consumes the command's 8 MiB allowance.
-        fs.write_file("/large.js", &vec![0xff; 8 * 1024 * 1024])
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/large.js", &vec![0xff; 8 * 1024 * 1024], crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let r = try_run_structured_command(
             "sg",
@@ -55971,7 +56003,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -55982,7 +56014,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn ast_grep_serializes_captures_in_first_match_order() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (pattern, source) in [
             ("f($Z, $A, $Z)", "f(x, y, x)"),
             ("f($$$Z, cut, $$$A)", "f(x, cut, y)"),
@@ -55993,7 +56025,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
@@ -56006,8 +56038,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn ast_grep_rejects_invalid_nested_patterns_before_matching_kind() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/input.js", b"f(a);\n").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.js", b"f(a);\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let rule = "id: nested\nlanguage: js\nrule:\n  kind: ClassBody\n  has:\n    pattern: f($X +)\nfix: gone";
         let r = try_run_structured_command(
             "sg",
@@ -56022,100 +56054,100 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (2, "[", "sg: Invalid javascript pattern: f($X +)\n")
         );
-        assert_eq!(fs.read_file("/input.js").unwrap(), b"f(a);\n");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/input.js").unwrap(), b"f(a);\n");
     }
 
     #[test]
     fn ast_grep_leaves_deeply_nested_conditionals_unchanged_on_error() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for (head, tail) in [("if (x) ", ""), ("while (x) {", "}")] {
             let source = format!("{}f(a);{}", head.repeat(1024), tail.repeat(1024));
-            fs.write_file("/deep.js", source.as_bytes()).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/deep.js", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "sg",
                 &args(&["-p", "f($X)", "-r", "g", "-U", "deep.js"]),
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (2, "", "sg: statement nesting limit exceeded\n")
             );
-            assert_eq!(fs.read_file("/deep.js").unwrap(), source.as_bytes());
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/deep.js").unwrap(), source.as_bytes());
         }
     }
 
     #[test]
     fn ast_grep_matches_calls_inside_conditionals_and_while_loops() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source = b"if (f(a)) while (b) f(c); else if (d) { f(e); } f(last);";
-        fs.write_file("/input.js", source).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.js", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&["-p", "f($X)", "-r", "g($X)", "-U", "input.js"]),
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
         assert_eq!(
-            fs.read_file("/input.js").unwrap(),
+            crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/input.js").unwrap(),
             b"if (g(a)) while (b) g(c); else if (d) { g(e); } g(last);"
         );
     }
 
     #[test]
     fn ast_grep_matches_decorators_and_calls_in_class_method_bodies() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source = "@memo(1)\nclass A extends Base { @memo(2) static m(v: T) { return memo(v); } } memo(3);";
-        fs.write_file("/input.ts", source.as_bytes()).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.ts", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&["-p", "memo($V)", "-r", "g($V)", "-U", "/input.ts"]),
             "",
             "/",
             &BTreeMap::new(),
-            &fs,
+            &fs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
         assert_eq!(
-            fs.read_file("/input.ts").unwrap(),
+            crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/input.ts").unwrap(),
             b"@g(1)\nclass A extends Base { @g(2) static m(v: T) { return g(v); } } g(3);"
         );
     }
 
     #[test]
     fn ast_grep_matches_typescript_calls_with_nested_type_arguments() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for ext in ["ts", "tsx"] {
             let file = format!("/input.{ext}");
             let source = "const x = id<Map<string, number>>(a); id<T[]>(b); id(c); wrap(id<U>(v));";
-            fs.write_file(&file, source.as_bytes()).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), &file, source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "sg",
                 &args(&["-p", "id<$T>($V)", "-r", "copy<$T>($V)", "-U", &file]),
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{ext}");
             assert_eq!(
-                fs.read_file(&file).unwrap(),
+                crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &file).unwrap(),
                 b"const x = copy<Map<string, number>>(a); copy<T[]>(b); id(c); wrap(copy<U>(v));"
             );
         }
@@ -56123,22 +56155,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn ast_grep_visits_regular_files_in_order_and_preserves_output_on_failure() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/dir").unwrap();
-        fs.write_file("/dir/a.js", b"f(a);\n").unwrap();
-        fs.symlink("/dir/a.js", "/link.js").unwrap();
-        fs.symlink("/dir", "/linked").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/dir").unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/dir/a.js", b"f(a);\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        run_fuse_future(symlink_fuse_path(&fs, b"/dir/a.js", b"/link.js", &Default::default())).unwrap();
+        run_fuse_future(symlink_fuse_path(&fs, b"/dir", b"/linked", &Default::default())).unwrap();
         let run = |paths: &[&str]| {
             let mut argv = args(&["-p", "f($X)", "-r", "g($X)", "-U", "--json=compact"]);
             argv.extend(args(paths));
-            try_run_structured_command("sg", &argv, "", "/", &BTreeMap::new(), &fs).unwrap()
+            try_run_structured_command("sg", &argv, "", "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default()).unwrap()
         };
         let r = run(&["link.js", "linked"]);
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (1, "[]\n", "")
         );
-        assert_eq!(fs.read_file("/dir/a.js").unwrap(), b"f(a);\n");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/dir/a.js").unwrap(), b"f(a);\n");
         let r = run(&["dir", "missing.js"]);
         assert_eq!(r.exit_code, 2);
         assert_eq!(
@@ -56146,14 +56178,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "sg: ENOENT: no such file or directory, lstat '/missing.js'\n"
         );
         assert!(r.stdout.starts_with("[{") && r.stdout.ends_with("}"));
-        assert_eq!(fs.read_file("/dir/a.js").unwrap(), b"g(a);\n");
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/dir/a.js").unwrap(), b"g(a);\n");
     }
 
     #[test]
     fn ast_grep_rejects_partial_patterns_before_updating_the_file() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let source = b"f(a); f(b); a;\n";
-        fs.write_file("/code.js", source).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/code.js", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         for pattern in ["$X ===", "f($X +)", "$X !@", "f($X foo)", "$X ? x :"] {
             let result = try_run_structured_command(
                 "sg",
@@ -56161,7 +56193,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 2, "{pattern}");
@@ -56169,17 +56201,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 result.stderr,
                 format!("sg: Invalid javascript pattern: {pattern}\n")
             );
-            assert_eq!(fs.read_file("/code.js").unwrap(), source);
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/code.js").unwrap(), source);
         }
     }
 
     #[test]
     fn ast_grep_rewrites_only_equal_capture_operands() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         for op in ["===", "!==", "==", "!="] {
             let source =
                 format!("a {op} a; a {op} b; obj.x {op} obj.x; (a + b * c) {op} (a + b * c);\n");
-            fs.write_file("/code.js", source.as_bytes()).unwrap();
+            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/code.js", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
             let pattern = format!("$X {op} $X");
             let result = try_run_structured_command(
                 "sg",
@@ -56187,12 +56219,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs,
+                &fs, &crate::ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                fs.read_file("/code.js").unwrap(),
+                crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/code.js").unwrap(),
                 format!("same(a); a {op} b; same(obj.x); same((a + b * c));\n").as_bytes()
             );
         }
@@ -56200,11 +56232,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn unit_ast_grep_ssconvert_pandoc_mdq_html_to_markdown_unrtf_and_mmdc() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
-        vfs.write_file("/work/code.ts", b"check(x + 1, x + 1); check(x, y);\n")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/code.ts", b"check(x + 1, x + 1); check(x, y);\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let sg = try_run_structured_command(
             "ast-grep",
@@ -56212,13 +56244,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sg.exit_code, 0);
         assert!(sg.stdout.contains("check(x + 1, x + 1)"));
 
-        vfs.write_file("/work/sheet.csv", b"item,q1,q2,sum\napi,10,20,=B2+C2\n")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/sheet.csv", b"item,q1,q2,sum\napi,10,20,=B2+C2\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let ssc1 = try_run_structured_command(
             "ssconvert",
@@ -56226,7 +56258,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ssc1.exit_code, 0);
@@ -56236,11 +56268,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ssc2.exit_code, 0);
-        let out_csv = String::from_utf8(vfs.read_file("/work/out.csv").unwrap()).unwrap();
+        let out_csv = String::from_utf8(crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/out.csv").unwrap()).unwrap();
         assert!(out_csv.contains("api,10,20,30"));
 
         let pd = try_run_structured_command(
@@ -56249,7 +56281,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "# Title\n\nHello **bold** world.\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pd.exit_code, 0);
@@ -56261,15 +56293,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "<h1>Doc</h1><p>Use <strong>Rust</strong>.</p>",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(h2m.exit_code, 0);
         assert!(h2m.stdout.contains("**Rust**"));
 
-        vfs.write_file(
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(),
             "/work/guide.md",
-            b"# Guide\n\n## Steps\n\n- Step One\n- Step Two\n",
+            b"# Guide\n\n## Steps\n\n- Step One\n- Step Two\n", crate::vfs::fuse::FuseCreateFlag::Write,
         )
         .unwrap();
         let mdq_res = try_run_structured_command(
@@ -56278,7 +56310,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mdq_res.exit_code, 0);
@@ -56290,13 +56322,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r"{\rtf1\ansi Hello {\b World}\par}",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(urtf.exit_code, 0);
         assert_eq!(urtf.stdout.trim(), "Hello World");
 
-        vfs.write_file("/work/d.mmd", b"flowchart LR\n  A --> B\n")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/d.mmd", b"flowchart LR\n  A --> B\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let mmdc_res = try_run_structured_command(
             "mmdc",
@@ -56311,23 +56343,23 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mmdc_res.exit_code, 0);
-        let svg_str = String::from_utf8(vfs.read_file("/work/d.svg").unwrap()).unwrap();
+        let svg_str = String::from_utf8(crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/d.svg").unwrap()).unwrap();
         assert!(svg_str.contains("id=\"test-svg\""));
     }
 
     #[test]
     fn test_xan_diagnostics_and_count_execution_options_unit() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/data.csv", b"a,b\n1,2\n3,4\n")
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/data.csv", b"a,b\n1,2\n3,4\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         let env = BTreeMap::new();
 
-        let empty = try_run_structured_command("xan", &[], "", "/work", &env, &vfs).unwrap();
+        let empty = try_run_structured_command("xan", &[], "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(empty.exit_code, 1);
         assert_eq!(
             empty.stderr,
@@ -56335,7 +56367,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let unknown =
-            try_run_structured_command("xan", &args(&["bogus"]), "", "/work", &env, &vfs).unwrap();
+            try_run_structured_command("xan", &args(&["bogus"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(unknown.exit_code, 1);
         assert_eq!(
             unknown.stderr,
@@ -56348,7 +56380,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(hdr_no.exit_code, 1);
@@ -56360,7 +56392,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(par_ok.exit_code, 0);
@@ -56373,7 +56405,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "a,b\n1,2\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(par_stdin.exit_code, 1);
@@ -56388,7 +56420,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(par_align.exit_code, 1);
@@ -56403,7 +56435,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(zero_threads.exit_code, 1);
@@ -56415,11 +56447,11 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn unit_xmllint_multiple_inputs_are_separate_documents() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/a.xml", b"<root><item>A</item></root>")
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
-        vfs.write_file("/work/b.xml", b"<root><item>B</item></root>")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
         for (options, expected) in [
             (args(&["--noout", "a.xml", "b.xml"]), ""),
@@ -56451,7 +56483,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     file: None,
                 },
                 "/work",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{options:?}: {}", result.stderr);
             assert_eq!(result.stdout, expected, "{options:?}");
@@ -56461,13 +56493,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn unit_xmllint_multiple_inputs_continue_after_errors() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/directory").unwrap();
-        vfs.write_file("/work/a.xml", b"<root><item>A</item></root>")
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work/directory").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
-        vfs.write_file("/work/b.xml", b"<root><item>B</item></root>")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
-        vfs.write_file("/work/bad.xml", b"<root>").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/bad.xml", b"<root>", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         for bad in ["bad.xml", "missing.xml", "directory"] {
             let result = cmd_xmllint(
                 &args(&["--xpath", "//item/text()", "a.xml", bad, "b.xml"]),
@@ -56476,7 +56508,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     file: None,
                 },
                 "/work",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 1, "{bad}");
             assert_eq!(result.stdout, "A\nB\n", "{bad}");
@@ -56489,7 +56521,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 file: None,
             },
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert!(result.stdout.is_empty());
@@ -56498,13 +56530,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn unit_xmllint_multiple_inputs_replace_output_per_document() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/a.xml", b"<root><item>A</item></root>")
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
-        vfs.write_file("/work/b.xml", b"<root><item>B</item></root>")
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
-        vfs.write_file("/work/bad.xml", b"<root>").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/bad.xml", b"<root>", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         for output_flag in ["-o", "--output"] {
             let result = cmd_xmllint(
                 &args(&["--c14n", output_flag, "out.xml", "a.xml", "b.xml"]),
@@ -56513,12 +56545,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     file: None,
                 },
                 "/work",
-                &vfs,
+                &vfs, &crate::ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert!(result.stdout.is_empty());
             assert_eq!(
-                vfs.read_file("/work/out.xml").unwrap(),
+                crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/out.xml").unwrap(),
                 b"<root><item>B</item></root>"
             );
         }
@@ -56529,46 +56561,46 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 file: None,
             },
             "/work",
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            vfs.read_file("/work/out.xml").unwrap(),
+            crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/out.xml").unwrap(),
             b"<root><item>A</item></root>"
         );
     }
 
     #[test]
     fn test_structured_jq_xq_yq_xmllint_htmlq_mdq_diagnostics() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/sub").unwrap();
+        let vfs = MemoryVfs::new().fuse();
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work/sub").unwrap();
         let env = BTreeMap::new();
 
         let jq_bad =
-            try_run_structured_command("jq", &args(&["--bogus"]), "", "/work", &env, &vfs).unwrap();
+            try_run_structured_command("jq", &args(&["--bogus"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(jq_bad.exit_code, 2);
         assert_eq!(jq_bad.stderr, "jq: unsupported option --bogus\n");
 
         let jq_e_empty =
-            try_run_structured_command("jq", &args(&["-e", "empty"]), "{}", "/work", &env, &vfs)
+            try_run_structured_command("jq", &args(&["-e", "empty"]), "{}", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(jq_e_empty.exit_code, 4);
 
         let xq_ver =
-            try_run_structured_command("xq", &args(&["--version"]), "", "/work", &env, &vfs)
+            try_run_structured_command("xq", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(xq_ver.exit_code, 0);
         assert_eq!(xq_ver.stdout, "jq-1.7.1\n");
 
         let xq_bad_xml =
-            try_run_structured_command("xq", &args(&["."]), "<a></b>", "/work", &env, &vfs)
+            try_run_structured_command("xq", &args(&["."]), "<a></b>", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(xq_bad_xml.exit_code, 1);
         assert!(xq_bad_xml.stderr.starts_with("jq: Invalid XML:"));
 
         let yq_bad =
-            try_run_structured_command("yq", &args(&["--bogus"]), "", "/work", &env, &vfs).unwrap();
+            try_run_structured_command("yq", &args(&["--bogus"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(yq_bad.exit_code, 1);
         assert!(yq_bad.stderr.contains("Error: unknown flag: --bogus"));
 
@@ -56578,7 +56610,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "<r/>",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xml_empty_xp.exit_code, 10);
@@ -56588,7 +56620,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let htmlq_ver =
-            try_run_structured_command("htmlq", &args(&["--version"]), "", "/work", &env, &vfs)
+            try_run_structured_command("htmlq", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(htmlq_ver.exit_code, 0);
         assert_eq!(
@@ -56597,19 +56629,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let htmlq_bad =
-            try_run_structured_command("htmlq", &args(&["--bogus"]), "<p/>", "/work", &env, &vfs)
+            try_run_structured_command("htmlq", &args(&["--bogus"]), "<p/>", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(htmlq_bad.exit_code, 2);
         assert_eq!(htmlq_bad.stderr, "htmlq: E_ARGUMENT\n");
 
         let htmlq_sel =
-            try_run_structured_command("htmlq", &args(&["["]), "<p/>", "/work", &env, &vfs)
+            try_run_structured_command("htmlq", &args(&["["]), "<p/>", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(htmlq_sel.exit_code, 1);
         assert_eq!(htmlq_sel.stderr, "htmlq: E_SELECTOR\n");
 
         let mdq_ver =
-            try_run_structured_command("mdq", &args(&["--version"]), "", "/work", &env, &vfs)
+            try_run_structured_command("mdq", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(mdq_ver.exit_code, 0);
         assert_eq!(mdq_ver.stdout, "mdq 0.10.0\n");
@@ -56620,7 +56652,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "# hi\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mdq_bad.exit_code, 2);
@@ -56631,7 +56663,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let mdq_dir =
-            try_run_structured_command("mdq", &args(&["#", "/work/sub"]), "", "/work", &env, &vfs)
+            try_run_structured_command("mdq", &args(&["#", "/work/sub"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(mdq_dir.exit_code, 1);
         assert_eq!(
@@ -56642,10 +56674,10 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn test_structured_html2md_unrtf_mmdc_ssconvert_pandoc_astgrep_csvkit_diagnostics() {
-        let vfs = MemoryVfs::new();
+        let vfs = MemoryVfs::new().fuse();
         let env = BTreeMap::new();
-        vfs.mkdir_all("/work/sub").unwrap();
-        vfs.write_file("/work/a.csv", b"id,name\n1,Ada\n2,Grace\n")
+        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work/sub").unwrap();
+        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.csv", b"id,name\n1,Ada\n2,Grace\n", crate::vfs::fuse::FuseCreateFlag::Write)
             .unwrap();
 
         let h2m_missing = try_run_structured_command(
@@ -56654,7 +56686,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(h2m_missing.exit_code, 1);
@@ -56664,7 +56696,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let unrtf_missing =
-            try_run_structured_command("unrtf", &args(&["missing"]), "", "/work", &env, &vfs)
+            try_run_structured_command("unrtf", &args(&["missing"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(unrtf_missing.exit_code, 1);
         assert_eq!(
@@ -56678,7 +56710,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "graph TD; A-->B;",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mmdc_width.exit_code, 2);
@@ -56693,14 +56725,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ss_libver.exit_code, 0);
         assert!(ss_libver.stdout.contains("gnumeric version '1.12.61'"));
 
         let ss_single =
-            try_run_structured_command("ssconvert", &args(&["in.csv"]), "", "/work", &env, &vfs)
+            try_run_structured_command("ssconvert", &args(&["in.csv"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(ss_single.exit_code, 1);
         assert!(
@@ -56715,7 +56747,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pandoc_alias.exit_code, 9);
@@ -56727,20 +56759,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "x = 1\n",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sg_json.exit_code, 2);
         assert_eq!(sg_json.stderr, "ast-grep: invalid JSON format\n");
 
         let csv_ver =
-            try_run_structured_command("csvcut", &args(&["--version"]), "", "/work", &env, &vfs)
+            try_run_structured_command("csvcut", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(csv_ver.exit_code, 0);
         assert_eq!(csv_ver.stdout, "csvcut 2.2.0\n");
 
         let csv_grep_col =
-            try_run_structured_command("csvgrep", &args(&["/work/a.csv"]), "", "/work", &env, &vfs)
+            try_run_structured_command("csvgrep", &args(&["/work/a.csv"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(csv_grep_col.exit_code, 2);
         assert!(
@@ -56755,7 +56787,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs, &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(csv_grep_req.exit_code, 2);
@@ -56766,7 +56798,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let csv_join_single =
-            try_run_structured_command("csvjoin", &args(&["/work/a.csv"]), "", "/work", &env, &vfs)
+            try_run_structured_command("csvjoin", &args(&["/work/a.csv"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
                 .unwrap();
         assert_eq!(csv_join_single.exit_code, 0);
         assert_eq!(csv_join_single.stdout, "id,name\n1,Ada\n2,Grace\n");

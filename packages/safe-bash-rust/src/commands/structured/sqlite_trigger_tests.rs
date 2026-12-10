@@ -3,7 +3,7 @@ use crate::vfs::MemoryVfs;
 
 #[test]
 fn sqlite_drop_trigger_preserves_names_and_removes_persisted_schema_entry() {
-    let fs = MemoryVfs::new();
+    let fs = MemoryVfs::new().fuse();
     for (sql, expected) in [
         (
             "CREATE TABLE t(v);CREATE TABLE audit(v);CREATE TRIGGER au AFTER INSERT ON t BEGIN INSERT INTO audit VALUES(NEW.v);END;CREATE TRIGGER keep AFTER INSERT ON t BEGIN INSERT INTO audit VALUES(99);END;",
@@ -12,9 +12,9 @@ fn sqlite_drop_trigger_preserves_names_and_removes_persisted_schema_entry() {
         ("DROP TRIGGER au;", vec!["keep"]),
         ("DROP TRIGGER keep;", vec![]),
     ] {
-        let result = cmd_sqlite3(&["/db".into(), sql.into()], "", "/", &fs);
+        let result = cmd_sqlite3(&["/db".into(), sql.into()], "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/db").unwrap();
+        let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/db").unwrap();
         let rows = sqlite_parse_table_btree_rows(
             &bytes,
             sqlite_read_u16_be(&bytes, 16),

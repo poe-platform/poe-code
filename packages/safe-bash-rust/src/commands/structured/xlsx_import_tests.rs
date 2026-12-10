@@ -2,34 +2,34 @@ use super::*;
 
 #[test]
 fn in2csv_xlsx_skipping_at_eof_retains_headers() {
-    let fs = crate::MemoryVfs::new();
-    fs.write_file("/input.xlsx", include_bytes!("../../../tests/fixtures/skip-rows.xlsx")).unwrap();
+    let fs = crate::MemoryVfs::new().fuse();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.xlsx", include_bytes!("../../../tests/fixtures/skip-rows.xlsx"), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     for skip in ["3", "999"] {
         for no_header in [false, true] {
             let mut args = vec!["--skip-lines", skip];
             if no_header { args.push("--no-header-row"); }
             args.push("/input.xlsx");
             let args = args.into_iter().map(String::from).collect::<Vec<_>>();
-            let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
             assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "a,b\n", ""));
         }
     }
     let args = ["--sheet", "Empty", "/input.xlsx"].map(String::from);
-    let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
     assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "\n", ""));
 }
 
 #[test]
 fn in2csv_infers_boolean_columns_without_changing_mixed_text() {
-    let fs = crate::MemoryVfs::new();
-    fs.write_file("/input.xlsx", include_bytes!("../../../tests/fixtures/boolean-inference.xlsx")).unwrap();
+    let fs = crate::MemoryVfs::new().fuse();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.xlsx", include_bytes!("../../../tests/fixtures/boolean-inference.xlsx"), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     for (options, rows) in [
         (vec![], "True,true,True,true,True,True,True\nFalse,ordinary,,MISSING,,False,\nTrue,false,False,false,False,True,False\nFalse,TRUE,,true,True,False,True\n"),
         (vec!["--blanks"], "True,true,true,true,True,True,true\nFalse,ordinary,null,MISSING,,False,\nTrue,false,false,false,False,True,false\nFalse,TRUE,NA,true,True,False,true\n"),
         (vec!["--no-inference"], "True,true,true,true,true, TRUE ,true\nFalse,ordinary,,MISSING,,false,\nTrue,false,false,false,false,yes,false\nFalse,TRUE,,true,true,no,true\n"),
     ] {
         let args = options.into_iter().chain(["/input.xlsx"]).map(String::from).collect::<Vec<_>>();
-        let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_structured_command("in2csv", &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
         assert_eq!(result.stdout, format!("Boolean,Mixed,Nullable,CustomNull,Blank,Case,EmptyText\n{rows}"));
     }
@@ -74,14 +74,14 @@ fn xlsx_xml_part_failures_preserve_exports() {
         let mut entries = read_office_archive(source);
         entries.insert(part.to_string(), b"<broken>".to_vec());
         let bytes = write_zip_stored(&entries.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect::<Vec<_>>());
-        let fs = crate::MemoryVfs::new();
-        fs.write_file("/input.xlsx", &bytes).unwrap();
-        fs.write_file("/output", b"saved export").unwrap();
+        let fs = crate::MemoryVfs::new().fuse();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.xlsx", &bytes, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/output", b"saved export", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
         for (command, args) in [("ssconvert", vec!["/input.xlsx", "/output"]), ("pandoc", vec!["-f", "xlsx", "-t", "json", "/input.xlsx", "-o", "/output"]), ("in2csv", vec!["/input.xlsx"])] {
             let args = args.into_iter().map(String::from).collect::<Vec<_>>();
-            let result = try_run_structured_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_structured_command(command, &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
             assert_ne!(result.exit_code, 0, "{command} accepted malformed {part}");
-            assert_eq!(fs.read_file("/output").unwrap(), b"saved export");
+            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/output").unwrap(), b"saved export");
             assert!(result.stdout.is_empty());
         }
     }
@@ -89,19 +89,19 @@ fn xlsx_xml_part_failures_preserve_exports() {
 
 #[test]
 fn xlsx_selection_uses_active_view_names_and_checks_every_name_before_publication() {
-    let fs = crate::MemoryVfs::new();
-    fs.write_file("/input.xlsx", include_bytes!("../../../tests/fixtures/selected-sheets.xlsx")).unwrap();
+    let fs = crate::MemoryVfs::new().fuse();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.xlsx", include_bytes!("../../../tests/fixtures/selected-sheets.xlsx"), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     for (options, expected) in [(vec![], "Step,Due\nShip,Friday\n"), (vec!["-O", "sheet=STRASSE"], "Unicode\n"), (vec!["-O", "sheet=plan"], "Item,Owner\nPrototype,Ada\n")] {
         let args = options.into_iter().chain(["/input.xlsx", "/output.csv"]).map(String::from).collect::<Vec<_>>();
-        let result = try_run_structured_command("ssconvert", &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_structured_command("ssconvert", &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        assert_eq!(fs.read_file("/output.csv").unwrap(), expected.as_bytes());
+        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/output.csv").unwrap(), expected.as_bytes());
     }
-    fs.write_file("/out-0.csv", b"saved export").unwrap();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/out-0.csv", b"saved export", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     let args = ["-S", "-O", "sheet=Plan sheet=Missing", "/input.xlsx", "/out-%n.csv"].map(String::from);
-    let result = try_run_structured_command("ssconvert", &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_structured_command("ssconvert", &args, "", "/", &Default::default(), &fs, &crate::ExecutionBudget::default()).unwrap();
     assert_eq!(result.exit_code, 1);
-    assert_eq!(fs.read_file("/out-0.csv").unwrap(), b"saved export");
+    assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out-0.csv").unwrap(), b"saved export");
 }
 
 #[test]
@@ -116,10 +116,10 @@ fn xlsx_boolean_formatting_applies_only_to_boolean_cells() {
 fn xlsx_selection_reuses_sheet_storage_for_repeated_exports() {
     let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
     shell.set_limits(crate::budget::ShellLimits { max_input_bytes: 700, ..Default::default() });
-    fs.write_file("/input.csv", b"Label\nValue\n").unwrap();
-    fs.write_file("/output.txt", b"saved export").unwrap();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.csv", b"Label\nValue\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/output.txt", b"saved export", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
     let options = "sheet=input.csv ".repeat(8);
     let result = shell.exec(&format!("ssconvert -O '{options}' /input.csv /output.txt")).unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/output.txt").unwrap(), b"Label\nValue\n".repeat(8));
+    assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/output.txt").unwrap(), b"Label\nValue\n".repeat(8));
 }

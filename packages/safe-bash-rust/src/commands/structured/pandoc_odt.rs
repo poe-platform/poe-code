@@ -2,13 +2,14 @@ use super::{
     PandocBlock, PandocInline, render_pandoc_markdown, write_zip_stored, xml_escape_attr_or_text,
 };
 
-use crate::vfs::SafeBashFs;
+use crate::vfs::fuse::FuseFileSystem;
 use std::collections::BTreeMap;
 use terminal_png_rust::office_image::RasterHeader;
 
 struct Writer<'a> {
     cwd: &'a str,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a crate::ExecutionBudget,
     images: BTreeMap<String, (String, Vec<u8>, RasterHeader)>,
     image_bytes: usize,
 }
@@ -66,15 +67,15 @@ impl Writer<'_> {
             PandocInline::Span(_, children) => out.push_str(&self.inlines(children)?),
             PandocInline::Image(_, _, source, _) => {
                 if !self.images.contains_key(source) {
-                    if self.images.len() >= self.fs.shell_limits().max_parse_units {
+                    if self.images.len() >= self.budget.limits.max_parse_units {
                         return Err("E_LIMIT: Document resource limit exceeded".into());
                     }
                     let mut resources = super::pandoc_binary_json::read_resources(
-                        [source.clone()].into(), self.cwd, self.fs,
+                        [source.clone()].into(), self.cwd, self.fs, self.budget,
                     )?;
                     let bytes = resources.remove(source).unwrap();
                     self.image_bytes = self.image_bytes.saturating_add(bytes.len());
-                    if self.image_bytes > self.fs.shell_limits().max_memory_bytes {
+                    if self.image_bytes > self.budget.limits.max_memory_bytes {
                         return Err("E_LIMIT: Document resource byte limit exceeded".into());
                     }
                     let header = mcp_protocol_rust::cooperate::block_on(
@@ -173,11 +174,12 @@ impl Writer<'_> {
 pub(super) fn write(
     nodes: &[PandocBlock],
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     let mut writer = Writer {
         cwd,
         fs,
+        budget,
         images: BTreeMap::new(),
         image_bytes: 0,
     };
@@ -234,7 +236,7 @@ pub(super) fn write(
         entries.push((path.as_str(), bytes));
     }
     let bytes = write_zip_stored(&entries);
-    if bytes.len() > fs.shell_limits().max_memory_bytes {
+    if bytes.len() > budget.limits.max_memory_bytes {
         return Err("E_LIMIT: Document output byte limit exceeded".into());
     }
     Ok(bytes)

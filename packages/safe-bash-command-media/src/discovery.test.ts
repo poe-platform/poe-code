@@ -25,7 +25,7 @@ it.each(['list', 'script'])('streams large %s discovery on the exact caller file
     if (offset === 128n * 65536n) return bytes(kind === 'script' ? 'large.png -write out.png' : 'large.png');
     return new Uint8Array();
   });
-  const open = vi.spyOn(fs, 'open');
+  const openSnapshot = vi.spyOn(fs, 'openSnapshot');
   const release = vi.spyOn(fs, 'release');
   const execute = vi.fn(async (request) => {
     // A slow remote consumer still receives the original authority/descriptors.
@@ -45,7 +45,7 @@ it.each(['list', 'script'])('streams large %s discovery on the exact caller file
   };
   expect(await createMediaCommand({ engine: { execute } }, 'magick').execute(context)).toEqual({ exitCode: 0 });
   expect(execute).toHaveBeenCalledOnce();
-  expect(open).toHaveBeenCalledOnce();
+  expect(openSnapshot).toHaveBeenCalledOnce();
   expect(read).toHaveBeenCalled();
   expect(maximum).toBe(65536);
   expect(release).toHaveBeenCalledOnce();
@@ -86,7 +86,7 @@ it('does not read a large media payload during discovery', async () => {
     return attr.type === 'file' ? { ...attr, size: 2n ** 40n } : attr;
   });
   const read = vi.spyOn(fs, 'read');
-  const open = vi.spyOn(fs, 'open');
+  const openSnapshot = vi.spyOn(fs, 'openSnapshot');
   const context: CommandContext = { command: 'magick', args: ['large.png', 'out.png'], cwd: '/', env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} } };
   await createMediaCommand({ engine: { async execute(request) {
@@ -95,5 +95,5 @@ it('does not read a large media payload during discovery', async () => {
     return { exitCode: 0 };
   } } }, 'magick').execute(context);
   expect(read).not.toHaveBeenCalled();
-  expect(open).not.toHaveBeenCalled();
+  expect(openSnapshot).not.toHaveBeenCalled();
 });

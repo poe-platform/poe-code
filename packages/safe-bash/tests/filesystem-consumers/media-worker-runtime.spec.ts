@@ -2,8 +2,8 @@ import { statFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/cor
 import { expect, it, vi } from 'vitest';
 
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { createCanonicalWorkerRuntime, runtime as deploymentRuntime } from '../deploy/runtime.js';
-import { createWorkerShell } from '../deploy/composition.js';
+import { createCanonicalWorkerRuntime, runtime as deploymentRuntime } from "../../../safe-bash-media-engine/deploy/runtime.js";
+import { createWorkerShell } from "../../../safe-bash-media-engine/deploy/composition.js";
 
 it('refuses deployment execution without a qualified canonical backend', async () => {
   const persistNative = vi.fn();
@@ -24,7 +24,7 @@ it('binds native invocations to the explicitly acquired caller filesystem', asyn
   await writeFuseFile(fs, '/marker', new Uint8Array([42]));
   const bytes = new Uint8Array([0, 128, 255]);
   const close = vi.fn(async () => {});
-  const acquire = vi.fn(async () => ({ fs: fs, close, async bind(request: import('./engine.js').MediaEngineRequest) {
+  const acquire = vi.fn(async () => ({ fs: fs, close, async bind(request: import("safe-bash-media-engine").MediaEngineRequest) {
     expect(await statFusePath(request.fs, '/marker')).toEqual(await statFusePath(fs, '/marker'));
     return { invocation: {
       sessionId: 'caller', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant',

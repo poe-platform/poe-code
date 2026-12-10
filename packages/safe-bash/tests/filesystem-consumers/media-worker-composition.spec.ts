@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createWorkerShell } from '../deploy/composition.js';
+import { createWorkerShell } from "../../../safe-bash-media-engine/deploy/composition.js";
 
 import { createMemoryFuseFileSystem, readFuseFile } from '@poe-code/safe-fs/core';
 it('requires an explicit canonical filesystem', () => {

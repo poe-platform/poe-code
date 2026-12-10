@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
 
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { createMediaWorker, type CommandRecord, type WorkerOptions } from '../deploy/entrypoint.js';
+import { createMediaWorker, type CommandRecord, type WorkerOptions } from "../../../safe-bash-media-engine/deploy/entrypoint.js";
 function fixture() {
   const records = new Map<string, CommandRecord>();
   const acquire = vi.fn(async () => ({ fetch: async () => new Response() }));
-  const runtime = vi.fn(async (_input: Parameters<WorkerOptions['runtime']>[0]) => ({ fs: createMemoryFuseFileSystem(), close: async () => {}, engine: { async execute(request: import('./engine.js').MediaEngineRequest) {
+  const runtime = vi.fn(async (_input: Parameters<WorkerOptions['runtime']>[0]) => ({ fs: createMemoryFuseFileSystem(), close: async () => {}, engine: { async execute(request: import("safe-bash-media-engine").MediaEngineRequest) {
     for await (const bytes of request.stdin) await request.stdout.write(bytes);
     return { exitCode: 0 };
   } } }));
@@ -369,7 +369,7 @@ it('fails closed on authorization service failure before acquiring a container',
 it('retires disconnected command authentication even when the service ignores its signal', async () => {
   const f = fixture();
   const entered = Promise.withResolvers<void>();
-  const authorization = Promise.withResolvers<import('../deploy/entrypoint.js').Principal | null>();
+  const authorization = Promise.withResolvers<import("../../../safe-bash-media-engine/deploy/entrypoint.js").Principal | null>();
   const worker = createMediaWorker({
     authenticate: async () => { entered.resolve(); return authorization.promise; },
     driver: { acquire: f.acquire, destroy: async () => {} }, runtime: f.runtime,

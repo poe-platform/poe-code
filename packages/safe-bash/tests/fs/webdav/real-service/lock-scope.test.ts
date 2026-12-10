@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/errors.js";
-import { WebDavFileSystem } from "../../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../../src/fs/webdav/index.js";
 
 const captured = JSON.parse(await readFile(new URL("./evidence/apache-final/raw.json", import.meta.url), "utf8")) as {
   events: { method: string; status: number; body: string; headers: Record<string, string> }[];
 };
+const encode = (value: string) => new TextEncoder().encode(value);
 const grant = captured.events.find(event => event.method === "LOCK" && event.status === 200)!;
 type Mutation = (body: string) => string;
 const mixedAfter: Mutation = body => body.replace(/<(\w+:)?exclusive\s*\/>/, (match, prefix) => `${match}<${prefix ?? ""}shared/>`);
@@ -15,7 +16,7 @@ const duplicate = (name: string): Mutation => body => body.replace(new RegExp(`(
 function fixture(mutate: Mutation) {
   const methods: string[] = [];
   const files = new Map([["/source", "SOURCE"], ["/target", "OLD"]]);
-  const filesystem = new WebDavFileSystem({ baseUrl: "https://scope.example/dav/", fetch: async (url, init) => {
+  const filesystem = createWebDavFuseFileSystem({ baseUrl: "https://scope.example/dav/", fetch: async (url, init) => {
     const path = new URL(url).pathname.slice(4);
     const method = init.method!;
     methods.push(method);
@@ -34,37 +35,36 @@ function fixture(mutate: Mutation) {
       assert.equal(path, "/target"); assert.equal(new Headers(init.headers).get("Lock-Token"), grant.headers["lock-token"]);
       return new Response(null, { status: 204 });
     }
-    assert.ok(method === "COPY" || method === "MOVE");
+    assert.equal(method, "MOVE");
     files.set("/target", files.get("/source")!);
-    if (method === "MOVE") files.delete("/source");
+    files.delete("/source");
     return new Response(null, { status: 204 });
   } });
   return { filesystem, methods, files };
 }
 const rejectCode = (code: string) => (error: unknown) => { assert.ok(error instanceof FsError); assert.equal(error.code, code); return true; };
-const invalid: [string, Mutation, "copyFile" | "rename", string][] = [
-  ["contradictory shared and exclusive scope", mixedAfter, "copyFile", "ENOTSUP"],
-  ["contradictory shared before exclusive scope", mixedBefore, "copyFile", "ENOTSUP"],
-  ["contradictory scope on MOVE", mixedAfter, "rename", "ENOTSUP"],
-  ["shared only", body => body.replace("<D:exclusive/>", "<D:shared/>"), "copyFile", "ENOTSUP"],
-  ["duplicate exclusive", duplicate("exclusive"), "copyFile", "EIO"],
-  ["duplicate active grants", duplicate("activelock"), "copyFile", "EIO"],
-  ["duplicate lockdiscovery", duplicate("lockdiscovery"), "copyFile", "EIO"],
-  ["duplicate scope", duplicate("lockscope"), "copyFile", "EIO"],
-  ["duplicate type", duplicate("locktype"), "copyFile", "EIO"],
-  ["duplicate write", duplicate("write"), "copyFile", "EIO"],
-  ["unknown type without recognized write", body => body.replace("<D:write/>", "<D:read/>"), "copyFile", "ENOTSUP"],
-  ["foreign write cannot replace recognized write", body => body.replace("<D:write/>", '<x:write xmlns:x="urn:extension"/>'), "copyFile", "ENOTSUP"],
-  ["duplicate depth", duplicate("depth"), "copyFile", "EIO"],
-  ["duplicate token", duplicate("locktoken"), "copyFile", "EIO"],
-  ["duplicate token href", duplicate("href"), "copyFile", "EIO"],
-  ["duplicate timeout", duplicate("timeout"), "copyFile", "EIO"],
+const invalid: [string, Mutation, string][] = [
+  ["contradictory shared and exclusive scope", mixedAfter, "ENOTSUP"],
+  ["contradictory shared before exclusive scope", mixedBefore, "ENOTSUP"],
+  ["shared only", body => body.replace("<D:exclusive/>", "<D:shared/>"), "ENOTSUP"],
+  ["duplicate exclusive", duplicate("exclusive"), "EIO"],
+  ["duplicate active grants", duplicate("activelock"), "EIO"],
+  ["duplicate lockdiscovery", duplicate("lockdiscovery"), "EIO"],
+  ["duplicate scope", duplicate("lockscope"), "EIO"],
+  ["duplicate type", duplicate("locktype"), "EIO"],
+  ["duplicate write", duplicate("write"), "EIO"],
+  ["unknown type without recognized write", body => body.replace("<D:write/>", "<D:read/>"), "ENOTSUP"],
+  ["foreign write cannot replace recognized write", body => body.replace("<D:write/>", '<x:write xmlns:x="urn:extension"/>'), "ENOTSUP"],
+  ["duplicate depth", duplicate("depth"), "EIO"],
+  ["duplicate token", duplicate("locktoken"), "EIO"],
+  ["duplicate token href", duplicate("href"), "EIO"],
+  ["duplicate timeout", duplicate("timeout"), "EIO"],
 ];
-for (const [name, mutate, operation, code] of invalid) {
+for (const [name, mutate, code] of invalid) {
   test(`real-grant reduction rejects ${name} and unlocks before publication`, async () => {
     assert.notEqual(mutate(grant.body), grant.body);
     const { filesystem, files, methods } = fixture(mutate);
-    await assert.rejects(filesystem[operation]("/source", "/target"), rejectCode(code));
+    await assert.rejects(filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target")), rejectCode(code));
     assert.deepEqual([...files], [["/source", "SOURCE"], ["/target", "OLD"]]);
     assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
   });
@@ -77,11 +77,11 @@ const valid: [string, Mutation][] = [
   ["unknown extension containing a shared descendant", body => body.replace("<D:exclusive/>", '<x:extension xmlns:x="urn:extension"><D:shared/></x:extension><D:exclusive/>')],
   ["foreign write alongside recognized write", body => body.replace("<D:write/>", '<D:write/><x:write xmlns:x="urn:extension"/>')],
 ];
-for (const [name, mutate] of valid) for (const operation of ["copyFile", "rename"] as const) {
-  test(`valid ${operation} tolerates ${name}`, async () => {
+for (const [name, mutate] of valid) {
+  test(`valid rename tolerates ${name}`, async () => {
     const { filesystem, files, methods } = fixture(mutate);
-    await filesystem[operation]("/source", "/target");
-    assert.equal(files.get("/target"), "SOURCE"); assert.equal(files.has("/source"), operation === "copyFile");
+    await filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target"));
+    assert.equal(files.get("/target"), "SOURCE"); assert.equal(files.has("/source"), false);
     assert.equal(methods.filter(method => method === "UNLOCK").length, 1);
   });
 }

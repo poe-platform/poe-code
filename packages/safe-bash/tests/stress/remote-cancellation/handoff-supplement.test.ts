@@ -1,8 +1,10 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { FsError } from "../../../src/contracts/errors.js";
-import { WebDavFileSystem, type WebDavFetch } from "../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem, type WebDavFetch } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "../../fs/webdav/mock.js";
 
 const baseUrl = "http://independent.invalid/dav/";
@@ -34,10 +36,17 @@ async function failure(pending: ReturnType<typeof observed>, code: "ECANCELED" |
   const result = await bounded(pending);
   assert.equal(result.kind, "error");
   if (result.kind !== "error") throw new Error("expected adapter rejection");
-  assert.ok(result.error instanceof FsError);
-  assert.equal(result.error.code, code);
   assert.equal(signal.aborted, true);
-  assert.equal(result.error.cause, signal.reason);
+  if (result.error === signal.reason) assert.equal(code, "ECANCELED");
+  else {
+    assert.ok(result.error instanceof FsError);
+    assert.equal(result.error.code, code);
+    const cause = result.error.cause;
+    if (cause instanceof FsError) {
+      assert.equal(cause.code, code);
+      assert.equal(cause.cause, signal.reason);
+    } else assert.equal(cause, signal.reason);
+  }
 }
 
 interface Operation {
@@ -64,8 +73,8 @@ class Lab {
     this.mock.files.set("/input", bytes("input unchanged"));
   }
 
-  adapter(intercept: WebDavFetch, timeoutMs = 5000): WebDavFileSystem {
-    return new WebDavFileSystem({ baseUrl, timeoutMs, fetch: (url, init) => {
+  adapter(intercept: WebDavFetch, timeoutMs = 5000): FuseFileSystem {
+    return createWebDavFuseFileSystem({ baseUrl, timeoutMs, requestStreamSupport: true, fetch: (url, init) => {
       assert.ok(init.signal instanceof AbortSignal);
       assert.equal(init.signal.aborted, false, "no operation starts with an aborted signal");
       assert.equal(init.redirect, "manual");
@@ -138,13 +147,13 @@ check("V01 caller abort settles ignored metadata and observes unguarded late rej
   const entered = deferred<AbortSignal>();
   const host = deferred<Response>();
   const fs = lab.adapter((_url, init) => { entered.resolve(init.signal!); return host.promise; });
-  const operation = observed(fs.stat("/input", { signal: lab.controller.signal }));
+  const operation = observed(statFusePath(fs, "/input", { signal: lab.controller.signal }));
   lab.cleanups.push(async () => { host.reject(new Error("late metadata host rejection")); await operation; });
   const signal = await bounded(entered.promise);
   lab.abort();
   await failure(operation, "ECANCELED", signal);
   lab.markSettled("ECANCELED");
-  await assert.rejects(fs.stat("/input", { signal: lab.controller.signal }), (error: unknown) => error instanceof FsError && error.code === "ECANCELED");
+  await assert.rejects(statFusePath(fs, "/input", { signal: lab.controller.signal }), error => error === lab.controller.signal.reason);
   host.reject(new Error("late metadata host rejection"));
   await turn();
   lab.events.push("unguarded-host-promise:late-rejection-observed-by-adapter");
@@ -166,7 +175,7 @@ check("V02 deadline settles ignored accepted PUT without rolling back published 
     accepted.resolve(init.signal!);
     return host.promise;
   }, 60);
-  const operation = observed(fs.writeFile("/published", bytes("accepted before deadline")));
+  const operation = observed(fs.publish!(fs.root, bytes("published"), (async function* () { yield bytes("accepted before deadline"); })(), { expected: null }));
   lab.cleanups.push(async () => {
     if (hostEntered) host.reject(new Error("late accepted PUT rejection"));
     else host.resolve(new Response(null));
@@ -180,7 +189,7 @@ check("V02 deadline settles ignored accepted PUT without rolling back published 
   host.reject(new Error("late accepted PUT rejection"));
   await turn();
   lab.events.push("published-bytes:retained:outward-timeout-is-not-rollback");
-  assert.deepEqual(lab.operations.map(operation => operation.method), ["PROPFIND", "PUT"]);
+  assert.deepEqual(lab.operations.map(operation => operation.method), ["PUT"]);
   lab.assertPolicy();
 });
 
@@ -201,7 +210,7 @@ check("V03 late GET cancels unlocked body without waiting for rejecting host cle
     entered.resolve(init.signal!);
     return host.promise;
   });
-  const stream = fs.readStream("/input", { signal: lab.controller.signal });
+  const stream = readFuseFileStream(fs, "/input", { signal: lab.controller.signal });
   const operation = observed(stream.next());
   const response = new Response(body);
   lab.cleanups.push(async () => {
@@ -225,7 +234,7 @@ check("V03 late GET cancels unlocked body without waiting for rejecting host cle
   await turn();
   lab.events.push("late-body:cancel=1:pull=0:unlocked:cleanup-rejection-observed");
   assert.deepEqual(lab.mock.files.get("/input"), bytes("input unchanged"));
-  assert.deepEqual(lab.operations.map(operation => operation.method), ["PROPFIND", "GET"]);
+  assert.deepEqual(lab.operations.map(operation => operation.method), ["PROPFIND", "PROPFIND", "GET"]);
   lab.assertPolicy();
 });
 
@@ -281,7 +290,7 @@ async function lateLock(lab: Lab, variant: LockVariant): Promise<void> {
     assert.equal(init.method, "PROPFIND", "no normal mutation or revalidation resumes after cancellation");
     return lab.mock.fetch(url, init);
   }, deadline ? 60 : 5000);
-  const operation = observed(fs.rename("/source", destination, { signal: lab.controller.signal }));
+  const operation = observed(fs.rename!(fs.root, bytes("source"), fs.root, bytes(destination.slice(1)), { signal: lab.controller.signal }));
   lab.cleanups.push(async () => {
     if (heldResponse) host.resolve(heldResponse);
     else host.reject(new Error("fixture teardown before LOCK"));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { WebDavFileSystem } from "../../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../../src/fs/webdav/index.js";
 
 interface Capture {
   method: string;
@@ -10,6 +10,7 @@ interface Capture {
   body: string;
 }
 const captured: { events: Capture[] } = JSON.parse(await readFile(new URL("./evidence/apache-final/raw.json", import.meta.url), "utf8"));
+const encode = (value: string) => new TextEncoder().encode(value);
 const grant = captured.events.find(event => event.method === "LOCK" && event.status === 200)!;
 const token = grant.headers["lock-token"]!;
 const baseUrl = "https://legacy.example/dav/";
@@ -18,7 +19,7 @@ type Change = (response: Response) => Response | Promise<Response>;
 function fixture(change: Change = response => response, status = 200) {
   const files = new Map([["/source", "SOURCE"], ["/target", "old"]]);
   const methods: string[] = [];
-  const filesystem = new WebDavFileSystem({ baseUrl, fetch: async (url, init) => {
+  const filesystem = createWebDavFuseFileSystem({ baseUrl, fetch: async (url, init) => {
     const path = new URL(url).pathname.slice(4);
     const method = init.method!;
     const headers = new Headers(init.headers);
@@ -37,23 +38,23 @@ function fixture(change: Change = response => response, status = 200) {
       assert.equal(path, "/target"); assert.equal(headers.get("lock-token"), token);
       return new Response(null, { status: 204 });
     }
-    assert.ok(method === "COPY" || method === "MOVE");
+    assert.equal(method, "MOVE");
     assert.equal(headers.get("if"), `<${baseUrl}target> (${token})`);
     assert.equal(headers.get("if-match"), '"source"'); assert.equal(headers.get("overwrite"), "T");
     files.set("/target", files.get("/source")!);
-    if (method === "MOVE") files.delete("/source");
+    files.delete("/source");
     return new Response(null, { status: 204 });
   } });
   return { filesystem, files, methods };
 }
 
-for (const operation of ["copyFile", "rename"] as const) {
+for (const operation of ["rename"] as const) {
   test(`default ${operation} accepts the captured RFC2518 Apache grant without lockroot`, async () => {
     assert.doesNotMatch(grant.body, /lockroot/);
     const { filesystem, files, methods } = fixture();
-    await filesystem[operation]("/source", "/target");
+    await filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target"));
     assert.equal(files.get("/target"), "SOURCE");
-    assert.equal(files.has("/source"), operation === "copyFile");
+    assert.equal(files.has("/source"), false);
     assert.equal(methods.filter(method => method === "UNLOCK").length, 1);
   });
 }
@@ -61,7 +62,7 @@ for (const operation of ["copyFile", "rename"] as const) {
 const root = (href: string) => grant.body.replace("</D:activelock>", `<D:lockroot><D:href>${href}</D:href></D:lockroot></D:activelock>`);
 test("an explicit matching modern lockroot remains accepted", async () => {
   const { filesystem, files } = fixture(() => new Response(root(`${baseUrl}target`), { headers: { "Lock-Token": token } }));
-  await filesystem.copyFile("/source", "/target"); assert.equal(files.get("/target"), "SOURCE");
+  await filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target")); assert.equal(files.get("/target"), "SOURCE");
 });
 
 const invalid: [string, string, Record<string, string>][] = [
@@ -83,16 +84,16 @@ const invalid: [string, string, Record<string, string>][] = [
 for (const [name, body, headers] of invalid) {
   test(`legacy compatibility rejects ${name} before effects`, async () => {
     const { filesystem, files, methods } = fixture(() => new Response(body, { headers }));
-    await assert.rejects(filesystem.copyFile("/source", "/target"));
+    await assert.rejects(filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target")));
     assert.deepEqual([...files], [["/source", "SOURCE"], ["/target", "old"]]);
-    assert.ok(!methods.includes("COPY") && !methods.includes("PUT"));
+    assert.ok(!methods.includes("MOVE") && !methods.includes("PUT"));
   });
 }
 
 for (const status of [201, 207, 302, 423]) {
   test(`legacy compatibility rejects HTTP ${status} without transfer`, async () => {
     const { filesystem, files, methods } = fixture(undefined, status);
-    await assert.rejects(filesystem.rename("/source", "/target"));
+    await assert.rejects(filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target")));
     assert.deepEqual([...files], [["/source", "SOURCE"], ["/target", "old"]]);
     assert.ok(!methods.includes("MOVE"));
   });
@@ -103,8 +104,8 @@ test("legacy compatibility rejects a transport-changed response URL", async () =
     Object.defineProperty(response, "url", { value: "https://other.example/dav/target" });
     return response;
   });
-  await assert.rejects(filesystem.copyFile("/source", "/target"), { code: "EACCES" });
-  assert.ok(!methods.includes("COPY"));
+  await assert.rejects(filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target")), { code: "EACCES" });
+  assert.ok(!methods.includes("MOVE"));
 });
 
 test("late cancelled legacy grant is unlocked without a transfer", async () => {
@@ -114,13 +115,13 @@ test("late cancelled legacy grant is unlocked without a transfer", async () => {
   const gate = new Promise<void>(resolve => { release = resolve; });
   const controller = new AbortController();
   const { filesystem, methods, files } = fixture(async response => { enter(); await gate; return response; });
-  const checking = assert.rejects(filesystem.copyFile("/source", "/target", { signal: controller.signal }), { code: "ECANCELED" });
+  const checking = assert.rejects(filesystem.rename!(filesystem.root, encode("source"), filesystem.root, encode("target"), { signal: controller.signal }), { code: "ECANCELED" });
   await entered;
   controller.abort();
   try { await checking; }
   finally { release(); }
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(methods.filter(method => method === "UNLOCK").length, 1);
-  assert.ok(!methods.includes("COPY"));
+  assert.ok(!methods.includes("MOVE"));
   assert.deepEqual([...files], [["/source", "SOURCE"], ["/target", "old"]]);
 });

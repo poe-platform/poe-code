@@ -19,13 +19,14 @@ npm install @poe-platform/safe-bash
 ```
 
 ```ts
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const fs = createMemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const encoder = new TextEncoder();
-await fs.mkdir("/work");
-await fs.writeFile("/work/names.txt", encoder.encode("Ada\nGrace\nAda\n"));
-await fs.writeFile("/work/run.sh", encoder.encode(`#!/bin/sh
+await mkdirFusePath(fs, "/work");
+await writeFuseFile(fs, "/work/names.txt", encoder.encode("Ada\nGrace\nAda\n"));
+await writeFuseFile(fs, "/work/run.sh", encoder.encode(`#!/bin/sh
 set -eu
 sort names.txt | uniq > names.sorted.txt
 printf 'Hello, %s!\\n' "$1"
@@ -33,7 +34,7 @@ cat names.sorted.txt
 `));
 
 // Shell accepts the shared inode FUSE interface.
-const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
 try {
   const result = await shell.exec("sh run.sh reader");
   if (result.exitCode !== 0) throw new Error(result.stderr);
@@ -107,7 +108,7 @@ from `@poe-platform/safe-bash/shell`, then compose plugins with `shell.use()`:
 import { Shell } from "@poe-platform/safe-bash/shell";
 import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";
 
-const shell = new Shell({ fs: fs.fuse! }).use(pdfinfoCommands());
+const shell = new Shell({ fs }).use(pdfinfoCommands());
 ```
 
 Python and LLM plugins have independent `commands/python` and `commands/llm`
@@ -368,8 +369,8 @@ and other unsupported options remain unavailable.
 | Format/combine | `nl`, `seq`, `rev`, `tac`, `expand`, `unexpand`, `fold`, `fmt`, `col`, `colrm`, `strings`, `paste`, `comm`, `join`, `column`, `split`, `pr`. `pr --date-format=FORMAT` customizes the UTC header date using the virtual `date` format directives. |
 | Structured text | `jq`, `html-to-markdown`, `xq`, `xmllint`, `mdq`. `mdq` extracts Markdown sections and elements, with Markdown, JSON and plain output; see the [query syntax and limits](../safe-bash-command-mdq/README.md). `xq` converts XML to JSON and applies jq filters. `xmllint` supports `--xpath`, `--noout` well-formedness checks, `--format`, `--noblanks`, `--output` / `-o`, `--recover`, `--encode`, and inclusive/exclusive canonicalization (`--c14n` / `--exc-c14n`) with comments; DTDs and schema validation are unsupported. [XML modes and limits](docs/XML_QUERY.md). `jq` supports ASCII escapes (`-a`), indentation (`--indent`, `--tab`), explicit color (`-C` / `-M`), NUL-delimited raw output (`--raw-output0`), and unbuffered writes. `jq -S` / `--sort-keys` sorts object keys recursively in JSON output; `--stream` / `--stream-errors` emit path events, and `--seq` handles JSON sequences within the same resource limits. `--rawfile NAME FILE` binds virtual-file text; `--slurpfile NAME FILE` binds its JSON values as an array. `--args` and `--jsonargs` expose string or JSON arguments through `$ARGS.positional`. `jq -L DIRECTORY` loads virtual `.jq` modules with zero-argument definitions; see [jq options and limits](src/commands/structured/README.md). |
 | Bytes/checksums | `base64`, `base32`, `basenc` (Base64url, hex, Base32hex, binary and Z85), `xxd`, `od`, `md5sum`, `sha1sum`, `sha256sum`, `cksum`. `od -a` prints ASCII character names, `-f` prints IEEE single-precision floats, and `-i` / `-l` print signed four/eight-byte integers. Explicit float types are `-tf4` and `-tf8`. `od --strings[=MIN]` / `-S[MIN]` prints NUL-terminated strings with at least MIN characters (default 3). |
-| Archives | Tar extraction to the filesystem requires atomic backend confinement; MemoryFileSystem supports it, while backends without it refuse extraction. `tar -xO` remains available. `gzip`, `gunzip`, `zcat`, `zgrep`, `zegrep`, `zfgrep`, `zdiff`, `zcmp`, `zless`, `zmore`, `tar`, `zip`, `unzip`. ZIP inspection supports `unzip -Z -1 ARCHIVE [FILES...]` for names only and `unzip -z ARCHIVE` for the archive comment, without extracting members. Other ZipInfo formats are unsupported. Tar supports gzip (`-z`), bzip2 (`-j`), xz (`-J`), suffix-selected creation (`-a`), and compression detection when reading. Creation accepts `--mtime=@SECONDS` or ISO/RFC dates, numeric `--owner`/`--group`, and octal `--mode`; `--atime-preserve[=replace]` restores source file and directory access times on timestamp-capable backends. Extraction accepts `--one-top-level[=DIR]` to contain members under DIR (default: the archive basename without its tar/compression suffix), `--touch`/`-m`, `--same-permissions`/`--preserve-permissions`/`-p`, `--no-same-permissions` (virtual 022 mask), `--no-same-owner`, and directory restoration policies. Special permission bits remain stripped; ownership restoration (`--same-owner`), name lookup, symbolic modes and no-atime reads (`--atime-preserve=system`) are unsupported. `--full-time` shows UTC timestamps in verbose listings; `--utc` also enables verbose listing. `--record-size=SIZE` / `-b N` sets output record padding, `-B` accepts full-record reads, and `--ignore-zeros` / `-i` reads past zero blocks and concatenated archives. `--seek` / `-n`, `--no-seek`, and `--force-local` accept local VFS archives with sequential reads. `--quoting-style=literal\|escape\|c` controls displayed names; `--totals` reports archive byte counts on stderr. Extraction supports `-k` / `--keep-old-files` (preserve conflicts and return status 2), `--skip-old-files` (preserve silently), and `--overwrite` (default safe replacement); the last policy wins. Existing directories are merged. Path, symlink and input-archive safety checks apply to every policy. |
-| ZIP archives | `zip`, `unzip`. File extraction requires atomic ancestry verification; MemoryFileSystem supports it, while unsupported backends refuse extraction. `unzip -n` preserves existing regular files without prompting; `-j` flattens paths and skips directory entries. Selection uses original archive names. Overwrite, traversal, symlink and backend capability checks still apply. |
+| Archives | Tar extraction to the filesystem requires atomic backend confinement; The memory FUSE backend supports it, while backends without it refuse extraction. `tar -xO` remains available. `gzip`, `gunzip`, `zcat`, `zgrep`, `zegrep`, `zfgrep`, `zdiff`, `zcmp`, `zless`, `zmore`, `tar`, `zip`, `unzip`. ZIP inspection supports `unzip -Z -1 ARCHIVE [FILES...]` for names only and `unzip -z ARCHIVE` for the archive comment, without extracting members. Other ZipInfo formats are unsupported. Tar supports gzip (`-z`), bzip2 (`-j`), xz (`-J`), suffix-selected creation (`-a`), and compression detection when reading. Creation accepts `--mtime=@SECONDS` or ISO/RFC dates, numeric `--owner`/`--group`, and octal `--mode`; `--atime-preserve[=replace]` restores source file and directory access times on timestamp-capable backends. Extraction accepts `--one-top-level[=DIR]` to contain members under DIR (default: the archive basename without its tar/compression suffix), `--touch`/`-m`, `--same-permissions`/`--preserve-permissions`/`-p`, `--no-same-permissions` (virtual 022 mask), `--no-same-owner`, and directory restoration policies. Special permission bits remain stripped; ownership restoration (`--same-owner`), name lookup, symbolic modes and no-atime reads (`--atime-preserve=system`) are unsupported. `--full-time` shows UTC timestamps in verbose listings; `--utc` also enables verbose listing. `--record-size=SIZE` / `-b N` sets output record padding, `-B` accepts full-record reads, and `--ignore-zeros` / `-i` reads past zero blocks and concatenated archives. `--seek` / `-n`, `--no-seek`, and `--force-local` accept local VFS archives with sequential reads. `--quoting-style=literal\|escape\|c` controls displayed names; `--totals` reports archive byte counts on stderr. Extraction supports `-k` / `--keep-old-files` (preserve conflicts and return status 2), `--skip-old-files` (preserve silently), and `--overwrite` (default safe replacement); the last policy wins. Existing directories are merged. Path, symlink and input-archive safety checks apply to every policy. |
+| ZIP archives | `zip`, `unzip`. File extraction requires atomic ancestry verification; The memory FUSE backend supports it, while unsupported backends refuse extraction. `unzip -n` preserves existing regular files without prompting; `-j` flattens paths and skips directory entries. Selection uses original archive names. Overwrite, traversal, symlink and backend capability checks still apply. |
 | Script helpers | `echo`, `printf`, `true`, `false`, `test`, `[`, `env`, `printenv`, `xargs`, `expr`, `date`, `sleep`, `timeout`, `stdbuf` (buffering modes are validated but have no effect on virtual streams). `test` / `[` support special-node and mode predicates and live shell `-v`, `-R`, `-o`, `-t` queries. Byte-stream descriptors are nonterminal. Ownership queries require the command plugin option `predicateIdentity: { effectiveUid, effectiveGid }` and backend owner metadata; unavailable capabilities report an error. Remote modes remain advisory. `env -v` / `--debug` writes environment changes, the working directory change, and command/argument diagnostics to stderr. |
 | Changes/review | `diff`, `patch`, `apply_patch`. Diff supports binary comparisons, byte-preserving text changes, symlinks, multi-file comparisons, explicit context widths, and `--color[=auto\|never\|always]`; [diff options and limits](src/commands/diff-patch/README.md) describes configuration. |
 
@@ -603,10 +604,11 @@ in Node, while actual engines remain unverified. See the
 For example, load the optional PDF adapter to inspect its supported options:
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { wkhtmltopdfCommands } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(wkhtmltopdfCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(wkhtmltopdfCommands());
 try {
   console.log((await shell.exec("wkhtmltopdf --help")).stdout);
 } finally {
@@ -679,10 +681,11 @@ For example, this server exposes name normalization without accepting arbitrary
 Bash from the MCP client:
 
 ```ts
-import { Shell, agentCommands, createMemoryFileSystem } from "poe-code/safe-bash";
+import { createMemoryFuseFileSystem } from "poe-code/safe-fs/core";
+import { Shell, agentCommands } from "poe-code/safe-bash";
 import { createServer, defineSchema } from "tiny-stdio-mcp-server";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
 const input = defineSchema({ names: { type: "string" } });
 
 const server = createServer({ name: "contacts-tools", version: "1.0.0" })
@@ -711,10 +714,8 @@ A `CommandDefinition` has a name and an `execute(context)` handler. This example
 adds `file-bytes`, which reports a virtual file's size without reading its contents:
 
 ```ts
-import {
-  Shell, agentCommands, createMemoryFileSystem, resolvePath, statFusePath, writeText,
-  type CommandDefinition,
-} from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, statFusePath } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands, resolvePath, writeText, type CommandDefinition } from "@poe-platform/safe-bash";
 
 const fileBytes: CommandDefinition = {
   name: "file-bytes",
@@ -729,7 +730,7 @@ const fileBytes: CommandDefinition = {
   },
 };
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
 shell.use({
   name: "file-tools",
   setup(host) { host.commands.register(fileBytes); },
@@ -753,8 +754,8 @@ interpolating shell source. [Command contract](src/contracts/command.md).
 `shell.use(middleware)` wraps command dispatch for logging or policy checks;
 middleware must await or return `next()`. Plugins can also register filesystem
 factories and provide a `dispose()` hook. [Plugin contract](src/contracts/plugin.ts).
-For SafeJS host integration, `makeSafeJsShellModule` exposes shell execution and
-`makeSafeJsFsModule` adapts the filesystem through injected runtime hooks.
+For SafeJS host integration, `makeSafeJsShellModule` exposes shell execution.
+Pass the shared FUSE filesystem directly to SafeJS `makeFsModule`.
 [Integration contracts](src/integrations/safejs/index.ts).
 
 ## Options

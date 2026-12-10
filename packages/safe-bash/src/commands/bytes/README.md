@@ -27,12 +27,13 @@ with `node --import tsx --input-type=module`. It does not depend on package-root
 re-exports or promise an exported `virtual-bash/commands/bytes` package subpath.
 
 ```js
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { byteCommands } from "./src/commands/bytes/index.ts";
-import { createMemoryFileSystem } from "./src/fs/memory/index.ts";
+
 import { Shell } from "./src/shell/index.ts";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/payload", Uint8Array.of(0, 255, 10, 128, 65));
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/payload", Uint8Array.of(0, 255, 10, 128, 65));
 const shell = new Shell({ fs }).use(byteCommands());
 const result = await shell.exec(
   "set -o pipefail; gzip -c /payload | base64 -w0 | base64 -d | zcat",
@@ -71,7 +72,7 @@ See the nested guides for exact parsing, output, and failure behavior:
 ## Byte streaming and cancellation
 
 Input/output payloads are `Uint8Array`; binary paths do not use a text decoder.
-Named inputs require `fs.readStream`, with no whole-file `readFile` fallback.
+Named inputs use retained FUSE handles with bounded `read` calls.
 Stdin-only operation does not require a streaming filesystem. Paths resolve
 against the command's virtual cwd; adapter containment and symlink guarantees
 remain the adapter's responsibility.
@@ -153,22 +154,19 @@ decode, verification, or decompression failure.
   these suffix rules do not imply support for non-gzip compression formats.
   Unknown suffixes require stdout instead. Multi-link inputs require `-k` or
   `-f` before file replacement; stdout/test mode does not remove the source.
-- File output requires `fs.writeStream` and must not declare
-  `streamingWrite: false`. Named inputs require `fs.openReadFile`,
-  `retainedRead: true`, and stable scoped identities; pathname-only streaming
-  backends are refused. Reads stay bound to the inspected object across ancestor
-  swaps.
+- File output requires FUSE atomic conditional publication. Named inputs use
+  retained inode handles with stable scoped identities. Reads stay bound to the
+  inspected object across ancestor swaps.
   Existing destinations are rejected unless `-f`; forced replacement requires
-  a distinct regular file and `capabilities.atomicRename === true`. `-f` does
+  a distinct regular file and a conditional publication revision. `-f` does
   not bypass these capability or identity checks. Stdout/test paths do not
   require streaming writes.
 - All operand destinations are preflighted for overlap before processing. A
-  file result is streamed into a private sibling VFS directory, with a
+  file result is streamed into the provider's atomic publication operation, with a
   **256-MiB staged-output limit per operand**, for compression or decompression.
-  This is a storage limit, not whole-output RAM collection. Publication uses
-  exclusive VFS copy for a new destination or atomic rename for an existing
-  forced destination. Exclusive copy is not a promise of atomic visibility or
-  rollback if an adapter fails partway through publication.
+  This is a storage limit, not whole-output RAM collection. Publication checks
+  that a new destination is absent or that an existing forced destination still
+  has its observed revision, together with retained ancestor guards.
 - The input is removed only after successful publication and staging cleanup,
   unless `-k` retains it. Metadata/identity checks guard sources, destinations,
   and staging entries. Cleanup uses a separate five-second signal, checks

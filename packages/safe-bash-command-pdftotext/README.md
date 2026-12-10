@@ -23,11 +23,12 @@ Ordered text modes coalesce repeated text at the same position, including painte
 ## Quick Start
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { pdftotextCommands } from "@poe-platform/safe-bash/commands/pdftotext";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(pdftotextCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(pdftotextCommands());
 
 const result = await shell.exec("pdftotext -layout /report.pdf -");
 console.log(result.stdout);

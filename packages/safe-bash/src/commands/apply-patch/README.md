@@ -11,8 +11,7 @@ apply_patch '*** Begin Patch
 *** End Patch'
 ```
 
-Mutations require the filesystem's `confineExtraction` guarantee and
-`atomicFileMutation` conditional writes and removals. The command
+Mutations require FUSE conditional publication and removal operations. The command
 retains each existing destination and source parent, including its ancestors,
 before preflight. The backend must enforce those retained directories and reject
 symlink traversal atomically during every mutation. Conditional operations also

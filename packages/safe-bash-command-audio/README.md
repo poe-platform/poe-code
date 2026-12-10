@@ -3,10 +3,11 @@
 Inspect audio and edit WAV files without installing native audio tools.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { audioCommands } from "@poe-platform/safe-bash/commands/audio";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(audioCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(audioCommands());
 await shell.exec("sox -r 8000 -n /tone.wav synth 0.1 sine 440");
 const result = await shell.exec("ffprobe -of json -show_streams /tone.wav");
 await shell.dispose();

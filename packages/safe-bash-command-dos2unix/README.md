@@ -5,10 +5,11 @@ and `unix2dos`. Both commands share encoding detection and staged file handling.
 This private implementation is included in Safe Bash; use its public exports.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(lineEndingCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(lineEndingCommands());
 try {
   const result = await shell.exec("dos2unix | unix2dos", { stdin: "first\r\nsecond\n" });
   console.log(result.stdout); // Both lines now end in CRLF.

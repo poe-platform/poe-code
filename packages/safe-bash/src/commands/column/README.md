@@ -103,9 +103,8 @@ redirection is the shell's responsibility.
 
 Shared table-text `Inputs`, `RecordReader`, `Budget`, `settings` and argument
 handling are reused without edits. ByteSource fragments are copied by the reader
-before another producer pull/finalization. UTF-8 may span chunks. Normal VFS
-reads use `readStream`; adapters without it use bounded `readFile(maxBytes =
-maxChunkBytes)` and therefore cannot read a larger file in this fallback profile.
+before another producer pull/finalization. UTF-8 may span chunks. VFS
+reads use retained inode handles and bounded `read` calls.
 The signal reaches VFS calls and shared `readBytes`/`writeBytes` helpers.
 
 Every write is awaited. Output is incrementally emitted only after all input
@@ -228,7 +227,7 @@ JavaScript host work cannot be forcibly stopped.
 `next()` but no `return()`. Therefore column cannot own/await the underlying
 external `Shell.exec({ stdin })` source's hidden return. In the recorded probe,
 Shell exec/dispose settled before that external return gate released. Direct
-CommandContext sources and column-owned VFS readStream cleanup are tested,
+CommandContext sources and column-owned retained-handle cleanup are tested,
 including actual Shell disposal; this does not certify hidden Shell-owned
 external stdin. No out-of-scope core fix or guarantee is implied.
 

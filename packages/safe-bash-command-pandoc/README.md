@@ -247,7 +247,7 @@ fallback. File reads are lazy and close on cancellation or budget failure; the
 instead of a complete payload. Its CSV/TSV → HTML, Pandoc JSON and plain text paths use a bounded
 page cache and the caller’s safe-fs backing storage for source data and table
 widths; individual fields can exceed the cache. `workingFiles` supplies a native
-`FuseFileSystem` as `fs` (for example, `memory.fuse`), an
+`FuseFileSystem` as `fs` (for example, `createMemoryFuseFileSystem()`), an
 absolute `directory`, and optional `cacheBytes` (one MiB by default, in 16 KiB
 pages). Use an external filesystem backend for large data: a memory filesystem
 still retains the backing bytes in RAM. No host scratch directory is used.
@@ -536,8 +536,9 @@ stream reader for trusted scripts, then pass the capability to the SDK or shell 
 
 ```ts
 import {createLuaFilterCapability} from "@poe-platform/safe-bash/commands/pandoc";
+import {readFuseStream} from "@poe-platform/safe-fs/core";
 const filters = createLuaFilterCapability({
-  readStream: (path, signal) => configuredFileSystem.readStream(path, {signal, chunkSize: 65536})
+  readStream: (path, signal) => readFuseStream(configuredFileSystem, path, {signal, chunkSize: 65536})
 });
 await convert([{bytes: new TextEncoder().encode("Hello")}], {
   from: "commonmark", to: "html", filters: [{kind: "lua", path: "uppercase.lua"}]

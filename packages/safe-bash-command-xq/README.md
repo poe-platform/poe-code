@@ -3,12 +3,13 @@
 Use this command with virtual files and configurable resource limits.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { xqCommands } from "@poe-platform/safe-bash/commands/xq";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/sample.xml", new TextEncoder().encode("<root>ok</root>"));
-const shell = new Shell({ fs: fs.fuse! }).use(xqCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/sample.xml", new TextEncoder().encode("<root>ok</root>"));
+const shell = new Shell({ fs }).use(xqCommands());
 const result = await shell.exec("xq '.root' /sample.xml");
 await shell.dispose();
 ```

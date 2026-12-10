@@ -4,11 +4,12 @@ Split virtual files at line numbers or basic regular-expression boundaries,
 with repeated sections, custom output names and optional resource limits.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { csplitCommands } from "@poe-platform/safe-bash/commands/csplit";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse }).use(csplitCommands({ limits: { maxFiles: 16 } }));
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(csplitCommands({ limits: { maxFiles: 16 } }));
 try {
   await shell.exec("csplit -f part - 2", { stdin: "first\nsecond\nthird\n" });
   // /part00 contains first\n; /part01 contains second\nthird\n.

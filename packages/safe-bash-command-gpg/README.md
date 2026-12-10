@@ -14,10 +14,11 @@ filenames that start with a dash.
 ## Usage
 
 ```ts
-import { Shell, createMemoryFileSystem, gpgCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, gpgCommands } from "@poe-platform/safe-bash";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(gpgCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(gpgCommands());
 
 await shell.exec('gpg --quick-generate-key "Alice <alice@example.com>" ed25519 sign never');
 await shell.exec('printf "hello\\n" | gpg --detach-sign --armor -u "Alice <alice@example.com>" > /hello.sig');

@@ -21,11 +21,11 @@ GitHub CLI (`gh`) command plugin for `@poe-platform/safe-bash`, written in pure 
 ## Quick Start
 
 ```typescript
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createGitCommand } from "safe-bash-command-git";
 import { createGhCommand, createGitHubBackend } from "safe-bash-command-gh";
 
-const fs = new MemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const backend = createGitHubBackend({ defaultUser: "octocat" });
 const gh = createGhCommand({
   backend,

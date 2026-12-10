@@ -6,10 +6,11 @@ published npm package. The public poe-code facades support the shell adapter
 and portable engine; server APIs are available only under Node conditions.
 
 ```ts
-import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from 'poe-code/safe-bash';
 import { createRemoteMediaCommands } from 'poe-code/safe-bash/commands/media';
 
-const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} });
+const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: {} });
 shell.use(createRemoteMediaCommands(remoteSettings));
 try {
   const result = await shell.exec('ffprobe -version');

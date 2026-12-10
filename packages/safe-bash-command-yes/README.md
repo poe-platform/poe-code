@@ -12,9 +12,10 @@ Stream repeated lines until downstream consumers close the pipe or the configure
 ## Quick Start
 
 ```ts
-import { createMemoryFileSystem, Shell, agentCommands, yesCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands, yesCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
   .use(agentCommands()).use(yesCommands());
 try {
   const res = await shell.exec("yes accept | head -n 3");

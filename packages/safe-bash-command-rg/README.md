@@ -3,13 +3,14 @@
 Run `rg` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { rgCommands } from "@poe-platform/safe-bash/commands/rg";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! });
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs });
 shell.use(rgCommands());
-await fs.writeFile("/notes.txt", new TextEncoder().encode("hello world\n"));
+await writeFuseFile(fs, "/notes.txt", new TextEncoder().encode("hello world\n"));
 const result = await shell.exec("rg hello /notes.txt");
 ```
 

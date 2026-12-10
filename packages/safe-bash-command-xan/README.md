@@ -3,10 +3,11 @@
 Run `xan` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. It is included in `agentCommands()`; use the standalone plugin for a smaller command set.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { xanCommands } from "@poe-platform/safe-bash/commands/xan";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(xanCommands());
 const result = await shell.exec("xan --help");
 ```

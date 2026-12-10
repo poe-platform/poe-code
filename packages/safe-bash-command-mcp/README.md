@@ -200,10 +200,11 @@ enforces their conditional requirements before connecting.
 Register a generated plugin on your shell:
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { remoteMcpCommands } from "@poe-platform/safe-bash/mcp";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(await remoteMcpCommands([
   { name: "catalog", url: "https://catalog.example/mcp", tools: knownTools }
 ]));

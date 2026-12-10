@@ -14,9 +14,10 @@ Query short, FQDN, domain, or loopback IP address metadata for scripts expecting
 ## Quick Start
 
 ```ts
-import { createMemoryFileSystem, Shell, agentCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
 const res = await shell.exec("hostname -f");
 ```
 

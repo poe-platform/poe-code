@@ -26,10 +26,11 @@ unrelated registrations remain intact. `replace` is SDK composition policy, not
 a virtual command argument.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { wkhtmltopdfCommands } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(wkhtmltopdfCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(wkhtmltopdfCommands());
 try {
   const result = await shell.exec("wkhtmltopdf --help");
   console.log(result.stdout);

@@ -3,10 +3,11 @@
 Run `paste` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs. GNU-style unique prefixes are accepted for `--serial`, `--delimiters`, `--zero-terminated`, `--help`, and `--version`, including attached delimiter values such as `--delim=:`. When delimiter options repeat, only the final list is used and validated; every option still requires an argument. Invalid options, missing delimiter arguments, and unexpected arguments to flags report GNU-style diagnostics with a `paste --help` hint and exit status 1. A final delimiter list ending in an unescaped backslash is rejected with the offending list in the diagnostic, without a help hint.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { pasteCommands } from "@poe-platform/safe-bash/commands/paste";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(pasteCommands());
 const result = await shell.exec("paste --help");
 ```

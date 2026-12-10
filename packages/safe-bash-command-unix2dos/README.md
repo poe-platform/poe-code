@@ -4,10 +4,11 @@ Convert virtual files and streams to CRLF with `unix2dos`. The implementation
 is private and bundled into Safe Bash; no separate package installation is needed.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { unix2dosCommands } from "@poe-platform/safe-bash/commands/unix2dos";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(unix2dosCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(unix2dosCommands());
 try {
   const result = await shell.exec("unix2dos", { stdin: "first\nsecond\n" });
   console.log(result.stdout); // Both lines end in CRLF.

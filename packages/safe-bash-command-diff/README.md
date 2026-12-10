@@ -20,13 +20,14 @@ output and explicit resource limits.
   display transformations.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { diffCommands } from "@poe-platform/safe-bash/commands/diff";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/before", new TextEncoder().encode("old\n"));
-await fs.writeFile("/after", new TextEncoder().encode("new\n"));
-const shell = new Shell({ fs: fs.fuse! }).use(diffCommands({
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/before", new TextEncoder().encode("old\n"));
+await writeFuseFile(fs, "/after", new TextEncoder().encode("new\n"));
+const shell = new Shell({ fs }).use(diffCommands({
   maxInputBytes: 1_000_000,
   maxOutputBytes: 1_000_000,
   maxWork: 10_000_000,

@@ -39,11 +39,12 @@ CSV input preserves quoted commas, escaped quotes, and embedded newlines. CSV, T
 ## Quick Start
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { sofficeCommands } from "@poe-platform/safe-bash/commands/soffice";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(sofficeCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(sofficeCommands());
 
 await shell.exec("soffice --headless --convert-to pdf --outdir /out /report.docx");
 ```

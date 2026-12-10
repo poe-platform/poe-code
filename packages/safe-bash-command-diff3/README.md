@@ -17,15 +17,16 @@ workspace is not an installation dependency.
 | `Diff3Error`                                                 | Structured cancellation, quota, binary-admission, lifecycle and alignment errors   |
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { diff3Commands } from "@poe-platform/safe-bash/commands/diff3";
 
-const fs = createMemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const encode = (text: string) => new TextEncoder().encode(text);
-await fs.writeFile("/ours", encode("ours\n"));
-await fs.writeFile("/base", encode("base\n"));
-await fs.writeFile("/theirs", encode("theirs\n"));
-const shell = new Shell({ fs: fs.fuse! }).use(diff3Commands());
+await writeFuseFile(fs, "/ours", encode("ours\n"));
+await writeFuseFile(fs, "/base", encode("base\n"));
+await writeFuseFile(fs, "/theirs", encode("theirs\n"));
+const shell = new Shell({ fs }).use(diff3Commands());
 const result = await shell.exec("diff3 -m /ours /base /theirs");
 console.log(result.stdout); // conflict markers and all three versions
 await shell.dispose();

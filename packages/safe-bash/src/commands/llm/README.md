@@ -49,10 +49,11 @@ That subpath retains reexports of the canonical flat provider implementations.
 This deterministic provider exercises a pipeline without a service request:
 
 ```ts
-import { Shell, createMemoryFileSystem, agentCommands } from "virtual-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands } from "virtual-bash";
 import { llmCommands } from "virtual-bash/commands/llm";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
   .use(agentCommands())
   .use(llmCommands({
     defaultModel: "echo",

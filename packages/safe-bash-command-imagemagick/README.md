@@ -53,11 +53,12 @@ Use `magick -bench 2 -size 2x1 xc:red -depth 8 rgb:out.raw` to repeat a conversi
 ## Quickstart
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { imagemagickCommands } from "@poe-platform/safe-bash/commands/imagemagick";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(imagemagickCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(imagemagickCommands());
 
 await shell.exec("magick -size 120x80 xc:#3b82f6 -resize 50% /banner.png");
 const info = await shell.exec("magick identify -format '%m %wx%h' /banner.png");

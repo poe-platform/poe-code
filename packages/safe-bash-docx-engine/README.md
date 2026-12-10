@@ -7,10 +7,11 @@ use the public Safe Bash command export shown below. It does not render Word doc
 components and the `RGBColor.from_string(hex)` helper.
 
 ```js
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(docxCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(docxCommands());
 try {
   console.log((await shell.exec("docx schema text replace")).stdout);
 } finally {

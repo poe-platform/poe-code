@@ -3,12 +3,13 @@
 Find code by syntax instead of text, then rewrite just the matched spans. `ast-grep` and its `sg` alias operate on your Safe Bash virtual filesystem without invoking a native executable.
 
 ```ts
-import { Shell, createMemoryFileSystem } from 'poe-code/safe-bash';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from 'poe-code/safe-bash';
 import { astGrepCommands } from 'poe-code/safe-bash/ast-grep';
 
-const fs = createMemoryFileSystem();
-await fs.writeFile('/example.ts', new TextEncoder().encode('console.log(value);'));
-const shell = new Shell({ fs: fs.fuse!, cwd: '/' }).use(astGrepCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/example.ts', new TextEncoder().encode('console.log(value);'));
+const shell = new Shell({ fs, cwd: '/' }).use(astGrepCommands());
 await shell.exec("sg -p 'console.log($VALUE)' --json example.ts");
 await shell.exec("sg run -p 'console.log($$$ARGS)' -r 'logger.info($$$ARGS)' -U example.ts");
 ```

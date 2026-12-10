@@ -24,10 +24,11 @@ This private implementation ships inside Safe Bash; no separate installation is
 needed. Use the public command export to register jq explicitly:
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { jqCommands } from "@poe-platform/safe-bash/commands/jq";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(jqCommands({
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(jqCommands({
   limits: { maxSteps: 10000, maxOutputBytes: 4096 }
 }));
 try {

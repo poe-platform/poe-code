@@ -10,15 +10,16 @@ The compatibility target is 1Password CLI 2.39.0, not a claim of full parity.
 Register it explicitly, like other optional command plugins:
 
 ```ts
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { Shell, standardCommands } from "@poe-platform/safe-bash";
-import { createMemoryFileSystem } from "@poe-platform/safe-fs";
+
 import { opCommands, createObjectBackend } from "@poe-platform/safe-bash/commands/op";
 
 const backend = createObjectBackend({
   defaultVault: "demo",
   vaults: [{ id: "demo", name: "Demo" }],
 });
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(standardCommands());
 shell.use(opCommands({ backend, authorize: () => "allow" }));
 try {

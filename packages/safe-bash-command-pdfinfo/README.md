@@ -25,11 +25,12 @@ Inspect PDF document metadata, page geometry, boxes, encryption permissions, for
 ## Quick Start
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(pdfinfoCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(pdfinfoCommands());
 
 const result = await shell.exec("pdfinfo -box -isodates /report.pdf");
 console.log(result.stdout);

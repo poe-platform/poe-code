@@ -4,12 +4,13 @@ Copy files into a Safe Bash virtual filesystem with permissions, parent director
 creation, timestamp preservation, comparison, and simple or numbered backups.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { installCommands } from "@poe-platform/safe-bash/install";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/source", new TextEncoder().encode("hello\n"));
-const shell = new Shell({ fs: fs.fuse! }).use(installCommands({
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/source", new TextEncoder().encode("hello\n"));
+const shell = new Shell({ fs }).use(installCommands({
   limits: { maxFileBytes: 1024 * 1024 },
 }));
 try {

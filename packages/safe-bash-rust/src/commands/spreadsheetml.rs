@@ -75,6 +75,14 @@ fn formula(input: &str, row: usize, column: usize) -> Result<String, &'static st
     Ok(output)
 }
 
+pub(super) fn probe(bytes: &[u8], limit: usize) -> bool {
+    if bytes.len() > limit { return false; }
+    let Ok(source) = std::str::from_utf8(bytes) else { return false; };
+    let Ok(document) = xml::parse(source, None, None) else { return false; };
+    document.nodes.iter().find_map(|node| if let XmlNode::Element(el) = node { Some(el) } else { None })
+        .is_some_and(|root| named(root, &[], "Workbook"))
+}
+
 pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<Vec<WorkbookSheet>, String> {
     if bytes.len() > remaining { return Err(LIMIT.into()); }
     let source = std::str::from_utf8(bytes).map_err(|_| INVALID)?;
@@ -162,6 +170,16 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probe_requires_the_workbook_root_namespace() {
+        let xml = format!(r#"<s:Workbook xmlns:s="{NAMESPACE}"><s:Worksheet s:Name="S"/></s:Workbook>"#);
+        assert!(probe(xml.as_bytes(), 4096));
+        assert!(!probe(xml.as_bytes(), 1));
+        assert!(!probe(xml.replace(NAMESPACE, "foreign").as_bytes(), 4096));
+        assert!(!probe(xml.replace("Workbook", "Other").as_bytes(), 4096));
+        assert!(!probe(format!("text,{NAMESPACE}\n").as_bytes(), 4096));
+    }
 
     #[test]
     fn caches_and_sparse_coordinates_survive_explicit_recalculation() {

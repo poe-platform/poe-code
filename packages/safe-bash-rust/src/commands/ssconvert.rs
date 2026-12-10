@@ -1457,6 +1457,7 @@ mod tests {
             "/work",
             None,
             None,
+            false,
             &fs.fuse(),
             &crate::ExecutionBudget::default(),
             &mut String::new(),

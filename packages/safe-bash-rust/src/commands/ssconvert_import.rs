@@ -8,6 +8,7 @@ pub(in super::super) fn select(
     limit: usize,
 ) -> Result<&'static str, String> {
     match kind {
+        Some("Gnumeric_Excel:excel_xml") => return Ok("Gnumeric_Excel:excel_xml"),
         Some("Gnumeric_XmlIO:sax") => return Ok("Gnumeric_XmlIO:sax"),
         Some("Gnumeric_sylk:sylk") => return Ok("Gnumeric_sylk:sylk"),
         Some("Gnumeric_dif:dif") => return Ok("Gnumeric_dif:dif"),
@@ -31,9 +32,13 @@ pub(in super::super) fn select(
         && !["csv", "tsv", "txt"]
             .iter()
             .any(|ext| lower.ends_with(&format!(".{ext}")))
-        && super::gnumeric_read::probe(bytes, limit)
     {
-        return Ok("Gnumeric_XmlIO:sax");
+        if super::super::spreadsheetml::probe(bytes, limit) {
+            return Ok("Gnumeric_Excel:excel_xml");
+        }
+        if super::gnumeric_read::probe(bytes, limit) {
+            return Ok("Gnumeric_XmlIO:sax");
+        }
     }
     let members = match codecs::zip_directory(bytes.len(), |r| Ok(Cow::Borrowed(&bytes[r]))) {
         Ok((members, _)) => Some(members),

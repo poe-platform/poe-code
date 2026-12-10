@@ -41717,6 +41717,10 @@ impl WorkbookSheet {
 }
 
 fn recalc_workbook_sheet(sheet: &mut WorkbookSheet) {
+    // Untyped structured imports own formula evaluation and preserve literal text.
+    if sheet.typed.is_none() && !sheet.delimited {
+        return;
+    }
     let mut formulas: Vec<(usize, usize, String)> = Vec::new();
     for (r_idx, row) in sheet.rows.iter_mut().enumerate() {
         for (c_idx, cell) in row.iter_mut().enumerate() {
@@ -41869,6 +41873,7 @@ fn load_workbook_from_file(
     cwd: &str,
     encoding: Option<&str>,
     import_type: Option<&str>,
+    recalc: bool,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     diagnostics: &mut String,
@@ -41884,6 +41889,13 @@ fn load_workbook_from_file(
     let fname = path.rsplit('/').next().unwrap_or(path);
     let lower = fname.to_ascii_lowercase();
     let importer = ssconvert::import::select(import_type, &bytes, fname, budget.limits.max_input_bytes)?;
+    if importer == "Gnumeric_Excel:excel_xml" {
+        return Ok(ssconvert::Workbook {
+            sheets: spreadsheetml::read(&bytes, budget.limits.max_input_bytes, recalc)?,
+            properties: xlsx::Workbook::default(),
+            source: None,
+        });
+    }
     let (mut typed, mut properties, source) = if importer == "Gnumeric_dif:dif" {
         let (sheet, book) = ssconvert::dif::read(&bytes, budget.limits.max_input_bytes, diagnostics)?;
         (vec![sheet], book, None)
@@ -42206,6 +42218,8 @@ fn write_workbook_to_file(
     }
 }
 
+#[path = "spreadsheetml.rs"]
+mod spreadsheetml;
 #[path = "ssconvert.rs"]
 mod ssconvert;
 
@@ -42522,6 +42536,7 @@ fn cmd_ssconvert(
         && !matches!(
             kind,
             "Gnumeric_Excel:xlsx"
+                | "Gnumeric_Excel:excel_xml"
                 | "Gnumeric_XmlIO:sax"
                 | "Gnumeric_OpenCalc:openoffice"
                 | "Gnumeric_stf:stf_csvtab"
@@ -42580,6 +42595,7 @@ fn cmd_ssconvert(
                     cwd,
                     import_encoding,
                     import_type,
+                    recalc,
                     fs, budget,
                     &mut import_diagnostics,
                 ) {
@@ -42633,6 +42649,7 @@ fn cmd_ssconvert(
             cwd,
             import_encoding,
             import_type,
+            recalc,
             fs, budget,
             &mut import_diagnostics,
         ) {

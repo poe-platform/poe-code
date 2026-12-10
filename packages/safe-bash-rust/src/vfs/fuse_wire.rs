@@ -372,6 +372,27 @@ pub(crate) fn dispatch<'source>(
             }
             return fs.ioctl(ino, fh, operation, bytes, &controls);
         }
+        "confirmFollow" => {
+            let proof = FuseFollowConfirmation {
+                root: r.ino()?,
+                link: FuseAncestorBinding { parent: r.ino()?, name: r.bytes()?.to_vec(), ino: r.ino()? },
+                operand: r.bytes()?.to_vec(),
+                canonical: r.bytes()?.to_vec(),
+                confined: r.flag()?,
+                follow_final: r.flag()?,
+                allow_missing: r.flag()?,
+            };
+            r.end()?;
+            let root = fs.root();
+            let held = resources.lock().unwrap();
+            for ino in [proof.root, proof.link.parent, proof.link.ino] {
+                if ino != root && !held.lookups.contains_key(&ino) {
+                    return Err("EBADF: symlink confirmation inode is not retained by this invocation".into());
+                }
+            }
+            drop(held);
+            fs.confirm_follow(&proof, &controls)?;
+        }
         "readlink" => {
             let ino = r.ino()?;
             r.end()?;

@@ -619,6 +619,24 @@ impl FuseFileSystem for HostFs {
             rest,
         )
     }
+    fn confirm_follow(&self, proof: &FuseFollowConfirmation, controls: &FuseOptions<'_>) -> Result<(), String> {
+        controls.check()?;
+        if [proof.root, proof.link.parent, proof.link.ino].iter().any(|ino| ino.scope != self.root.scope) {
+            return Err("EBADF: foreign symlink confirmation inode".into());
+        }
+        self.request("confirmFollow", |w| {
+            w.ino(proof.root);
+            w.ino(proof.link.parent);
+            w.bytes(&proof.link.name)?;
+            w.ino(proof.link.ino);
+            w.bytes(&proof.operand)?;
+            w.bytes(&proof.canonical)?;
+            w.flag(proof.confined);
+            w.flag(proof.follow_final);
+            w.flag(proof.allow_missing);
+            Ok(())
+        }, |_| Ok(()))
+    }
     fn readlink(&self, i: FuseInode, o: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         o.check()?;
         self.request(

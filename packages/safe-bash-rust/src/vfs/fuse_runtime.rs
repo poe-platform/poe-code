@@ -222,6 +222,16 @@ pub fn resolve_fuse_publication_target<'a>(
     }
 }
 
+fn absolute_components<'a>(names: impl IntoIterator<Item = &'a Vec<u8>>) -> Vec<u8> {
+    let mut path = Vec::new();
+    for name in names {
+        path.push(b'/');
+        path.extend_from_slice(name);
+    }
+    if path.is_empty() { path.push(b'/'); }
+    path
+}
+
 fn walk_fuse_path<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
@@ -280,6 +290,7 @@ fn walk_fuse_path<'a>(
     let mut boundary_index = None;
     let mut require_directory = path.last() == Some(&b'/');
     let mut absent = None;
+    let mut follows = Vec::new();
     let mut followed = 0;
     let mut expansions: Vec<(FuseInode, FuseInode, usize)> = Vec::new();
     let result = (|| -> Result<(), String> {
@@ -361,6 +372,20 @@ fn walk_fuse_path<'a>(
                         .iter()
                         .position(|ancestor| Some(ancestor.ino) == boundary);
                 }
+                let start = boundary_index.unwrap_or(0);
+                let mut operand = absolute_components(names[start..].iter().chain([&name]).chain(pending.iter()));
+                if require_directory { operand.push(b'/'); }
+                let allow_missing = !options.follow_final && !require_directory
+                    && pending.back().is_some_and(|last| last != b"." && last != b"..");
+                follows.push((start, FuseFollowConfirmation {
+                    root: chain[start].ino,
+                    link: ancestors.last().unwrap().clone(),
+                    operand,
+                    canonical: Vec::new(),
+                    confined: options.root.is_some() || boundary.is_some(),
+                    follow_final: options.follow_final || require_directory || pending.is_empty(),
+                    allow_missing,
+                }));
                 let target = fs.readlink(entry.ino, controls)?;
                 controls.check()?;
                 if target.contains(&0) {
@@ -399,6 +424,12 @@ fn walk_fuse_path<'a>(
             }
             fs.access(entry.ino, 1, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;
         }
+        for (start, mut proof) in follows {
+            controls.check()?;
+            proof.canonical = absolute_components(names[start..].iter().chain(absent.iter().map(|(_, name)| name)));
+            proof.allow_missing &= absent.is_some();
+            fs.confirm_follow(&proof, controls)?;
+        }
         controls.check()?;
         Ok(())
     })();
@@ -419,14 +450,7 @@ fn walk_fuse_path<'a>(
             Err(cleanup) => Err(format!("{primary}; lookup cleanup also failed: {cleanup}")),
         };
     }
-    let mut canonical_path = Vec::new();
-    for name in names.iter().chain(absent.iter().map(|(_, name)| name)) {
-        canonical_path.push(b'/');
-        canonical_path.extend_from_slice(name);
-    }
-    if canonical_path.is_empty() {
-        canonical_path.push(b'/');
-    }
+    let canonical_path = absolute_components(names.iter().chain(absent.iter().map(|(_, name)| name)));
     if target && (absent.is_some() || chain.len() > 1) {
         let (parent, name, entry) = if let Some((parent, name)) = absent {
             (parent, name, None)

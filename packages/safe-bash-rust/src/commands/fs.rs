@@ -6729,13 +6729,15 @@ mod tests {
 
     fn fixture_file(fs: &dyn FuseFileSystem, path: &str, bytes: &[u8]) -> Result<(), String> {
         fixture_dir(fs, &crate::vfs::dirname_posix_path(path))?;
-        super::super::write_operand(
+        run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
             fs,
-            &ExecutionBudget::default(),
-            path,
+            &stream_string_to_bytes(path),
             bytes,
-            FuseCreateFlag::Write,
-        )
+            &OpenFuseOutputOptions {
+                mode: 0o644,
+                ..Default::default()
+            },
+        ))
     }
 
     fn fixture_symlink(fs: &dyn FuseFileSystem, target: &str, path: &str) -> Result<(), String> {

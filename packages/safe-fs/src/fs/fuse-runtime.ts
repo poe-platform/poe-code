@@ -127,7 +127,17 @@ export async function resolveFusePublicationTarget(fs: FuseFileSystem, path: Fus
   const bytes = pathBytes(path);
   if (!bytes.length) fail("ENOENT", "resolve");
   if (bytes.includes(0)) fail("EINVAL", "resolve");
-  return walkFusePath(fs, bytes, options, "target");
+  try {
+    return await walkFusePath(fs, bytes, options, "target");
+  } catch (error) {
+    // Keep publication's original failure if cancellation coincides with it.
+    if (!options.signal?.aborted && typeof path === "string" && isFsError(error) && error.path === undefined) {
+      const annotated = toFsError(error, { path });
+      annotated.message = `${error.message} '${path}'`;
+      throw annotated;
+    }
+    throw error;
+  }
 }
 
 const absolutePrefixKey = Symbol("rooted symlink prefix");

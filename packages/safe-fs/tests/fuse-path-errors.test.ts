@@ -2,6 +2,7 @@ import { mkdirFusePath } from '../src/fs/fuse-path-mutations.js';
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
+import { BytePath } from "../src/contracts/object.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { resolveFusePath, resolveFusePublicationTarget } from "../src/fs/fuse-runtime.js";
 test("FUSE path traversal preserves the requested operand in missing-entry diagnostics", async () => {
@@ -128,3 +129,43 @@ for (const resolve of [resolveFusePath, resolveFusePublicationTarget]) {
         } finally { await fs.destroy(); }
     });
 }
+
+for (const resolve of [resolveFusePath, resolveFusePublicationTarget]) {
+    test(resolve.name + " annotates missing intermediate directories without changing the operation", async () => {
+        const fs = createMemoryFuseFileSystem();
+        try {
+            await assert.rejects(resolve(fs, "/missing/output"), {
+                code: "ENOENT", path: "/missing/output", syscall: "lookup",
+                message: "ENOENT: no such file or directory, lookup '/missing/output'",
+            });
+        } finally { await fs.destroy(); }
+    });
+
+    test(resolve.name + " does not invent string paths for byte operands", async () => {
+        const fs = createMemoryFuseFileSystem();
+        const failure = new FsError("EACCES", { syscall: "lookup", message: "provider denied search" });
+        const failing = { ...fs, async lookup() { throw failure; } };
+        try {
+            await assert.rejects(resolve(failing, new BytePath(Uint8Array.of(47, 255, 47, 120))), error => error === failure);
+        } finally { await fs.destroy(); }
+    });
+}
+
+test("publication target annotation preserves existing backend paths, opaque failures and cancellation identity", async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+        for (const reason of [new FsError("EACCES", { path: "/provider" }), new Error("host failure"), null, false]) {
+            const failing = { ...fs, async lookup() { throw reason; } };
+            await assert.rejects(resolveFusePublicationTarget(failing, "/operand/output"), error => error === reason);
+        }
+        const failure = new FsError("EFBIG", { syscall: "lookup", message: "provider byte limit exceeded" });
+        const failing = { ...fs, async lookup() { throw failure; } };
+        await assert.rejects(resolveFusePublicationTarget(failing, "/operand/output"), {
+            code: "EFBIG", path: "/operand/output", cause: failure,
+            message: "EFBIG: provider byte limit exceeded, lookup '/operand/output'",
+        });
+        const controller = new AbortController();
+        const cancelling = { ...fs, async lookup() { controller.abort("cancelled"); throw failure; } };
+        await assert.rejects(resolveFusePublicationTarget(cancelling, "/operand/output", { signal: controller.signal }), error => error === failure);
+    } finally { await fs.destroy(); }
+});

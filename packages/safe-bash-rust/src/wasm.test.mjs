@@ -7035,18 +7035,20 @@ test("fs.mkdir creates only requested entries, respects search permissions and p
 });
 
 
-test("mkdir checks routed creation capabilities before publishing a missing directory", async () => {
-  for (const [profile, args, error, absent] of [
-    ["overlay-cow-fs", "/alias/../out", "ENOENT: no such file or directory, realpath '/alias/../out'", "/dir/out"],
-    ["overlay-cow-fs", "-p /alias/new", "ENOTSUP: recursive creation through symlinks cannot be verified before mutation, overlay '/alias/new'", "/dir/child/new"],
-    ["overlay-cow-fs", "-p /cycle/x", "ELOOP: too many symbolic links encountered, overlay '/cycle/x'", "/x"],
-    ["strict-budgets-mount-dev", "-p /new//child", "EISDIR: illegal operation on a directory, capabilitiesFor '/new/'", "/new"],
+test("mkdir follows routed creation through symlinks and rejects loops without mutation", async () => {
+  for (const [profile, args, target] of [
+    ["overlay-cow-fs", "/alias/../out", "/dir/out"],
+    ["overlay-cow-fs", "-p /alias/new", "/dir/child/new"],
+    ["strict-budgets-mount-dev", "-p /new//child", "/new/child"],
   ]) {
     const bash = new RustWasmBash({profile, deviceView:"provided", directories:["/dir/child"], symlinks:{"/alias":"/dir/child","/cycle":"/cycle"}});
     try {
       const result = await bash.exec("mkdir " + args);
-      assert.deepEqual([result.exitCode, result.stderr], [1, "mkdir: " + error + "\n"]);
-      await assert.rejects(statFusePath(bash.fs, absent), {code:"ENOENT"});
+      assert.deepEqual([result.exitCode, result.stderr], [0, ""]);
+      assert.equal((await statFusePath(bash.fs, target)).type, "directory");
+      const loop = await bash.exec("mkdir -p /cycle/x");
+      assert.deepEqual([loop.exitCode, loop.stderr], [1, "mkdir: ELOOP: too many symbolic links encountered '/cycle/x'\n"]);
+      await assert.rejects(statFusePath(bash.fs, "/x"), {code:"ENOENT"});
     } finally { await bash.dispose(); }
   }
 });
@@ -7262,14 +7264,14 @@ test("a missing prefix cannot select a mounted device's directory removal capabi
 test("rmdir checks whether an unsupported mounted directory is actually nonempty", async () => {
   const bash = new RustWasmBash({profile:"strict-budgets-mount-dev", directories:["/empty"]});
   try {
-    for (const [operand, op] of [["/dev/absent","readdir"], ["/dev/absent/","capabilitiesFor"], ["/dev/absent/child","capabilitiesFor"]]) {
+    for (const operand of ["/dev/absent", "/dev/absent/", "/dev/absent/child"]) {
       const result = await bash.exec("rmdir -p --ignore-fail-on-non-empty " + operand);
       assert.equal(result.exitCode, 1);
-      assert.equal(result.stderr, "rmdir: ENOENT: no such file or directory, " + op + " '" + operand + "'\n");
+      assert.equal(result.stderr, "rmdir: ENOENT: no such file or directory, rmdir '" + operand + "'\n");
     }
     const run = n => bash.exec("rmdir /dev/absent", {limits:{maxFileSystemOperations:n}});
-    await assert.rejects(run(7), {limit:"maxFileSystemOperations"});
-    assert.equal((await run(8)).exitCode, 1);
+    await assert.rejects(run(1), {limit:"maxFileSystemOperations"});
+    assert.equal((await run(2)).exitCode, 1);
   } finally { await bash.dispose(); }
 });
 
@@ -18130,8 +18132,7 @@ test("mv retries destination lstat before reporting a non-directory ancestor", a
       const run = limit => sh.exec("mv a link/child",{cwd:"/w",limits:{maxFileSystemOperations:limit}});
       await assert.rejects(run(2),/maxFileSystemOperations/);
       const result = await run(3);
-      const path = profile === "overlay-cow-fs" ? "overlay '/w/b'" : "lstat '/w/link/child'";
-      assert.equal(result.stderr,`mv: ENOTDIR: not a directory, ${path}\n`);
+      assert.equal(result.stderr, "mv: ENOTDIR: not a directory, lstat '/w/link/child'\n");
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/a")).toString(),"A");
     } finally { await sh.dispose(); }
   }

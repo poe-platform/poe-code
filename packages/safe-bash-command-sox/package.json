@@ -23,10 +23,12 @@
     "test": "cd ../.. && vitest run packages/safe-bash-command-sox",
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-sox"
   },
-  "dependencies": {},
+  "dependencies": {
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
+  },
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "@poe-code/audio-ast": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.1"
   },
   "sideEffects": false
 }

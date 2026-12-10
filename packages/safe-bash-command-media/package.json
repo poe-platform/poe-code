@@ -45,9 +45,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-media-engine": "*",
-    "@poe-code/remote-execution": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.1",
+    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2"
   }
 }

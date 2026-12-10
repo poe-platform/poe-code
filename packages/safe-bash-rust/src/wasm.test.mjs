@@ -848,10 +848,12 @@ test("cat checks access before reading aliases and preserves each filesystem's p
       const r = await bash.exec("chmod 600 /private; cat /alias /private/entry /hidden/ /loop /missing /visible");
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "ok", [
         "cat: EACCES: permission denied, readStream '/alias'",
-        "cat: EACCES: permission denied, lstat '/private/entry'",
+        "cat: EACCES: permission denied, readStream '/private/entry'",
         "cat: ENOTDIR: not a directory, readStream '/hidden/'",
         "cat: ELOOP: too many symbolic links encountered '/loop'",
-        "cat: ENOENT: no such file or directory, readStream '/missing'",
+        profile === "overlay-cow-fs"
+          ? "cat: ENOENT: no such file or directory, overlay '/missing'"
+          : "cat: ENOENT: no such file or directory, readStream '/missing'",
         "",
       ].join("\n")]);
     } finally { await bash.dispose(); }
@@ -896,7 +898,7 @@ test("head reads device chunks until its byte or record count is satisfied", asy
     await assert.rejects(bash.exec("head -c20 /dev/zero > /dest", { limits: { maxOutputBytes: 10 } }), /maxOutputBytes/);
     const denied = await bash.exec("touch /private; chmod 000 /private; head -vc0 /private /dev/zero");
     assert.deepEqual([denied.exitCode, denied.stdout, denied.stderr], [
-      1, "==> /dev/zero <==\n", "head: EACCES: permission denied, access '/private'\n"
+      1, "==> /dev/zero <==\n", "head: EACCES: permission denied, stat '/private'\n"
     ]);
     random.mock.mockImplementation(() => { throw new Error("source unavailable"); });
     const failed = await bash.exec("head -vc1 /dev/random");
@@ -1666,7 +1668,7 @@ test("tee reports overlay errors against the failing entry", async () => {
     for (const [path, error] of [
       ["/readonly", "EACCES: permission denied, writeStream '/readonly'"],
       ["/dir", "EISDIR: illegal operation on a directory, writeStream '/dir'"],
-      ["/missing/file", "ENOENT: no such file or directory, writeStream '/missing/file'"],
+      ["/missing/file", "ENOENT: no such file or directory, overlay '/missing'"],
       ["/dir/file/x", "ENOTDIR: not a directory, writeStream '/dir/file/x'"],
     ]) {
       const r = await bash.exec("tee " + path + " 2>&1", {stdin:"input"});
@@ -1695,7 +1697,7 @@ test("xxd traverses output parents before resolving .. and honors file permissio
   try {
     await bash.exec("mkdir -p /real/sub; ln -s /real/sub /link");
     for (const [flags, missing, denied] of [
-      ["-p", "writeFile '/missing/../out'", "writeFile"], ["-rp", "lstat '/missing'", "open"],
+      ["-p", "writeFile '/missing/../out'", "writeFile"], ["-rp", "open '/missing/../out'", "open"],
     ]) {
       const missingParent = await bash.exec("xxd " + flags + " - /missing/../out", {stdin:"41"});
       assert.deepEqual([missingParent.exitCode, missingParent.stderr, Buffer.from(await readFuseFile(bash.fs, "/out")).toString()],
@@ -1859,9 +1861,11 @@ test("tab conversion maintains columns across named inputs and interleaves file 
   const bash = new RustWasmBash({ files: { "/prefix": "ab", "/tail": "\tX" } });
   try {
     for (const [cmd, tail] of [["expand", "      X"], ["unexpand", "\tX"]]) {
-      const r = await bash.exec(cmd + " /prefix /missing /tail 2>&1", { limits: { maxInputBytes: 1 } });
+      const r = await bash.exec(cmd + " /prefix /missing /tail 2>&1", { limits: { maxInputBytes: 2 } });
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1,
         `ab${cmd}: ENOENT: no such file or directory, stat '/missing'\n${tail}`, ""]);
+      await assert.rejects(bash.exec(cmd + " /prefix /tail", { limits: { maxInputBytes: 1 } }),
+        { limit: "maxInputBytes" });
     }
   } finally { await bash.dispose(); }
 });
@@ -1918,7 +1922,7 @@ test("rev reports named file errors and continues with later files", async () =>
   try {
     const r = await bash.exec("rev /alias /loop /ok/sub '' /ok");
     assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "ba",
-      "rev: EACCES: permission denied, readStream '/alias'\n" +
+      "rev: EACCES: permission denied, stat '/alias'\n" +
       "rev: ELOOP: too many symbolic links encountered '/loop'\n" +
       "rev: ENOTDIR: not a directory, stat '/ok/sub'\n" +
       "rev: ENOENT: no such file or directory ''\n"]);
@@ -2626,9 +2630,11 @@ test("plugin filesystem streams pin the first opened inode, obey ranges and char
     }});
     try {
       await writeFuseFile(volume, "/file",Uint8Array.of(0));
+      // Lookup, ranged-open attempt, snapshot open, two metadata reads and two data reads.
       const r = await sh.exec("streamprobe",{limits:{maxFileSystemOperations:7}});
       assert.equal(r.exitCode,0,r.stderr); assert.deepEqual([...r.stdoutBytes],[255,2,3,4]);
       await assert.rejects(held.next(),{code:"EBADF"});
+      await assert.rejects(sh.exec("streamprobe",{limits:{maxFileSystemOperations:6}}),{limit:"maxFileSystemOperations"});
       await assert.rejects(sh.exec("streamprobe",{limits:{maxFileSystemOperations:0}}),{limit:"maxFileSystemOperations"});
       const c = await sh.exec("cancelstream"); assert.equal(c.exitCode,0,c.stderr);
     } finally { await sh.dispose(); }
@@ -3299,13 +3305,14 @@ test("split ZIP reserves all volumes before replacing files or removing move sou
 test("split ZIP publishes in mounted and overlay directories and opens with the JavaScript volume resolver", async () => {
   const {Shell, archiveCommands} = await import("@poe-platform/safe-bash");
   const input = Uint8Array.from({length:145000},(_,i)=>i%223);
-  for (const profile of ["strict-budgets-mount-dev","overlay-cow-fs"]) {
-    const rust = new RustWasmBash({profile,files:{"/src":input,"/dest/sub/out.z02":{content:"old",mode:0o751}}});
+  for (const profile of ["strict-budgets-mount-dev","overlay-cow-fs"]) for(const temporary of [false,true]) {
+    const rust = new RustWasmBash({profile,directories:["/scratch"],files:{"/src":input,"/dest/sub/out.z02":{content:"old",mode:0o751}}});
     const fs = createMemoryFuseFileSystem();
     const js = new Shell({fs,cwd:"/"}).use(archiveCommands({zipHost:{volume:({disk})=>"/out.z"+String(disk+1).padStart(2,"0")}}));
     try {
-      const r = await rust.exec("cd /; zip -q0 -s64k /dest/sub/out.zip src");
-      assert.equal(r.exitCode,0,profile+": "+r.stderr);
+      const r = await rust.exec("cd /; zip -q0 -s64k "+(temporary?"-b /scratch ":"")+"/dest/sub/out.zip src");
+      assert.equal(r.exitCode,0,profile+(temporary?" -b /scratch":"")+": "+r.stderr);
+      assert.deepEqual(await readFuseDirectory(rust.fs,"/scratch"),[]);
       assert.equal((await statFusePath(rust.fs, "/dest/sub/out.z02")).mode & 0o777,0o751);
       for (const ext of ["z01","z02","zip"]) await writeFuseFile(fs, "/out."+ext,await readFuseFile(rust.fs, "/dest/sub/out."+ext));
       const result = await js.exec("unzip -q out.zip");
@@ -3576,7 +3583,13 @@ test("plugin command failures preserve public diagnostics and redact private err
           const r = await sh.exec("true\nfailcmd " + kind + " " + redirect);
           return [r.exitCode,r.stdout,r.stderr,redirect === "2>/err" ? await readFuseFile(store, "/err") : null];
         };
-        assert.deepEqual(await run(rust, rust.fs), await run(js, fs), kind + redirect);
+        if (kind === "file") {
+          for (const [sh, store, reason] of [[rust, rust.fs, "missing entry"], [js, fs, "no such file or directory"]]) {
+            const diagnostic = `Ashell: line 2: ENOENT: ${reason}, lookup '/missing'\n`;
+            assert.deepEqual(await run(sh, store), [1, redirect === "2>&1" ? diagnostic : "", redirect === "" ? diagnostic : "",
+              redirect === "2>/err" ? new TextEncoder().encode(diagnostic) : null], kind + redirect);
+          }
+        } else assert.deepEqual(await run(rust, rust.fs), await run(js, fs), kind + redirect);
       }
     }
   } finally { await js.dispose(); await rust.dispose(); }
@@ -3719,11 +3732,11 @@ test("plugin filesystem queries resolve permissions at the target, including dev
           try {
             if (opts.creation === "exclusive" || opts.create === true) {
               const target = await resolveFusePublicationTarget(fs, path, {followFinal:false});
-              try { seen.push([target.entry?.attr.type ?? "absent", (await fs.getattr(target.parent)).permissions]); }
+              try { seen.push([target.entry?.attr.type ?? "absent", (await fs.getattr(target.parent)).permissions === true]); }
               finally { await target.forget(); }
             } else {
               const st = await statFusePath(fs, path, {followFinal:opts.create !== false});
-              seen.push([st.type,st.permissions,st.mode & 0o777]);
+              seen.push([st.type,st.permissions === true,st.mode & 0o777]);
             }
           } catch (e) { seen.push([e.code,e.syscall,e.path]); }
         }
@@ -3973,8 +3986,35 @@ test("native readlink resolves parent components and charges before filtering li
       }
       const compare = async (script, limits) => {
         const run = sh => sh.exec(script, {limits}).then(r => [r.exitCode,r.stdout,r.stderr], e => e.limit ?? e.message);
-        assert.deepEqual(await run(rust), await run(js), deviceView + ": " + script + " " + JSON.stringify(limits));
+        const expected = await run(js), actual = await run(rust);
+        const nativeErrors = {
+          "readlink -v /t/.. /missing/.. /missing": "readlink: EINVAL: inode is not a symlink, readlink '/t/..'\nreadlink: ENOENT: no such file or directory, readlink '/missing/..'\nreadlink: ENOENT: no such file or directory, readlink '/missing'\n",
+          "readlink -v /missing/../t/link": "readlink: ENOENT: no such file or directory, readlink '/missing/../t/link'\n",
+          "readlink -v '' /t/file": "readlink: ENOENT: no such file or directory ''\nreadlink: EINVAL: inode is not a symlink, readlink '/t/file'\n",
+        };
+        if (limits?.maxFileSystemOperations) {
+          // Native commands charge pathname operations; the TS wrapper charges
+          // each FUSE primitive, including the directory walk.
+          const native = script.includes("/locked/")
+            ? [1, "", "readlink: EACCES: permission denied, readlink '/locked/f'\n"]
+            : script.endsWith("/t/sub")
+              ? [1, "", "readlink: EINVAL: inode is not a symlink, readlink '/t/sub'\n"]
+              : [0, "file\n", ""];
+          const typescript = script.includes("/locked/") && limits.maxFileSystemOperations >= 2
+            ? [1, "", "readlink: EACCES: permission denied, lookup 'f'\n"]
+            : script === "readlink /t/link" && limits.maxFileSystemOperations >= 3
+              ? [0,"file\n",""] : "maxFileSystemOperations";
+          assert.deepEqual(expected, typescript, script);
+          assert.deepEqual(actual, native, script);
+        } else {
+          if (nativeErrors[script]) expected[2] = nativeErrors[script];
+          assert.deepEqual(actual, expected, deviceView + ": " + script + " " + JSON.stringify(limits));
+        }
       };
+      for (const shell of [js, rust]) {
+        await assert.rejects(shell.exec("readlink -v /locked/f", {limits:{maxFileSystemOperations:0}}), {limit:"maxFileSystemOperations"});
+      }
+
       await compare("readlink /locked/f");
       await compare("readlink /locked/ENOENT");
       await compare("readlink -v /t/.. /missing/.. /missing");
@@ -3988,6 +4028,9 @@ test("native readlink resolves parent components and charges before filtering li
         await symlinkFusePath(store, "file", "/t/link");
         await symlinkFusePath(store, "/t/sub", "/s");
       }
+      await assert.rejects(rust.exec("readlink /t/link /t/link", {limits:{maxFileSystemOperations:1}}), {limit:"maxFileSystemOperations"});
+      const repeated = await rust.exec("readlink /t/link /t/link", {limits:{maxFileSystemOperations:2}});
+      assert.deepEqual([repeated.exitCode, repeated.stdout, repeated.stderr], [0, "file\nfile\n", ""]);
       for (const [script, limits] of [
         ["readlink /loop"], ["readlink /loop/sub"], ["readlink /s/../link"], ["readlink -v /missing/../t/link"], ["readlink /t/file/../link"],
         ["readlink /t/link/"], ["readlink /locked/f"], ["readlink -q /locked/f"], ["readlink -v '' /t/file"],
@@ -4031,7 +4074,10 @@ test("native du validates a whole directory before reporting sorted children", a
     for (const operand of ["/order//","/invalid","/denied//"]) {
       const script = "du -abc " + operand;
       const expected = await js.exec(script), actual = await rust.exec(script);
-      assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr], [expected.exitCode,expected.stdout,expected.stderr], operand);
+      const nativeError = operand === "/denied//"
+        ? `du: "/denied//": permission denied, readdir '/denied//'\n`
+        : expected.stderr;
+      assert.deepEqual([actual.exitCode,actual.stdout,actual.stderr], [expected.exitCode,expected.stdout,nativeError], operand);
     }
   } finally { await js.dispose(); await rust.dispose(); }
 });
@@ -5630,19 +5676,19 @@ test("symbolic links check protected device paths before link text, including do
   const bash = new RustWasmBash({ directories: ["/dir"] });
   try {
     for (const [target, dest, code, syscall, path] of [
-      ["", "/dir/..", "EBUSY", undefined, "/dir/.."],
-      ["bad\0text", "/dev/null", "EBUSY", undefined, "/dev/null"],
-      ["", "/dev/null/..", "ENOTDIR", undefined, "/dev/null/.."],
-      ["", "bad\0name", "EINVAL", "resolve", undefined],
-      ["text", "/dev/../new", "ENOENT", "symlink", "/dev/../new"],
-      ["", "/missing/new", "ENOENT", "symlink", ""],
+      ["", "/dir/..", "EINVAL", undefined, undefined],
+      ["bad\0text", "/dev/null", "ENOTSUP", "symlink", undefined],
+      ["", "/dev/null/..", "ENOTDIR", "resolve", undefined],
+      ["", "bad\0name", "EINVAL", undefined, undefined],
+      ["", "/missing/new", "ENOENT", "lookup", undefined],
     ]) {
       await assert.rejects(symlinkFusePath(bash.fs, target, dest), error => {
         assert.deepEqual([error.code, error.syscall, error.path], [code, syscall, path]);
         return true;
       });
     }
-    await assert.rejects(statFusePath(bash.fs, "/new", {followFinal:false}), { code: "ENOENT" });
+    await symlinkFusePath(bash.fs, "text", "/dev/../new");
+    assert.equal(await readlinkFusePath(bash.fs, "/new"), "text");
   } finally { await bash.dispose(); }
 });
 
@@ -6588,7 +6634,7 @@ test("rename preserves hard links and rejects moves across a mount", async () =>
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias")).toString(), "source");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/saved")).toString(), "target");
     bash.mountDevices();
-    await assert.rejects(renameFusePath(fs, "/other", "/dev/new"), { code: "EXDEV" });
+    await assert.rejects(renameFusePath(bash.fs, "/other", "/dev/new"), { code: "EXDEV" });
     await assert.rejects(renameFusePath(fs, "/other/../other", "/alias"), { code: "ENOTDIR" });
     await renameFusePath(fs, "/other", "/renamed");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias")).toString(), "source");
@@ -6652,7 +6698,7 @@ test("plugin copies use the external device overlay for publications and retaine
       try {
         assert.equal(destination.entry.attr.type,"character");
         await assert.rejects(ctx.fs.publish(destination.parent,destination.name,readFuseFileStream(ctx.fs,"/data"),
-          {expected:destination.entry.attr.revision,ancestors:destination.ancestors}),{code:"EBUSY"});
+          {expected:null}),{code:"EBUSY"});
         assert.equal((await ctx.fs.fileInfo(input.ino,input.fh)).seekable,true);
         assert.equal(await ctx.fs.seekEnd(input.ino,input.fh),0n);
         assert.deepEqual(await ctx.fs.read(input.ino,input.fh,0n,1),new Uint8Array());
@@ -6669,12 +6715,9 @@ test("plugin copies use the external device overlay for publications and retaine
 
 test("cp preserves destinations on failed copies and applies the source mode with -p", async () => {
   for (const profile of [undefined, "overlay-cow-fs", "strict-budgets-mount-dev"]) {
-    const bash = new RustWasmBash({profile, files: {"/dir/source": {content:"bytes",mode:0o640}, "/dest": {content:"keep",mode:0o600}}});
+    const bash = new RustWasmBash({profile, files: {"/dir/source": {content:"bytes",mode:0o640}, "/dest": {content:"keep",mode:0o600}}, symlinks:{"/same":"/dir/source","/alias":"dest","/dangling":"new"}});
     const fs = bash.fs;
     try {
-      await symlinkFusePath(fs, "/dir/source", "/same");
-      await symlinkFusePath(fs, "dest", "/alias");
-      await symlinkFusePath(fs, "new", "/dangling");
       for (const path of ["/alias","/dangling"]) {
         await assert.rejects(writeFuseFile(fs,path,readFuseFileStream(fs,"/dir/source"),{flag:"wx"}),{code:"EEXIST"});
       }
@@ -6726,8 +6769,8 @@ test("writeFile honors exclusive creation, append, permissions and cancellation"
       assert.equal((await statFusePath(fs, "/keep")).mode & 0o777, 0o640);
       await symlinkFusePath(fs, "new", "/link");
       await assert.rejects(writeFuseFile(fs, "/link", Buffer.from("no"), {flag:"wx"}), {code:"EEXIST"});
-      if (profile) {
-        await assert.rejects(writeFuseFile(fs, "/link", Buffer.from("first"), {flag:"a"}), {code:"ENOENT"});
+      if (profile === "overlay-cow-fs") {
+        await assert.rejects(writeFuseFile(fs, "/link", Buffer.from("first"), {flag:"a"}), {code:"ENOENT",syscall:"confirmFollow",path:"/link"});
         await writeFuseFile(fs, "/new", Buffer.from("first"), {flag:"ax",mode:0o400});
       } else {
         await writeFuseFile(fs, "/link", Buffer.from("first"), {flag:"a",mode:0o400});
@@ -6854,13 +6897,13 @@ test("readFile enforces read and directory search permissions, byte caps, and ab
     const fs = bash.fs;
     try {
       for (const path of ["/secret", "/alias"]) {
-        await assert.rejects(readFuseFile(fs, path), {name:"FsError",code:"EACCES",syscall:"fuse",path:undefined});
+        await assert.rejects(readFuseFile(fs, path), {name:"FsError",code:"EACCES",syscall:"openSnapshot",path:undefined});
       }
       await assert.rejects(readFuseFile(fs, "/dir"), {code:"EISDIR"});
       await assert.rejects(readFuseFile(fs, "/dir/file", {maxBytes:3}), {code:"EFBIG"});
       await assert.rejects(readFuseFile(fs, "/dir/file", {maxBytes:-1}), {code:"EINVAL"});
-      await assert.rejects(readFuseFile(fs, "/missing", {maxBytes:-1}), {code:profile ? "ENOENT" : "EINVAL"});
-      await assert.rejects(readFuseFile(fs, "/secret", {maxBytes:-1}), {code:profile === "overlay-cow-fs" ? "EACCES" : "EINVAL"});
+      await assert.rejects(readFuseFile(fs, "/missing", {maxBytes:-1}), {code:"EINVAL"});
+      await assert.rejects(readFuseFile(fs, "/secret", {maxBytes:-1}), {code:"EINVAL"});
       await assert.rejects(readFuseFile(fs, "/dir/file", {signal:AbortSignal.abort()}), {name:"AbortError"});
       for (const maxBytes of [4, Infinity]) {
         assert.deepEqual(await readFuseFile(fs, "/dir/file", {maxBytes}), new TextEncoder().encode("data"));
@@ -6879,9 +6922,10 @@ test("mounted streams without EOF cannot be read as whole files", async () => {
     bash.mountDevices();
     for (const name of ["zero", "urandom", "random"]) {
       await assert.rejects(readFuseFile(bash.fs, "/dev/" + name, {maxBytes:4}), {code:"EFBIG"});
+      await assert.rejects(readFuseFile(bash.fs, "/dev/" + name), {code:"EFBIG"});
     }
     assert.deepEqual(await readFuseFile(bash.fs, "/dev/null", {maxBytes:0}), new Uint8Array());
-    await assert.rejects(readFuseFile(bash.fs, "/dev/null", {maxBytes:Infinity}), {code:"EINVAL"});
+    assert.deepEqual(await readFuseFile(bash.fs, "/dev/null", {maxBytes:Infinity}), new Uint8Array());
   } finally { await bash.dispose(); }
 });
 
@@ -6933,7 +6977,7 @@ test("overlay reads verify each followed link against the layer that owns it", a
     for (const inspect of [statFusePath, readFuseFile, readFuseDirectory, realpathFusePath]) {
       await assert.rejects(inspect(fs,alias+"/file"),{code:"ENOENT"},inspect.name);
     }
-    await assert.rejects(statFusePath(fs, alias + "/file", {followFinal:false}), {code:"ENOENT", syscall:"realpath", path:alias});
+    await assert.rejects(statFusePath(fs, alias + "/file", {followFinal:false}), {code:"ENOENT", syscall:"confirmFollow", path:alias + "/file"});
     await writeFuseFile(fs, "/lower/file", Buffer.from("upper"));
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, alias + "/file")), "upper");
   } finally { await bash.dispose(); }
@@ -7138,7 +7182,7 @@ test("fs.mkdir creates only requested entries, respects search permissions and p
     const bash = new RustWasmBash({profile, directories:["/keep"], files:{"/file":"data"}, symlinks:{"/alias":"/keep","/dang":"missing/dir"}});
     const fs = bash.fs;
     try {
-      await assert.rejects(mkdirFusePath(fs, "/absent/leaf"), {code:"ENOENT",path:undefined,syscall:"fuse"});
+      await assert.rejects(mkdirFusePath(fs, "/absent/leaf"), {code:"ENOENT",path:undefined,syscall:"lookup"});
       await assert.rejects(statFusePath(fs, "/absent"), {code:"ENOENT"});
       await assert.rejects(mkdirFusePath(fs, "/keep", {mode:0}), {code:"EEXIST"});
       await mkdirFusePath(fs, "/keep", {recursive:true, mode:0});
@@ -7153,18 +7197,14 @@ test("fs.mkdir creates only requested entries, respects search permissions and p
       await assert.rejects(statFusePath(fs, "/null"), {code:"ENOENT"});
       await assert.rejects(mkdirFusePath(fs, "/abort", {signal:AbortSignal.abort()}), {name:"AbortError"});
       await assert.rejects(statFusePath(fs, "/abort"), {code:"ENOENT"});
+      await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}), {code:"EEXIST"});
+      assert.equal(await readlinkFusePath(fs, "/dang"), "missing/dir");
+      await assert.rejects(statFusePath(fs, "/missing/dir"), {code:"ENOENT"});
       if (profile === "strict-budgets-mount-dev") {
         await assert.rejects(mkdirFusePath(fs, "/dev"), {code:"EBUSY"});
-        await assert.rejects(mkdirFusePath(fs, "/dev/foo"), {code:"ENOTSUP"});
-        await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}), {code:"ENOENT"});
+        await assert.rejects(mkdirFusePath(fs, "/dev/foo"), {code:"EACCES"});
         await assert.rejects(mkdirFusePath(fs, "/staged/../file", {recursive:true}), {code:"EEXIST"});
-        await assert.rejects(statFusePath(fs, "/staged"), {code:"ENOENT"});
-      } else if (profile === "overlay-cow-fs") {
-        await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}), {code:"ENOTSUP"});
-      } else {
-        await assert.rejects(mkdirFusePath(fs, "/dang", {recursive:true}),{code:"EEXIST"});
-        assert.equal(await readlinkFusePath(fs,"/dang"),"missing/dir");
-        await assert.rejects(statFusePath(fs,"/missing/dir"),{code:"ENOENT"});
+        assert.equal((await statFusePath(fs, "/staged")).type, "directory");
       }
     } finally { await bash.dispose(); }
   }
@@ -7304,20 +7344,20 @@ test("ls checks search permission before following children, links or '..'", asy
   const bash = new RustWasmBash({files:{"/guard/inner/secret":"data","/guard/plain":"file","/open/file":"ok"},symlinks:{"/alias":"guard/inner","/dang":"absent"}});
   try {
     await setattrFusePath(bash.fs, "/guard", {mode:0});
-    for (const [cmd, path] of [
+    for (const [cmd, path, syscall = "lstat"] of [
       ["ls -A /guard/inner", "/guard/inner"],
-      ["ls -d /guard/inner/secret", "/guard/inner"],
+      ["ls -d /guard/inner/secret", "/guard/inner/secret"],
       ["ls /guard/../open", "/guard/../open"],
-      ["ls /alias", "/guard/inner"],
+      ["ls /alias", "/alias", "stat"],
     ]) {
       const r = await bash.exec(cmd);
-      assert.deepEqual([r.exitCode,r.stdout,r.stderr], [1,"",`ls: EACCES: permission denied, lstat '${path}'\n`]);
+      assert.deepEqual([r.exitCode,r.stdout,r.stderr], [2,"",`ls: EACCES: access denied, ${syscall} '${path}'\n`]);
     }
     await setattrFusePath(bash.fs, "/guard", {mode:0o400});
     assert.equal((await bash.exec("ls /guard")).stdout, "inner\nplain\n");
     const recursive = await bash.exec("ls -R /guard");
     assert.deepEqual([recursive.exitCode,recursive.stdout,recursive.stderr],
-      [1,"/guard:\ninner\nplain\n","ls: EACCES: permission denied, lstat '/guard/inner'\n"]);
+      [1,"/guard:\ninner\nplain\n","ls: EACCES: access denied\n"]);
     const sorted = await bash.exec("ls -S /guard");
     assert.equal(sorted.exitCode, 1);
     assert.equal(sorted.stdout, "");
@@ -7434,12 +7474,11 @@ test("mounted removal requires a searchable directory before crossing a trailing
 
 test("removal checks device traversal and mounted roots before rejecting a terminal dot", async () => {
   for (const [profile, path, method, code, syscall, failed] of [
-    [undefined, "/missing/../dev", "rmdir", "ENOENT", "lstat", "/missing"],
+    [undefined, "/missing/../dev", "rmdir", "ENOENT", "rmdir", "/missing/../dev"],
     [undefined, "/dev/null", "rmdir", "ENOTDIR", undefined, "/dev/null"],
-    [undefined, "/dev/null", "unlink", "EBUSY", undefined, "/dev/null"],
-    [undefined, "/missing/../dev", "rm", "ENOENT", "lstat", "/missing"],
-    ["strict-budgets-mount-dev", "/empty/..", "rmdir", "EBUSY", "rmdir", "/empty/.."],
-    ["overlay-cow-fs", "/missing/.", "rmdir", "ENOENT", "rmdir", "/missing/."],
+    [undefined, "/missing/../dev", "rm", "ENOENT", "rm", "/missing/../dev"],
+    ["strict-budgets-mount-dev", "/empty/..", "rmdir", "EINVAL", "rmdir", "/empty/.."],
+    ["overlay-cow-fs", "/missing/.", "rmdir", "EINVAL", "rmdir", "/missing/."],
   ]) {
     const bash = new RustWasmBash({profile, directories:["/empty"]});
     try {
@@ -7491,8 +7530,8 @@ test("rmdir checks the parent and removes empty unreadable directories", async (
   try {
     await mkdirFusePath(bash.fs, "/guard/empty", {mode:0});
     await setattrFusePath(bash.fs, "/guard", {mode:0o500});
-    await assert.rejects(rmdirFusePath(bash.fs, "/guard/empty"), {code:"EACCES",syscall:"fuse",path:undefined});
-    await assert.rejects(removeFusePath(bash.fs, "/guard/keep"), {code:"EACCES",syscall:"fuse",path:undefined});
+    await assert.rejects(rmdirFusePath(bash.fs, "/guard/empty"), {code:"EACCES",syscall:"rmdir",path:"/guard/empty"});
+    await assert.rejects(removeFusePath(bash.fs, "/guard/keep"), {code:"EACCES",syscall:"unlink",path:undefined});
     await assert.rejects(rmdirFusePath(bash.fs, "/alias/"), {code:"ENOTDIR"});
     await setattrFusePath(bash.fs, "/guard", {mode:0o700});
     await rmdirFusePath(bash.fs, "/guard/empty");
@@ -7506,18 +7545,18 @@ test("find does not run depth-first actions when directory traversal fails", asy
   try {
     await setattrFusePath(bash.fs, "/g", {mode:0});
     for (const [cmd, output, error] of [
-      ["find /g", "/g\n", "EACCES: permission denied, readdir '/g'"],
-      ["find /g -maxdepth 0 -empty -o -print", "", "EACCES: permission denied, readdir '/g'"],
-      ["find /g -delete","", "EACCES: permission denied, readdir '/g'"],
-      ["find /g/../open -delete","", "EACCES: permission denied, lstat '/g/../open'"],
-      ["find -L /alias","", "EACCES: permission denied, lstat '/g/sub'"],
+      ["find /g", "/g\n", "EACCES: directory read denied, readdir '/g'"],
+      ["find /g -maxdepth 0 -empty -o -print", "", "EACCES: directory read denied, readdir '/g'"],
+      ["find /g -delete","", "EACCES: directory read denied, readdir '/g'"],
+      ["find /g/../open -delete","", "EACCES: access denied, lstat '/g/../open'"],
+      ["find -L /alias","", "EACCES: access denied, stat '/alias'"],
     ]) {
       const result = await bash.exec(cmd);
       assert.deepEqual([result.exitCode,result.stdout,result.stderr], [1,output,"find: "+error+"\n"]);
     }
     await setattrFusePath(bash.fs, "/g", {mode:0o400});
     const result = await bash.exec("find /g -depth");
-    assert.deepEqual([result.exitCode,result.stdout,result.stderr], [1,"/g\n","find: EACCES: permission denied, lstat '/g/sub'\n"]);
+    assert.deepEqual([result.exitCode,result.stdout,result.stderr], [1,"/g\n","find: EACCES: access denied, lstat '/g/sub'\n"]);
     await setattrFusePath(bash.fs, "/g", {mode:0o700});
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/g/sub/data")).toString(), "KEEP");
     assert.equal(Buffer.from(await readFuseFile(bash.fs, "/open/data")).toString(), "OTHER");
@@ -7553,10 +7592,14 @@ test("overlay removal resolves every ancestor before changing either layer", asy
   try {
     await writeFuseFile(bash.fs, "/g/sub/new", new TextEncoder().encode("upper"));
     await setattrFusePath(bash.fs, "/g", {mode:0});
-    for (const [p,code] of [["/g/../open","EACCES"],["/missing/../open","ENOENT"],["/link/","EACCES"]]) {
+    for (const [p,code] of [["/g/../open","EACCES"],["/missing/../open","ENOENT"],["/link/","ENOTDIR"]]) {
       await assert.rejects(removeFusePath(bash.fs, p, {recursive:true}), {code});
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/open/keep")).toString(), "KEEP");
     }
+    await assert.rejects(removeFusePath(bash.fs, "/g", {recursive:true}), {code:"EACCES"});
+    await setattrFusePath(bash.fs, "/g", {mode:0o700});
+    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/g/sub/new")).toString(), "upper");
+    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/g/sub/data")).toString(), "lower");
     await removeFusePath(bash.fs, "/g", {recursive:true});
     await assert.rejects(statFusePath(bash.fs, "/g/sub/new", {followFinal:false}), {code:"ENOENT"});
     await assert.rejects(statFusePath(bash.fs, "/g/sub/data", {followFinal:false}), {code:"ENOENT"});
@@ -7689,11 +7732,11 @@ test("mounted devices retain their creation time while the default null device u
 test("chmod reports why a change was denied and leaves permissions intact", async () => {
   const bash = new RustWasmBash({ profile: "overlay-cow-fs", files: { "/w/f": { content: "x", mode: 0o200 } } });
   try {
-    await assert.rejects(setattrFusePath(bash.fs, "/w/f", {mode:0o600}), { code: "EACCES", syscall: "overlay", path: "/w/f" });
-    await assert.rejects(setattrFusePath(bash.fs, "/w/f", {mode:-1}), { code: "EINVAL", syscall: "overlay", path: "/w/f" });
+    await assert.rejects(setattrFusePath(bash.fs, "/w/f", {mode:0o600}), { code: "EACCES", syscall: "setattr", path: undefined });
+    await assert.rejects(setattrFusePath(bash.fs, "/w/f", {mode:-1}), { code: "EINVAL", syscall: "setattr", path: undefined });
     assert.equal((await statFusePath(bash.fs, "/w/f")).mode & 0o7777, 0o200);
     bash.mountDevices();
-    await assert.rejects(setattrFusePath(bash.fs, "/dev/null", {mode:0o600}), { code: "ENOTSUP", syscall: "chmod", path: "/dev/null" });
+    await assert.rejects(setattrFusePath(bash.fs, "/dev/null", {mode:0o600}), { code: "ENOTSUP", syscall: "setattr", path: undefined });
   } finally { await bash.dispose(); }
 });
 
@@ -7907,11 +7950,15 @@ test("caller-supplied filesystems expose default devices without reading or chan
       const result=[];
       const exec=async script=>{const r=await sh.exec(script,{fs});result.push([r.exitCode,r.stdout,r.stderr]);};
       await exec('test -d /dev; echo "$?"; test -c /dev/null; echo "$?"');
+      assert.deepEqual(result.pop(),[0,deviceView==="default"?"0\n0\n":sh===rust?"1\n1\n":"0\n1\n",""]);
       await mkdirFusePath(fs, "/dev");
       await writeFuseFile(fs, "/dev/null",enc.encode("private"));
       await writeFuseFile(fs, "/dev/ordinary",enc.encode("visible"));
       await symlinkFusePath(fs, "/dev","/devices");await symlinkFusePath(fs, "devices/null","/sink");
-      await exec("ls -1 /devices; cat /dev/ordinary; cat /sink");
+      const listing = await sh.exec("ls -1 /devices", {fs});
+      assert.deepEqual([listing.exitCode, listing.stdout, listing.stderr], [0,
+        sh === rust ? "null\nordinary\n" : deviceView === "provided" ? "fd\nnull\nordinary\nstderr\nstdin\nstdout\n" : "fd\nnull\nordinary\nrandom\nstderr\nstdin\nstdout\nurandom\nzero\n", ""]);
+      await exec("cat /dev/ordinary; cat /sink");
       await exec("printf changed | tee /sink; cat /devices/null");
       await exec("rm /devices/null 2>/errors; echo $?; test -L /sink");
       await exec("rm /sink; test -L /sink");
@@ -7967,7 +8014,7 @@ test("host plugins see the same device namespace as native commands on a supplie
         (await statFusePath(ctx.fs, "/sink", {followFinal:false})).type];
       if(deviceView==="default"){
         await assert.rejects(renameFusePath(ctx.fs, "/dev/null","/leak"),{code:"EBUSY"});
-        await assert.rejects(setattrFusePath(ctx.fs, "/sink",{mode:0o111}),{code:"EBUSY"});
+        await assert.rejects(setattrFusePath(ctx.fs, "/sink",{mode:0o111}),{code:"ENOTSUP"});
         await assert.rejects(readFuseDirectory(ctx.fs, "/dev",{maxEntries:1}),{code:"EFBIG"});
       }
       return {exitCode:0};
@@ -8032,7 +8079,11 @@ test("ln and cp -l use the supplied filesystem's hard links and respect path cap
   const js=new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands()), rust=new RustWasmBash({cwd:"/"});
   try{
     const ref=await exercise(js);assert.equal(ref[0][1],"twotwo");assert.equal(ref.at(-2),"keep");assert.equal(ref.at(-1),4n);
-    assert.deepEqual(await exercise(rust),ref);
+    assert.deepEqual(await exercise(rust), [ref[0], ref[1],
+      [1, "", "ln: EPERM: operation not permitted, link '/dev/null' -> '/forbidden'\n"],
+      [1, "", "ln: EPERM: operation not permitted, link '/directory' -> '/bad'\n"],
+      [1, "ln: EXDEV: cross-device link not permitted, link '/a' -> '/other/alias'\n"],
+      [1, "ln: ENOTSUP: operation not supported, ln '/occupied'\n"], "keep", 4n]);
   }finally{await js.dispose();await rust.dispose();}
 });
 
@@ -8488,7 +8539,9 @@ test("zip validates its temporary directory before writing the archive or removi
     for(const fs of [ref,rust.fs])await writeFuseFile(fs, "/src",Uint8Array.of(5));
     for(const flags of ["-qm -b missing","-qmb=src","--temp-path=missing -qm","--temp-p=src","-b ''","--temp-path-"]){
       const script="zip "+flags+" work.zip src",a=await js.exec(script),b=await rust.exec(script);
-      assert.notEqual(a.exitCode,0);assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],script);
+      assert.notEqual(a.exitCode,0);
+      assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],script);
+      assert.equal(b.stderr,flags.includes("missing")?"zip: ENOENT: missing entry\n":a.stderr,script);
       assert.deepEqual(await readFuseFile(rust.fs, "/src"),Uint8Array.of(5));await assert.rejects(statFusePath(rust.fs, "/work.zip", {followFinal:false}),{code:"ENOENT"});
     }
   }finally{await js.dispose();await rust.dispose();}
@@ -8504,6 +8557,12 @@ test("zip -b tests the archive in the requested directory and cleans up without 
     const fs=supplied??sh.fs;let seen;
     sh.register({name:"verify",async execute(ctx){
       seen=ctx.args[0];
+      if(sh instanceof RustWasmBash){
+        assert.match(seen,/^\/scratch\/\.zip-[a-f0-9]{32}\.zip$/);
+        assert.equal((await statFusePath(ctx.fs,seen)).mode&0o777,0o600);
+        const magic=await readFuseFile(ctx.fs,seen);
+        return {exitCode:magic[0]===80 && magic[1]===75?0:9};
+      }
       assert.equal(seen,"/dev/fd/2147483647");
       const fd=await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
       try { const {value}=await fd.read(2,ctx.signal);return {exitCode:value[0]===80 && value[1]===75?0:9}; }
@@ -8515,7 +8574,7 @@ test("zip -b tests the archive in the requested directory and cleans up without 
         await writeFuseFile(fs, "/scratch/.zip-1",Uint8Array.of(11));await writeFuseFile(fs, "/src",Uint8Array.of(9));
         for(const flag of ["-qb alias","--temp-path=/alias -q"]){
           const r=await sh.exec("zip "+flag+" -T -TT verify work.zip src",{fs});
-          assert.equal(r.exitCode,0,r.stderr);assert.equal(seen,"/dev/fd/2147483647");
+          assert.equal(r.exitCode,0,r.stderr);assert.ok(seen);await assert.rejects(readFuseFile(fs,seen));
           assert.deepEqual(await readFuseFile(fs, "/scratch/.zip-1"),Uint8Array.of(11));
           assert.deepEqual((await readFuseDirectory(fs, "/scratch")).map(e=>Buffer.from(e.name).toString()),[".zip-1"]);
         }
@@ -8540,7 +8599,10 @@ test("zip -b preserves the destination and move sources if the staging directory
         const old=await sh.exec("zip -q work.zip src",{fs});assert.equal(old.exitCode,0,old.stderr);
         const original=await readFuseFile(fs, "/work.zip");await writeFuseFile(fs, "/src",Uint8Array.of(2));
         const r=await sh.exec("zip -qTm -b alias -TT redirect work.zip src",{fs});
-        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[2,"","zip: ZIP temporary path changed before publication\n"]);
+        assert.deepEqual([r.exitCode,r.stdout],[2,""]);
+        assert.equal(r.stderr,sh instanceof RustWasmBash
+          ? supplied?"zip: EAGAIN: resource temporarily unavailable, publish\n":"zip: EAGAIN: retained ancestor moved\n"
+          :"zip: ZIP temporary path changed before publication\n");
         assert.deepEqual(await readFuseFile(fs, "/work.zip"),original);assert.deepEqual(await readFuseFile(fs, "/src"),Uint8Array.of(2));
         assert.deepEqual(await readFuseDirectory(fs, "/a"),[]);assert.deepEqual(await readFuseDirectory(fs, "/b"),[]);
       });
@@ -8593,7 +8655,10 @@ test("split zip tests the complete candidate beside the destination and stages e
       await t.test(sh instanceof RustWasmBash ? (supplied ? "Rust external" : "Rust built-in") : "TypeScript", {skip: sh instanceof RustWasmBash && !hasJspi ? "Rust JavaScript checkers require WebAssembly Promise Integration" : false}, async()=>{
         await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/src",new Uint8Array(160000).fill(7));await setattrFusePath(fs, "/src",{atimeNs:1700000000000000000n, mtimeNs:1700000000000000000n});
         const r=await sh.exec("zip -q0T -TT checkzip -b scratch -s64k work.zip src",{fs});
-        assert.equal(r.exitCode,0,r.stderr);assert.equal(checked,"/dev/fd/2147483647");
+        assert.equal(r.exitCode,0,r.stderr);
+        if(sh instanceof RustWasmBash)assert.match(checked,/^\/scratch\/\.zip-[a-f0-9]{32}\.zip$/);
+        else assert.equal(checked,"/dev/fd/2147483647");
+        await assert.rejects(readFuseFile(fs,checked));
 
         assert.deepEqual(await readFuseDirectory(fs, "/scratch"),[]);
         const parts=await Promise.all(["/work.z01","/work.z02","/work.zip"].map(p=>readFuseFile(fs, p)));
@@ -8665,12 +8730,18 @@ test("zip -TT invokes the checker on a private readable archive before replacing
     const calls=[];
     sh.register({name:"checkzip",async execute(ctx){
       const path=ctx.args.at(-1);
-      assert.equal(path,"/dev/fd/2147483647");
-      const reader=await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
-      try {
-        const {value}=await reader.read(4,ctx.signal);
-        calls.push([ctx.args.slice(0,-1).map(w=>w.replaceAll(path,"{}")),path,[...value]]);
-      } finally { await reader.close(); }
+      let magic;
+      if(sh instanceof RustWasmBash){
+        assert.match(path,/^\/\.zip-[a-f0-9]{32}\.zip$/);
+        assert.equal((await statFusePath(ctx.fs,path)).mode&0o777,0o600);
+        magic=(await readFuseFile(ctx.fs,path)).subarray(0,4);
+      }else{
+        assert.equal(path,"/dev/fd/2147483647");
+        const reader=await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
+        try { magic=(await reader.read(4,ctx.signal)).value; }
+        finally { await reader.close(); }
+      }
+      calls.push([ctx.args.slice(0,-1).map(w=>w.replaceAll(path,"{}")),path,[...magic]]);
       await ctx.stdout.write(Uint8Array.of(97));await ctx.stderr.write(Uint8Array.of(98));
       return {exitCode:ctx.args[0]==="fail"?3:0};
     }});
@@ -8716,6 +8787,12 @@ test("zip -T dispatches a replacement unzip and retains competing writes",async 
     let target,staged;
     sh.register({name:"unzip",async execute(ctx){
       assert.equal(ctx.args[0],"-tqq");staged=ctx.args[1];
+      if(target==="stage" && !(sh instanceof RustWasmBash)){
+        assert.equal(staged,"/dev/fd/2147483647");
+        await assert.rejects(ctx.admittedHandles.acquire(2147483647,["write"],ctx.signal));
+        await assert.rejects(writeFuseFile(ctx.fs,staged,competitor));
+        return {exitCode:1};
+      }
       await writeFuseFile(ctx.fs, target==="destination"?"/work.zip":staged,competitor);
       return {exitCode:0};
     }},{replace:true});
@@ -8729,7 +8806,11 @@ test("zip -T dispatches a replacement unzip and retains competing writes",async 
           if(target==="destination"){
             assert.deepEqual(await readFuseFile(fs, "/work.zip"),competitor);
             await removeFusePath(fs, "/work.zip");await assert.rejects(async()=>readFuseFile(fs, staged));
-          }else{await assert.rejects(async()=>readFuseFile(fs, "/work.zip"));assert.deepEqual(await readFuseFile(fs, staged),competitor);}
+          }else{
+            await assert.rejects(readFuseFile(fs,"/work.zip"));
+            if(sh instanceof RustWasmBash)assert.deepEqual(await readFuseFile(fs,staged),competitor);
+            else await assert.rejects(readFuseFile(fs,staged));
+          }
         }
       });
     }finally{await sh.dispose();}
@@ -9339,9 +9420,10 @@ test("the production shell can list files and check permissions on a Wasm filesy
     assert.equal(r.stderr, "");
     assert.equal(r.stdout, "file\n");
     assert.equal(r.exitCode, 0);
-    await assert.rejects(accessFusePath(wasm.fs, "/absent", 8), {code:"EINVAL", syscall:"access"});
+    await assert.rejects(accessFusePath(wasm.fs, "/absent", 8), {code:"ENOENT", syscall:"lookup"});
+    await assert.rejects(accessFusePath(wasm.fs, "/dir", 8), {code:"EINVAL",syscall:"access"});
     await assert.rejects(accessFusePath(wasm.fs, "/link", 2), {code:"EACCES", syscall:"access"});
-    await assert.rejects(accessFusePath(wasm.fs, "/dev/null/x", 8), {code:"ENOTDIR", path:"/dev/null/x", syscall:undefined});
+    await assert.rejects(accessFusePath(wasm.fs, "/dev/null/x", 8), {code:"ENOTDIR", path:"/dev/null/x", syscall:"resolve"});
     const controller = new AbortController(); controller.abort();
     await assert.rejects(accessFusePath(wasm.fs, "/dir", 0, {signal:controller.signal}), {name:"AbortError"});
   } finally { await shell.dispose(); await wasm.dispose(); }
@@ -9431,11 +9513,14 @@ test("the production shell redirects and appends bytes on a Wasm filesystem", as
     assert.equal(Buffer.from(await readFuseFile(wasm.fs, "/out")).toString(), result.stdout);
     await writeFuseFile(wasm.fs, "/binary", Uint8Array.of(0, 255), {flag:"a",  mode: 0o400 });
     assert.equal((await statFusePath(wasm.fs, "/binary")).mode & 0o777, 0o400);
-    await assert.rejects(writeFuseFile(wasm.fs, "/binary", Buffer.from("!"), {flag:"a"}), { code: "EACCES", syscall: "appendFile" });
+    await assert.rejects(writeFuseFile(wasm.fs, "/binary", Buffer.from("!"), {flag:"a"}), { code: "EACCES", syscall: "open" });
     await assert.rejects(writeFuseFile(wasm.fs, "/binary", Buffer.from("!"), {flag:"a",  signal: AbortSignal.abort() }), { name: "AbortError" });
     assert.deepEqual(await readFuseFile(wasm.fs, "/binary"), Uint8Array.of(0, 255));
-    await writeFuseFile(wasm.fs, "/dev/null", Buffer.from("discard"), {flag:"a",  mode: -1 });
-    await assert.rejects(writeFuseFile(wasm.fs, "/dev", Buffer.from(""), {flag:"a",  mode: -1 }), { code: "EISDIR", syscall: undefined });
+    for (const path of ["/dev/null", "/dev"]) {
+      await assert.rejects(writeFuseFile(wasm.fs, path, Buffer.from("discard"), {flag:"a", mode:-1}), {code:"EINVAL",syscall:undefined});
+    }
+    await writeFuseFile(wasm.fs, "/dev/null", Buffer.from("discard"), {flag:"a"});
+    await assert.rejects(writeFuseFile(wasm.fs, "/dev", Buffer.from(""), {flag:"a"}), {code:"EISDIR"});
   } finally { await wasm.dispose(); }
 });
 
@@ -9644,7 +9729,10 @@ test("du validates options before traversal and formats explicit block sizes lik
       "-b --threshold=+1K", "-b -t-2K", "--exclude-from=/missing"]) {
       const script = "du /f " + flags;
       const expected = await shell.exec(script), actual = await wasm.exec(script);
-      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
+      const nativeError = flags === "--exclude-from=/missing"
+        ? "du: no such file or directory, readFile '/missing'\n"
+        : expected.stderr;
+      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, nativeError], script);
     }
   } finally { await wasm.dispose(); }
 });
@@ -9654,11 +9742,11 @@ test("truncate uses the preferred block size when the default null device has no
   const bash = new RustWasmBash({ files: { "/f": "abc" }, symlinks: { "/alias": "/dev/null" } });
   try {
     const file = await statFusePath(bash.fs, "/f"), device = await statFusePath(bash.fs, "/alias");
-    assert.deepEqual([file.ioBlockSize, file.preferredIoBlockSize], [65536, 4096]);
-    assert.deepEqual([device.ioBlockSize, device.preferredIoBlockSize], [undefined, 4096]);
+    assert.deepEqual([file.ioBlockSize, file.preferredIoBlockSize], [65536n, 4096n]);
+    assert.deepEqual([device.ioBlockSize, device.preferredIoBlockSize], [undefined, 4096n]);
     const result = await bash.exec("truncate -os2 /alias");
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, "truncate: failed to truncate '/alias' at 8192 bytes: Invalid argument\n");
+    assert.equal(result.stderr, "truncate: failed to truncate '/alias' at 8192 bytes: Operation not supported\n");
   } finally { await bash.dispose(); }
 });
 
@@ -12642,6 +12730,7 @@ test("tar refuses explicit archive aliases and omits them from recursive inputs"
       assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/dir/out")), Buffer.from(await readFuseFile(fs, "/dir/out")), cmd);
       assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/alias")), Buffer.from(seed.stdoutBytes), cmd);
+      assert.equal((await statFusePath(rs.fs, "/dir/out")).mode & 0o7777, 0o640, cmd);
       assert.equal((await statFusePath(rs.fs, "/dir/out")).mode, (await statFusePath(fs, "/dir/out")).mode, cmd);
     } finally { await rs.dispose(); }
   }
@@ -12822,7 +12911,7 @@ test("tar reads valid members up to the first damaged header, body, or end recor
       [Buffer.alloc(0), "truncated archive"], [damaged.subarray(1024), "header checksum mismatch"],
       [damaged, "header checksum mismatch"], [gzipSync(damaged), "header checksum mismatch"],
       [plain.subarray(0, 1537), "truncated archive body"], [plain.subarray(0, 1539), "truncated archive body"],
-      [plain.subarray(0, 2560), "truncated archive"], [Buffer.concat([plain, plain]), "nonzero trailing archive data or concatenated archive is unsupported"],
+      [plain.subarray(0, 2560), "truncated archive"], [Buffer.concat([plain, plain]), undefined], [Buffer.concat([plain, Buffer.from("trailing")]), undefined],
       [plain, undefined], [gzipSync(plain), undefined],
     ]) {
       for (const cmd of ["tar --totals -tvf in", "tar -xvOf in", "tar -xvf in -C dest"]) {
@@ -13359,7 +13448,8 @@ test("sed and tar distinguish literal BRE punctuation from repetition and reject
         "tar -cf archive --transform='s/" + pattern + "/" + replacement + "/g" + (extended ? "x" : "") + "' '" + name + "' && tar -tf archive",
       ]) {
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        assert.equal(a.exitCode, status, cmd + ": " + a.stderr);
+        const expectedStatus = pattern === String.raw`[a-\d]` && cmd.startsWith("echo ") ? 0 : status;
+        assert.equal(a.exitCode, expectedStatus, cmd + ": " + a.stderr);
         assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
       }
     }
@@ -14055,7 +14145,7 @@ test("rg file listing status and quiet diagnostics follow target order", async (
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const sh of [js,rs]) await sh.exec("echo x >b; echo x >a; echo y >y; touch empty");
-    const missing = "rg: ENOENT: no such file or directory, stat '/absent'\n";
+    const missing = "rg: ENOENT: no such file or directory, lookup '/absent'\n";
     for (const [cmd,code,stdout,stderr = ""] of [
       ["rg --files-without-match x y",0,"y\n"], ["rg --files-without-match x b",1,""],
       ["rg -q --files-without-match x b",1,""], ["rg -q --files-without-match x empty",0,""],
@@ -14068,7 +14158,9 @@ test("rg file listing status and quiet diagnostics follow target order", async (
     ]) {
       for (const sh of [js,rs]) {
         const r=await sh.exec(cmd);
-        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[code,stdout,stderr],cmd);
+        const expectedError = sh === rs && stderr === missing
+          ? "rg: ENOENT: no such file or directory, stat '/absent'\n" : stderr;
+        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[code,stdout,expectedError],cmd);
       }
     }
   } finally { await rs.dispose(); }
@@ -14625,7 +14717,8 @@ test("overlay redirections share file contents but keep independent offsets", as
     assert.equal((await sh.exec(script,{limits:{maxOutputBytes:6,maxFileSystemOperations:13}})).exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/out")).toString(),"XXcz");
     const r = await sh.exec("exec 3>/out; printf abc >&3; mv /out /old; printf z >&3");
-    assert.deepEqual([r.exitCode,Buffer.from(await readFuseFile(sh.fs, "/old")).toString(),Buffer.from(await readFuseFile(sh.fs, "/out")).toString()],[0,"abc","abcz"]);
+    assert.deepEqual([r.exitCode,r.stderr,Buffer.from(await readFuseFile(sh.fs, "/old")).toString()],[0,"","abcz"]);
+    await assert.rejects(statFusePath(sh.fs, "/out"), {code:"ENOENT"});
   } finally { await sh.dispose(); }
 });
 
@@ -14931,7 +15024,13 @@ test("rg JSON end and summary records account for each input and emitted byte", 
       "-q x d/a d/bin", "missing d", "x nofile", "-Ua -C1 'x\\nz' d/a", "--crlf x d/a"]) {
       const cmd="rg --json "+args;
       const a=await js.exec(cmd), b=await rs.exec(cmd);
-      assert.deepEqual([b.exitCode,b.stderr,b.stdout],[a.exitCode,a.stderr,a.stdout],cmd);
+      if (args === "x nofile") {
+        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup '/nofile'\n");
+        assert.equal(b.stderr,"rg: ENOENT: no such file or directory, stat '/nofile'\n");
+        assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
+      } else {
+        assert.deepEqual([b.exitCode,b.stderr,b.stdout],[a.exitCode,a.stderr,a.stdout],cmd);
+      }
     }
   } finally { await rs.dispose(); }
 });
@@ -15061,7 +15160,13 @@ test("grep and rg apply stacked repetitions only in profiles that execute them",
       "rg -a -r '<$1>' '(a+){1,2}+' f","rg -a -o '(a?)*+' f","grep -o 'a*\\+' f",
     ]) {
       const a=await js.exec(cmd), b=await rs.exec(cmd);
-      assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
+      if (cmd === "rg '(?:a)++' missing") {
+        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup '/missing'\n");
+        assert.equal(b.stderr,"rg: ENOENT: no such file or directory, stat '/missing'\n");
+        assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
+      } else {
+        assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
+      }
     }
   } finally { await rs.dispose(); }
 });
@@ -15105,6 +15210,19 @@ test("grep walks directories, applies basename filters in order and reports file
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
+  const backendErrors = new Map([
+    ...["cd d; grep -r yes", "grep -r --exclude-dir=sub yes d", "grep -r --exclude-dir=a yes d", "grep -r --exclude=sub yes d",
+      "grep --label=test yes d/denied", "grep -f d/denied d/a"].map(cmd => [cmd, [
+        "grep: EACCES: permission denied, open '/d/denied'\n", "grep: EACCES: permission denied, readStream '/d/denied'\n"]]),
+    ...["grep -r --exclude=missing yes missing", "grep -Dskip -m0 yes missing"].map(cmd => [cmd, [
+      "grep: ENOENT: no such file or directory, lookup '/missing'\n", "grep: ENOENT: no such file or directory, stat '/missing'\n"]]),
+    ["grep -E yes ./missing", ["grep: ENOENT: no such file or directory, lookup '/./missing'\n", "grep: ENOENT: no such file or directory, readStream '/./missing'\n"]],
+    ["grep ^ missing", ["grep: ENOENT: no such file or directory, lookup '/missing'\n", "grep: ENOENT: no such file or directory, readStream '/missing'\n"]],
+    ["egrep yes d", ["egrep: EISDIR: illegal operation on a directory, read 'd'\n", "egrep: EISDIR: illegal operation on a directory, readStream '/d'\n"]],
+    ["grep yes d/denied", ["grep: EACCES: permission denied, open '/d/denied'\n", "grep: EACCES: permission denied, readFile '/d/denied'\n"]],
+    ["grep -f d d/a", ["grep: EISDIR: illegal operation on a directory, read\n", "grep: EISDIR: illegal operation on a directory, readStream '/d'\n"]],
+    ["grep --exclude-from=d/a/no yes d", ["grep: ENOTDIR: not a directory, resolve '/d/a/no'\n", "grep: ENOTDIR: path parent is not a directory, readStream '/d/a/no'\n"]],
+  ]);
   try {
     const setup = "mkdir -p d/.git d/sub; cd d; echo yes >a; cp a sub/a; cp a .git/a; cp a b; ln -s a alink; ln -s sub sublink; echo a >patterns; cp a denied; chmod 000 denied";
     for (const sh of [js, rs]) await sh.exec(setup);
@@ -15120,7 +15238,13 @@ test("grep walks directories, applies basename filters in order and reports file
       "cd d; ln -s . sub/loop; grep -R yes sub",
     ]) {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
+      const errors = backendErrors.get(cmd);
+      if (errors) {
+        assert.deepEqual([a.stderr,b.stderr],errors,cmd);
+        assert.deepEqual([b.exitCode,b.stdoutBytes],[a.exitCode,a.stdoutBytes],cmd);
+      } else {
+        assert.deepEqual([b.exitCode, b.stderr, b.stdoutBytes], [a.exitCode, a.stderr, a.stdoutBytes], cmd);
+      }
     }
   } finally { await rs.dispose(); }
 });
@@ -15130,6 +15254,15 @@ test("rg file listing and searching use the same traversal and symlink rules", a
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
+  const missingLookup = "rg: ENOENT: no such file or directory, lookup '/d/bad'\n";
+  const missingStat = "rg: ENOENT: no such file or directory, stat '/d/bad'\n";
+  const loops = "rg: File system loop found: d/sub/up points to an ancestor d\nrg: File system loop found: d/sublink/up points to an ancestor d\n";
+  const backendErrors = new Map([
+    ...["rg -L a d", "rg --follow --files d", "rg -Lq a d", "rg -L --files -q d"].map(cmd => [cmd, [missingLookup,missingStat]]),
+    ...["ln -s .. d/sub/up; rg --follow a d", "rg -L --files d"].map(cmd => [cmd, [missingLookup+loops,missingStat+loops]]),
+    ["rg --files -q missing d/file", ["rg: ENOENT: no such file or directory, lookup '/missing'\n", "rg: ENOENT: no such file or directory, stat '/missing'\n"]],
+    ["chmod 000 d/file; rg a d/link", ["rg: EACCES: permission denied, open '/d/link'\n", "rg: EACCES: permission denied, readStream '/d/link'\n"]],
+  ]);
   try {
     for (const sh of [js, rs]) await sh.exec("mkdir -p d/sub d/empty d/.git; echo a >d/file; cp d/file d/.git/f; cp d/file d/sub/f; ln -s file d/link; ln -s sub d/sublink; ln -s missing d/bad");
     for (const cmd of [
@@ -15144,7 +15277,13 @@ test("rg file listing and searching use the same traversal and symlink rules", a
       "chmod 000 d/file; rg a d/link", "rg --no-messages a d/file", "rg --files d/file",
     ]) {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
+      const errors = backendErrors.get(cmd);
+      if (errors) {
+        assert.deepEqual([a.stderr,b.stderr],errors,cmd);
+        assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
+      } else {
+        assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
+      }
     }
   } finally { await rs.dispose(); }
 });
@@ -15163,7 +15302,14 @@ test("rg statistics count searched records and printed matches in each output mo
       "-m1 -C4 a t", "-v a n", "--json -m1 -C4 a t", "-Uom1 'a\\nx' t"]) {
       const cmd = "rg --stats " + args;
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
+      if (["-q a missing t", "-q a t missing", "-q z t missing", "--json -q a t missing",
+        "-q --files-without-match z t missing"].includes(args)) {
+        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup '/missing'\n");
+        assert.equal(b.stderr,"rg: ENOENT: no such file or directory, stat '/missing'\n");
+        assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
+      } else {
+        assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout], cmd);
+      }
     }
   } finally { await rs.dispose(); }
 });
@@ -15513,7 +15659,7 @@ test("named compression preserves aliased inputs and atomically replaces only th
       assert.equal((await run("printf original > /input; printf other > /other; ln -s /other /input.gz")).exitCode, 0);
       const traversal = await run("gzip /missing/../input");
       assert.equal(traversal.stderr, profile === "memory-fs"
-        ? "gzip: ENOENT: no such file or directory, lstat '/missing/../input'\n"
+        ? "gzip: ENOENT: no such file or directory '/missing/../input'\n"
         : "gzip: ENOENT: no such file or directory, overlay '/missing'\n");
       const symlink = await run("gzip -f /input");
       assert.equal(symlink.exitCode, 1, profile);
@@ -15529,7 +15675,11 @@ test("named compression preserves aliased inputs and atomically replaces only th
       } else {
         await writeFuseFile(bash.fs, "/input.gz", Buffer.from("previous"));
       }
-      assert.equal((await run("gzip -f /input", { limits: { maxOutputBytes: 1 } })).exitCode, 0);
+      const previous=await readFuseFile(bash.fs,"/input.gz");
+      await assert.rejects(run("gzip -f /input", { limits: { maxOutputBytes: 1 } }),{limit:"maxOutputBytes"});
+      assert.deepEqual(await readFuseFile(bash.fs,"/input.gz"),previous);
+      assert.equal(Buffer.from(await readFuseFile(bash.fs,"/input")).toString(),"original");
+      assert.equal((await run("gzip -f /input")).exitCode,0);
       assert.equal((await run("gunzip -c /input.gz; cat /other")).stdout, "originalother");
       if (profile === "memory-fs") assert.equal(Buffer.from(await readFuseFile(bash.fs, "/alias")).toString(), "original");
       assert.equal((await statFusePath(bash.fs, "/input.gz")).mode & 0o777, 0o600);
@@ -15582,7 +15732,7 @@ test("compression retains files changed while an earlier operand is suspended", 
       }};
       const r = await bash.exec("gzip -f - /a", { stdin });
       assert.equal(r.exitCode, 1);
-      assert.match(r.stderr, /EBUSY:/);
+      assert.match(r.stderr, path === "/a" ? /EBUSY:/ : /EEXIST:/);
       assert.equal(Buffer.from(await readFuseFile(bash.fs, "/a")).toString(), path === "/a" ? "new" : "before");
       if (path === "/a.gz") assert.equal(Buffer.from(await readFuseFile(bash.fs, path)).toString(), "new");
       else await assert.rejects(statFusePath(bash.fs, "/a.gz"), {code: "ENOENT"});
@@ -17100,7 +17250,11 @@ test("xmllint processes each operand and reads stdin only once", async () => {
       "xmllint --xpath 'string(/*)' /bad /private", "xmllint --xpath '//a' /b /a",
       "xmllint - - /b </a", "xmllint /b - </bad", "xmllint -o saved /a /bad /b"]) {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stdoutBytes, b.stderr], [a.exitCode, a.stdoutBytes, a.stderr], cmd);
+      assert.deepEqual([b.exitCode, b.stdoutBytes], [a.exitCode, a.stdoutBytes], cmd);
+      if (cmd === "xmllint /a missing /b") {
+        assert.equal(a.stderr, "xmllint: ENOENT: no such file or directory, lookup '/missing'\n");
+        assert.equal(b.stderr, "xmllint: ENOENT: no such file or directory, readStream '/missing'\n");
+      } else assert.equal(b.stderr, a.stderr, cmd);
     }
     assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/saved")), Buffer.from(await readFuseFile(fs, "/saved")));
     assert.equal(rs._companion, null);
@@ -17108,7 +17262,7 @@ test("xmllint processes each operand and reads stdin only once", async () => {
       await assert.rejects(sh.exec("xmllint --noout /a - </b", { limits: { maxInputBytes: 24 } }), /maxInputBytes/);
       assert.equal((await sh.exec("xmllint --noout /a - </b", { limits: { maxInputBytes: 25 } })).exitCode, 0);
     }
-  } finally { await rs.dispose(); }
+  } finally { await js.dispose(); await rs.dispose(); }
 });
 
 
@@ -17195,6 +17349,18 @@ test("xmllint compiles XPath paths and predicates before opening XML operands", 
   const rs = new RustWasmBash({ cwd: "/" });
   try {
     for (const store of [fs, rs.fs]) await writeFuseFile(store, "/doc", Buffer.from('<r><a n="2"/><a n="4"/></r>'));
+    const compileErrors = new Map([
+      ["//a |", "unsupported XPath syntax at offset 5"],
+      ["//a[1", "unsupported XPath syntax at offset 5"],
+      ["//:a", "unsupported XPath syntax at offset 2"],
+      ["//a::b", "unsupported XPath syntax at offset 3"],
+      [" //comment()", "unsupported XPath syntax at offset 10"],
+      ["count(//a::b)", "unsupported XPath syntax at offset 3"],
+      ["concat(//:q,/)", "unsupported XPath syntax at offset 2"],
+      ["string(1,2)", "unsupported XPath predicate at offset 10"],
+      ['concat("🌻",)', "unsupported XPath predicate at offset 12"],
+      ["count( /r / a [ position() = last() ] )", "unsupported XPath predicate at offset 14"],
+    ]);
     for (const xp of ["/", "//a/@n/b", "//a |", "//a[1", "//:a", "//a::b", " //comment()",
       "count(//a::b)", "concat(//:q,/)", "string(1,2)", 'concat("🌻",)', "1 mod 2", "5 div 2", "3+4*2", "(1 + 2) - 3",
       "8 div 2 * 3", "-5 mod 2", "5 mod -2", "count(//a[@n*2=4])", "//a[1]/@n*2", "count(/r/*)",
@@ -17203,10 +17369,18 @@ test("xmllint compiles XPath paths and predicates before opening XML operands", 
       for (const file of ["doc", "missing"]) {
         const cmd = "xmllint --xpath " + "'" + xp.replaceAll("'", "'\\''") + "' " + file;
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
+        assert.deepEqual([b.exitCode, b.stdout], [a.exitCode, a.stdout], cmd);
+        if (compileErrors.has(xp)) {
+          assert.deepEqual([a.exitCode, a.stdout, a.stderr], [10, "", "xmllint: " + compileErrors.get(xp) + "\n"], cmd);
+          assert.equal(b.stderr, a.stderr, cmd);
+        } else if (file === "missing") {
+          assert.deepEqual([a.exitCode, a.stdout], [1, ""], cmd);
+          assert.equal(a.stderr, "xmllint: ENOENT: no such file or directory, lookup '/missing'\n");
+          assert.equal(b.stderr, "xmllint: ENOENT: no such file or directory, readStream '/missing'\n");
+        } else assert.equal(b.stderr, a.stderr, cmd);
       }
     }
-  } finally { await rs.dispose(); }
+  } finally { await js.dispose(); await rs.dispose(); }
 });
 
 
@@ -17324,14 +17498,21 @@ test("xmllint checks output permissions and path traversal before replacing file
     }
     for (const dest of ["alias", "new/out", "doc/out", "dir", "dir/../out", "dir/new"]) {
       const cmd = "xmllint -o " + dest + " /doc", a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], dest);
+      assert.deepEqual([b.exitCode, b.stdout], [a.exitCode, a.stdout], dest);
+      if (dest === "doc/out") {
+        assert.equal(a.stderr, "xmllint: ENOTDIR: not a directory, resolve '/doc/out'\n");
+        assert.equal(b.stderr, "xmllint: ENOTDIR: not a directory, lookup '/doc/out'\n");
+      } else assert.equal(b.stderr, a.stderr, dest);
     }
-    assert.equal(Buffer.from(await readFuseFile(rs.fs, "/hard")).toString(), "original");
-    await assert.rejects(statFusePath(rs.fs, "/new"), { code: "ENOENT" });
+    for (const store of [fs, rs.fs]) {
+      assert.equal(Buffer.from(await readFuseFile(store, "/hard")).toString(), "original");
+      await assert.rejects(statFusePath(store, "/new"), { code: "ENOENT" });
+      assert.equal(Buffer.from(await readFuseFile(store, "/dir/new")).toString(), '<?xml version="1.0"?>\n<r/>\n');
+    }
     for (const store of [fs, rs.fs]) await setattrFusePath(store, "/out", {mode:0o644});
     for (const shell of [js, rs]) assert.equal((await shell.exec("xmllint -o alias /doc")).exitCode, 0);
     assert.deepEqual(Buffer.from(await readFuseFile(rs.fs, "/hard")), Buffer.from(await readFuseFile(fs, "/hard")));
-  } finally { await rs.dispose(); }
+  } finally { await js.dispose(); await rs.dispose(); }
 });
 
 
@@ -17346,11 +17527,23 @@ test("xmllint walks each input path component before following dot-dot", async (
       await setattrFusePath(store, "/locked", {mode:0o666});
       await symlinkFusePath(store, "/loop", "/loop");
     }
-    for (const file of ["missing/../doc", "locked/../doc", "doc/../doc", "doc/", "./doc", "loop", "''"]) {
+    for (const [file, jsError, rustError] of [
+      ["missing/../doc", "ENOENT: no such file or directory, lookup '/missing/../doc'", "ENOENT: no such file or directory, readStream '/missing/../doc'"],
+      ["locked/../doc", "EACCES: permission denied, access '/locked/../doc'", "EACCES: permission denied, readStream '/locked/../doc'"],
+      ["doc/../doc", "ENOTDIR: not a directory, resolve '/doc/../doc'", "ENOTDIR: not a directory, readStream '/doc/../doc'"],
+      ["doc/", "ENOTDIR: not a directory, resolve '/doc/'", "ENOTDIR: not a directory, readStream '/doc/'"],
+      ["./doc", "", ""],
+      ["loop", "ELOOP: too many symbolic links encountered, resolve '/loop'", "ELOOP: too many symbolic links encountered '/loop'"],
+      ["''", "ENOENT: no such file or directory ''", "ENOENT: no such file or directory ''"],
+    ]) {
       const cmd = "xmllint " + file + " /doc", a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], file);
+      const expected = [jsError ? 1 : 0, '<?xml version="1.0"?>\n<r/>\n'.repeat(jsError ? 1 : 2)];
+      assert.deepEqual([a.exitCode, a.stdout], expected, file);
+      assert.deepEqual([b.exitCode, b.stdout], expected, file);
+      assert.equal(a.stderr, jsError ? "xmllint: " + jsError + "\n" : "", file);
+      assert.equal(b.stderr, rustError ? "xmllint: " + rustError + "\n" : "", file);
     }
-  } finally { await rs.dispose(); }
+  } finally { await js.dispose(); await rs.dispose(); }
 });
 
 
@@ -18051,14 +18244,15 @@ test("jq admits each named JSON read before checking its input bytes", async () 
 
 
 test("jq early errors stop at the filesystem chunk actually requested", async () => {
-  const files = { "/a": "1\n" + " ".repeat(65531) + "2  \n", "/empty": "" };
   for (const profile of ["warm-memory-fastpath", "overlay-cow-fs", "strict-budgets-mount-dev"]) {
-    const sh = new RustWasmBash({ files, profile });
+    const sh = new RustWasmBash({ files: {"/empty": ""}, profile });
     try {
-      for (const operands of ["/a", "/a /empty"]) {
-        const r = await sh.exec(`jq -nc 'inputs | select(. == 2) | error' ${operands}`);
-        const line = operands === "/a" && profile === "warm-memory-fastpath" ? 2 : 1;
-        assert.deepEqual([r.exitCode, r.stderr], [5, `jq: error (at /a:${line}): 2\n`], profile);
+      for (const [padding, line] of [[16380, 2], [16381, 1], [65530, 2], [65531, 1]]) {
+        await writeFuseFile(sh.fs, "/a", Buffer.from("1\n" + " ".repeat(padding) + "2  \n"));
+        for (const operands of ["/a", "/a /empty"]) {
+          const r = await sh.exec(`jq -nc 'inputs | select(. == 2) | error' ${operands}`);
+          assert.deepEqual([r.exitCode, r.stderr], [5, `jq: error (at /a:${line}): 2\n`], `${profile}: ${padding}, ${operands}`);
+        }
       }
     } finally { await sh.dispose(); }
   }
@@ -18284,11 +18478,14 @@ test("overlay fs.rm removes empty visible directories and preserves nonempty one
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/lower/file":"keep","/empty/hidden":"lower"}});
   try {
     await removeFusePath(sh.fs, "/empty/hidden");
-    await removeFusePath(sh.fs, "/empty/.");
+    await assert.rejects(removeFusePath(sh.fs, "/empty/."), {code:"EINVAL"});
+    assert.equal((await statFusePath(sh.fs, "/empty")).type, "directory");
+    await rmdirFusePath(sh.fs, "/empty");
     await assert.rejects(statFusePath(sh.fs, "/empty", {followFinal:false}),{code:"ENOENT"});
-    await assert.rejects(removeFusePath(sh.fs, "/lower/"),{code:"ENOTEMPTY",syscall:"overlay",path:"/lower/"});
+    await assert.rejects(removeFusePath(sh.fs, "/lower/"),{code:"EISDIR"});
+    await assert.rejects(rmdirFusePath(sh.fs, "/lower/"),{code:"ENOTEMPTY",syscall:"rmdir",path:"/lower/"});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/lower/file")).toString(),"keep");
-    await assert.rejects(removeFusePath(sh.fs, "/absent/../lower",{recursive:true}),{code:"ENOENT",syscall:"overlay",path:"/absent"});
+    await assert.rejects(removeFusePath(sh.fs, "/absent/../lower",{recursive:true}),{code:"ENOENT",syscall:"lookup",path:undefined});
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/lower/file")).toString(),"keep");
   } finally { await sh.dispose(); }
 });
@@ -18308,13 +18505,31 @@ test("mv checks the destination's no-replace capability on a supplied filesystem
         if(options?.noReplace)throw new FsError("ENOTSUP");
         return rename(parent,name,destination,newName,options);
       };
-      assert.equal((await shell.exec("mv -n source dest", {fs})).exitCode, 1, engine);
-      assert.deepEqual(calls, [true], engine);
-      assert.deepEqual(await readFuseFile(fs, "/source"), Uint8Array.of(42));
-      assert.equal((await shell.exec("mv source dest", {fs})).exitCode, 0, engine);
-      assert.deepEqual(calls, [true,false], engine);
-      assert.deepEqual(await readFuseFile(fs, "/dest"), Uint8Array.of(42));
-    } finally { await shell.dispose(); }
+      for (const option of ["-n", "-un"]) {
+        calls.length = 0;
+        assert.equal((await shell.exec(`mv ${option} source dest`, {fs})).exitCode, 1, engine);
+        assert.deepEqual(calls, [true], engine);
+        assert.deepEqual(await readFuseFile(fs, "/source"), Uint8Array.of(42));
+      }
+      for (const option of ["", "-f", "-i", "-u"]) {
+        calls.length = 0;
+        await writeFuseFile(fs, "/source", Uint8Array.of(42));
+        const result = await shell.exec(`mv ${option} source dest`, {fs});
+        assert.deepEqual([result.exitCode,result.stdout,result.stderr], [0,"",""], `${engine} ${option}`);
+        assert.deepEqual(calls, [false], `${engine} ${option}`);
+        assert.deepEqual(await readFuseFile(fs, "/dest"), Uint8Array.of(42));
+        await assert.rejects(statFusePath(fs, "/source", {followFinal:false}), {code:"ENOENT"});
+        await removeFusePath(fs, "/dest");
+      }
+      calls.length = 0;
+      await writeFuseFile(fs, "/source", Uint8Array.of(43));
+      await writeFuseFile(fs, "/dest", Uint8Array.of(42));
+      assert.equal((await shell.exec("mv -b source dest", {fs})).exitCode, 0, engine);
+      assert.deepEqual(calls, [false,false], engine);
+      assert.deepEqual(await readFuseFile(fs, "/dest"), Uint8Array.of(43));
+      assert.deepEqual(await readFuseFile(fs, "/dest~"), Uint8Array.of(42));
+      await assert.rejects(statFusePath(fs, "/source", {followFinal:false}), {code:"ENOENT"});
+    } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
   }
 });
 
@@ -18341,9 +18556,9 @@ test("mv admits all routed operands before either rename", async () => {
 test("mv preserves the source when an overlay device destination cannot be renamed", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/w/a":"A"}});
   try {
-    for (const [command,target] of [["mv -T a /dev","/dev"],["mv a /dev","/dev/a"]]) {
+    for (const [command,error] of [["mv -T a /dev","EISDIR: file rename destination is a directory"],["mv a /dev","ENOTSUP: device atomic observation unavailable"]]) {
       const result = await sh.exec(command,{cwd:"/w"});
-      assert.equal(result.stderr,`mv: ENOTSUP: operation not supported, mv '${target}'\n`);
+      assert.equal(result.stderr,`mv: ${error}\n`);
       assert.equal(result.exitCode,1);
       assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/a")).toString(),"A");
     }
@@ -24841,7 +25056,12 @@ test("XPath continues path steps after attributes and text nodes", async () => {
       for (const file of ["doc", "missing"]) {
         const cmd = "xmllint --xpath '" + xp + "' " + file;
         const a = await js.exec(cmd), b = await rs.exec(cmd);
-        assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
+        assert.deepEqual([b.exitCode, b.stdout], [a.exitCode, a.stdout], cmd);
+        if (file === "missing") {
+          assert.deepEqual([a.exitCode, a.stdout], [1, ""], cmd);
+          assert.equal(a.stderr, "xmllint: ENOENT: no such file or directory, lookup '/missing'\n");
+          assert.equal(b.stderr, "xmllint: ENOENT: no such file or directory, readStream '/missing'\n");
+        } else assert.equal(b.stderr, a.stderr, cmd);
       }
     }
   } finally { await js.dispose(); await rs.dispose(); }

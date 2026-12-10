@@ -442,7 +442,8 @@
     "mcp-protocol-rust#test:unit": {
       "dependsOn": [
         "^build"
-      ]
+      ],
+      "cache": false
     },
     "safe-bash-command-git#test:unit": {
       "dependsOn": [
@@ -663,7 +664,8 @@
     "safe-bash-command-op#test:unit": {
       "dependsOn": [
         "^build"
-      ]
+      ],
+      "cache": false
     },
     "safe-bash-command-safejs#test:unit": {
       "dependsOn": [
@@ -1253,6 +1255,9 @@
       "dependsOn": [
         "build"
       ]
+    },
+    "@poe-code/git-rust#test:unit": {
+      "cache": false
     }
   }
 }

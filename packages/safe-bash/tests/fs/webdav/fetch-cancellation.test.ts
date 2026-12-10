@@ -1,9 +1,10 @@
+import { readFuseFile, readFuseFileStream, renameFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as turn } from "node:timers/promises";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "./mock.js";
 
 function gate<Value = void>() {
@@ -34,7 +35,7 @@ for (const method of ["PROPFIND", "GET"] as const) {
         const reason = new Error("specific caller reason");
         const methods: string[] = [];
         let returned = false;
-        const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: cancellation === "timeout" ? 25 : 1000,
+        const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: cancellation === "timeout" ? 25 : 1000,
           fetch: async (url, init) => {
             methods.push(init.method!);
             if (init.method !== method) return mock.fetch(url, init);
@@ -43,19 +44,22 @@ for (const method of ["PROPFIND", "GET"] as const) {
             finally { returned = true; }
           },
         });
-        const reading = method === "GET" ? fs.readStream("/input", { signal: controller.signal }).next()
-          : fs.readFile("/input", { signal: controller.signal });
+        const reading = method === "GET" ? readFuseFileStream(fs, "/input", { signal: controller.signal }).next()
+          : readFuseFile(fs, "/input", { signal: controller.signal });
         const outcome = reading.then(() => assert.fail("unexpected success"), (error: unknown) => error);
         const signal = await bounded(entered.promise);
         assert.equal(getEventListeners(signal, "abort").length, 1);
         if (cancellation === "caller") controller.abort(reason);
         try {
           const error = await bounded(outcome);
-          assert.ok(error instanceof FsError);
-          assert.equal(error.code, cancellation === "caller" ? "ECANCELED" : "ETIMEDOUT");
-          assert.equal(error.syscall, method);
-          assert.equal(error.path, "/input");
-          assert.equal(error.cause, cancellation === "caller" ? reason : signal.reason);
+          if (cancellation === "caller") assert.equal(error, reason);
+          else {
+            assert.ok(error instanceof FsError);
+            assert.equal(error.code, "ETIMEDOUT");
+            assert.equal(error.syscall, method);
+            assert.equal(error.path, method === "GET" ? "/input" : "/");
+            assert.equal(error.cause, signal.reason);
+          }
           assert.equal(returned, false);
           assert.equal(signal.aborted, true);
           assert.equal(getEventListeners(signal, "abort").length, 0);
@@ -79,7 +83,7 @@ for (const method of ["PROPFIND", "GET"] as const) {
         }
         assert.equal(returned, true);
         assert.equal(getEventListeners(signal, "abort").length, 0);
-        assert.deepEqual(methods, method === "GET" ? ["PROPFIND", "GET"] : ["PROPFIND"]);
+        assert.deepEqual(methods, method === "GET" ? ["PROPFIND", "PROPFIND", "GET"] : ["PROPFIND"]);
         assert.deepEqual(mock.files.get("/input"), new Uint8Array([1, 2]));
       });
     }
@@ -105,14 +109,12 @@ for (const cleanup of ["resolve", "reject"] as const) {
         return cancel.promise;
       },
     }, { highWaterMark: 0 });
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: () => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: () => {
       entered.resolve();
       return pending.promise;
     } });
-    const reading = assert.rejects(fs.stat("/input", { signal: controller.signal }), (error: unknown) => {
-      assert.ok(error instanceof FsError);
-      assert.equal(error.code, "ECANCELED");
-      assert.equal(error.cause, reason);
+    const reading = assert.rejects(statFusePath(fs, "/input", { signal: controller.signal }), (error: unknown) => {
+      assert.equal(error, reason);
       return true;
     });
     await bounded(entered.promise);
@@ -134,14 +136,14 @@ test("normal success and HTTP failure release fetch listeners and bodies", async
   const signals: AbortSignal[] = [];
   const bodies: ReadableStream<Uint8Array>[] = [];
   mock.files.set("/input", new Uint8Array([0, 255]));
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
     signals.push(init.signal!);
     const response = await mock.fetch(url, init);
     if (response.body) bodies.push(response.body);
     return response;
   } });
-  assert.deepEqual(await fs.readFile("/input"), new Uint8Array([0, 255]));
-  await assert.rejects(fs.stat("/missing"), { code: "ENOENT", syscall: "PROPFIND", path: "/missing" });
+  assert.deepEqual(await readFuseFile(fs, "/input"), new Uint8Array([0, 255]));
+  await assert.rejects(statFusePath(fs, "/missing"), { code: "ENOENT", syscall: "PROPFIND", path: "/missing" });
   assert.ok(signals.every(signal => getEventListeners(signal, "abort").length === 0));
   assert.ok(bodies.every(body => !body.locked));
 });
@@ -152,7 +154,7 @@ for (const failure of ["throw", "reject", "cooperative-abort"] as const) {
     const reason = new Error(failure);
     let signal: AbortSignal | undefined;
     const entered = gate();
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: (_url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: (_url, init) => {
       signal = init.signal!;
       entered.resolve();
       if (failure === "throw") throw reason;
@@ -161,12 +163,15 @@ for (const failure of ["throw", "reject", "cooperative-abort"] as const) {
         signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
       });
     } });
-    const reading = assert.rejects(fs.stat("/input", { signal: controller.signal }), (error: unknown) => {
-      assert.ok(error instanceof FsError);
-      assert.equal(error.code, failure === "cooperative-abort" ? "ECANCELED" : "EIO");
-      assert.equal(error.cause, reason);
-      assert.equal(error.path, "/input");
-      assert.equal(error.syscall, "PROPFIND");
+    const reading = assert.rejects(statFusePath(fs, "/input", { signal: controller.signal }), (error: unknown) => {
+      if (failure === "cooperative-abort") assert.equal(error, reason);
+      else {
+        assert.ok(error instanceof FsError);
+        assert.equal(error.code, "EIO");
+        assert.equal(error.cause, reason);
+        assert.equal(error.path, "/");
+        assert.equal(error.syscall, "PROPFIND");
+      }
       return true;
     });
     await entered.promise;
@@ -176,14 +181,12 @@ for (const failure of ["throw", "reject", "cooperative-abort"] as const) {
   });
 }
 
-test("pre-abort preserves existing ECANCELED shape and starts no transport", async () => {
+test("pre-abort preserves the caller reason and starts no transport", async () => {
   const controller = new AbortController();
   controller.abort(new Error("pre-abort"));
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: () => assert.fail("unexpected transport") });
-  await assert.rejects(fs.stat("/input", { signal: controller.signal }), (error: unknown) => {
-    assert.ok(error instanceof FsError);
-    assert.equal(error.code, "ECANCELED");
-    assert.equal(error.cause, undefined);
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: () => assert.fail("unexpected transport") });
+  await assert.rejects(statFusePath(fs, "/input", { signal: controller.signal }), (error: unknown) => {
+    assert.equal(error, controller.signal.reason);
     return true;
   });
   assert.equal(getEventListeners(controller.signal, "abort").length, 0);
@@ -195,13 +198,13 @@ test("accepted MOVE effect is not rolled back when an ignored fetch resolves aft
   const accepted = gate<Response>();
   const pending = gate<Response>();
   const controller = new AbortController();
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
     const response = await mock.fetch(url, init);
     if (init.method !== "MOVE") return response;
     accepted.resolve(response);
     return pending.promise;
   } });
-  const moving = assert.rejects(fs.rename("/source", "/target", { signal: controller.signal }), { code: "ECANCELED", syscall: "MOVE" });
+  const moving = assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), { code: "ECANCELED", syscall: "MOVE" });
   const response = await bounded(accepted.promise);
   controller.abort();
   try {
@@ -209,7 +212,7 @@ test("accepted MOVE effect is not rolled back when an ignored fetch resolves aft
     assert.equal(mock.files.has("/source"), false);
     assert.deepEqual(mock.files.get("/target"), new Uint8Array([7]));
   } finally { pending.resolve(response); await turn(); }
-  assert.deepEqual(mock.requests.map(request => request.init.method), ["PROPFIND", "PROPFIND", "MOVE"]);
+  assert.deepEqual(mock.requests.map(request => request.init.method), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "MOVE"]);
 });
 
 for (const cleanup of ["success", "ignores-signal"] as const) {
@@ -226,7 +229,7 @@ for (const cleanup of ["success", "ignores-signal"] as const) {
     const controller = new AbortController();
     const methods: string[] = [];
     let lockSignal: AbortSignal | undefined;
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 25, fetch: async (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 25, fetch: async (url, init) => {
       methods.push(init.method!);
       if (init.method === "UNLOCK") {
         assert.equal(init.signal!.aborted, false);
@@ -240,12 +243,12 @@ for (const cleanup of ["success", "ignores-signal"] as const) {
       locked.resolve(response);
       return pending.promise;
     } });
-    const copying = assert.rejects(fs.copyFile("/source", "/target", { signal: controller.signal }), { code: "ECANCELED", syscall: "LOCK" });
+    const moving = assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), { code: "ECANCELED", syscall: "LOCK" });
     const response = await bounded(locked.promise);
     controller.abort();
-    await bounded(copying);
+    await bounded(moving);
     assert.equal(mock.locks.size, 1);
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "LOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
     await response.body?.cancel();
     const body = new ReadableStream<Uint8Array>({ cancel() { disposed.resolve(); } }, { highWaterMark: 0 });
     pending.resolve(new Response(body, { status: response.status, headers: response.headers }));
@@ -265,7 +268,7 @@ for (const cleanup of ["success", "ignores-signal"] as const) {
       await turn();
     }
     assert.equal(body.locked, false);
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
     assert.deepEqual(mock.files.get("/source"), new Uint8Array([1]));
     assert.deepEqual(mock.files.get("/target"), new Uint8Array([2]));
   });

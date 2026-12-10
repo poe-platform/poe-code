@@ -1,15 +1,16 @@
+import { renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "./mock.js";
 
-for (const method of ["copyFile", "rename"] as const) {
+for (const kind of ["file", "directory"] as const) {
   for (const reason of ["caller", "timeout"] as const) {
-    test(`${method} cleans up an available LOCK response after acquisition-time ${reason} cancellation`, { timeout: 2000 }, async () => {
+    test(`${kind} rename cleans up an available LOCK response after acquisition-time ${reason} cancellation`, { timeout: 2000 }, async () => {
       const mock = new MockDav();
-      mock.files.set("/source", new Uint8Array([1]));
-      mock.files.set("/target", new Uint8Array([2]));
+      mock.files.set("/source", kind === "file" ? new Uint8Array([1]) : null);
+      mock.files.set("/target", kind === "file" ? new Uint8Array([2]) : null);
       const controller = new AbortController();
       let cancelled = false;
       let disposed!: () => void;
@@ -17,7 +18,7 @@ for (const method of ["copyFile", "rename"] as const) {
       let unlocked!: () => void;
       const unlocking = new Promise<void>(resolve => { unlocked = resolve; });
       let lockSignal: AbortSignal | null | undefined;
-      const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 30, fetch: async (url, init) => {
+      const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 30, fetch: async (url, init) => {
         const response = await mock.fetch(url, init);
         if (init.method === "UNLOCK") unlocked();
         if (init.method !== "LOCK") return response;
@@ -29,18 +30,18 @@ for (const method of ["copyFile", "rename"] as const) {
           status: response.status, headers: response.headers,
         });
       } });
-      await assert.rejects(fs[method]("/source", "/target", { signal: controller.signal }), {
+      await assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), {
         code: reason === "caller" ? "ECANCELED" : "ETIMEDOUT", syscall: "LOCK", path: "/target",
       });
       await Promise.all([disposal, unlocking]);
       assert.equal(cancelled, true);
       assert.equal(mock.locks.size, 0);
-      assert.deepEqual(mock.requests.map(({ init }) => init.method), ["PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
+      assert.deepEqual(mock.requests.map(({ init }) => init.method), ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK", "UNLOCK"]);
       const cleanup = mock.requests.at(-1)!;
       assert.notEqual(cleanup.init.signal, lockSignal);
       assert.equal(cleanup.init.signal!.aborted, false);
-      assert.deepEqual(mock.files.get("/source"), new Uint8Array([1]));
-      assert.deepEqual(mock.files.get("/target"), new Uint8Array([2]));
+      assert.deepEqual(mock.files.get("/source"), kind === "file" ? new Uint8Array([1]) : null);
+      assert.deepEqual(mock.files.get("/target"), kind === "file" ? new Uint8Array([2]) : null);
     });
   }
 }
@@ -54,7 +55,7 @@ for (const reason of ["caller", "timeout"] as const) {
     let cancelled = false;
     let body: ReadableStream<Uint8Array> | undefined;
     let trigger: Promise<void> | undefined;
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 30, fetch: async (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 30, fetch: async (url, init) => {
       const response = await mock.fetch(url, init);
       if (init.method !== "LOCK") return response;
       await response.body?.cancel();
@@ -68,7 +69,7 @@ for (const reason of ["caller", "timeout"] as const) {
       }, { highWaterMark: 0 });
       return new Response(body, { status: response.status, headers: response.headers });
     } });
-    await assert.rejects(fs.copyFile("/source", "/target", { signal: controller.signal }), {
+    await assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), {
       code: reason === "caller" ? "ECANCELED" : "ETIMEDOUT",
     });
     await trigger;
@@ -76,7 +77,7 @@ for (const reason of ["caller", "timeout"] as const) {
     assert.equal(body!.locked, false);
     assert.equal(mock.locks.size, 0);
     assert.equal(mock.requests.at(-1)!.init.method, "UNLOCK");
-    assert.equal(mock.requests.some(({ init }) => init.method === "COPY"), false);
+    assert.equal(mock.requests.some(({ init }) => init.method === "MOVE"), false);
   });
 }
 
@@ -88,7 +89,7 @@ for (const invalid of ["missing-token", "invalid-token", "foreign-url", "wrong-p
     const controller = new AbortController();
     const methods: (string | undefined)[] = [];
     let cancelled = false;
-    const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
       methods.push(init.method);
       if (init.method !== "LOCK") return mock.fetch(url, init);
       const headers = new Headers({ "Lock-Token": "<urn:uuid:untrusted>" });
@@ -102,9 +103,9 @@ for (const invalid of ["missing-token", "invalid-token", "foreign-url", "wrong-p
       controller.abort();
       return response;
     } });
-    await assert.rejects(fs.copyFile("/source", "/target", { signal: controller.signal }), { code: "ECANCELED" });
+    await assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), { code: "ECANCELED" });
     assert.equal(cancelled, true);
-    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "LOCK"]);
+    assert.deepEqual(methods, ["PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "PROPFIND", "LOCK"]);
     assert.equal(mock.locks.size, 0);
   });
 }
@@ -116,7 +117,7 @@ test("acquisition cancellation bounds best-effort UNLOCK with a fresh deadline",
   const controller = new AbortController();
   let cleanupSignal: AbortSignal | null | undefined;
   let cleanup: Promise<void> | undefined;
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 30, fetch: async (url, init) => {
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", timeoutMs: 30, fetch: async (url, init) => {
     if (init.method === "UNLOCK") {
       cleanupSignal = init.signal;
       assert.equal(cleanupSignal!.aborted, false);
@@ -129,9 +130,9 @@ test("acquisition cancellation bounds best-effort UNLOCK with a fresh deadline",
     if (init.method === "LOCK") controller.abort();
     return response;
   } });
-  await assert.rejects(fs.copyFile("/source", "/target", { signal: controller.signal }), { code: "ECANCELED" });
+  await assert.rejects(renameFusePath(fs, "/source", "/target", { signal: controller.signal }), { code: "ECANCELED" });
   await cleanup;
   assert.equal(cleanupSignal?.aborted, true);
   assert.equal(mock.locks.size, 1);
-  assert.equal(mock.requests.some(({ init }) => init.method === "COPY"), false);
+  assert.equal(mock.requests.some(({ init }) => init.method === "MOVE"), false);
 });

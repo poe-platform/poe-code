@@ -134,6 +134,54 @@ mod tests {
     }
 
     #[test]
+    fn mounted_stream_retains_files_and_checks_ancestor_and_mount_authority() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        use std::sync::Arc;
+        use crate::vfs::{FuseMount, MemoryVfs, MountFuse};
+
+        let tree = Tree::new();
+        std::fs::create_dir(tree.0.join("d")).unwrap();
+        std::fs::write(tree.0.join("d/data"), vec![b'x'; 65_537]).unwrap();
+        symlink("d", tree.0.join("link")).unwrap();
+        symlink("data", tree.0.join("d/alias")).unwrap();
+        let root = Arc::new(MemoryVfs::new().fuse());
+        let disk = Arc::new(RealFuse::open(&tree.0, &Default::default()).unwrap());
+        let router = MountFuse::new(vec![
+            FuseMount { path: "/".into(), core: root.clone(), read_only: false },
+            FuseMount { path: "/repo".into(), core: disk.clone(), read_only: false },
+        ]).unwrap();
+        let mut reader = run_fuse_future(read_fuse_file_stream(
+            &router, b"/repo/d/data", &Default::default(),
+        )).unwrap();
+        std::fs::rename(tree.0.join("d/data"), tree.0.join("d/original")).unwrap();
+        std::fs::write(tree.0.join("d/data"), b"replacement").unwrap();
+        assert_eq!(reader.next().unwrap().unwrap(), vec![b'x'; 65_536]);
+        assert_eq!(reader.next().unwrap().unwrap(), b"x");
+        assert!(reader.next().is_none());
+        drop(reader);
+        for path in [b"/repo/link/data".as_slice(), b"/repo/d/alias", b"/repo/d/../d/data", b"/repo//d/data"] {
+            assert_eq!(run_fuse_future(read_fuse_file(&router, path, &Default::default())).unwrap(), b"replacement");
+        }
+        for path in [b"/repo/d".as_slice(), b"/repo/d/data/"] {
+            assert!(run_fuse_future(read_fuse_file(&router, path, &Default::default())).is_err());
+        }
+        std::fs::set_permissions(tree.0.join("d"), std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(run_fuse_future(read_fuse_file(&router, b"/repo/d/data", &Default::default())).unwrap_err().starts_with("EACCES:"));
+        std::fs::set_permissions(tree.0.join("d"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        run_fuse_future(root.setattr(root.root(), &FuseAttributes { mode: Some(0o600), ..Default::default() }, None, &Default::default())).unwrap();
+        assert!(run_fuse_future(read_fuse_file(&router, b"/repo/d/data", &Default::default())).unwrap_err().starts_with("EACCES:"));
+        run_fuse_future(root.setattr(root.root(), &FuseAttributes { mode: Some(0o700), ..Default::default() }, None, &Default::default())).unwrap();
+        let nested = MountFuse::new(vec![
+            FuseMount { path: "/".into(), core: root.clone(), read_only: false },
+            FuseMount { path: "/repo".into(), core: disk.clone(), read_only: false },
+            FuseMount { path: "/repo/d".into(), core: Arc::new(MemoryVfs::new().fuse()), read_only: false },
+        ]).unwrap();
+        assert!(run_fuse_future(read_fuse_file(&nested, b"/repo/d/data", &Default::default())).unwrap_err().starts_with("ENOENT:"));
+        run_fuse_future(nested.destroy()).unwrap();
+        run_fuse_future(router.destroy()).unwrap();
+    }
+
+    #[test]
     fn directory_sync_uses_the_open_directory_after_rename() {
         let tree = Tree::new();
         let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();

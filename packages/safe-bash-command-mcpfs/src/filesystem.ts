@@ -391,13 +391,15 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (input.length > limits.maxInputBytes) fail("EFBIG");
       const execute = async (): Promise<Uint8Array> => {
         if (operation === "mcpfs/inspect") return json({ ...attrs(node), ...(node.data?.tool ? { tool: node.data.tool } : {}), ...(node.search ? { search: true } : {}) });
-        let params: unknown;
-        try { params = JSON.parse(decoder.decode(input)); }
+        let source: string, params: unknown;
+        try { source = decoder.decode(input); params = JSON.parse(source); }
         catch { fail("EINVAL"); }
         if (!object(params)) fail("EINVAL");
         if (operation === "mcpfs/call" && node.data?.tool) {
           const data = node.data;
-          compileToolArguments(data.tool!).parse(["--raw", JSON.stringify(params)], { maxInputBytes: limits.maxInputBytes });
+          const parser = compileToolArguments(data.tool!);
+          try { parser.parse(["--raw", source], { maxInputBytes: limits.maxInputBytes }); }
+          catch { fail("EINVAL"); }
           try { return json(await remote(() => callRemoteMcpTool(data.server, { name: data.tool!.name, arguments: params }, { ...network(signal), maxInputBytes: limits.maxInputBytes }))); }
           catch (cause) { signal.throwIfAborted(); if (cause instanceof FsError) throw cause; throw new FsError("EIO", { message: "MCP tool call failed", cause }); }
           finally { clearCache(data.server); }

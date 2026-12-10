@@ -71,7 +71,7 @@ it("invalidates cached reads after tool calls while retained handles keep their 
   await tool.release(); await original.release(); await fs.destroy();
 });
 
-it.each([encoder.encode("{"), Uint8Array.of(255), encoder.encode("null"), encoder.encode("[]")])("rejects malformed control input before contacting the server: %j", async input => {
+it.each([encoder.encode("{"), Uint8Array.of(255), encoder.encode("null"), encoder.encode("[]"), encoder.encode("{}"), encoder.encode('{"value":42}')])("rejects invalid control input before contacting the server: %j", async input => {
   const f = fixture(), fs = createMcpFileSystem({ servers: [server], fetch: f.fetch });
   const tool = await openFuseFile(fs, "/a/tools/echo", { flag: "r" });
   const calls = f.calls.length;
@@ -80,6 +80,18 @@ it.each([encoder.encode("{"), Uint8Array.of(255), encoder.encode("null"), encode
     expect(f.calls).toHaveLength(calls);
     const output = await fs.ioctl!(tool.ino, tool.fh, "mcpfs/call", encoder.encode('{"value":"valid"}'));
     expect(JSON.parse(decoder.decode(output))).toMatchObject({ content: [{ type: "text", text: "valid" }] });
+  } finally { await tool.release(); await fs.destroy(); }
+});
+
+it.each(['{"value":9007199254740993}', '{"value":-9007199254740993}', '{"value":1e309}', '{"value":{"id":9007199254740993}}'])("rejects destructive JSON number conversions before calling a tool: %s", async source => {
+  const f = fixture();
+  const fs = createMcpFileSystem({ servers: [{ ...server, tools: [{ name: "echo", inputSchema: { type: "object" } }] }], fetch: f.fetch });
+  const tool = await openFuseFile(fs, "/a/tools/echo", { flag: "r" });
+  try {
+    await expect(fs.ioctl!(tool.ino, tool.fh, "mcpfs/call", encoder.encode(source))).rejects.toMatchObject({ code: "EINVAL" });
+    expect(f.calls).toEqual([]);
+    const output = await fs.ioctl!(tool.ino, tool.fh, "mcpfs/call", encoder.encode('{"value":"9007199254740993"}'));
+    expect(JSON.parse(decoder.decode(output))).toMatchObject({ content: [{ type: "text", text: "9007199254740993" }] });
   } finally { await tool.release(); await fs.destroy(); }
 });
 

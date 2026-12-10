@@ -38,7 +38,7 @@ This private workspace is delivered through the Safe Bash exports; it is not ins
 | Read metadata without fetching file contents | `mcpfs inspect /mcp/docs/tools/search_openai_docs` |
 | Read skill instructions as data | `cat /mcp/docs/skills/demo/SKILL.md` |
 
-Named arguments use exact schema property names. Strings retain leading zeroes; other types accept JSON values. Use `--pretty` or `--pretty=false` for JSON formatting, and `--` before a tool parameter named `help` or `pretty`. An explicit `-` requires JSON on stdin. Structured results, including `null`, are printed as JSON; a single unannotated text block is printed verbatim. Other content blocks stay in a JSON array. Tool errors return a nonzero exit status.
+Named arguments use exact schema property names. Strings retain leading zeroes; other types accept JSON values. JSON integers that cannot be represented exactly are rejected; pass exact identifiers as schema-declared strings. Use `--pretty` or `--pretty=false` for JSON formatting, and `--` before a tool parameter named `help` or `pretty`. An explicit `-` requires JSON on stdin. Structured results, including `null`, are printed as JSON; a single unannotated text block is printed verbatim. Other content blocks stay in a JSON array. Tool errors return a nonzero exit status.
 
 ## MCP entities
 

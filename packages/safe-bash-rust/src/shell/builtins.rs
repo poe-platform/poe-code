@@ -3,7 +3,11 @@ use crate::shell::expand::{
     apply_var_attributes, eval_arith, glob_match_ext, is_c_locale, resolve_nameref_base, sync_array_metadata,
     write_dynamic_variable,
 };
-use crate::vfs::{SafeBashFs, resolve_posix_path};
+use crate::budget::ExecutionBudget;
+use crate::vfs::{FileStat, VfsEntryKind, bytes_to_stream_string, resolve_posix_path, stream_string_to_bytes};
+use crate::vfs::fuse::FuseFileSystem;
+use crate::vfs::fuse_runtime::{resolve_fuse_path, stat_fuse_path};
+use crate::vfs::path::absolute_operand;
 use safe_bash_byte_codec_engine::escapes;
 use safe_bash_command_printf::parse_integer;
 use std::collections::BTreeMap;
@@ -15,22 +19,44 @@ pub struct BuiltinOutcome {
     pub exit_code: i32,
 }
 
-pub(super) fn same_file(cwd: &str, left: &str, right: &str, fs: &dyn SafeBashFs) -> bool {
-    let identity = |operand: &str| {
-        if operand.is_empty() {
-            return None;
-        }
-        let path = crate::vfs::path::absolute_operand(cwd, operand);
-        fs.stat(&fs.access_path(&path, true).ok()?).ok()?.identity
+pub(super) fn shell_stat(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow_final: bool,
+) -> Result<FileStat, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = follow_final;
+    stat_fuse_path(fs, &stream_string_to_bytes(path), &options).map(|stat| stat.metadata)
+}
+
+fn canonical_path(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<String, String> {
+    let mut resolved = resolve_fuse_path(fs, &stream_string_to_bytes(path), &budget.fuse_path_options(path)?)?;
+    resolved.forget()?;
+    Ok(bytes_to_stream_string(&resolved.canonical_path))
+}
+
+pub(super) fn same_file(cwd: &str, left: &str, right: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> bool {
+    let resolve = |operand: &str| {
+        let path = absolute_operand(cwd, operand);
+        resolve_fuse_path(fs, &stream_string_to_bytes(&path), &budget.fuse_path_options(&path)?)
     };
-    matches!((identity(left), identity(right)), (Some(a), Some(b)) if a == b)
+    let Ok(mut left) = resolve(left) else { return false; };
+    let Ok(mut right) = resolve(right) else { return false; };
+    let same = match (&left.entry.stat.metadata.identity, &right.entry.stat.metadata.identity) {
+        (Some(a), Some(b)) => a == b,
+        _ => left.entry.ino == right.entry.ino,
+    };
+    let released = right.forget().and(left.forget());
+    same && released.is_ok()
 }
 
 pub(super) fn pwd(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     external: Option<&str>,
 ) -> BuiltinOutcome {
     let posix = env.contains_key("POSIXLY_CORRECT");
@@ -137,15 +163,14 @@ pub(super) fn pwd(
             && let Some(logical) = env.get("PWD")
             && logical.starts_with('/')
             && !logical.split('/').any(|s| matches!(s, "." | ".."))
-            && same_file("/", logical, cwd, fs)
+            && same_file("/", logical, cwd, fs, budget)
         {
             out.stdout = format!("{logical}\n");
             return out;
         }
     }
     let path = if physical || external.is_some() {
-        fs.access_path(cwd, true)
-            .and_then(|path| fs.stat(&path).map(|_| path))
+        canonical_path(fs, budget, cwd)
     } else {
         Ok(cwd.to_owned())
     };
@@ -175,7 +200,8 @@ pub fn try_run_builtin(
     _stdin: &mut String,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     match cmd {
         ":" | "true" => Some(BuiltinOutcome {
@@ -188,9 +214,9 @@ pub fn try_run_builtin(
             stderr: String::new(),
             exit_code: 1,
         }),
-        "pwd" => Some(pwd(args, cwd, env, fs, None)),
-        "cd" => Some(builtin_cd("cd", args, false, cwd, env, fs)),
-        "pushd" | "popd" | "dirs" => Some(builtin_directory_stack(cmd, args, cwd, env, fs)),
+        "pwd" => Some(pwd(args, cwd, env, fs, budget, None)),
+        "cd" => Some(builtin_cd("cd", args, false, cwd, env, fs, budget)),
+        "pushd" | "popd" | "dirs" => Some(builtin_directory_stack(cmd, args, cwd, env, fs, budget)),
         "echo" => {
             let mut newline = true;
             let mut interpret_escapes = env.get("\0shopt_xpg_echo").is_some_and(|v| v == "1");
@@ -240,9 +266,9 @@ pub fn try_run_builtin(
             })
         }
         "printf" => Some(builtin_printf(args, env)),
-        "test" | "[" | "[[" => Some(builtin_test(cmd, args, cwd, env, fs)),
+        "test" | "[" | "[[" => Some(builtin_test(cmd, args, cwd, env, fs, budget)),
         "umask" => Some(builtin_umask(args, env)),
-        "hash" => Some(builtin_hash(args, cwd, env, fs)),
+        "hash" => Some(builtin_hash(args, cwd, env, fs, budget)),
         "let" => {
             if args.first().map(|s| s.as_str()) == Some("--help") {
                 return Some(BuiltinOutcome {
@@ -295,7 +321,8 @@ fn builtin_cd(
     skip_opts: bool,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut physical = env.get("\0set_physical").is_some_and(|value| value == "1");
     let mut offset = 0usize;
@@ -369,8 +396,8 @@ fn builtin_cd(
                 } else {
                     format!("/{}", comps.join("/"))
                 };
-                if !fs.is_dir(&parent) {
-                    return Err(if fs.exists(&parent) {
+                if !shell_stat(fs, budget, &parent, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
+                    return Err(if shell_stat(fs, budget, &parent, true).is_ok() {
                         "Not a directory"
                     } else {
                         "No such file or directory"
@@ -415,14 +442,14 @@ fn builtin_cd(
                 continue;
             }
             let candidate = if physical {
-                let Ok(path) = fs.access_path(&raw, true) else {
+                let Ok(path) = canonical_path(fs, budget, &raw) else {
                     continue;
                 };
                 path
             } else {
                 resolve_posix_path(cwd, &raw)
             };
-            if fs.is_dir(&candidate) {
+            if shell_stat(fs, budget, &candidate, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
                 let printed = if !comp.is_empty() {
                     Some(if physical {
                         format!(
@@ -457,7 +484,7 @@ fn builtin_cd(
                 check_logical_parents(&raw)?;
             }
             let candidate = if physical {
-                fs.access_path(&raw, true).map_err(|error| {
+                canonical_path(fs, budget, &raw).map_err(|error| {
                     if error.starts_with("ENOTDIR") {
                         "Not a directory"
                     } else if error.starts_with("ELOOP") {
@@ -469,10 +496,10 @@ fn builtin_cd(
             } else {
                 resolve_posix_path(cwd, path)
             };
-            if fs.is_dir(&candidate) {
+            if shell_stat(fs, budget, &candidate, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
                 Ok(candidate)
             } else {
-                Err(if fs.exists(&candidate) {
+                Err(if shell_stat(fs, budget, &candidate, true).is_ok() {
                     "Not a directory"
                 } else {
                     "No such file or directory"
@@ -646,7 +673,8 @@ fn builtin_directory_stack(
     args: &[String],
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let tail: Vec<String> = env
         .get("\0dirstack")
@@ -778,7 +806,7 @@ fn builtin_directory_stack(
                         true,
                         cwd,
                         env,
-                        fs,
+                        fs, budget,
                     );
                     if cd_res.exit_code != 0 {
                         return cd_res;
@@ -809,7 +837,7 @@ fn builtin_directory_stack(
             next_tail.extend(tail);
             let mut out = String::new();
             if !no_cd {
-                let cd_res = builtin_cd("pushd", std::slice::from_ref(&tgt), true, cwd, env, fs);
+                let cd_res = builtin_cd("pushd", std::slice::from_ref(&tgt), true, cwd, env, fs, budget);
                 if cd_res.exit_code != 0 {
                     return cd_res;
                 }
@@ -840,7 +868,7 @@ fn builtin_directory_stack(
             let mut next_tail = tail;
             next_tail[0] = old_cwd;
             sync_dirstack_env(cwd, &next_tail, env);
-            let cd_res = builtin_cd("pushd", std::slice::from_ref(&top), true, cwd, env, fs);
+            let cd_res = builtin_cd("pushd", std::slice::from_ref(&top), true, cwd, env, fs, budget);
             if cd_res.exit_code != 0 {
                 return cd_res;
             }
@@ -883,7 +911,7 @@ fn builtin_directory_stack(
     next_tail.remove(removed);
     let mut out = String::new();
     if index == 0 && !no_cd {
-        let cd_res = builtin_cd("popd", std::slice::from_ref(&top), true, cwd, env, fs);
+        let cd_res = builtin_cd("popd", std::slice::from_ref(&top), true, cwd, env, fs, budget);
         if cd_res.exit_code != 0 {
             return cd_res;
         }
@@ -1154,7 +1182,8 @@ pub fn resolve_hash_command(
     name: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<String> {
     if name.is_empty() {
         return None;
@@ -1164,8 +1193,8 @@ pub fn resolve_hash_command(
         if is_virtual_executable_path(&candidate, cwd) {
             return Some(candidate);
         }
-        let resolved = resolve_posix_path(cwd, &candidate);
-        if let Ok(st) = fs.stat(&resolved) {
+        let resolved = absolute_operand(cwd, &candidate);
+        if let Ok(st) = shell_stat(fs, budget, &resolved, true) {
             if st.kind == crate::vfs::VfsEntryKind::File && (st.mode & 0o111) != 0 {
                 return Some(candidate);
             }
@@ -1253,7 +1282,8 @@ pub(super) fn cached_command_path(
     name: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<String> {
     if env.get("\0set_hashall").is_some_and(|v| v == "0") {
         return None;
@@ -1270,10 +1300,9 @@ pub(super) fn cached_command_path(
         } else {
             format!("./{relative}")
         };
-        let resolved = resolve_posix_path(cwd, &dotted);
+        let resolved = absolute_operand(cwd, &dotted);
         if is_virtual_executable_path(&dotted, cwd)
-            || fs
-                .stat(&resolved)
+            || shell_stat(fs, budget, &resolved, true)
                 .is_ok_and(|st| st.kind == crate::vfs::VfsEntryKind::File && st.mode & 0o111 != 0)
         {
             return Some(dotted);
@@ -1281,7 +1310,7 @@ pub(super) fn cached_command_path(
         if path.starts_with('.')
             && path
                 .rsplit_once('/')
-                .is_some_and(|(parent, _)| same_file(cwd, ".", parent, fs))
+                .is_some_and(|(parent, _)| same_file(cwd, ".", parent, fs, budget))
         {
             return None;
         }
@@ -1314,7 +1343,8 @@ fn builtin_hash(
     args: &[String],
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     if env.get("\0set_hashall").is_some_and(|v| v == "0") {
         return BuiltinOutcome {
@@ -1437,7 +1467,7 @@ fn builtin_hash(
             continue;
         }
         if print_target {
-            let existing = cached_command_path(name, cwd, env, fs);
+            let existing = cached_command_path(name, cwd, env, fs, budget);
             if let Some(target) = existing {
                 if hash_args.len() > 1 {
                     stdout.push_str(&format!("{name}\t{target}\n"));
@@ -1450,7 +1480,7 @@ fn builtin_hash(
             }
             continue;
         }
-        if let Some(resolved) = resolve_hash_command(name, cwd, env, fs) {
+        if let Some(resolved) = resolve_hash_command(name, cwd, env, fs, budget) {
             let check_dot = path_search_checks_cwd(name, &resolved, cwd, env);
             hash_order_insert(env, name, resolved, check_dot);
         } else if crate::commands::search::is_known_command(name)
@@ -2167,7 +2197,8 @@ pub fn builtin_test(
     raw_args: &[String],
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut args = raw_args;
     if cmd == "[" {
@@ -2184,7 +2215,7 @@ pub fn builtin_test(
             args = &args[..args.len() - 1];
         }
         let mut pos = 0usize;
-        let ok = eval_test_or(args, &mut pos, cwd, env, fs, true);
+        let ok = eval_test_or(args, &mut pos, cwd, env, fs, budget, true);
         return BuiltinOutcome {
             stdout: String::new(),
             stderr: String::new(),
@@ -2192,7 +2223,7 @@ pub fn builtin_test(
         };
     }
 
-    match eval_posix_test(args, cwd, env, fs) {
+    match eval_posix_test(args, cwd, env, fs, budget) {
         Ok(ok) => BuiltinOutcome {
             stdout: String::new(),
             stderr: String::new(),
@@ -2390,7 +2421,8 @@ pub fn eval_test_unary_predicate(
     val: &str,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> bool {
     match op {
         "-z" => return val.is_empty(),
@@ -2417,20 +2449,17 @@ pub fn eval_test_unary_predicate(
     if val.is_empty() {
         return false;
     }
-    let path = resolve_posix_path(cwd, val);
+    let path = absolute_operand(cwd, val);
     match op {
-        "-e" | "-a" => fs.stat(&path).is_ok(),
-        "-f" => fs
-            .stat(&path)
+        "-e" | "-a" => shell_stat(fs, budget, &path, true).is_ok(),
+        "-f" => shell_stat(fs, budget, &path, true)
             .map(|s| s.kind == crate::vfs::VfsEntryKind::File && (s.mode & 0o170000) != 0o020000)
             .unwrap_or(false),
-        "-d" => fs.is_dir(&path),
-        "-c" => fs
-            .stat(&path)
+        "-d" => shell_stat(fs, budget, &path, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory),
+        "-c" => shell_stat(fs, budget, &path, true)
             .map(|s| (s.mode & 0o170000) == 0o020000)
             .unwrap_or(false),
-        "-b" => fs
-            .stat(&path)
+        "-b" => shell_stat(fs, budget, &path, true)
             .map(|s| (s.mode & 0o170000) == 0o060000)
             .unwrap_or(false),
         "-p" => {
@@ -2444,50 +2473,45 @@ pub fn eval_test_unary_predicate(
             {
                 return true;
             }
-            fs.stat(&path)
+            shell_stat(fs, budget, &path, true)
                 .map(|s| (s.mode & 0o170000) == 0o010000)
                 .unwrap_or(false)
         }
-        "-S" => fs
-            .stat(&path)
+        "-S" => shell_stat(fs, budget, &path, true)
             .map(|s| (s.mode & 0o170000) == 0o140000)
             .unwrap_or(false),
-        "-u" => fs
-            .stat(&path)
+        "-u" => shell_stat(fs, budget, &path, true)
             .map(|s| (s.mode & 0o4000) != 0)
             .unwrap_or(false),
-        "-g" => fs
-            .stat(&path)
+        "-g" => shell_stat(fs, budget, &path, true)
             .map(|s| (s.mode & 0o2000) != 0)
             .unwrap_or(false),
-        "-k" => fs
-            .stat(&path)
+        "-k" => shell_stat(fs, budget, &path, true)
             .map(|s| (s.mode & 0o1000) != 0)
             .unwrap_or(false),
-        "-s" => fs.stat(&path).is_ok_and(|s| s.size > 0),
-        "-L" | "-h" => fs.readlink(&path).is_ok(),
-        "-r" => fs.stat(&path).map(|s| s.mode & 0o444 != 0).unwrap_or(false),
-        "-w" => fs.stat(&path).map(|s| s.mode & 0o222 != 0).unwrap_or(false),
-        "-x" => fs
-            .stat(&path)
-            .map(|s| fs.is_dir(&path) || (s.mode & 0o111 != 0))
+        "-s" => shell_stat(fs, budget, &path, true).is_ok_and(|s| s.size > 0),
+        "-L" | "-h" => shell_stat(fs, budget, &path, false).is_ok_and(|s| s.kind == VfsEntryKind::Symlink),
+        "-r" => shell_stat(fs, budget, &path, true).map(|s| s.mode & 0o444 != 0).unwrap_or(false),
+        "-w" => shell_stat(fs, budget, &path, true).map(|s| s.mode & 0o222 != 0).unwrap_or(false),
+        "-x" => shell_stat(fs, budget, &path, true)
+            .map(|s| s.kind == VfsEntryKind::Directory || (s.mode & 0o111 != 0))
             .unwrap_or(false),
         "-O" => {
             let euid = env
                 .get("\0euid")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(0);
-            fs.stat(&path).is_ok() && euid == 0
+            shell_stat(fs, budget, &path, true).is_ok() && euid == 0
         }
         "-G" => {
             let egid = env
                 .get("\0egid")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(0);
-            fs.stat(&path).is_ok() && egid == 0
+            shell_stat(fs, budget, &path, true).is_ok() && egid == 0
         }
-        "-N" => fs.stat(&path).is_ok_and(|s| s.mtime_ms > s.atime_ms),
-        _ => fs.stat(&path).is_ok(),
+        "-N" => shell_stat(fs, budget, &path, true).is_ok_and(|s| s.mtime_ms > s.atime_ms),
+        _ => shell_stat(fs, budget, &path, true).is_ok(),
     }
 }
 
@@ -2495,7 +2519,8 @@ fn eval_posix_test(
     raw_args: &[String],
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<bool, String> {
     let mut args: Vec<String> = raw_args.to_vec();
     let mut negate = false;
@@ -2703,18 +2728,19 @@ fn eval_posix_test(
         atom: &TestAtom,
         cwd: &str,
         env: &mut BTreeMap<String, String>,
-        fs: &dyn SafeBashFs,
+        fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     ) -> bool {
         let stat_nonempty = |raw: &str| {
             if raw.is_empty() {
                 Err("empty path".to_string())
             } else {
-                fs.stat(&resolve_posix_path(cwd, raw))
+                shell_stat(fs, budget, &absolute_operand(cwd, raw), true)
             }
         };
         match atom {
             TestAtom::Const(v) => *v,
-            TestAtom::Unary(op, operand) => eval_test_unary_predicate(op, operand, cwd, env, fs),
+            TestAtom::Unary(op, operand) => eval_test_unary_predicate(op, operand, cwd, env, fs, budget),
             TestAtom::Binary(op, left, right) => match op.as_str() {
                 "=" | "==" => left == right,
                 "!=" => left != right,
@@ -2730,7 +2756,7 @@ fn eval_posix_test(
                     (Err(_), Ok(_)) => true,
                     _ => false,
                 },
-                "-ef" => same_file(cwd, left, right, fs),
+                "-ef" => same_file(cwd, left, right, fs, budget),
                 _ => false,
             },
         }
@@ -2740,16 +2766,17 @@ fn eval_posix_test(
         expr: &TestExpr,
         cwd: &str,
         env: &mut BTreeMap<String, String>,
-        fs: &dyn SafeBashFs,
+        fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     ) -> bool {
         match expr {
-            TestExpr::Atom(atom) => eval_atom(atom, cwd, env, fs),
-            TestExpr::Not(inner) => !eval_expr(inner, cwd, env, fs),
+            TestExpr::Atom(atom) => eval_atom(atom, cwd, env, fs, budget),
+            TestExpr::Not(inner) => !eval_expr(inner, cwd, env, fs, budget),
             TestExpr::Or(groups) => {
                 for and_group in groups {
                     let mut group_ok = true;
                     for term in and_group {
-                        if !eval_expr(term, cwd, env, fs) {
+                        if !eval_expr(term, cwd, env, fs, budget) {
                             group_ok = false;
                             break;
                         }
@@ -2763,7 +2790,7 @@ fn eval_posix_test(
         }
     }
     let root = TestExpr::Or(frames.pop().unwrap().groups);
-    Ok(eval_expr(&root, cwd, env, fs) != negate)
+    Ok(eval_expr(&root, cwd, env, fs, budget) != negate)
 }
 
 fn eval_test_or(
@@ -2771,14 +2798,15 @@ fn eval_test_or(
     pos: &mut usize,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     is_db: bool,
 ) -> bool {
-    let mut left = eval_test_and(args, pos, cwd, env, fs, is_db);
+    let mut left = eval_test_and(args, pos, cwd, env, fs, budget, is_db);
     while let Some(tok) = args.get(*pos) {
         if tok == "||" || tok == "-o" {
             *pos += 1;
-            let right = eval_test_and(args, pos, cwd, env, fs, is_db);
+            let right = eval_test_and(args, pos, cwd, env, fs, budget, is_db);
             left = left || right;
         } else {
             break;
@@ -2792,14 +2820,15 @@ fn eval_test_and(
     pos: &mut usize,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     is_db: bool,
 ) -> bool {
-    let mut left = eval_test_not(args, pos, cwd, env, fs, is_db);
+    let mut left = eval_test_not(args, pos, cwd, env, fs, budget, is_db);
     while let Some(tok) = args.get(*pos) {
         if tok == "&&" || tok == "-a" {
             *pos += 1;
-            let right = eval_test_not(args, pos, cwd, env, fs, is_db);
+            let right = eval_test_not(args, pos, cwd, env, fs, budget, is_db);
             left = left && right;
         } else {
             break;
@@ -2813,22 +2842,23 @@ fn eval_test_not(
     pos: &mut usize,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     is_db: bool,
 ) -> bool {
     if args.get(*pos).map(|s| s.as_str()) == Some("!") {
         *pos += 1;
-        return !eval_test_not(args, pos, cwd, env, fs, is_db);
+        return !eval_test_not(args, pos, cwd, env, fs, budget, is_db);
     }
     if args.get(*pos).map(|s| s.as_str()) == Some("(") {
         *pos += 1;
-        let val = eval_test_or(args, pos, cwd, env, fs, is_db);
+        let val = eval_test_or(args, pos, cwd, env, fs, budget, is_db);
         if args.get(*pos).map(|s| s.as_str()) == Some(")") {
             *pos += 1;
         }
         return val;
     }
-    eval_test_primary(args, pos, cwd, env, fs, is_db)
+    eval_test_primary(args, pos, cwd, env, fs, budget, is_db)
 }
 
 fn eval_test_primary(
@@ -2836,7 +2866,8 @@ fn eval_test_primary(
     pos: &mut usize,
     cwd: &str,
     env: &mut BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     is_db: bool,
 ) -> bool {
     if *pos >= args.len() {
@@ -2919,24 +2950,24 @@ fn eval_test_primary(
             "-gt" => eval_arith(left, env).unwrap_or(0) > eval_arith(right, env).unwrap_or(0),
             "-ge" => eval_arith(left, env).unwrap_or(0) >= eval_arith(right, env).unwrap_or(0),
             "-nt" => {
-                let lp = resolve_posix_path(cwd, left);
-                let rp = resolve_posix_path(cwd, right);
-                match (fs.stat(&lp), fs.stat(&rp)) {
+                let lp = absolute_operand(cwd, left);
+                let rp = absolute_operand(cwd, right);
+                match (shell_stat(fs, budget, &lp, true), shell_stat(fs, budget, &rp, true)) {
                     (Ok(ls), Ok(rs)) => ls.mtime_ms > rs.mtime_ms,
                     (Ok(_), Err(_)) => true,
                     _ => false,
                 }
             }
             "-ot" => {
-                let lp = resolve_posix_path(cwd, left);
-                let rp = resolve_posix_path(cwd, right);
-                match (fs.stat(&lp), fs.stat(&rp)) {
+                let lp = absolute_operand(cwd, left);
+                let rp = absolute_operand(cwd, right);
+                match (shell_stat(fs, budget, &lp, true), shell_stat(fs, budget, &rp, true)) {
                     (Ok(ls), Ok(rs)) => ls.mtime_ms < rs.mtime_ms,
                     (Err(_), Ok(_)) => true,
                     _ => false,
                 }
             }
-            "-ef" => same_file(cwd, left, right, fs),
+            "-ef" => same_file(cwd, left, right, fs, budget),
             _ => false,
         };
     }
@@ -2946,7 +2977,7 @@ fn eval_test_primary(
         let op = args[*pos].as_str();
         let val = &args[*pos + 1];
         *pos += 2;
-        return eval_test_unary_predicate(op, val, cwd, env, fs);
+        return eval_test_unary_predicate(op, val, cwd, env, fs, budget);
     }
 
     let single = &args[*pos];
@@ -3809,6 +3840,9 @@ fn sync_dirstack_env(cwd: &str, stack: &[String], env: &mut BTreeMap<String, Str
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{contents, seed_directory, seed_file};
+    use crate::vfs::fuse::FuseAttributes;
+    use crate::vfs::fuse_runtime::{run_fuse_future, setattr_fuse_path};
     use super::*;
     use crate::vfs::MemoryVfs;
 
@@ -3819,21 +3853,21 @@ mod tests {
     #[test]
     fn file_predicates_check_metadata_without_reading_contents() {
         let fs = crate::vfs::MemoryVfs::new();
-        fs.write_file("/file", b"hello").unwrap();
+        seed_file(&fs, "/file", b"hello").unwrap();
         let mut env = BTreeMap::new();
-        let mut test = |op| eval_test_unary_predicate(op, "/file", "/", &mut env, &fs);
+        let mut test = |op| eval_test_unary_predicate(op, "/file", "/", &mut env, &fs.fuse(), &ExecutionBudget::default());
         assert!(!test("-N"));
-        fs.set_times("/file", Some(10.0), Some(20.0)).unwrap();
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/file", &FuseAttributes { atime_ns: Some(10_000_000), mtime_ns: Some(20_000_000), ..Default::default() }, &Default::default())).unwrap();
         assert!(test("-s"));
         assert!(test("-N"));
-        fs.read_file("/file").unwrap();
+        contents(&fs, "/file").unwrap();
         assert!(!test("-N"));
     }
 
     #[test]
     fn unit_builtins_printf_test_pushd_popd_and_cd() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/a/b").unwrap();
+        seed_directory(&vfs, "/a/b").unwrap();
         let mut env = BTreeMap::new();
         let mut cwd = "/a".to_string();
         let mut stdin = String::new();
@@ -3842,7 +3876,7 @@ mod tests {
         assert_eq!(pf.exit_code, 0);
         assert_eq!(pf.stdout, "item:0007\n");
 
-        let t_ok = builtin_test("[", &args(&["-d", "/a/b", "]"]), "/", &mut env, &vfs);
+        let t_ok = builtin_test("[", &args(&["-d", "/a/b", "]"]), "/", &mut env, &vfs.fuse(), &ExecutionBudget::default());
         assert_eq!(t_ok.exit_code, 0);
 
         let push = try_run_builtin(
@@ -3851,13 +3885,13 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(push.exit_code, 0);
         assert_eq!(cwd, "/a/b");
 
-        let pop = try_run_builtin("popd", &[], &mut stdin, &mut cwd, &mut env, &vfs).unwrap();
+        let pop = try_run_builtin("popd", &[], &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(pop.exit_code, 0);
         assert_eq!(cwd, "/a");
     }
@@ -3875,7 +3909,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ec.exit_code, 0);
@@ -3886,7 +3920,7 @@ mod tests {
             &args(&["42", "-gt", "10", "-a", "a", "=", "a", "]"]),
             "/",
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         );
         assert_eq!(t_num.exit_code, 0);
     }
@@ -3907,7 +3941,7 @@ mod tests {
             &args(&["v2.4.1", "=~", "^v([0-9]+)\\.([0-9]+)\\.([0-9]+)$", "]]"]),
             "/",
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         );
         assert_eq!(re_test.exit_code, 0);
         assert_eq!(env.get("BASH_REMATCH[1]").map(String::as_str), Some("2"));
@@ -3919,7 +3953,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(lt.exit_code, 0);
@@ -3932,41 +3966,41 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(um.exit_code, 0);
-        let um_get = try_run_builtin("umask", &[], &mut stdin, &mut cwd, &mut env, &vfs).unwrap();
+        let um_get = try_run_builtin("umask", &[], &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(um_get.stdout, "0027\n");
     }
 
     #[test]
     fn unit_builtins_true_false_colon_and_pwd() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/dir").unwrap();
+        seed_directory(&vfs, "/work/dir").unwrap();
         let mut env = BTreeMap::new();
         let mut cwd = "/work/dir".to_string();
         let mut stdin = String::new();
         assert_eq!(
-            try_run_builtin("true", &[], &mut stdin, &mut cwd, &mut env, &vfs)
+            try_run_builtin("true", &[], &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap()
                 .exit_code,
             0
         );
         assert_eq!(
-            try_run_builtin(":", &[], &mut stdin, &mut cwd, &mut env, &vfs)
+            try_run_builtin(":", &[], &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap()
                 .exit_code,
             0
         );
         assert_eq!(
-            try_run_builtin("false", &[], &mut stdin, &mut cwd, &mut env, &vfs)
+            try_run_builtin("false", &[], &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap()
                 .exit_code,
             1
         );
         assert_eq!(
-            try_run_builtin("pwd", &[], &mut stdin, &mut cwd, &mut env, &vfs)
+            try_run_builtin("pwd", &[], &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap()
                 .stdout,
             "/work/dir\n"
@@ -3976,8 +4010,8 @@ mod tests {
     #[test]
     fn unit_builtins_umask_symbolic_octal_diagnostics_and_cd_not_a_dir() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/regular.txt", b"data").unwrap();
+        seed_directory(&vfs, "/work").unwrap();
+        seed_file(&vfs, "/work/regular.txt", b"data").unwrap();
         let mut env = BTreeMap::new();
         let mut cwd = "/work".to_string();
         let mut stdin = String::new();
@@ -3988,7 +4022,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(cd_file.exit_code, 1);
@@ -4025,8 +4059,8 @@ mod tests {
     #[test]
     fn unit_builtins_dirstack_tilde_cdpath_pwd_and_let_options() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/home/user/proj/sub").unwrap();
-        vfs.mkdir_all("/opt/libs/target_dir").unwrap();
+        seed_directory(&vfs, "/home/user/proj/sub").unwrap();
+        seed_directory(&vfs, "/opt/libs/target_dir").unwrap();
         let mut env = BTreeMap::new();
         env.insert("HOME".to_string(), "/home/user".to_string());
         env.insert("CDPATH".to_string(), "/opt/libs".to_string());
@@ -4039,7 +4073,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(push.exit_code, 0);
@@ -4051,7 +4085,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(dirs_l.exit_code, 0);
@@ -4063,7 +4097,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(cdpath_out.exit_code, 0);
@@ -4071,7 +4105,7 @@ mod tests {
         assert_eq!(cwd, "/opt/libs/target_dir");
 
         let pwd_err =
-            try_run_builtin("pwd", &args(&["-z"]), &mut stdin, &mut cwd, &mut env, &vfs).unwrap();
+            try_run_builtin("pwd", &args(&["-z"]), &mut stdin, &mut cwd, &mut env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(pwd_err.exit_code, 2);
         assert_eq!(
             pwd_err.stderr,
@@ -4084,7 +4118,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(let_help.exit_code, 2);
@@ -4105,7 +4139,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(echo_xpg.exit_code, 0);
@@ -4117,7 +4151,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(echo_no_esc.stdout, "a\\tb\n");
@@ -4146,7 +4180,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(test_len.exit_code, 0);
@@ -4157,7 +4191,7 @@ mod tests {
             &mut stdin,
             &mut cwd,
             &mut env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(test_bad_int.exit_code, 2);

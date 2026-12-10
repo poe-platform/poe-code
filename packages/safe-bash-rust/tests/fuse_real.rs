@@ -32,6 +32,588 @@ impl Drop for Tree {
 }
 
 #[test]
+fn real_clone_file_preserves_inode_links_and_open_handles() {
+    use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
+
+    let tree = Tree::new();
+    let source_path = tree.0.join("source");
+    let destination_path = tree.0.join("destination");
+    std::fs::write(&source_path, b"new whole-file contents").unwrap();
+    std::fs::write(&destination_path, b"old").unwrap();
+    std::fs::set_permissions(&destination_path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::fs::hard_link(&destination_path, tree.0.join("alias")).unwrap();
+    let reader = std::fs::File::open(&destination_path).unwrap();
+    let before = reader.metadata().unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let source = fs
+        .lookup(fs.root(), b"source", &Default::default())
+        .unwrap();
+    let destination = fs
+        .lookup(fs.root(), b"destination", &Default::default())
+        .unwrap();
+    let open = FuseOpenOptions {
+        access: FuseAccess::ReadWrite,
+        synchronization: None,
+        write_operation: None,
+        special: None,
+    };
+    let source_fh = fuse_async::block_on(fs.open(source.ino, &open, &Default::default())).unwrap();
+    let destination_fh =
+        fuse_async::block_on(fs.open(destination.ino, &open, &Default::default())).unwrap();
+    let observer_fh = fuse_async::block_on(fs.open(
+        destination.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            ..open
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+
+    for bytes in [
+        b"new whole-file contents".as_slice(),
+        b"same size new contents!",
+    ] {
+        std::fs::write(&source_path, bytes).unwrap();
+        fuse_async::block_on(fs.clone_file(
+            source.ino,
+            source_fh,
+            destination.ino,
+            destination_fh,
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(std::fs::read(&destination_path).unwrap(), bytes);
+        assert_eq!(std::fs::read(tree.0.join("alias")).unwrap(), bytes);
+        assert_eq!(
+            fs.read(destination.ino, observer_fh, 0, 100, &Default::default())
+                .unwrap(),
+            bytes
+        );
+        let mut buffer = vec![0; bytes.len() + 1];
+        let count = reader.read_at(&mut buffer, 0).unwrap();
+        assert_eq!(&buffer[..count], bytes);
+        let after = reader.metadata().unwrap();
+        assert_eq!(
+            (after.dev(), after.ino(), after.nlink(), after.mode()),
+            (before.dev(), before.ino(), before.nlink(), before.mode())
+        );
+        let stat = fs
+            .getattr(destination.ino, Some(destination_fh), &Default::default())
+            .unwrap();
+        assert_ne!(stat.revision, destination.stat.revision);
+        assert!(!stat.atomic_publication && !stat.preserve_identity_publication);
+        assert!(!fs.supports_atomic_observations());
+        assert!(
+            fs.file_info(destination.ino, destination_fh, &Default::default())
+                .unwrap()
+                .publication
+                .is_none()
+        );
+    }
+    fs.write(source.ino, source_fh, 0, b"SRC", &Default::default())
+        .unwrap();
+    assert_eq!(
+        fs.read(destination.ino, observer_fh, 0, 4, &Default::default())
+            .unwrap(),
+        b"same"
+    );
+    fs.write(
+        destination.ino,
+        destination_fh,
+        0,
+        b"DST",
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        fs.read(source.ino, source_fh, 0, 3, &Default::default())
+            .unwrap(),
+        b"SRC"
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn real_clone_file_refuses_shrinking_without_changing_either_inode() {
+    use std::os::unix::fs::MetadataExt;
+
+    let tree = Tree::new();
+    let source_path = tree.0.join("source");
+    let destination_path = tree.0.join("destination");
+    std::fs::write(&source_path, b"").unwrap();
+    std::fs::write(&destination_path, vec![b'd'; 8192]).unwrap();
+    let before = std::fs::metadata(&destination_path).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let source = fs
+        .lookup(fs.root(), b"source", &Default::default())
+        .unwrap();
+    let destination = fs
+        .lookup(fs.root(), b"destination", &Default::default())
+        .unwrap();
+    let open = FuseOpenOptions {
+        access: FuseAccess::Read,
+        synchronization: None,
+        write_operation: None,
+        special: None,
+    };
+    let source_fh = fuse_async::block_on(fs.open(source.ino, &open, &Default::default())).unwrap();
+    let destination_fh = fuse_async::block_on(fs.open(
+        destination.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Write,
+            ..open
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    for size in [0, 3, 4096] {
+        let bytes = vec![b's'; size];
+        std::fs::write(&source_path, &bytes).unwrap();
+        let failure = fuse_async::block_on(fs.clone_file(
+            source.ino,
+            source_fh,
+            destination.ino,
+            destination_fh,
+            &Default::default(),
+        ))
+        .unwrap_err();
+        assert!(failure.starts_with("ENOTSUP:"), "{failure}");
+        assert_eq!(std::fs::read(&destination_path).unwrap(), vec![b'd'; 8192]);
+        assert_eq!(std::fs::read(&source_path).unwrap(), bytes);
+        let after = std::fs::metadata(&destination_path).unwrap();
+        assert_eq!(
+            (
+                after.ino(),
+                after.len(),
+                after.mtime(),
+                after.mtime_nsec(),
+                after.ctime(),
+                after.ctime_nsec()
+            ),
+            (
+                before.ino(),
+                before.len(),
+                before.mtime(),
+                before.mtime_nsec(),
+                before.ctime(),
+                before.ctime_nsec()
+            )
+        );
+    }
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn real_clone_file_rejects_invalid_foreign_and_incompatible_handles() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("source"), b"new contents").unwrap();
+    std::fs::write(tree.0.join("destination"), b"old").unwrap();
+    std::fs::hard_link(tree.0.join("destination"), tree.0.join("alias")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let other = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let source = fs
+        .lookup(fs.root(), b"source", &Default::default())
+        .unwrap();
+    let destination = fs
+        .lookup(fs.root(), b"destination", &Default::default())
+        .unwrap();
+    let alias = fs.lookup(fs.root(), b"alias", &Default::default()).unwrap();
+    let open = |ino, access| {
+        fuse_async::block_on(fs.open(
+            ino,
+            &FuseOpenOptions {
+                access,
+                synchronization: None,
+                write_operation: None,
+                special: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap()
+    };
+    let source_fh = open(source.ino, FuseAccess::Read);
+    let source_write = open(source.ino, FuseAccess::Write);
+    let destination_fh = open(destination.ino, FuseAccess::ReadWrite);
+    let destination_read = open(destination.ino, FuseAccess::Read);
+    let alias_fh = open(alias.ino, FuseAccess::ReadWrite);
+    let retired = open(destination.ino, FuseAccess::Write);
+    fs.release(destination.ino, retired, &Default::default())
+        .unwrap();
+    let foreign = other
+        .lookup(other.root(), b"source", &Default::default())
+        .unwrap();
+    let foreign_fh = fuse_async::block_on(other.open(
+        foreign.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::ReadWrite,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        },
+        &Default::default(),
+    ))
+    .unwrap();
+    let invalid = FuseFileHandle {
+        id: u64::MAX,
+        ..source_fh
+    };
+    for (src, src_fh, dst, dst_fh, code) in [
+        (
+            destination.ino,
+            destination_fh,
+            destination.ino,
+            destination_fh,
+            "EINVAL:",
+        ),
+        (
+            alias.ino,
+            alias_fh,
+            destination.ino,
+            destination_fh,
+            "EINVAL:",
+        ),
+        (
+            source.ino,
+            source_write,
+            destination.ino,
+            destination_fh,
+            "EBADF:",
+        ),
+        (
+            source.ino,
+            source_fh,
+            destination.ino,
+            destination_read,
+            "EBADF:",
+        ),
+        (
+            source.ino,
+            destination_fh,
+            destination.ino,
+            destination_fh,
+            "EBADF:",
+        ),
+        (source.ino, source_fh, destination.ino, source_fh, "EBADF:"),
+        (
+            source.ino,
+            invalid,
+            destination.ino,
+            destination_fh,
+            "EBADF:",
+        ),
+        (source.ino, source_fh, destination.ino, invalid, "EBADF:"),
+        (source.ino, source_fh, destination.ino, retired, "EBADF:"),
+        (
+            foreign.ino,
+            foreign_fh,
+            destination.ino,
+            destination_fh,
+            "EBADF:",
+        ),
+        (source.ino, source_fh, foreign.ino, foreign_fh, "EBADF:"),
+        (
+            source.ino,
+            foreign_fh,
+            destination.ino,
+            destination_fh,
+            "EBADF:",
+        ),
+        (source.ino, source_fh, destination.ino, foreign_fh, "EBADF:"),
+        (
+            fs.root(),
+            source_fh,
+            destination.ino,
+            destination_fh,
+            "EBADF:",
+        ),
+        (source.ino, source_fh, fs.root(), destination_fh, "EBADF:"),
+    ] {
+        let failure =
+            fuse_async::block_on(fs.clone_file(src, src_fh, dst, dst_fh, &Default::default()))
+                .unwrap_err();
+        assert!(failure.starts_with(code), "{failure}; expected {code}");
+        assert_eq!(
+            std::fs::read(tree.0.join("source")).unwrap(),
+            b"new contents"
+        );
+        assert_eq!(std::fs::read(tree.0.join("destination")).unwrap(), b"old");
+    }
+    fuse_async::block_on(fs.destroy()).unwrap();
+    fuse_async::block_on(other.destroy()).unwrap();
+}
+
+#[test]
+fn real_clone_file_uses_retained_handles_after_unlink_and_forget() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("source"), b"retained contents").unwrap();
+    std::fs::write(tree.0.join("destination"), b"old").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let source = fs
+        .lookup(fs.root(), b"source", &Default::default())
+        .unwrap();
+    let destination = fs
+        .lookup(fs.root(), b"destination", &Default::default())
+        .unwrap();
+    let open = FuseOpenOptions {
+        access: FuseAccess::ReadWrite,
+        synchronization: None,
+        write_operation: None,
+        special: None,
+    };
+    let source_fh = fuse_async::block_on(fs.open(source.ino, &open, &Default::default())).unwrap();
+    let destination_fh =
+        fuse_async::block_on(fs.open(destination.ino, &open, &Default::default())).unwrap();
+    for (name, ino) in [("source", source.ino), ("destination", destination.ino)] {
+        std::fs::remove_file(tree.0.join(name)).unwrap();
+        std::fs::write(tree.0.join(name), b"replacement").unwrap();
+        fs.forget(ino, 1).unwrap();
+    }
+    fuse_async::block_on(fs.clone_file(
+        source.ino,
+        source_fh,
+        destination.ino,
+        destination_fh,
+        &Default::default(),
+    ))
+    .unwrap();
+    assert_eq!(
+        fs.read(destination.ino, destination_fh, 0, 100, &Default::default())
+            .unwrap(),
+        b"retained contents"
+    );
+    for (name, ino, fh) in [
+        ("source", source.ino, source_fh),
+        ("destination", destination.ino, destination_fh),
+    ] {
+        assert_eq!(std::fs::read(tree.0.join(name)).unwrap(), b"replacement");
+        fs.release(ino, fh, &Default::default()).unwrap();
+        assert!(
+            fs.getattr(ino, None, &Default::default())
+                .unwrap_err()
+                .starts_with("EBADF:")
+        );
+    }
+}
+
+#[test]
+fn real_clone_file_checks_cancellation_and_admission_when_polled() {
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("source"), b"new contents").unwrap();
+    std::fs::write(tree.0.join("destination"), b"old").unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let source = fs
+        .lookup(fs.root(), b"source", &Default::default())
+        .unwrap();
+    let destination = fs
+        .lookup(fs.root(), b"destination", &Default::default())
+        .unwrap();
+    let open = FuseOpenOptions {
+        access: FuseAccess::ReadWrite,
+        synchronization: None,
+        write_operation: None,
+        special: None,
+    };
+    let source_fh = fuse_async::block_on(fs.open(source.ino, &open, &Default::default())).unwrap();
+    let destination_fh =
+        fuse_async::block_on(fs.open(destination.ino, &open, &Default::default())).unwrap();
+    let options = FuseOptions::default();
+    drop(fs.clone_file(
+        source.ino,
+        source_fh,
+        destination.ino,
+        destination_fh,
+        &options,
+    ));
+    assert_eq!(std::fs::read(tree.0.join("destination")).unwrap(), b"old");
+    let cancel = safe_bash_rust::CancellationToken::new();
+    let cancelled = FuseOptions {
+        cancel: Some(&cancel),
+        ..Default::default()
+    };
+    let operation = fs.clone_file(
+        source.ino,
+        source_fh,
+        destination.ino,
+        destination_fh,
+        &cancelled,
+    );
+    cancel.cancel();
+    assert!(
+        fuse_async::block_on(operation)
+            .unwrap_err()
+            .starts_with("ECANCELED:")
+    );
+    assert_eq!(std::fs::read(tree.0.join("destination")).unwrap(), b"old");
+    let operation = fs.clone_file(
+        source.ino,
+        source_fh,
+        destination.ino,
+        destination_fh,
+        &options,
+    );
+    let destruction = fs.destroy();
+    assert!(
+        fuse_async::block_on(operation)
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    assert_eq!(std::fs::read(tree.0.join("destination")).unwrap(), b"old");
+    fuse_async::block_on(destruction).unwrap();
+}
+
+#[cfg(not(target_feature = "crt-static"))]
+#[test]
+fn real_clone_file_normalizes_ioctl_errors_without_fallback() {
+    use std::os::unix::fs::MetadataExt;
+
+    if std::env::var_os("REAL_FUSE_CLONE_ERRNO").is_none() {
+        let fixture = Tree::new();
+        let source = fixture.0.join("clone-error.c");
+        let library = fixture.0.join("clone-error.so");
+        // Each child performs one clone. Fail the process on a retry, or on an
+        // ioctl other than FICLONE, so no alternate mutation can go unnoticed.
+        std::fs::write(
+            &source,
+            r#"
+#include <errno.h>
+#include <stdlib.h>
+#include <unistd.h>
+int ioctl(int fd, unsigned long request, ...) {
+    static int calls;
+    (void)fd;
+    if (atoi(getenv("REAL_FUSE_CLONE_ERRNO")) == 0) _exit(91);
+    if (request != 0x40049409 || ++calls != 1) _exit(90);
+    errno = atoi(getenv("REAL_FUSE_CLONE_ERRNO"));
+    return -1;
+}
+"#,
+        )
+        .unwrap();
+        let compile = std::process::Command::new("cc")
+            .args(["-shared", "-fPIC", "-Wall", "-Wextra", "-Werror"])
+            .arg(&source)
+            .arg("-o")
+            .arg(&library)
+            .output()
+            .unwrap();
+        assert!(
+            compile.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        for errno in [25, 38, 95, 18, 22, 30, 1, 28] {
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "real_clone_file_normalizes_ioctl_errors_without_fallback",
+                    "--nocapture",
+                ])
+                .env("REAL_FUSE_CLONE_ERRNO", errno.to_string())
+                .env("LD_PRELOAD", &library)
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "errno {errno}: {}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+        }
+        for test in [
+            "real_clone_file_refuses_shrinking_without_changing_either_inode",
+            "real_clone_file_rejects_invalid_foreign_and_incompatible_handles",
+            "real_clone_file_checks_cancellation_and_admission_when_polled",
+        ] {
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test, "--nocapture"])
+                .env("REAL_FUSE_CLONE_ERRNO", "0")
+                .env("LD_PRELOAD", &library)
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{test}: {}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+        }
+        return;
+    }
+    assert!(std::env::var_os("LD_PRELOAD").is_some());
+    let errno: i32 = std::env::var("REAL_FUSE_CLONE_ERRNO")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let expected = match errno {
+        25 | 38 | 95 => "ENOTSUP:",
+        18 => "EXDEV:",
+        22 => "EINVAL:",
+        30 => "EROFS:",
+        1 => "EPERM:",
+        28 => "ENOSPC:",
+        _ => panic!("unexpected injected errno {errno}"),
+    };
+    let tree = Tree::new();
+    std::fs::write(tree.0.join("source"), b"new contents").unwrap();
+    std::fs::write(tree.0.join("destination"), b"old").unwrap();
+    let before = std::fs::metadata(tree.0.join("destination")).unwrap();
+    let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+    let source = fs
+        .lookup(fs.root(), b"source", &Default::default())
+        .unwrap();
+    let destination = fs
+        .lookup(fs.root(), b"destination", &Default::default())
+        .unwrap();
+    let open = FuseOpenOptions {
+        access: FuseAccess::ReadWrite,
+        synchronization: None,
+        write_operation: None,
+        special: None,
+    };
+    let source_fh = fuse_async::block_on(fs.open(source.ino, &open, &Default::default())).unwrap();
+    let destination_fh =
+        fuse_async::block_on(fs.open(destination.ino, &open, &Default::default())).unwrap();
+    let failure = fuse_async::block_on(fs.clone_file(
+        source.ino,
+        source_fh,
+        destination.ino,
+        destination_fh,
+        &Default::default(),
+    ))
+    .unwrap_err();
+    assert!(
+        failure.starts_with(expected),
+        "{failure}; expected {expected}"
+    );
+    assert_eq!(
+        std::fs::read(tree.0.join("source")).unwrap(),
+        b"new contents"
+    );
+    assert_eq!(std::fs::read(tree.0.join("destination")).unwrap(), b"old");
+    let after = std::fs::metadata(tree.0.join("destination")).unwrap();
+    assert_eq!(
+        (
+            after.ino(),
+            after.len(),
+            after.mtime(),
+            after.mtime_nsec(),
+            after.ctime(),
+            after.ctime_nsec()
+        ),
+        (
+            before.ino(),
+            before.len(),
+            before.mtime(),
+            before.mtime_nsec(),
+            before.ctime(),
+            before.ctime_nsec()
+        )
+    );
+    fuse_async::block_on(fs.destroy()).unwrap();
+}
+
+#[test]
 fn real_root_and_files_retain_authority_across_namespace_replacement() {
     let tree = Tree::new();
     let root = tree.0.join("root");

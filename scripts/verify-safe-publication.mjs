@@ -161,7 +161,7 @@ import * as contracts from "@poe-platform/safe-bash/contracts/command";
 import * as values from "@poe-platform/safe-bash/contracts/value";
 import { createExiftoolCommand, createExiftoolArguments } from "@poe-platform/safe-bash/commands/exiftool";
 import { createWkhtmltopdfCommand } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
-assert.equal(typeof safeFs.createMemoryFileSystem, "function");
+assert.equal(typeof safeFs.createMemoryFuseFileSystem, "function");
 assert.equal(typeof safeJs.run, "function");
 assert.equal(typeof safeBash.Shell, "function");
 // The Node entry adds its worker-backed timeout policy to the portable shell.

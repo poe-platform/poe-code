@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments, writeText } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3, type Sqlite3CommandsOptions } from "./index.js";
 
@@ -11,9 +12,9 @@ for (const [flags, data, expected] of [
   ["--ascii --csv", 'a,b\nc,d\n', "61|62\n63|64\n"]
 ]) {
   test(`ASCII import separators and literal data: ${flags}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(data);
-    await fs.writeFile("/rows", bytes);
+    await writeFuseFile(fs, "/rows", bytes);
     const script = `CREATE TABLE t(a,b);\n.import ${flags} /rows t\nSELECT hex(a),hex(b) FROM t;`;
     assert.deepEqual(await runSqlite3(fs, [":memory:"], script), { code: 0, stdout: expected, stderr: "" });
     assert.equal(evalSyncSqlite3(new TextEncoder().encode(script), [":memory:"], () => bytes), expected);
@@ -21,7 +22,7 @@ for (const [flags, data, expected] of [
 }
 
 async function runSqlite3(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[],
   stdinText = "",
   options: Sqlite3CommandsOptions = {},
@@ -45,7 +46,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { SqliteDatabase } from "./engine.js";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
@@ -10,7 +10,7 @@ test("ORDER BY honors declared NOCASE through async and sync sqlite3 commands", 
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments(args),
-    fs: createMemoryFileSystem().fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

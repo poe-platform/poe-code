@@ -1,6 +1,7 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 
@@ -33,14 +34,14 @@ const cases = [
 for (const [script, hex] of cases) {
   for (const route of ["stdout", "once", "output"] as const) {
     test(`sqlite dot escapes through ${route}: ${JSON.stringify(script)}`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const lines = script.split("\n");
       const command = lines.pop()!;
       const input = route === "stdout" ? script : `${lines.join("\n")}\n.${route} "/escaped\\x20name"\n${command}\n.output stdout`;
       const stdout: Buffer[] = [];
       let stderr = "";
       const result = await createSqlite3Command().execute({
-        command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs.fuse!,
+        command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs,
         stdin: toByteSource(input), signal: new AbortController().signal,
         stdout: {async write(bytes) {stdout.push(Buffer.from(bytes));}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -51,7 +52,7 @@ for (const [script, hex] of cases) {
       if (route === "stdout") assert.equal(output.toString("hex"), hex);
       else {
         assert.equal(output.length, 0);
-        assert.equal(Buffer.from(await fs.readFile("/escaped name")).toString("hex"), hex);
+        assert.equal(Buffer.from(await readFuseFile(fs, "/escaped name")).toString("hex"), hex);
       }
       const expected = Buffer.from(hex, "hex");
       const validUtf8 = Buffer.from(expected.toString("utf8")).equals(expected);
@@ -71,7 +72,7 @@ test("sqlite counts escaped output bytes and preserves streamed UTF-8 boundaries
       let stderr = "";
       const result = await createSqlite3Command({limits: {maxOutputBytes}}).execute({
         command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-        fs: createMemoryFileSystem().fuse!, stdin: toByteSource(script), signal: new AbortController().signal,
+        fs: createMemoryFuseFileSystem(), stdin: toByteSource(script), signal: new AbortController().signal,
         stdout: {async write(bytes) {output.push(Buffer.from(bytes));}},
         stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
       });

@@ -1,9 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import init from "@sqlite.org/sqlite-wasm";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 import { sqlQuoteParts } from "./stream-output.js";
@@ -40,9 +41,9 @@ for (const mode of ["async", "sync", "injected"]) {
           source.exec(`CREATE TABLE t(n); INSERT INTO t(rowid,n) VALUES(33,'a'||char(10)||'.quit'||char(10)||'b'); CREATE TABLE unrelated(x); INSERT INTO unrelated VALUES(9); ANALYZE;`);
           source.exec(extraSchema + "INSERT INTO shadow(_rowid_,rowid,n) VALUES(42,'named',8); INSERT INTO keyed VALUES(51,7); INSERT INTO no_rowid VALUES('key',6);");
           if (option.includes("--data-only")) restored.exec("CREATE TABLE t(n); CREATE TABLE unrelated(x); ANALYZE;" + extraSchema);
-          const fs = createMemoryFileSystem();
+          const fs = createMemoryFuseFileSystem();
           const sourceBytes = sqlite.capi.sqlite3_js_db_export(source);
-          await fs.writeFile("/source.db", sourceBytes);
+          await writeFuseFile(fs, "/source.db", sourceBytes);
           let stdout = "", stderr = "";
           if (mode === "sync") {
             stdout = evalSyncSqlite3(new TextEncoder().encode(`.dump ${option}${pattern}\n`), ["/source.db"], () => sourceBytes)!;
@@ -57,7 +58,7 @@ for (const mode of ["async", "sync", "injected"]) {
               } }
             } : {}).execute({
               command: "sqlite3", ...createCommandArguments([mode === "injected" ? ":memory:" : "/source.db"]),
-              fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+              fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
               stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(`.dump ${option}${pattern}\n`); } },
               stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
               stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -92,7 +93,7 @@ test("dump rejects unknown options before emitting a backup", async () => {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:", ".dump --unknown"]),
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

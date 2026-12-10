@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 
 test("GROUP BY emits groups in key order through async and sync sqlite3 commands", async () => {
   const args = [":memory:", "create table t(a); insert into t values('b'),('a'),('c'),('a'); select a, count(*) from t group by a;"];
-  const result = await runSqlite3(createMemoryFileSystem(), args);
+  const result = await runSqlite3(createMemoryFuseFileSystem(), args);
   assert.deepEqual(result, { code: 0, stdout: "a|2\nb|1\nc|1\n", stderr: "" });
   assert.equal(evalSyncSqlite3(undefined, args), result.stdout);
 });
@@ -42,7 +42,7 @@ for (const { sql, stdout } of [
   }
 ]) {
   test(`GROUP BY key ordering: ${sql}`, async () => {
-    const result = await runSqlite3(createMemoryFileSystem(), [":memory:", sql]);
+    const result = await runSqlite3(createMemoryFuseFileSystem(), [":memory:", sql]);
     assert.deepEqual(result, { code: 0, stdout, stderr: "" });
   });
 }
@@ -64,7 +64,7 @@ for (const { declaration, target, group, counts } of [
     const sql = `CREATE TABLE t(v TEXT ${declaration});
       INSERT INTO t VALUES('a'),('A'),('b'),('B'),('ä'),('Ä');
       SELECT ${target} AS value, COUNT(*) AS n FROM t GROUP BY ${group} ORDER BY value COLLATE BINARY;`;
-    const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+    const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
     assert.equal(result.code, 0, result.stderr);
     const rows = JSON.parse(result.stdout);
     assert.deepEqual(rows.map((row: { n: number }) => row.n), counts);
@@ -78,7 +78,7 @@ test("GROUP BY keeps independent keys, NULLs and storage classes with collations
       (NULL,1),(NULL,1),(x'61',1),(x'41',1),(1,1),('1',1);
     SELECT typeof(v) AS type, hex(v) AS value, bucket, count(*) AS n
       FROM t GROUP BY v, bucket ORDER BY type, value, bucket;`;
-  const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+  const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [
     { type: "blob", value: "41", bucket: 1, n: 1 },
@@ -101,7 +101,7 @@ test("GROUP BY uses each joined column's declared collation", async () => {
     SELECT left_side.v AS a, right_side.v AS b, count(*) AS n
       FROM a AS left_side CROSS JOIN b AS right_side
       GROUP BY left_side.v, right_side.v ORDER BY b;`;
-  const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:", sql]);
+  const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:", sql]);
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [{ a: "a", b: "X", n: 2 }, { a: "a", b: "x", n: 4 }]);
 });
@@ -114,14 +114,14 @@ for (const { query, stdout } of [
   { query: "SELECT a AS n, b FROM t WHERE n > 1; SELECT a + 1 AS n FROM t GROUP BY n HAVING n > 2", stdout: "2|y\n3|z\n3\n4\n" }
 ]) {
   test(`result aliases: ${query}`, async () => {
-    const result = await runSqlite3(createMemoryFileSystem(), [":memory:",
+    const result = await runSqlite3(createMemoryFuseFileSystem(), [":memory:",
       `CREATE TABLE t(a, b); INSERT INTO t VALUES(1,'x'),(2,'y'),(3,'z'); ${query};`]);
     assert.deepEqual(result, { code: 0, stdout, stderr: "" });
   });
 }
 
 async function runSqlite3(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[]
 ): Promise<{ code: number; stdout: string; stderr: string }> {
   const stdin = createBytePipe();
@@ -139,7 +139,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal: new AbortController().signal

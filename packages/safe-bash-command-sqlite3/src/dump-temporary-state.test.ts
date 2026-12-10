@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import init from "@sqlite.org/sqlite-wasm";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 import fixture from "./dump-temporary-case.json" with { type: "json" };
@@ -21,7 +21,7 @@ for (const mode of ["async", "sync"]) {
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]),
-      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: toByteSource(input),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

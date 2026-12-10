@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments, writeText } from "safe-bash-contracts";
 import { createSqlite3Command, type Sqlite3CommandsOptions } from "./index.js";
 
@@ -19,7 +19,7 @@ for (const { name, sql, rows } of [
   { name: "empty left arm", sql: "SELECT n AS v FROM t WHERE 0 UNION SELECT 'a' UNION SELECT 'A'", rows: [{v: "A"}] }
 ]) {
   test(`sqlite3 UNION collation: ${name}`, async () => {
-    const result = await runSqlite3(createMemoryFileSystem(), ["-json", ":memory:",
+    const result = await runSqlite3(createMemoryFuseFileSystem(), ["-json", ":memory:",
       `CREATE TABLE t(v TEXT, n TEXT COLLATE NOCASE); INSERT INTO t VALUES('a','a'),('A','A'); ${sql};`]);
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), rows);
@@ -27,7 +27,7 @@ for (const { name, sql, rows } of [
 }
 
 async function runSqlite3(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[],
   stdinText = "",
   options: Sqlite3CommandsOptions = {},
@@ -51,7 +51,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal

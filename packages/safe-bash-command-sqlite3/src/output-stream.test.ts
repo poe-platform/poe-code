@@ -1,14 +1,15 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createMemoryFileSystem} from '@poe-code/safe-fs';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
 import {createCommandArguments} from 'safe-bash-contracts';
 import {createSqlite3Command, type SqliteEngineInstance} from './index.js';
 
 for(const destination of ['stdout','once','output'] as const) test(`streams SQL dump to ${destination} with bounded writes`,async()=>{
- const fs=createMemoryFileSystem(),value="é😀'".repeat(20000);
+ const fs=createMemoryFuseFileSystem(),value="é😀'".repeat(20000);
  let largest=0,stdout='',stderr='';const decoder=new TextDecoder();
  const engine:SqliteEngineInstance={tables:new Map([['t',{name:'t',sql:'CREATE TABLE t(x)',columns:[{name:'x'}],rows:[{data:{x:value}},{data:{x:new Uint8Array([0,255,17])}}]}]]),executeStatement(){return null;}};
- const core=fs.fuse!;
+ const core=fs;
  const filesystem=new Proxy(core,{get(target,key){
   if(key==='write')return async(...args:Parameters<NonNullable<typeof core.write>>)=>{largest=Math.max(largest,args[3].length);return core.write!(...args);};
   if(key==='append')return async(...args:Parameters<NonNullable<typeof core.append>>)=>{largest=Math.max(largest,args[2].length);return core.append!(...args);};
@@ -21,16 +22,16 @@ for(const destination of ['stdout','once','output'] as const) test(`streams SQL 
  assert.equal(result.exitCode,0,stderr);
  const dump="PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE t(x);\nINSERT INTO \"t\" VALUES('"+value.replaceAll("'","''")+"');\nINSERT INTO \"t\" VALUES(X'00ff11');\nCOMMIT;\n";
  if(destination==='stdout')assert.equal(stdout,dump+'after\n');
- else{assert.equal(new TextDecoder().decode(await fs.readFile('/result')),dump+(destination==='output'?'after\n':''));assert.equal(stdout,destination==='once'?'after\n':'');}
+ else{assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')),dump+(destination==='output'?'after\n':''));assert.equal(stdout,destination==='once'?'after\n':'');}
  assert.ok(largest>0&&largest<=16384,`largest write ${largest}`);
- assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),destination==='stdout'?[]:['result']);
+ assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)),destination==='stdout'?[]:['result']);
 });
 
 for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans retained output after ${mode}`,async()=>{
- const fs=createMemoryFileSystem(),controller=new AbortController(),reason=new Error('output failure');
- await fs.writeFile('/result',new TextEncoder().encode('saved'));
+ const fs=createMemoryFuseFileSystem(),controller=new AbortController(),reason=new Error('output failure');
+ await writeFuseFile(fs, '/result', new TextEncoder().encode('saved'));
  let created=0,closed=0,diagnostic='';
- const core=fs.fuse!;
+ const core=fs;
  const filesystem=new Proxy(core,{get(target,key){
   if(key==='publish')return async(...args:Parameters<NonNullable<typeof core.publish>>)=>{
    if(mode==='publish')throw reason;
@@ -43,18 +44,18 @@ for(const mode of ['limit','cancel','publish','pipe'] as const) test(`cleans ret
   stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){throw reason;}},stderr:{async write(bytes){diagnostic+=new TextDecoder().decode(bytes);}}});
  if(mode==='cancel')await assert.rejects(Promise.resolve(result),error=>error===reason);
  else{assert.equal((await result).exitCode,1);assert.ok(diagnostic.includes(mode==='limit'?'maxOutputBytes':'output failure'));}
- assert.equal(new TextDecoder().decode(await fs.readFile('/result')),mode==='limit'||mode==='cancel'?'':'saved');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/result')),mode==='limit'||mode==='cancel'?'':'saved');
  assert.equal(closed,created);
- assert.deepEqual((await fs.readdir('/')).map(entry=>entry.name),['result']);
+ assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry=>new TextDecoder().decode(entry.name)),['result']);
 });
 
 test('atomic once output follows symlinks and preserves hardlink identity and mode',async()=>{
- const fs=createMemoryFileSystem();await fs.writeFile('/target',new TextEncoder().encode('saved'));await fs.chmod('/target',0o640);await fs.link('/target','/hard');await fs.symlink('/target','/alias');
- const before=await fs.stat('/target');
- const result=await createSqlite3Command().execute({command:'sqlite3',...createCommandArguments([':memory:','.once /alias','.print replaced']),fs: fs.fuse!,cwd:'/',env:{},signal:new AbortController().signal,
+ const fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/target', new TextEncoder().encode('saved'));await setattrFusePath(fs, '/target', { mode: 0o640 });await linkFusePath(fs, '/target', '/hard');await symlinkFusePath(fs, '/target', '/alias');
+ const before=await statFusePath(fs, '/target');
+ const result=await createSqlite3Command().execute({command:'sqlite3',...createCommandArguments([':memory:','.once /alias','.print replaced']),fs: fs,cwd:'/',env:{},signal:new AbortController().signal,
   stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(){assert.fail('unexpected stdout');}},stderr:{async write(bytes){assert.fail(new TextDecoder().decode(bytes));}}});
- assert.equal(result.exitCode,0);assert.equal(new TextDecoder().decode(await fs.readFile('/hard')),'replaced\n');
- const after=await fs.stat('/target');assert.equal(after.ino,before.ino);assert.equal(after.mode&0o777,0o640);assert.equal(await fs.readlink('/alias'),'/target');
+ assert.equal(result.exitCode,0);assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/hard')),'replaced\n');
+ const after=await statFusePath(fs, '/target');assert.equal(after.ino,before.ino);assert.equal(after.mode!&0o777,0o640);assert.equal(await readlinkFusePath(fs, '/alias'),'/target');
 });
 
 test('streamed UTF-8 retains a leading BOM and surrogate pairs across fragments',async()=>{

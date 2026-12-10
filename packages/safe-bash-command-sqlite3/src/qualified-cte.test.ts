@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {SqliteDatabase} from "./engine.js";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
@@ -8,10 +8,10 @@ import cases from "./qualified-cte-cases.json" with {type: "json"};
 
 const setup = "CREATE TABLE source(n); INSERT INTO source VALUES('Ada'),('Bob'); CREATE TABLE other(n); INSERT INTO other VALUES(7);";
 
-async function run(fs: ReturnType<typeof createMemoryFileSystem>, input: string) {
+async function run(fs: ReturnType<typeof createMemoryFuseFileSystem>, input: string) {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
-    command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs.fuse!,
+    command: "sqlite3", ...createCommandArguments(["/db"]), cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
@@ -30,7 +30,7 @@ for (const c of cases) {
   });
 
   test(`schema-qualified CTE view survives schema inspection and reopening: ${c.name}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const view = `CREATE VIEW report(${c.rows[0]!.map((_, index) => `c${index}`).join(",")}) AS ${c.sql}`;
     assert.deepEqual(await run(fs, `${setup} ${view}; SELECT * FROM report;`), {code: 0, stdout, stderr: ""});
     const schema = await run(fs, ".schema\n");

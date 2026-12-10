@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command } from "./index.js";
 import { SqliteDatabase } from "./engine.js";
@@ -58,7 +58,7 @@ test("sqlite3 command returns the reported limited recursion within maxRows", as
   let stdout = "", stderr = "";
   const result = await createSqlite3Command({ limits: { maxRows: 200 } }).execute({
     command: "sqlite3", ...createCommandArguments([":memory:", `${cte} SELECT * FROM c LIMIT 3;`]),
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

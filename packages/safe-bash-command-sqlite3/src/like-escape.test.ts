@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import test from "node:test";
 import init from "@sqlite.org/sqlite-wasm";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { SqliteDatabase } from "./engine.js";
 import { createSqlite3Command } from "./index.js";
@@ -36,7 +36,7 @@ for (const escape of ["NULL", "0", "''", "'xx'", "char(0)", "'!'||char(0)||'!'",
         let stdout = "", stderr = "";
         const result = await createSqlite3Command().execute({
           command: "sqlite3", ...createCommandArguments([":memory:", sql]),
-          cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+          cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
           signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

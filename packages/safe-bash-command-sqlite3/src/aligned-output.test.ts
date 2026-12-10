@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments, writeText } from "safe-bash-contracts";
 import { createSqlite3Command, type Sqlite3CommandsOptions } from "./index.js";
 
@@ -14,13 +14,13 @@ const expected = {
 for (const [mode, stdout] of Object.entries(expected)) {
   test(`sqlite3 ${mode} aligns multiline cells and separates logical rows`, async () => {
     const sql = "WITH t(id,txt,val) AS (VALUES(1,'a,b',NULL),(2,'line\nnext',3.5)) SELECT * FROM t ORDER BY id;";
-    assert.deepEqual(await runSqlite3(createMemoryFileSystem(), [`-${mode}`, "-header", ":memory:", sql]),
+    assert.deepEqual(await runSqlite3(createMemoryFuseFileSystem(), [`-${mode}`, "-header", ":memory:", sql]),
       { code: 0, stdout, stderr: "" });
   });
 }
 
 async function runSqlite3(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[],
   stdinText = "",
   options: Sqlite3CommandsOptions = {},
@@ -44,7 +44,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal
@@ -58,7 +58,7 @@ async function runSqlite3(
 }
 
 test('sqlite3 aligned cells retain blank lines and ignore a final newline', async () => {
-  assert.deepEqual(await runSqlite3(createMemoryFileSystem(), ['-table', ':memory:',
+  assert.deepEqual(await runSqlite3(createMemoryFuseFileSystem(), ['-table', ':memory:',
     "SELECT '\na\n\n' AS x, 'b\nc\nd' AS y UNION ALL SELECT 'z', 'q';"]), {
     code: 0, stderr: '',
     stdout: '+---+---+\n| x | y |\n+---+---+\n|   | b |\n| a | c |\n|   | d |\n+---+---+\n| z | q |\n+---+---+\n'

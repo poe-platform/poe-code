@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3, type Sqlite3CommandsOptions} from "./index.js";
 import {SqliteDatabase} from "./engine.js";
@@ -20,8 +21,8 @@ for (const mode of ["async", "injected", "opaque", "sync"]) {
       if (!item.errors) assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.sql), ["-readonly", "/db"], () => bytes), item.stdout);
       return;
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/db", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/db", bytes);
     const options: Sqlite3CommandsOptions = {engine: mode === "async" ? undefined : ({readonly}) => {
       assert.equal(readonly, true);
       const engine = new SqliteDatabase();
@@ -33,27 +34,27 @@ for (const mode of ["async", "injected", "opaque", "sync"]) {
     }};
     let stdout = "", stderr = "";
     const result = await createSqlite3Command(options).execute({
-      command: "sqlite3", ...createCommandArguments(["-readonly", "/db"]), cwd: "/", env: {}, fs: fs.fuse!,
+      command: "sqlite3", ...createCommandArguments(["-readonly", "/db"]), cwd: "/", env: {}, fs: fs,
       stdin: toByteSource(item.sql), signal: new AbortController().signal,
       stdout: {async write(chunk) {stdout += new TextDecoder().decode(chunk);}},
       stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}},
     });
     assert.deepEqual([result.exitCode, stdout, stderr], [item.errors ? 1 : 0, item.stdout, "Error: attempt to write a readonly database\n".repeat(item.errors)]);
-    assert.deepEqual(await fs.readFile("/db"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/db"), bytes);
   });
 }
 
 test("readonly temporary parameter bindings and .open preserve main", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/db", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/db", bytes);
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
-    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs.fuse!,
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(".open --readonly /db\n.parameter set @value 3\nCREATE TEMP TABLE scratch(v); INSERT INTO scratch VALUES(@value); SELECT v FROM scratch;\n.open --readonly /db\nSELECT count(*) FROM temp.sqlite_schema; SELECT v FROM t;\n"),
     signal: new AbortController().signal,
     stdout: {async write(chunk) {stdout += new TextDecoder().decode(chunk);}},
     stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}},
   });
   assert.deepEqual([result.exitCode, stdout, stderr], [0, "3\n0\n7\n", ""]);
-  assert.deepEqual(await fs.readFile("/db"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/db"), bytes);
 });

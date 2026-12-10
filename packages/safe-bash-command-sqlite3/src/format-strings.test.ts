@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 const cases: { name: string; input: string; stdout: string }[] = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/sqlite-format-strings.json", import.meta.url), "utf8"));
@@ -12,7 +12,7 @@ for (const item of cases) test(`async sqlite format strings: ${JSON.stringify(it
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -28,7 +28,7 @@ for (const spec of ["s", "q", "Q", "w"]) test(`${spec} formatting obeys the comm
   let written = 0, stderr = "";
   const result = await createSqlite3Command({limits: {maxOutputBytes: 16}}).execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(`SELECT printf('%100${spec}','x');`), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(`SELECT printf('%100${spec}','x');`), signal: new AbortController().signal,
     stdout: {async write(bytes) {written += bytes.length;}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

@@ -1,23 +1,24 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, type Sqlite3Limits} from "./index.js";
 
 async function run(sql: string, limits: Partial<Sqlite3Limits> = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work/data/sub", {recursive: true});
-  await fs.writeFile("/work/data/row.txt", new TextEncoder().encode("abc\n"));
-  await fs.chmod!("/work/data/row.txt", 0o640);
-  await fs.utimes!("/work/data/row.txt", 1_700_000_123_456, 1_700_000_123_456);
-  await fs.writeFile("/work/data/sub/bin", new Uint8Array([0,255,128]));
-  await fs.writeFile("/work/data/empty", new Uint8Array());
-  await fs.symlink("row.txt", "/work/data/link");
-  await fs.symlink(".", "/work/data/loop");
-  await fs.symlink("absent", "/work/data/dangling");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/data/sub", {recursive: true});
+  await writeFuseFile(fs, "/work/data/row.txt", new TextEncoder().encode("abc\n"));
+  await setattrFusePath(fs, "/work/data/row.txt", { mode: 0o640 });
+  await setattrFusePath(fs, "/work/data/row.txt", {atimeNs: 1_700_000_123_456_000_000n, mtimeNs: 1_700_000_123_456_000_000n});
+  await writeFuseFile(fs, "/work/data/sub/bin", new Uint8Array([0,255,128]));
+  await writeFuseFile(fs, "/work/data/empty", new Uint8Array());
+  await symlinkFusePath(fs, "row.txt", "/work/data/link");
+  await symlinkFusePath(fs, ".", "/work/data/loop");
+  await symlinkFusePath(fs, "absent", "/work/data/dangling");
   let stdout = "", stderr = "";
   const result = await createSqlite3Command({limits}).execute({
-    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/work", env: {}, fs: fs.fuse!,
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/work", env: {}, fs: fs,
     stdin: toByteSource(sql), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
@@ -78,9 +79,9 @@ test("fsdir filesystem errors leave mutation targets unchanged", async () => {
 });
 
 test("fsdir rejects non-UTF-8 entries without reading a replacement filename", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/�", new TextEncoder().encode("keep"));
-  const native = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/�", new TextEncoder().encode("keep"));
+  const native = memory;
   let reads = 0, stdout = "", stderr = "";
   const fs = new Proxy(native, {get(target, key) {
     if (key === "readdir") return async (...args: Parameters<typeof native.readdir>) => {
@@ -100,16 +101,16 @@ test("fsdir rejects non-UTF-8 entries without reading a replacement filename", a
   assert.match(stderr, /ENOTSUP.*UTF-8/);
   assert.equal(stdout, "");
   assert.equal(reads, 0);
-  assert.equal(new TextDecoder().decode(await memory.readFile("/�")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/�")), "keep");
 });
 
 test("fsdir preserves a leading UTF-8 BOM in a directory entry name", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/\ufeffentry", new TextEncoder().encode("original"));
-  await memory.writeFile("/entry", new TextEncoder().encode("different"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/\ufeffentry", new TextEncoder().encode("original"));
+  await writeFuseFile(memory, "/entry", new TextEncoder().encode("different"));
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
-    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: memory.fuse!,
+    command: "sqlite3", ...createCommandArguments([":memory:"]), cwd: "/", env: {}, fs: memory,
     stdin: toByteSource("SELECT hex(name),hex(data) FROM fsdir('/') WHERE typeof(data)='blob' ORDER BY name;"), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}

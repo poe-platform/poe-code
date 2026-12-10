@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments, writeText } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3, type Sqlite3CommandsOptions } from "./index.js";
 
@@ -8,7 +8,7 @@ for (const args of [[":memory:"], ["-csv", ":memory:"]]) {
   test(`sqlite3 CSV preserves NULL and empty text through ${args[0]}`, async () => {
     const input = (args[0] === "-csv" ? "" : ".mode csv\n") + "SELECT NULL,'',0,' ';";
     const stdout = ',"",0," "' + (args[0] === "-csv" ? "\n" : "\r\n");
-    assert.deepEqual(await runSqlite3(createMemoryFileSystem(), args, input), {
+    assert.deepEqual(await runSqlite3(createMemoryFuseFileSystem(), args, input), {
       code: 0, stdout, stderr: ""
     });
     assert.equal(evalSyncSqlite3(new TextEncoder().encode(input), args), stdout);
@@ -16,7 +16,7 @@ for (const args of [[":memory:"], ["-csv", ":memory:"]]) {
 }
 
 async function runSqlite3(
-  fs: FileSystem,
+  fs: FuseFileSystem,
   args: string[],
   stdinText = "",
   options: Sqlite3CommandsOptions = {},
@@ -40,7 +40,7 @@ async function runSqlite3(
     stdin: stdin.readable,
     stdout: stdout.writable,
     stderr: stderr.writable,
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/",
     env: {},
     signal
@@ -64,7 +64,7 @@ for (const codepoint of [39, 127, 233, 0x1f600]) {
         : `SELECT ${expr} AS "a'b";`;
       const input = `.mode csv\n.separator | !\n.headers on\n${query}\n`;
       const expected = `"a'b"!"${value}"!`;
-      assert.deepEqual(await runSqlite3(createMemoryFileSystem(), [":memory:"], input), {
+      assert.deepEqual(await runSqlite3(createMemoryFuseFileSystem(), [":memory:"], input), {
         code: 0, stdout: expected, stderr: ""
       });
       assert.equal(evalSyncSqlite3(new TextEncoder().encode(input), [":memory:"]), expected);

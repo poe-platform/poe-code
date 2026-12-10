@@ -3,7 +3,7 @@ import test from "node:test";
 import {readFile} from "node:fs/promises";
 import {createRequire} from "node:module";
 import init from "@sqlite.org/sqlite-wasm";
-import {createMemoryFileSystem, type FileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import {SqliteDatabase} from "./engine.js";
@@ -11,7 +11,7 @@ import cases from "./integer-literal-cases.json" with {type: "json"};
 
 // Native SQLite reference; the quote-mode REAL format matches SQLite 3.51.0.
 for (const item of cases) test(`sqlite3 integer literals: ${item.args.at(-1)}`, async () => {
-  assert.deepEqual(await run(createMemoryFileSystem(), item.args, item.input),
+  assert.deepEqual(await run(createMemoryFuseFileSystem(), item.args, item.input),
     [item.exitCode, item.stdout, item.stderr]);
   assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.input), item.args), item.stdout);
   assert.equal(evalSyncSqlite3(new TextEncoder().encode(item.args.at(-1)!), item.args.slice(0, -1)), item.stdout);
@@ -29,7 +29,7 @@ const query = "SELECT typeof(n),json_array(n) FROM numbers ORDER BY rowid;";
 const expected = "integer|[9223372036854775807]\nreal|[9.22337203685478e+18]\ninteger|[-9223372036854775808]\nreal|[-9.22337203685478e+18]\ninteger|[-1]\n";
 
 test("sqlite3 preserves integer literal storage types across command invocations", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   assert.deepEqual(await run(fs, ["/numbers.db", setup]), [0, "", ""]);
   assert.deepEqual(await run(fs, ["/numbers.db", query]), [0, expected, ""]);
 });
@@ -54,11 +54,11 @@ test("integer literal database bytes round-trip through native SQLite", async ()
   } finally {native.close();}
 });
 
-async function run(fs: FileSystem, args: string[], input = "") {
+async function run(fs: FuseFileSystem, args: string[], input = "") {
   let stdout = "", stderr = "";
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments(args),
-    cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs, stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });

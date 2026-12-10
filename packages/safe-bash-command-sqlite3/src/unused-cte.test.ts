@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 
@@ -20,7 +20,7 @@ for (const hint of ["", "MATERIALIZED ", "NOT MATERIALIZED "]) {
         result = await createSqlite3Command({ limits: { maxRows: 200 } }).execute({
           command: "sqlite3", args: createCommandArguments(args).args,
           stdin: stdin.readable, stdout: stdout.writable, stderr: stderr.writable,
-          fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal
+          fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal
         });
       } finally {
         await stdout.close();

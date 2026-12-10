@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSqlite3Command, evalSyncSqlite3} from "./index.js";
 import cases from "./printf-fixed-cases.json" with {type: "json"};
@@ -11,7 +11,7 @@ for (const item of cases) test(`sqlite3 printf fixed-point: ${item.name}`, async
   const args = [":memory:"];
   const result = await createSqlite3Command().execute({
     command: "sqlite3", ...createCommandArguments(args),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(item.input), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(item.input), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},
   });
@@ -23,7 +23,7 @@ for (const format of ["%.1000000000f", "%1000000000f", "%8f%8f"]) test(`sqlite3 
   let stderr = "";
   const result = await createSqlite3Command({limits: {maxOutputBytes: 12}}).execute({
     command: "sqlite3", ...createCommandArguments([":memory:"]),
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(`SELECT length(printf('${format}', 1.25, 1.25));`), signal: new AbortController().signal,
     stdout: {async write() {assert.fail("failed statement must not write output");}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}},

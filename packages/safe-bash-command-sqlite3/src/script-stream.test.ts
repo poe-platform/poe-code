@@ -1,13 +1,14 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
 import { createSqlite3Command } from "./index.js";
 
 const encoder = new TextEncoder();
 for (const mode of ["read", "init", "stdin"] as const) {
   test(`sqlite3 stages ${mode} scripts with bounded caller-backed transfers`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const payload = encoder.encode('\ufeff' + '.print "é😀"\r\n'.repeat(12000));
     let opened = 0, closed = 0, maxTransfer = 0, output = "", errors = "";
     const source: ByteSource = { async *[Symbol.asyncIterator]() {
@@ -17,7 +18,7 @@ for (const mode of ["read", "init", "stdin"] as const) {
         yield scratch.subarray(0, part.length);
       }
     } };
-    const core=fs.fuse!;
+    const core=fs;
     const filesystem = new Proxy(core, {get(target,key){
       if(key==='open')return async(...args:Parameters<typeof core.open>)=>{const handle=await core.open(...args);opened++;return handle;};
       if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof core.createAnonymous>>)=>{const file=await core.createAnonymous!(...args);opened++;return file;};
@@ -26,7 +27,7 @@ for (const mode of ["read", "init", "stdin"] as const) {
       if(key==='write')return async(...args:Parameters<NonNullable<typeof core.write>>)=>{maxTransfer=Math.max(maxTransfer,args[3].length);return core.write!(...args);};
       const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
     }});
-    await fs.writeFile("/script", payload);
+    await writeFuseFile(fs, "/script", payload);
     const args = mode === "read" ? [":memory:", ".read /script"] : mode === "init" ? ["-init", "/script", ":memory:"] : [":memory:"];
     const result = await createSqlite3Command().execute({ command: "sqlite3", ...createCommandArguments(args),
       cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
@@ -37,15 +38,15 @@ for (const mode of ["read", "init", "stdin"] as const) {
     assert.equal(output, 'é😀\n'.repeat(12000));
     assert.ok(opened > 0); assert.equal(closed, opened);
     assert.ok(maxTransfer > 0 && maxTransfer <= 16384);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["script"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["script"]);
   });
 }
 
 for (const outcome of ["read-error", "limit", "cancel", "quit"] as const) {
   test(`sqlite3 cleans staged scripts on ${outcome} without premature execution`, async () => {
-    const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("script interrupted");
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("script interrupted");
     let opened = 0, closed = 0, returned = false, output = "", diagnostic = "";
-    const core=fs.fuse!;
+    const core=fs;
     const filesystem = new Proxy(core, {get(target,key){
       if(key==='open')return async(...args:Parameters<typeof core.open>)=>{const handle=await core.open(...args);opened++;return handle;};
       if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof core.createAnonymous>>)=>{const file=await core.createAnonymous!(...args);opened++;return file;};
@@ -74,6 +75,6 @@ for (const outcome of ["read-error", "limit", "cancel", "quit"] as const) {
     }
     assert.equal(output, ""); assert.equal(returned, true);
     assert.ok(opened > 0); assert.equal(closed, opened);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }

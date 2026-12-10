@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command } from "./index.js";
 
@@ -45,7 +45,7 @@ for (const [input, expected, rounded = expected] of [
         stdin: stdin.readable,
         stdout: stdout.writable,
         stderr: stderr.writable,
-        fs: createMemoryFileSystem().fuse!,
+        fs: createMemoryFuseFileSystem(),
         cwd: "/",
         env: {},
         signal: new AbortController().signal

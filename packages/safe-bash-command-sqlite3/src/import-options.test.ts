@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createSqlite3Command, evalSyncSqlite3 } from "./index.js";
 
@@ -12,12 +13,12 @@ for (const existing of [false, true]) {
   ].join("\n");
 
   test(`unknown import switch rejects before ${existing ? "inserting rows" : "creating a table"}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/rows.csv", new TextEncoder().encode("a,b,c,d,e\n1,2,3,4,5\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/rows.csv", new TextEncoder().encode("a,b,c,d,e\n1,2,3,4,5\n"));
     let stdout = "", stderr = "";
     const result = await createSqlite3Command().execute({
       command: "sqlite3", ...createCommandArguments([":memory:"]),
-      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(script); } },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

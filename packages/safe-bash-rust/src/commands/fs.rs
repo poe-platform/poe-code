@@ -1968,7 +1968,7 @@ fn cmd_ln(
                     if symbolic {
                         let text = stream_string_to_bytes(&stored);
                         let created = if replace {
-                            let backup = backup.map(|b| Ok::<_,String>(FusePublicationBackup {
+                            let backup = backup.map(|b| Ok::<_,String>(FusePublicationBackup { rename: false,
                                 mutation: FuseMutationOptions { operation: controls.clone(), ancestors: &b.ancestors, ..Default::default() },
                                 parent: b.parent, name: b.name.clone(), expected: expected_revision(b.entry.as_ref())?,
                             })).transpose()?;
@@ -1985,7 +1985,7 @@ fn cmd_ln(
                     if let Some(b) = backup {
                         rename_observed(fs, controls, target, expected.clone().unwrap(), b, expected_revision(b.entry.as_ref())?, false)?;
                     }
-                    let result = run_fuse_future(fs.link(source.ino, target.parent, &target.name, &FuseLinkOptions {
+                    let result = run_fuse_future(fs.link(source.ino, target.parent, &target.name, &FuseLinkOptions { backup: None,
                         mutation: FuseMutationOptions { operation: controls.clone(), ancestors: if replace { &target.ancestors } else { &[] }, ..Default::default() },
                         expected: if backup.is_some() { FuseExpected::Absent } else { expected.map_or(FuseExpected::Absent, FuseExpected::Revision) },
                     }));

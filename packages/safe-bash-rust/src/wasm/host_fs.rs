@@ -64,11 +64,26 @@ struct HostFs {
 }
 mod publication;
 impl HostFs {
+    fn publication_backup(&self, w: &mut Output, backup: Option<&FusePublicationBackup<'_>>) -> Result<(), String> {
+        w.flag(backup.is_some());
+        if let Some(backup) = backup {
+            w.ino(backup.parent);
+            w.bytes(&backup.name)?;
+            w.opt_host_rev(self.root.scope, backup.expected.as_ref())?;
+            backup.mutation.operation.check()?;
+            w.guards(self.root.scope, &backup.mutation)?;
+            w.flag(backup.rename);
+        }
+        Ok(())
+    }
     fn publication_options(
         &self,
         w: &mut Output,
         o: &FusePublicationOptions<'_>,
     ) -> Result<(), String> {
+        if o.preserve_identity && o.backup.as_ref().is_some_and(|b| b.rename) {
+            return Err("EINVAL: backup cannot preserve target identity".into());
+        }
         w.opt_host_rev(self.root.scope, o.expected.as_ref())?;
         w.optional(o.max_bytes, Output::u64);
         w.optional(o.mode, Output::u32);
@@ -76,13 +91,7 @@ impl HostFs {
         w.optional(o.mtime_ns, Output::i128);
         w.flag(o.own_cleanup);
         w.flag(o.preserve_identity);
-        w.flag(o.backup.is_some());
-        if let Some(backup) = &o.backup {
-            w.ino(backup.parent);
-            w.bytes(&backup.name)?;
-            w.opt_host_rev(self.root.scope, backup.expected.as_ref())?;
-            w.guards(self.root.scope, &backup.mutation)?;
-        }
+        self.publication_backup(w, o.backup.as_ref())?;
         w.u32(
             o.remove
                 .len()
@@ -831,7 +840,8 @@ impl FuseFileSystem for HostFs {
                     w.ino(p);
                     w.bytes(n)?;
                     w.expected(self.root.scope, &o.expected)?;
-                    w.guards(self.root.scope, &o.mutation)
+                    w.guards(self.root.scope, &o.mutation)?;
+                    self.publication_backup(w, o.backup.as_ref())
                 },
                 |r| self.entry(r),
             )
@@ -993,9 +1003,14 @@ impl FuseFileSystem for HostFs {
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FusePublishedEntry> {
         Box::pin(async move {
+            if options.preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
+                return Err("EINVAL: backup cannot preserve target identity".into());
+            }
+            let cancel = crate::CancellationToken::linked([options.mutation.operation.cancel, options.backup.as_ref().and_then(|b| b.mutation.operation.cancel)].into_iter().flatten());
+            let operation = FuseOptions { cancel: Some(&cancel), removal: options.mutation.operation.removal.clone() };
             self.drive_publication(
                 vec![source],
-                &options.mutation.operation,
+                &operation,
                 false,
                 |w| {
                     w.ino(parent);

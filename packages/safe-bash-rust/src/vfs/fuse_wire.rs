@@ -526,6 +526,7 @@ pub(crate) fn dispatch<'source>(
             let name = r.bytes()?;
             let expected = r.expected()?;
             let guards = r.guards()?;
+            let backup = r.optional(|r| Ok((r.ino()?, r.bytes()?.to_vec(), r.optional(Input::revision)?, r.guards()?, r.flag()?)))?;
             r.end()?;
             entry(
                 resources,
@@ -536,6 +537,10 @@ pub(crate) fn dispatch<'source>(
                     name,
                     &FuseLinkOptions {
                         expected,
+                        backup: backup.as_ref().map(|(parent, name, expected, guards, rename)| FusePublicationBackup {
+                            parent: *parent, name: name.clone(), expected: expected.clone(), rename: *rename,
+                            mutation: FuseMutationOptions { operation: controls.clone(), ..guards.options() },
+                        }),
                         mutation: mutation!(guards),
                     },
                 ))?,

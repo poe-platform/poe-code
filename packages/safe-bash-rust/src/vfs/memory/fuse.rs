@@ -1345,17 +1345,20 @@ impl FuseFileSystem for MemoryFuse {
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
+            if options.preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
+                return Err("EINVAL: backup cannot preserve target identity".into());
+            }
             if options.own_cleanup
-                || options.backup.is_some()
                 || !options.remove.is_empty()
                 || options.preserve_identity
             {
                 return Err("ENOTSUP: symlink publication option unavailable".into());
             }
             let mut session = self.admit()?;
-            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
-            let (path, current) =
-                self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter().chain(options.backup.iter().flat_map(|b| b.mutation.observations)))?;
+            let locations = self.publication_locations(&session, &storage, parent, name, options, true)?;
+            let path = locations.target;
+            let current = storage.nodes.get(&path);
             if target.is_empty() || target.contains(&0) {
                 return Err("EINVAL: invalid symlink target".into());
             }
@@ -1374,33 +1377,16 @@ impl FuseFileSystem for MemoryFuse {
             if options.max_bytes.is_some_and(|limit| target.len() as u64 > limit) {
                 return Err("EFBIG: symlink target exceeds publication limit".into());
             }
-            match options.expected.as_ref() {
-                None if current.is_some() => return Err("EEXIST: publication entry exists".into()),
-                Some(receipt)
-                    if !current
-                        .as_ref()
-                        .is_some_and(|stat| receipt.matches(self.scope, stat)) =>
-                {
-                    return Err("EAGAIN: publication entry changed".into());
-                }
-                _ => (),
-            }
-            if current
-                .as_ref()
-                .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
-            {
-                return Err("EINVAL: cannot publish over a directory".into());
-            }
             if storage.entry_count() - usize::from(current.is_some()) >= storage.limits.max_entries
             {
                 return Err("ENOSPC: inode limit exceeded".into());
             }
             let status =
                 SymlinkStatus::new(0o120777, super::super::now_ms(), target, &storage.ledger)?;
-            let charge = storage
-                .reserve_name(&path)?
-                .or(MemoryVfs::unlink_locked(&mut storage, &path))
-                .unwrap();
+            let backup = publication::PreparedBackup::new(&storage, &path, locations.backup.as_deref(), options.backup.as_ref().is_some_and(|b| b.rename))?;
+            let target_charge = storage.reserve_name(&path)?;
+            let charge = backup.and_then(|b| b.commit(&mut storage, &path))
+                .or(target_charge).or_else(|| MemoryVfs::unlink_locked(&mut storage, &path)).unwrap();
             storage.insert_symlink(path.clone(), target, status, charge);
             let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else {
                 unreachable!()
@@ -1473,7 +1459,7 @@ impl FuseFileSystem for MemoryFuse {
         Box::pin(async move {
             let mut session = self.admit()?;
             let source = self.inode(&session, ino)?;
-            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter())?;
+            let mut storage = self.storage.mutation_storage(&options.mutation.operation, options.mutation.observations.iter().chain(options.backup.iter().flat_map(|b| b.mutation.observations)))?;
             let (path, current) =
                 self.mutation_location(&session, &storage, parent, name, &options.mutation, false)?;
             let (node, anonymous) = match &source.pin {
@@ -1499,6 +1485,10 @@ impl FuseFileSystem for MemoryFuse {
                 Pin::Device { .. } => return Err("ENOTSUP: device hardlinks unavailable".into()),
             };
             self.check_expected(current.as_ref(), &options.expected)?;
+            let backup_path = self.backup_location(&session, &storage, parent, &path, matches!(options.expected, FuseExpected::Revision(_)), options.backup.as_ref())?;
+            if backup_path.as_ref().and_then(|path| storage.nodes.get(path)).is_some_and(|backup| backup.ino() == node.ino()) {
+                return Err("EINVAL: backup would overwrite hardlink source".into());
+            }
             if current.is_some() && matches!(options.expected, FuseExpected::Any) {
                 return Err("EEXIST: hardlink destination exists".into());
             }
@@ -1506,7 +1496,7 @@ impl FuseFileSystem for MemoryFuse {
                 if stat.kind == VfsEntryKind::Directory {
                     return Err("EISDIR: hardlink destination is a directory".into());
                 }
-                if stat.identity.as_ref() == Some(&source.identity) {
+                if options.backup.is_none() && stat.identity.as_ref() == Some(&source.identity) {
                     return self.retain(&mut session, &mut storage, &path);
                 }
             }
@@ -1516,10 +1506,10 @@ impl FuseFileSystem for MemoryFuse {
             {
                 return Err("ENOSPC: inode limit exceeded".into());
             }
-            let charge = storage
-                .reserve_name(&path)?
-                .or(MemoryVfs::unlink_locked(&mut storage, &path))
-                .unwrap();
+            let backup = publication::PreparedBackup::new(&storage, &path, backup_path.as_deref(), options.backup.as_ref().is_some_and(|b| b.rename))?;
+            let target_charge = storage.reserve_name(&path)?;
+            let charge = backup.and_then(|b| b.commit(&mut storage, &path))
+                .or(target_charge).or_else(|| MemoryVfs::unlink_locked(&mut storage, &path)).unwrap();
             if anonymous {
                 let file = storage.files.get_mut(&node.ino()).unwrap();
                 file.anonymous = false;

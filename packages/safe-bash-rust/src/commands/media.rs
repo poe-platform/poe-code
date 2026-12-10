@@ -15917,7 +15917,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         mode: Some(original.mode & 0o7777),
                         max_bytes: Some(budget.limits.max_output_bytes as u64),
                         preserve_identity: in_place,
-                        backup: backup.as_ref().filter(|target| target.entry.is_none()).map(|target| FusePublicationBackup {
+                        backup: backup.as_ref().filter(|target| target.entry.is_none()).map(|target| FusePublicationBackup { rename: false,
                             mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
                             parent: target.parent, name: target.name.clone(), expected: None,
                         }),

@@ -35,6 +35,7 @@ pub(super) fn dispatch<'source>(
             r.bytes()?.to_vec(),
             r.optional(Input::revision)?,
             r.guards()?,
+            r.flag()?,
         ))
     })?;
     let remove = r.list(|r| {
@@ -48,7 +49,8 @@ pub(super) fn dispatch<'source>(
     r.end()?;
     let backup = backup
         .as_ref()
-        .map(|(parent, name, expected, guards)| FusePublicationBackup {
+        .map(|(parent, name, expected, guards, rename)| FusePublicationBackup {
+            rename: *rename,
             mutation: FuseMutationOptions {
                 operation: control.clone(),
                 ..guards.options()
@@ -72,6 +74,9 @@ pub(super) fn dispatch<'source>(
         remove: &remove,
         preserve_identity,
     };
+    if preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
+        return Err("EINVAL: backup cannot preserve target identity".into());
+    }
     if let Some(id) = source {
         let e = run_fuse_future(fs.publish(parent, name, source_for(id), &options))?;
         super::entry(resources, out, &e.entry)?;

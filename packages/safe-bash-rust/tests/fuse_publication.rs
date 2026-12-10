@@ -535,7 +535,7 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
             &FusePublicationOptions {
                 expected: entry.stat.revision,
                 preserve_identity: !backup,
-                backup: backup.then_some(FusePublicationBackup {
+                backup: backup.then_some(FusePublicationBackup { rename: false,
                     parent: fs.root(),
                     name: b"backup".to_vec(),
                     expected: old_backup.stat.revision,
@@ -620,7 +620,7 @@ fn symlink_backup_and_companion_removal_do_not_follow_targets() {
         input,
         &FusePublicationOptions {
             expected: entry.stat.revision,
-            backup: Some(FusePublicationBackup {
+            backup: Some(FusePublicationBackup { rename: false,
                 parent: fs.root(),
                 name: b"backup".to_vec(),
                 expected: None,
@@ -1032,7 +1032,7 @@ fn backup_quota_refusal_and_late_revision_conflicts_have_no_partial_effects() {
             Box::new(input),
             &FusePublicationOptions {
                 expected: entry.stat.revision,
-                backup: Some(FusePublicationBackup {
+                backup: Some(FusePublicationBackup { rename: false,
                     parent: fs.root(),
                     name: b"backup".to_vec(),
                     expected: backup.stat.revision,

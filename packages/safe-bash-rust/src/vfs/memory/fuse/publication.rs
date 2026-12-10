@@ -25,15 +25,92 @@ impl Drop for Publication<'_> {
     }
 }
 
-struct Locations {
-    target: String,
-    backup: Option<String>,
+pub(super) struct Locations {
+    pub(super) target: String,
+    pub(super) backup: Option<String>,
     remove: Vec<String>,
 }
 
 enum Backup {
+    Rename,
     File(Allocation, u32, f64, f64),
     Symlink(Arc<str>, Arc<SymlinkStatus>, u32, f64, f64),
+}
+
+pub(super) struct PreparedBackup {
+    path: String,
+    content: Backup,
+    charge: Option<Reservation>,
+    inode: Option<Reservation>,
+}
+impl PreparedBackup {
+    pub(super) fn new(storage: &MemoryState, target: &str, path: Option<&str>, rename: bool) -> Result<Option<Self>, String> {
+        let content = if let Some(path) = path {
+            if !storage.nodes.contains_key(path) && storage.entry_count() >= storage.limits.max_entries {
+                return Err("ENOSPC: backup inode limit exceeded".into());
+            }
+            if rename { Some(Backup::Rename) } else { match &storage.nodes[target] {
+                MemoryNode::File { ino } => {
+                    let original = &storage.files[ino];
+                    storage.admit_new_file(original.data.len())?;
+                    let copy = Allocation::copy(&storage.ledger, &original.data, original.data.len())?;
+                    Some(Backup::File(
+                        copy,
+                        original.mode,
+                        original.atime_ms,
+                        original.mtime_ms,
+                    ))
+                }
+                MemoryNode::Symlink { target, status, .. } => Some(Backup::Symlink(
+                    target.clone(),
+                    SymlinkStatus::new(status.mode.load(Ordering::Relaxed), super::super::super::now_ms(), target, &storage.ledger)?,
+                    status.mode.load(Ordering::Relaxed),
+                    f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
+                    f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
+                )),
+                _ => return Err("EINVAL: invalid backup target kind".into()),
+            } }
+        } else {
+            None
+        };
+        content.map(|content| {
+            let path = path.unwrap();
+            let charge = storage.reserve_name(path)?;
+            let inode = if matches!(content, Backup::File(..)) { Some(storage.ledger.reserve(0, 0, 1)?) } else { None };
+            Ok(Self { path: path.to_owned(), content, charge, inode })
+        }).transpose()
+    }
+
+    // All checks and allocations precede this commit; moving a name never unlinks
+    // the displaced inode, so existing handles and hardlinks keep their ownership.
+    pub(super) fn commit(self, storage: &mut MemoryState, target: &str) -> Option<Reservation> {
+        let path = self.path;
+        let charge = self.charge.or_else(|| MemoryVfs::unlink_locked(storage, &path)).unwrap();
+        match self.content {
+            Backup::Rename => {
+                let (mut node, target_charge) = storage.take_node(target).unwrap();
+                let now = crate::vfs::now_ms();
+                storage.parent_changed(target, now);
+                storage.parent_changed(&path, now);
+                node.status_changed(&mut storage.files, now);
+                storage.insert_node(path, node, charge);
+                return Some(target_charge);
+            }
+            Backup::File(data, mode, atime, mtime) => {
+                storage.total_bytes += data.len();
+                let ino = storage.insert_new_file(path, data, mode, charge, self.inode.unwrap());
+                storage.files.get_mut(&ino).unwrap().set_times((Some(atime), Some(mtime)));
+            }
+            Backup::Symlink(target, status, mode, atime, mtime) => {
+                storage.insert_symlink(path.clone(), &target, status, charge);
+                let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else { unreachable!() };
+                status.mode.store(mode, Ordering::Relaxed);
+                status.atime_bits.store(atime.to_bits(), Ordering::Relaxed);
+                status.mtime_bits.store(mtime.to_bits(), Ordering::Relaxed);
+            }
+        }
+        None
+    }
 }
 
 fn joined_chunks(
@@ -60,7 +137,7 @@ struct BatchTarget<'a> {
 }
 
 impl MemoryFuse {
-    fn publication_locations(
+    pub(super) fn publication_locations(
         &self,
         session: &Session,
         storage: &MemoryState,
@@ -119,45 +196,10 @@ impl MemoryFuse {
                 return Err("EACCES: publication write denied".into());
             }
         }
-        let backup = if let Some(backup) = &options.backup {
-            if options.preserve_identity || options.expected.is_none() {
-                return Err("EINVAL: backup requires replacement".into());
-            }
-            if backup.parent != parent {
-                return Err("ENOTSUP: backup must be a sibling".into());
-            }
-            let (path, existing) = self.mutation_location(
-                session,
-                storage,
-                backup.parent,
-                &backup.name,
-                &backup.mutation,
-                false,
-            )?;
-            if path == target {
-                return Err("EINVAL: backup must be distinct".into());
-            }
-            match (&backup.expected, &existing) {
-                (None, Some(_)) => return Err("EEXIST: backup exists".into()),
-                (Some(expected), existing)
-                    if existing
-                        .as_ref()
-                        .is_none_or(|stat| !expected.matches(self.scope, stat)) =>
-                {
-                    return Err("EAGAIN: backup changed".into());
-                }
-                _ => (),
-            }
-            if existing
-                .as_ref()
-                .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
-            {
-                return Err("EISDIR: backup is a directory".into());
-            }
-            Some(path)
-        } else {
-            None
-        };
+        if options.preserve_identity && options.backup.is_some() {
+            return Err("EINVAL: backup cannot preserve target identity".into());
+        }
+        let backup = self.backup_location(session, storage, parent, &target, options.expected.is_some(), options.backup.as_ref())?;
         self.check_guards(
             session,
             storage,
@@ -193,6 +235,51 @@ impl MemoryFuse {
             backup,
             remove,
         })
+    }
+
+    pub(super) fn backup_location(
+        &self, session: &Session, storage: &MemoryState, parent: FuseInode,
+        target: &str, replacing: bool, backup: Option<&FusePublicationBackup<'_>>,
+    ) -> Result<Option<String>, String> {
+        if let Some(backup) = backup {
+            if !replacing {
+                return Err("EINVAL: backup requires replacement".into());
+            }
+            if !backup.rename && backup.parent != parent {
+                return Err("ENOTSUP: backup must be a sibling".into());
+            }
+            let (path, existing) = self.mutation_location(
+                session,
+                storage,
+                backup.parent,
+                &backup.name,
+                &backup.mutation,
+                false,
+            )?;
+            if path == target {
+                return Err("EINVAL: backup must be distinct".into());
+            }
+            match (&backup.expected, &existing) {
+                (None, Some(_)) => return Err("EEXIST: backup exists".into()),
+                (Some(expected), existing)
+                    if existing
+                        .as_ref()
+                        .is_none_or(|stat| !expected.matches(self.scope, stat)) =>
+                {
+                    return Err("EAGAIN: backup changed".into());
+                }
+                _ => (),
+            }
+            if existing
+                .as_ref()
+                .is_some_and(|stat| stat.kind == VfsEntryKind::Directory)
+            {
+                return Err("EISDIR: backup is a directory".into());
+            }
+            Ok(Some(path))
+        } else {
+            Ok(None)
+        }
     }
 
     fn begin_publication<'a>(
@@ -269,11 +356,10 @@ impl MemoryFuse {
     ) -> Result<Vec<Allocation>, String> {
         let mut chunks = Vec::new();
         let mut abort = pin!(self.publication_abort.cancelled());
-        let mut cancel = options
-            .mutation
-            .operation
-            .cancel
-            .map(|token| Box::pin(token.cancelled()));
+        let cancellation = crate::CancellationToken::linked(
+            [options.mutation.operation.cancel, options.backup.as_ref().and_then(|b| b.mutation.operation.cancel)].into_iter().flatten(),
+        );
+        let mut cancel = Some(Box::pin(cancellation.cancelled()));
         let result: Result<(), String> = async {
             let mut length = 0usize;
             loop {
@@ -554,34 +640,7 @@ impl MemoryFuse {
         } else {
             None
         };
-        let backup = if locations.backup.is_some() {
-            if storage.entry_count() >= storage.limits.max_entries {
-                return Err("ENOSPC: backup inode limit exceeded".into());
-            }
-            match &storage.nodes[&locations.target] {
-                MemoryNode::File { ino } => {
-                    let original = &storage.files[ino];
-                    storage.admit_new_file(original.data.len())?;
-                    let copy = Allocation::copy(&storage.ledger, &original.data, original.data.len())?;
-                    Some(Backup::File(
-                        copy,
-                        original.mode,
-                        original.atime_ms,
-                        original.mtime_ms,
-                    ))
-                }
-                MemoryNode::Symlink { target, status, .. } => Some(Backup::Symlink(
-                    target.clone(),
-                    SymlinkStatus::new(status.mode.load(Ordering::Relaxed), super::super::super::now_ms(), target, &storage.ledger)?,
-                    status.mode.load(Ordering::Relaxed),
-                    f64::from_bits(status.atime_bits.load(Ordering::Relaxed)),
-                    f64::from_bits(status.mtime_bits.load(Ordering::Relaxed)),
-                )),
-                _ => unreachable!(),
-            }
-        } else {
-            None
-        };
+        let backup = PreparedBackup::new(&storage, &locations.target, locations.backup.as_deref(), options.backup.as_ref().is_some_and(|b| b.rename))?;
         let reclaimable = match storage.nodes.get(&locations.target) {
             Some(MemoryNode::File { ino })
                 if options.preserve_identity
@@ -593,7 +652,7 @@ impl MemoryFuse {
             }
             _ => 0,
         };
-        let backup_bytes = match &backup {
+        let backup_bytes = match backup.as_ref().map(|b| &b.content) {
             Some(Backup::File(data, ..)) => data.len(),
             _ => 0,
         };
@@ -615,9 +674,8 @@ impl MemoryFuse {
         }
         let mut stage = joined_chunks(chunks, &storage.ledger, length)?;
         let target_charge = storage.reserve_name(&locations.target)?;
-        let backup_charge = locations.backup.as_ref().map(|path| storage.reserve_name(path)).transpose()?.flatten();
         let target_inode = if options.preserve_identity { None } else { Some(storage.ledger.reserve(0, 0, 1)?) };
-        let backup_inode = if matches!(backup, Some(Backup::File(..))) { Some(storage.ledger.reserve(0, 0, 1)?) } else { None };
+        let displaced_charge = backup.and_then(|backup| backup.commit(&mut storage, &locations.target));
         let now = crate::vfs::now_ms();
         if options.preserve_identity {
             let MemoryNode::File { ino } = storage.nodes[&locations.target] else {
@@ -636,7 +694,7 @@ impl MemoryFuse {
             file.set_times(times);
             storage.parent_changed(&locations.target, now);
         } else {
-            let charge = target_charge.or(MemoryVfs::unlink_locked(&mut storage, &locations.target)).unwrap();
+            let charge = displaced_charge.or(target_charge).or_else(|| MemoryVfs::unlink_locked(&mut storage, &locations.target)).unwrap();
             storage.total_bytes += stage.len();
             let ino = storage.insert_new_file(
                 locations.target.clone(),
@@ -644,30 +702,6 @@ impl MemoryFuse {
                 0o100000 | options.mode.unwrap_or(0o666), charge, target_inode.unwrap(),
             );
             storage.files.get_mut(&ino).unwrap().set_times(times);
-        }
-        if let Some(backup) = backup {
-            let path = locations.backup.unwrap();
-            let charge = backup_charge.or(MemoryVfs::unlink_locked(&mut storage, &path)).unwrap();
-            match backup {
-                Backup::File(data, mode, atime, mtime) => {
-                    storage.total_bytes += data.len();
-                    let ino = storage.insert_new_file(path, data, mode, charge, backup_inode.unwrap());
-                    storage
-                        .files
-                        .get_mut(&ino)
-                        .unwrap()
-                        .set_times((Some(atime), Some(mtime)));
-                }
-                Backup::Symlink(target, status, mode, atime, mtime) => {
-                    storage.insert_symlink(path.clone(), &target, status, charge);
-                    let MemoryNode::Symlink { status, .. } = &storage.nodes[&path] else {
-                        unreachable!()
-                    };
-                    status.mode.store(mode, Ordering::Relaxed);
-                    status.atime_bits.store(atime.to_bits(), Ordering::Relaxed);
-                    status.mtime_bits.store(mtime.to_bits(), Ordering::Relaxed);
-                }
-            }
         }
         for path in locations.remove {
             MemoryVfs::unlink_locked(&mut storage, &path);

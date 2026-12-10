@@ -9,6 +9,9 @@ impl OverlayFuse {
         options: &FuseLinkOptions<'_>,
     ) -> Result<FuseEntry, String> {
         let result = async {
+            if options.backup.is_some() {
+                return Err("ENOTSUP: overlay hardlink backup unavailable".into());
+            }
             validate_name(name)?;
             std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
             options.mutation.operation.check()?;
@@ -89,7 +92,7 @@ impl OverlayFuse {
             };
             let observations = self.observations(&guards)?;
             let linked = self.shared.layers[0].link(upper_source, upper_parent, name, &FuseLinkOptions {
-                mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() }, expected,
+                mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() }, expected, backup: None,
             }).await?;
             let backing = linked.ino;
             match self.adopt_upper(parent, name, linked) {

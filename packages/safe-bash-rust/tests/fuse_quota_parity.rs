@@ -215,7 +215,7 @@ fn replacement_backup_keeps_retained_versions_charged() {
             Box::new(Bytes(Some(b"new".to_vec()))),
             &FusePublicationOptions {
                 expected: original.stat.revision,
-                backup: Some(FusePublicationBackup {
+                backup: Some(FusePublicationBackup { rename: false,
                     parent: fs.root(),
                     name: b"backup".to_vec(),
                     expected: backup.stat.revision,

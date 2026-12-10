@@ -341,6 +341,8 @@ pub struct FuseSetattrOptions<'a> {
 }
 
 pub struct FusePublicationBackup<'a> {
+    /// Move the replaced entry, preserving its inode; false creates a snapshot.
+    pub rename: bool,
     pub mutation: FuseMutationOptions<'a>,
     pub parent: FuseInode,
     pub name: Vec<u8>,
@@ -411,6 +413,7 @@ pub struct FuseRenameOptions<'a> {
 
 #[derive(Default)]
 pub struct FuseLinkOptions<'a> {
+    pub backup: Option<FusePublicationBackup<'a>>,
     pub mutation: FuseMutationOptions<'a>,
     pub expected: FuseExpected,
 }

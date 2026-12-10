@@ -22,6 +22,7 @@ test('inactive trampoline calls the original native function without async dispa
   assert.equal((instance.exports.fd_read as CallableFunction)(3, 4, 5, 6), 4);
   assert.equal((instance.exports.fd_seek as CallableFunction)(3, 42n, 0, 8), 4);
   assert.equal((instance.exports._mmap_js as CallableFunction)(64, 1, 2, 3, 42n, 4, 8), 7);
+  assert.equal((instance.exports.__syscall_dup3 as CallableFunction)(3, 1, 524288), 3);
 });
 
 test('shutdown trampoline enters the native JSPI boundary without a Pyodide task handback', () => {

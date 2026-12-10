@@ -100,6 +100,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       seekable: entry.seekable, position: entry.position,
       node: { mode: entry.directory ? 0o40000 : 0o100000 }, stream_ops: { read: refuse, write: refuse, close: refuse } }, fd);
     descriptors.set(stream.fd, entry);
+    closedStdio.delete(stream.fd);
     return stream.fd;
   };
   const closeDescriptor = async (fd: number): Promise<number> => {
@@ -126,14 +127,13 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     let target = minimum;
     while (target <= runtime.FS.MAX_OPEN_FDS && runtime.FS.getStream(target)) target++;
     if (target > runtime.FS.MAX_OPEN_FDS) fail('EMFILE');
-    // Replacing the invocation's original stream descriptors needs dup2 support.
-    if (target <= 2) fail('ENOTSUP');
     if (entry) {
       allocate(entry, target);
       entry.references++;
     } else {
       runtime.FS.createStream(runtime.FS.getStream(fd), target);
       standardDescriptors.set(target, standard!);
+      closedStdio.delete(target);
     }
     return target;
   };
@@ -385,6 +385,31 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       }
       case '__syscall_dup': {
         return duplicate(first, 0);
+      }
+      case '__syscall_dup3': {
+        if (first === second || third & ~524288) fail('EINVAL');
+        if (second < 0 || second >= runtime.FS.MAX_OPEN_FDS || closedStdio.has(first)) fail('EBADF');
+        if (privateDescriptor(first)) fail('ENOTSUP');
+        const standard = standardDescriptors.get(first);
+        const entry = standard === undefined ? descriptor(first) : undefined;
+        const stream = runtime.FS.getStream(first);
+        if (runtime.FS.getStream(second)) {
+          if (!descriptors.has(second) && !standardDescriptors.has(second)) fail('ENOTSUP');
+          const status = await closeDescriptor(second);
+          if (status !== 0) return -status;
+        }
+        signal.throwIfAborted();
+        if (entry) {
+          allocate(entry, second);
+          entry.references++;
+        } else {
+          runtime.FS.createStream(stream, second);
+          standardDescriptors.set(second, standard!);
+          closedStdio.delete(second);
+        }
+        if (third & 524288) closeOnExec.add(second);
+        else closeOnExec.delete(second);
+        return second;
       }
       case '__syscall_ftruncate64':
         await request('ftruncate', descriptor(first).handle, second); return 0;

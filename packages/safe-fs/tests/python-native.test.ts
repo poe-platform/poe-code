@@ -1,5 +1,5 @@
 import { mkdirFusePath, renameFusePath } from "../src/fs/fuse-path-mutations.js";
-import { writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
+import { readFuseFile, writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createPythonNativeSyscalls } from '../src/python/native.js';
@@ -154,9 +154,10 @@ test('fcntl duplication rejects invalid bounds and exhaustion without leaking re
   view.setInt32(800, 32, true);
   assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), 32);
   assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), -33);
-  native.streams[0] = null;
+  assert.equal(await native.invoke('fd_close', [0]), 0);
   view.setInt32(800, 0, true);
-  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), -138);
+  assert.equal(await native.invoke('__syscall_fcntl64', [fd, 0, 800]), 0);
+  assert.equal(await native.invoke('__syscall_fcntl64', [0, 1, 0]), 0);
   await native.close();
   assert.deepEqual(closed, [7]);
 });
@@ -184,6 +185,108 @@ test('non-inheritable duplicates retain independent descriptor flags', async () 
   const plain = await native.invoke('__syscall_dup', [fd]);
   assert.equal(await native.invoke('__syscall_fcntl64', [plain, 1, 0]), 0);
   await native.close();
+});
+
+test('dup3 captures native stdout and restores its retained stream without reopening files', async () => {
+  const backend = createMemoryFuseFileSystem();
+  await mkdirFusePath(backend, '/work');
+  const filesystem = new PythonFileSystem(backend, {cwd:'/work'});
+  const outputs: string[] = [];
+  const native = fixture(async request => {
+    if (request.op === 'stdout' || request.op === 'stderr') { outputs.push(request.op); return; }
+    return filesystem.dispatch(request);
+  });
+  try {
+    const saved = await native.invoke('__syscall_dup', [1]);
+    const file = await native.invoke('__syscall_openat', [-100,native.text('capture'),578,0]);
+    assert.equal(await native.invoke('__syscall_dup3', [file,1,524288]), 1);
+    assert.equal(await native.invoke('__syscall_fcntl64', [1,1,0]), 1);
+    await renameFusePath(backend, '/work/capture', '/work/moved');
+    native.memory.set([41,42,43],1024);
+    native.vector();
+    assert.equal(await native.invoke('fd_write', [1,512,1,600]), 0);
+    assert.equal(await native.invoke('fd_seek', [file,0n,1,600]), 0);
+    assert.equal(new DataView(native.memory.buffer).getBigInt64(600,true),3n);
+    assert.equal(await native.invoke('fd_close', [file]), 0);
+    assert.deepEqual(await readFuseFile(backend,'/work/moved'),Uint8Array.of(41,42,43));
+    assert.equal(await native.invoke('__syscall_dup3', [saved,1,0]), 1);
+    assert.equal(await native.invoke('__syscall_fcntl64', [1,1,0]), 0);
+    assert.equal(await native.invoke('fd_close', [saved]), 0);
+    native.vector(1024,1);
+    assert.equal(await native.invoke('fd_write', [1,512,1,600]), 0);
+    assert.equal(await native.invoke('fd_write', [2,512,1,600]), 0);
+    assert.deepEqual(outputs,['stdout','stderr']);
+  } finally { await native.close(); await filesystem.close(); await backend.destroy(); }
+});
+
+test('dup3 validates before replacement and shares offsets and independent inheritance', async () => {
+  let opened = 0;
+  const closed: unknown[] = [];
+  const native = fixture(async request => {
+    if (request.op === 'open') return ++opened;
+    if (request.op === 'fileInfo') return {seekable:true};
+    if (request.op === 'close') closed.push(request.args[0]);
+  });
+  const source = await native.invoke('__syscall_openat',[-100,native.text('source'),524288,0]);
+  const target = await native.invoke('__syscall_openat',[-100,native.text('target'),0,0]);
+  for (const [args,code] of [[[source,source,0],-28],[[source,target,1],-28],
+    [[source,-1,0],-8],[[source,32,0],-8],[[31,target,0],-8]] as const) {
+    assert.equal(await native.invoke('__syscall_dup3',args),code);
+    assert.deepEqual(closed,[]);
+  }
+  assert.equal(await native.invoke('__syscall_dup3',[source,target,0]),target);
+  assert.deepEqual(closed,[2]);
+  assert.equal(await native.invoke('__syscall_fcntl64',[source,1,0]),1);
+  assert.equal(await native.invoke('__syscall_fcntl64',[target,1,0]),0);
+  assert.equal(await native.invoke('fd_seek',[target,7n,0,600]),0);
+  assert.equal(await native.invoke('fd_seek',[source,0n,1,600]),0);
+  assert.equal(new DataView(native.memory.buffer).getBigInt64(600,true),7n);
+  assert.equal(await native.invoke('fd_close',[source]),0);
+  assert.deepEqual(closed,[2]);
+  await native.close();
+  assert.deepEqual(closed,[2,1]);
+});
+
+test('dup3 refuses private or unowned streams without closing the destination', async () => {
+  const native = fixture(async request => request.op === 'open' ? 7 : {});
+  const fd = await native.invoke('__syscall_openat',[-100,native.text('input'),0,0]);
+  native.streams[12] = {fd:12,path:'/.runtime/lib/private'};
+  native.streams[13] = {fd:13,path:'/foreign'};
+  const output = native.streams[1];
+  assert.equal(await native.invoke('__syscall_dup3',[12,1,0]),-138);
+  assert.equal(native.streams[1],output);
+  for (const target of [12,13]) {
+    const stream = native.streams[target];
+    assert.equal(await native.invoke('__syscall_dup3',[fd,target,0]),-138);
+    assert.equal(native.streams[target],stream);
+  }
+  await native.close();
+});
+
+test('cancellation during dup3 destination retirement does not acquire a new reference', async () => {
+  const controller = new AbortController();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let opened = 0;
+  const closed: unknown[] = [];
+  const native = fixture(async request => {
+    if (request.op === 'open') return ++opened;
+    if (request.op === 'fileInfo') return {};
+    if (request.op === 'close') {
+      closed.push(request.args[0]);
+      if (request.args[0] === 2) { entered.resolve(); await release.promise; }
+    }
+  },controller.signal);
+  const source = await native.invoke('__syscall_openat',[-100,native.text('source'),0,0]);
+  const target = await native.invoke('__syscall_openat',[-100,native.text('target'),0,0]);
+  const replacing = native.invoke('__syscall_dup3',[source,target,0]);
+  await entered.promise;
+  controller.abort();
+  release.resolve();
+  assert.equal(await replacing,-11);
+  assert.equal(native.streams[target],null);
+  await native.close();
+  assert.deepEqual(closed,[2,1]);
 });
 
 test('native open/read uses retained canonical bytes and bounded requests', async () => {

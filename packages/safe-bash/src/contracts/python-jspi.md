@@ -22,6 +22,8 @@ that fails before returning a runtime must release its own partial initializatio
 `jspi-trampoline.ts` builds deterministic Wasm import-adapter bytes for the pinned
 Pyodide 314.0.6 native syscall signatures. Generate those bytes at application
 build time and supply a statically imported/precompiled Wasm module to workerd.
+Regenerate these adapter modules when upgrading Safe Bash; their exports must
+match the executor version's syscall signatures.
 The adapter passes bootstrap calls through unchanged; during guest execution it
 returns an asynchronous canonical request to the Wasm `syscall_syncify` export.
 Suspension occurs in Wasm, with no intervening synchronous JS filesystem frame.

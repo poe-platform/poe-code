@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
 import { createStoredZipArchive } from "@poe-code/office-package/zip-sync";
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createOdfWriter, readOdf, readOdfWorkbookSource } from "./odf.js";
 
 const context: CapabilityContext = { signal: new AbortController().signal, limits: defaultSsconvertLimits,
@@ -20,7 +20,7 @@ it("imports covered values through resident and stored readers without expanding
     [0, { kind: "number", value: 1 }], [1, { kind: "number", value: 4.5 }], [2, { kind: "number", value: 4.5 }]
   ]);
   expect(book.sheets[0]!.merges).toEqual([{ startRow: 0, endRow: 0, startColumn: 0, endColumn: 2 }]);
-  const engine = createEngine({ workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 }, codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
+  const engine = createEngine({ workingFiles: { fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384 }, codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
     const source = await readOdfWorkbookSource(input, ctx);
     if (!source || !("metadata" in source)) throw new Error("Expected stored source");
     const cells = [];
@@ -43,7 +43,7 @@ it("keeps explicit empty covered styles compact through resident and stored read
   const records = book.sheets[0]!.unsupportedRecords!.filter(record => record.kind === "covered-table-cell");
   expect(records).toHaveLength(1);
   expect(records[0]!.data).toMatchObject({ row: 0, column: 0, rows: 1048576, columns: 16384, format: "yyyy", style: { gnumeric: expect.anything() } });
-  const engine = createEngine({ workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 }, codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
+  const engine = createEngine({ workingFiles: { fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384 }, codecs: [{ id: "ods", description: "ODS", extensions: [], async readSource(input, ctx) {
     const source = await readOdfWorkbookSource(input, ctx);
     if (!source || !("metadata" in source)) throw new Error("Expected stored source");
     expect(source.metadata.sheets[0]!.unsupportedRecords!.filter(record => record.kind === "covered-table-cell")).toEqual(records);

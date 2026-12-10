@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import type { Cell } from "@poe-code/spreadsheet-ast";
 import { readBiff, readBiffWorkbookSource } from "./biff.js";
 
@@ -29,7 +29,7 @@ for (const strings of [false, true]) for (const stored of [false, true]) test(`r
   if (!stored) cells = [...(await readBiff(bytes, context)).sheets[0]!.cells];
   else {
     cells = [];
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const engine = createEngine({ workingFiles: { fs, directory: "/" }, codecs: [{ id: "fixture", description: "fixture", extensions: [],
       async readSource(range, ctx) {
         const source = (await readBiffWorkbookSource(range, ctx))!;
@@ -43,7 +43,7 @@ for (const strings of [false, true]) for (const stored of [false, true]) test(`r
     }] });
     try { await engine.readWorkbook({ kind: "range", source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } }, { importType: "fixture" }, { signal: context.signal }); }
     finally { await engine.dispose(); }
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
   expect(cells.map(cell => [cell.column, cell.value, cell.format])).toEqual([
     [0, strings ? { kind: "string", value: "A" } : { kind: "number", value: 42 }, "0.00"],

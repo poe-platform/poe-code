@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { expect, it } from 'vitest';
 import type { CapabilityContext } from '@poe-code/spreadsheet-engine/contracts';
 import { writeBiffProperties } from './biff-properties-write.js';
@@ -28,9 +29,9 @@ it.each(['read', 'empty', 'abort'])('preserves %s input failure while decoding p
 it('keeps CFB property streams as ranges when caller storage is supplied', async () => {
   const { createBiffWriter } = await import('./biff.js'), { readBiffRange } = await import('./biff-range.js');
   const { createEngine } = await import('@poe-code/spreadsheet-engine');
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const book = { sheets: [{ id: 's', name: 'S', cells: [] }], properties: { 'dc:title': '漢😀'.repeat(20000) } };
-  const bytes = await createBiffWriter(8)(book, [], context), fs = createMemoryFileSystem();
+  const bytes = await createBiffWriter(8)(book, [], context), fs = createMemoryFuseFileSystem();
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(input, ctx) {
       const loaded = await readBiffRange(input, ctx);
@@ -47,7 +48,7 @@ it('keeps CFB property streams as ranges when caller storage is supplied', async
       { importType: 'fixture' }, { signal: context.signal });
     expect(result.properties).toEqual(book.properties);
   } finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 function nativeProperty(codepage: number, payload: Uint8Array, wide = false): Uint8Array {

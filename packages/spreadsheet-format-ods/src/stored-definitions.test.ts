@@ -1,12 +1,12 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import * as support from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
 it.each(["strict", "extended"] as const)("stores %s retained definition identities and shapes with exact archive order", async profile => {
-  const signal = new AbortController().signal, fs = createMemoryFileSystem(), namespace = support.odfNamespaces.style!;
+  const signal = new AbortController().signal, fs = createMemoryFuseFileSystem(), namespace = support.odfNamespaces.style!;
   const style = (index: number, size = index + 10) => ({ name: "style", namespace,
     attributes: [{ name: "name", namespace, value: `retained${index}` }, { name: "family", namespace, value: "paragraph" }],
     children: [{ name: "text-properties", namespace, attributes: [{ name: "font-size", namespace: support.odfNamespaces.fo!, value: `${size}pt` }] }]
@@ -44,12 +44,12 @@ it.each(["strict", "extended"] as const)("stores %s retained definition identiti
         expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve(); chunks.push(bytes.slice());
       } } }, { exportType: profile === "strict" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_OpenCalc:odf" }, { signal });
     } finally { mapSpy.mockRestore(); setSpy.mockRestore(); xmlSpy.mockRestore(); }
-    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await fs.readdir("/")).toEqual([]);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });
 
 it("allocates generated rich-text definition names with linear index lookups", async () => {
-  const signal = new AbortController().signal, fs = createMemoryFileSystem();
+  const signal = new AbortController().signal, fs = createMemoryFuseFileSystem();
   const raw = { sheets: [{ id: "s", name: "Rich", cells: Array.from({ length: 150 }, (_, row) => ({ row, column: 0,
     value: { kind: "string" as const, value: "A" }, richText: [{ start: 0, end: 1, attributes: { family: `Font${row}`, size: (row + 10) * 1024 } }]
   })) }] };
@@ -66,6 +66,6 @@ it("allocates generated rich-text definition names with linear index lookups", a
     await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { chunks.push(bytes.slice()); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal });
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(lookups).toBeLessThan(3000);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });

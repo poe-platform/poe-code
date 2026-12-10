@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import * as office from "@poe-code/office-package";
 import * as xmlSupport from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
@@ -7,19 +7,16 @@ import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
 it.each(["strict", "extended"] as const)("streams %s ODF archives through caller storage", async profile => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs);
   let written = 0, largest = 0, pending = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...args) => {
-      pending += bytes.length; expect(pending).toBeLessThanOrEqual(16384);
-      written += bytes.length; largest = Math.max(largest, bytes.length);
-      try { await Promise.resolve(); return await write(bytes, ...args); }
-      finally { pending -= bytes.length; }
-    });
-    return handle;
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+    const bytes = args[3];
+    pending += bytes.length; expect(pending).toBeLessThanOrEqual(16384);
+    written += bytes.length; largest = Math.max(largest, bytes.length);
+    try { await Promise.resolve(); return await write(...args); }
+    finally { pending -= bytes.length; }
   });
   const signal = new AbortController().signal;
   let seed = 7;
@@ -61,14 +58,14 @@ it.each(["strict", "extended"] as const)("streams %s ODF archives through caller
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(chunks.length).toBeGreaterThan(1);
     expect(array).not.toHaveBeenCalled(); expect(written).toBeGreaterThan(16384);
     expect(largest).toBeLessThanOrEqual(16384); expect(pending).toBe(0);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { zipSpy.mockRestore(); await engine.dispose(); }
 });
 
 // Only the expensive KDF arena is mocked; ciphers, manifests and ZIP paths remain real.
 vi.mock("@noble/hashes/argon2.js", () => ({ argon2idAsync: async () => new Uint8Array(32).fill(71) }));
 it.each(["odf12-aes128-cbc", "odf12-blowfish-cfb8", "libreoffice-aes256-gcm"])("preserves encrypted %s archive bytes", async encryption => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const capabilities = { password: { async read() { return "test password"; } },
     entropy: { async read({ length }: { length: number }) { return new Uint8Array(length).fill(42); } } };
   const signal = new AbortController().signal;
@@ -82,19 +79,19 @@ it.each(["odf12-aes128-cbc", "odf12-blowfish-cfb8", "libreoffice-aes256-gcm"])("
     await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { output.push(bytes.slice()); } } },
       { exportType: "Gnumeric_OpenCalc:odf", exportOptions: options }, { signal });
     expect(Buffer.concat(output)).toEqual(Buffer.from(expected));
-    expect(output.length).toBeGreaterThan(1); expect(await fs.readdir("/")).toEqual([]);
+    expect(output.length).toBeGreaterThan(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });
 
 it.each(["sink", "cancel"])("removes ODF staging after %s failure", async mode => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), reason = new Error(mode);
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(mode);
   const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, formats: [odsFormat] });
   try {
     const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: [] }] }, { signal: controller.signal });
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() {
       if (mode === "cancel") controller.abort(reason); else throw reason;
     } } }, { exportType: "Gnumeric_OpenCalc:odf" }, { signal: controller.signal })).rejects.toBe(reason);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });
 
@@ -120,7 +117,7 @@ it("clears temporary owned archive copies while preserving returned bytes", asyn
 });
 
 it("bounds aggregate table staging before the final document is serialized", async () => {
-  const fs = createMemoryFileSystem(), budget = 35000;
+  const fs = createMemoryFuseFileSystem(), budget = 35000;
   const engine = createEngine({ formats: [odsFormat], limits: { outputBytes: budget }, workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const append = office.ZipWriteChain.prototype.append; let staged = 0;
   const spy = vi.spyOn(office.ZipWriteChain.prototype, "append").mockImplementation(async function(this: office.ZipWriteChain, chunks, length) {
@@ -134,12 +131,12 @@ it("bounds aggregate table staging before the final document is serialized", asy
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected publication"); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal })).rejects.toMatchObject({ code: "resource-limit" });
     expect(staged).toBeGreaterThan(0); expect(staged).toBeLessThanOrEqual(budget);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it.each(["strict", "extended"] as const)("stages sparse %s row boundaries instead of retaining a sheet-wide event set", async profile => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const firstRow = 10000000;
   const raw = { sheets: [{ id: "s", name: "Sparse", size: { rows: 16777216, columns: 256 },
     cells: Array.from({ length: 300 }, (_, i) => ({ row: firstRow + i * 3, column: i % 2,
@@ -168,6 +165,6 @@ it.each(["strict", "extended"] as const)("stages sparse %s row boundaries instea
         { exportType: profile === "strict" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_OpenCalc:odf" }, { signal });
     } finally { spy.mockRestore(); maps.mockRestore(); }
     expect(Buffer.concat(output)).toEqual(Buffer.from(expected));
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });

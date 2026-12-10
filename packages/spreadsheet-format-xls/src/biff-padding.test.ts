@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { readBiffRecords } from "./biff-binary.js";
 import { createBiffRecordStore } from "./biff-record-storage.js";
 
@@ -20,7 +20,7 @@ it.each(cases)('materialized records: $name', ({ tail, valid }) => {
 });
 
 it.each(cases)('range records: $name', async ({ tail, valid }) => {
-  const bytes = Uint8Array.from([...complete, ...tail]), fs = createMemoryFileSystem();
+  const bytes = Uint8Array.from([...complete, ...tail]), fs = createMemoryFuseFileSystem();
   const engine = createEngine({ workingFiles: { fs, directory: '/' }, codecs: [{
     id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
       const records = await createBiffRecordStore(source, ctx);
@@ -37,5 +37,5 @@ it.each(cases)('range records: $name', async ({ tail, valid }) => {
     if (valid) await result;
     else await expect(result).rejects.toThrow('truncated binary data');
   } finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

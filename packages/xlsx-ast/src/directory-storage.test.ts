@@ -1,25 +1,22 @@
 import { expect, it, vi } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createZipCodec } from "@poe-code/office-package";
 import { probeXlsx } from "./xlsx.js";
 
 it.each(["success", "write", "cancel", "invalid-late"])("externalizes XLSX directory indexes and retires them on %s", async mode => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController(), signal = controller.signal;
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs), release = fs.release.bind(fs), controller = new AbortController(), signal = controller.signal;
   const failure = new Error("directory spill failed");
   let bytesWritten = 0, maximum = 0, storesClosed = 0, handlesClosed = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle), close = handle.close.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, position, options) => {
-      bytesWritten += bytes.length; maximum = Math.max(maximum, bytes.length);
-      if (mode === "write" || mode === "cancel") { if (mode === "cancel") controller.abort(failure); throw failure; }
-      return write(bytes, position, options);
-    });
-    vi.spyOn(handle, "close").mockImplementation(async options => { handlesClosed++; await close(options); });
-    return handle;
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+    const bytes = args[3];
+    bytesWritten += bytes.length; maximum = Math.max(maximum, bytes.length);
+    if (mode === "write" || mode === "cancel") { if (mode === "cancel") controller.abort(failure); throw failure; }
+    return write(...args);
   });
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => { handlesClosed++; await release(...args); });
   const zip = createZipCodec(), limits = { maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity,
     maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384 };
   const entries = [];
@@ -47,6 +44,6 @@ it.each(["success", "write", "cancel", "invalid-late"])("externalizes XLSX direc
   else await expect(result).rejects.toBe(failure);
   expect(storesClosed).toBeGreaterThan(0);
   expect(bytesWritten).toBeGreaterThanOrEqual(16384); expect(maximum).toBeLessThanOrEqual(16384);
-  expect(handlesClosed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+  expect(handlesClosed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });

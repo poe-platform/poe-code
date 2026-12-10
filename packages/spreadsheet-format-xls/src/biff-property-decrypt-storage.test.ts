@@ -3,7 +3,7 @@ import * as properties from './biff-encrypted-properties.js';
 import * as ranges from './biff-range.js';
 import { createBiffWriter, readBiff } from './biff.js';
 import { createEngine } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { decryptBiffPropertySources } from './biff-encrypted-properties.js';
 import { prepareBiffPropertyContainer } from './biff-encrypted-properties-write.js';
 import { createRc4Cipher, rc4Stream } from './biff-encryption.js';
@@ -55,7 +55,7 @@ it('imports encrypted properties through injected safe-fs without the buffered p
     unsupportedRecords: [{ source: 'biff', kind: 'encrypted-ancillary', disposition: 'retained' as const,
       data: { stream: 'Opaque', bytes: '42'.repeat(20000) } }] };
   const encrypted = await createBiffWriter(8)(book, ['encryption=rc4-cryptoapi-128-properties'], context);
-  const fs = createMemoryFileSystem(), forbid = vi.spyOn(properties, 'decryptBiffPropertyContainer').mockImplementation(() => { throw new Error('buffered plaintext'); });
+  const fs = createMemoryFuseFileSystem(), forbid = vi.spyOn(properties, 'decryptBiffPropertyContainer').mockImplementation(() => { throw new Error('buffered plaintext'); });
   const load = ranges.readBiffRange;
   const rangeSpy = vi.spyOn(ranges, 'readBiffRange').mockImplementation(async (...args) => {
     const result = await load(...args);
@@ -74,7 +74,7 @@ it('imports encrypted properties through injected safe-fs without the buffered p
     expect(result.properties).toEqual(book.properties);
     expect(result.unsupportedRecords).toContainEqual(book.unsupportedRecords[0]); expect(writes).toBeGreaterThan(5);
   } finally { forbid.mockRestore(); rangeSpy.mockRestore(); await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 it('preserves backing read errors after successful staging', async () => {
   const f = fixture('read'), result = await decryptBiffPropertySources(f.encrypted, f.cipher, f.context, () => {});

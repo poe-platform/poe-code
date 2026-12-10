@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createBiffRecordStore } from "./biff-record-storage.js";
 
 it('indexes record headers in caller storage and loads owned payloads only on demand', async () => {
   const count = 2048, width = 132, bytes = new Uint8Array(count * width), view = new DataView(bytes.buffer);
   for (let i = 0; i < count; i++) { view.setUint16(i * width, 0x203, true); view.setUint16(i * width + 2, 128, true); bytes.fill(i % 251, i * width + 4, (i + 1) * width); }
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384);
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384);
   let payloads = false, reads = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(source, context) {
@@ -35,13 +35,13 @@ it('indexes record headers in caller storage and loads owned payloads only on de
     reads++; if (!payloads) expect(length).toBe(4);
     borrowed.set(bytes.subarray(position, position + length)); return borrowed.subarray(0, length);
   } } }, { importType: 'fixture' }, { signal: new AbortController().signal });
-  expect(await fs.readdir('/')).toEqual([]); await engine.dispose();
+  expect(await readFuseDirectory(fs, '/')).toEqual([]); await engine.dispose();
 });
 
 it('stores non-contiguous sheet selections across append blocks without retaining records', async () => {
   const { createBiffRecordSelections } = await import('./biff-record-storage.js');
   const { Binary } = await import('./biff-binary.js');
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async read() {
       throw new Error('context required');
@@ -58,7 +58,7 @@ it('stores non-contiguous sheet selections across append blocks without retainin
     }
   }] });
   await engine.readWorkbook({ kind: 'range', source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: 'fixture' }, { signal: new AbortController().signal });
-  expect(await fs.readdir('/')).toEqual([]); await engine.dispose();
+  expect(await readFuseDirectory(fs, '/')).toEqual([]); await engine.dispose();
 });
 
 it.each(['xor', 'rc4', 'rc4-cryptoapi-128-properties'])('reads encrypted %s records and sheet metadata through caller storage', async encryption => {
@@ -72,7 +72,7 @@ it.each(['xor', 'rc4', 'rc4-cryptoapi-128-properties'])('reads encrypted %s reco
     { row: 1, column: 0, formula: '=41+1', value: { kind: 'number' as const, value: 42 } }
   ] })) };
   const bytes = await createBiffWriter(8)(book, [`encryption=${encryption}`], context), expected = await readBiff(bytes, context);
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(257);
   const engine = createEngine({ password: context.password, workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{
     id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
       const result = await readBiff(source, ctx); expect(result).toEqual(expected); return result;
@@ -81,7 +81,7 @@ it.each(['xor', 'rc4', 'rc4-cryptoapi-128-properties'])('reads encrypted %s reco
   await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, maximum) {
     const length = Math.min(maximum, 257); borrowed.set(bytes.subarray(position, position + length)); return borrowed.subarray(0, length);
   } } }, { importType: 'fixture' }, { signal: context.signal });
-  expect(await fs.readdir('/')).toEqual([]); await engine.dispose();
+  expect(await readFuseDirectory(fs, '/')).toEqual([]); await engine.dispose();
 });
 
 it('coalesces staged decrypted records under a one-page caller cache', async () => {
@@ -90,11 +90,11 @@ it('coalesces staged decrypted records under a one-page caller cache', async () 
     limits: { inputBytes: 2e6, outputBytes: 2e6, cells: 2000, sheets: 5, operations: 100 },
     password: { async read() { return 'password'; } }, entropy: { async read({ length }: { length: number }) { return Uint8Array.from({ length }, (_, i) => i + 1); } } };
   const bytes = await createBiffWriter(8)({ sheets: [{ id: 's', name: 'Data', cells: Array.from({ length: 1000 }, (_, row) => ({ row, column: 0, value: { kind: 'number' as const, value: row } })) }] }, ['encryption=rc4'], context);
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs); let written = 0;
-  fs.open = async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    handle.write = async (chunk, position, options) => { written += chunk.length; expect(chunk.length).toBeLessThanOrEqual(16384); return write(chunk, position, options); };
-    return handle;
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs); let written = 0;
+  fs.write = async (...args) => {
+    const chunk = args[3];
+    written += chunk.length; expect(chunk.length).toBeLessThanOrEqual(16384);
+    return write(...args);
   };
   const engine = createEngine({ password: context.password, workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{
     id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) { return readBiff(source, ctx); }
@@ -110,12 +110,12 @@ it('coalesces staged decrypted records under a one-page caller cache', async () 
     expect(book.sheets[0]!.cells).toHaveLength(1000);
   } finally { Array.prototype.push = push; }
   expect(written).toBeLessThan(1024 * 1024);
-  expect(await fs.readdir('/')).toEqual([]); await engine.dispose();
+  expect(await readFuseDirectory(fs, '/')).toEqual([]); await engine.dispose();
 });
 
 it('rejects duplicate stored FILEPASS declarations before password or payload access', async () => {
   const { decryptBiffRecords } = await import('./biff-encryption.js');
-  const bytes = Uint8Array.of(0x2f, 0, 2, 0, 0, 0, 0x2f, 0, 2, 0, 0, 0), fs = createMemoryFileSystem();
+  const bytes = Uint8Array.of(0x2f, 0, 2, 0, 0, 0, 0x2f, 0, 2, 0, 0, 0), fs = createMemoryFuseFileSystem();
   let passwords = 0, reads = 0;
   const engine = createEngine({ password: { async read() { passwords++; return 'password'; } }, workingFiles: { fs, directory: '/' }, codecs: [{
     id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
@@ -125,7 +125,7 @@ it('rejects duplicate stored FILEPASS declarations before password or payload ac
     }
   }] });
   await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, length) { reads++; expect(length).toBe(4); return bytes.subarray(position, position + length); } } }, { importType: 'fixture' }, { signal: new AbortController().signal });
-  await engine.dispose(); expect(await fs.readdir('/')).toEqual([]);
+  await engine.dispose(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 it('erases transient decrypted bytes when backing replacement fails', async () => {
   const { createBiffWriter } = await import('./biff.js');
@@ -135,7 +135,7 @@ it('erases transient decrypted bytes when backing replacement fails', async () =
     limits: { inputBytes: 100000, outputBytes: 100000, cells: 10, sheets: 5, operations: 100 },
     password: { async read() { return 'password'; } }, entropy: { async read({ length }: { length: number }) { return Uint8Array.from({ length }, (_, i) => i + 1); } } };
   const bytes = await createBiffWriter(8)({ sheets: [{ id: 's', name: 'Data', cells: [] }] }, ['encryption=rc4'], context);
-  const fs = createMemoryFileSystem(), failure = new Error('backing failure'); let captured: Uint8Array | undefined;
+  const fs = createMemoryFuseFileSystem(), failure = new Error('backing failure'); let captured: Uint8Array | undefined;
   const engine = createEngine({ password: context.password, workingFiles: { fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     async readSource(source, ctx) {
       const input = await readBiffRange(source, ctx);
@@ -148,7 +148,7 @@ it('erases transient decrypted bytes when backing replacement fails', async () =
     }
   }] });
   await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } }, { importType: 'fixture' }, { signal: context.signal });
-  await engine.dispose(); expect(await fs.readdir('/')).toEqual([]);
+  await engine.dispose(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('preserves parsing and backing cleanup failures together', async () => {

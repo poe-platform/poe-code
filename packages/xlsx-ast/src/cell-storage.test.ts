@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { createEngine } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { ZipStorageFailure } from '@poe-code/office-package';
 import { createXlsxCellStorage } from './cell-storage.js';
 
 it('preserves insertion and coordinate order, numeric payloads, updates and ownership with bounded borrowed I/O', async () => {
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384), scratch: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384), scratch: Uint8Array[] = [];
   let saved: ReturnType<typeof createXlsxCellStorage> | undefined, reads = 0, writes = 0, pending = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     const stored = saved = createXlsxCellStorage({ ...ctx, createWorkingStorage() {
@@ -47,11 +47,11 @@ it('preserves insertion and coordinate order, numeric payloads, updates and owne
   await expect(saved!.values(0).next()).rejects.toThrow('closed');
   expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0);
   expect(scratch.length).toBeGreaterThan(0); expect(scratch.every(bytes => bytes.every(value => value === 0))).toBe(true);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['acquire', 'write', 'read', 'cancel', 'read-close'])('retires staged cells after %s failure', async mode => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = Error('cell backing'), closeFailure = Error('cell close');
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = Error('cell backing'), closeFailure = Error('cell close');
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const stored = createXlsxCellStorage({ ...ctx, createWorkingStorage() {
@@ -71,5 +71,5 @@ it.each(['acquire', 'write', 'read', 'cancel', 'read-close'])('retires staged ce
   catch (error) { caught = error; } finally { await engine.dispose(); }
   const leaves = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(leaves) : error instanceof ZipStorageFailure ? leaves(error.cause) : [error];
   expect(leaves(caught)).toContain(failure); if (mode === 'read-close') expect(leaves(caught)).toContain(closeFailure);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

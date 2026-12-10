@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from "vitest";
 import { snapshotWorkbook, type Cell, type Workbook } from "@poe-code/spreadsheet-ast";
 import { defaultSsconvertLimits } from "../engine.js";
@@ -186,10 +187,10 @@ it("rejects duplicate or invalid streamed axis metadata and closes its producer"
 
 it("uses bounded caller storage for axis duplicate admission and retires every replay", async () => {
   const { createEngine } = await import("../engine.js");
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384);
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384);
   let acquired = 0, closed = 0, reads = 0, writes = 0;
-  const engine = createEngine({ workingFiles: { fs:fs.fuse!, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "fixture", description: "", extensions: [], async readSource(_input, context) {
       const owned = await ownWorkbookSource({ metadata: { sheets: [{ ...metadata.sheets[0]!, rows: [], columns: [] }] },
         async *cells() { yield* cells; }, async *axes(_id, kind) {
@@ -215,7 +216,7 @@ it("uses bounded caller storage for axis duplicate admission and retires every r
   try { await engine.readWorkbook({ kind: "range", source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: "fixture" }, { signal: new AbortController().signal }); }
   finally { await engine.dispose(); }
   expect(acquired).toBe(4); expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["acquire", "write", "read", "producer", "cancel", "close", "combined"])("retires axis validation after %s failure", async mode => {
@@ -248,12 +249,12 @@ it.each(["acquire", "write", "read", "producer", "cancel", "close", "combined"])
 });
 
 it.each([false, true])("validates repeated source axes without enumerating their coordinates (backing: %s)", async backing => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
   const { createEngine } = await import("../engine.js");
   const rows = [{ index: 0, repetitions: 1048576, sizePoints: 18 }];
   const source = { metadata: { sheets: [{ id: "s", name: "Data", size: { rows: 1048576, columns: 256 }, cells: [], rows: [], columns: [] }] },
     async *cells() {}, async *axes(_id: string, kind: "rows" | "columns") { if (kind === "rows") yield* rows; } };
-  const engine = createEngine({ ...(backing ? { workingFiles: { fs: createMemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384 } } : {}),
+  const engine = createEngine({ ...(backing ? { workingFiles: { fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384 } } : {}),
     limits: { workbookNodes: 1000 }, codecs: [{ id: "fixture", description: "fixture", extensions: [], async readSource(_input, context) {
       const owned = await ownWorkbookSource(source, context.limits, () => context.signal.throwIfAborted(), context.createWorkingStorage);
       const replay = [];

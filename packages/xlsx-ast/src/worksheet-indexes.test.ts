@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { createEngine } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { ZipStorageFailure } from '@poe-code/office-package';
 import { createWorksheetIndexes } from './worksheet-indexes.js';
 
 it('bounds shared worksheet indexes across sheets, replacements and borrowed I/O', async () => {
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384), scratch: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384), scratch: Uint8Array[] = [];
   let saved: ReturnType<ReturnType<typeof createWorksheetIndexes>['sheet']> | undefined, reads = 0, writes = 0, pending = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     const indexes = createWorksheetIndexes({ ...ctx, createWorkingStorage() {
@@ -66,11 +66,11 @@ it('bounds shared worksheet indexes across sheets, replacements and borrowed I/O
   finally { await engine.dispose(); }
   await expect(saved!.cells.get(0)).rejects.toMatchObject({ cause: { message: 'XLSX record storage is closed' } }); await expect(saved!.shared.get('1')).rejects.toMatchObject({ cause: { message: 'XLSX record storage is closed' } });
   expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(scratch.length).toBeGreaterThan(0);
-  expect(scratch.every(bytes => bytes.every(value => value === 0))).toBe(true); expect(await fs.readdir('/')).toEqual([]);
+  expect(scratch.every(bytes => bytes.every(value => value === 0))).toBe(true); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['acquire', 'write', 'read', 'cancel', 'read-close'].flatMap(mode => ['shared', 'rows', 'heights'].map(target => ({ mode, target }))))('retires worksheet $target indexes after $mode failure', async ({ mode, target }) => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = Error('index backing'), closeFailure = Error('index close');
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = Error('index backing'), closeFailure = Error('index close');
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const sheet = createWorksheetIndexes({ ...ctx, createWorkingStorage() {
@@ -95,5 +95,5 @@ it.each(['acquire', 'write', 'read', 'cancel', 'read-close'].flatMap(mode => ['s
   catch (error) { caught = error; } finally { await engine.dispose(); }
   const leaves = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(leaves) : error instanceof ZipStorageFailure ? leaves(error.cause) : [error];
   expect(leaves(caught)).toContain(failure); if (mode === 'read-close') expect(leaves(caught)).toContain(closeFailure);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

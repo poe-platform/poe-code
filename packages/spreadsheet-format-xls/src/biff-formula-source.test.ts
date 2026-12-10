@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createEngine, defaultSsconvertLimits } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { Binary } from './biff-binary.js';
 import { createBiffWriter, readBiff } from './biff.js';
 
@@ -16,7 +16,7 @@ it.each([7, 8] as const)('replays BIFF%i formula auxiliary records without retai
     ] }]
   }, [], context);
   const expected = await readBiff(bytes, context);
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(257);
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{
     id: 'fixture', description: 'fixture', extensions: [], async readSource(input, context) { return readBiff(input, context); }
   }] });
@@ -34,7 +34,7 @@ it.each([7, 8] as const)('replays BIFF%i formula auxiliary records without retai
     } } }, { importType: 'fixture' }, { signal: context.signal });
     expect(actual).toEqual(expected);
   } finally { Array.prototype.push = push; await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('decodes interleaved cached areas, arrays and label lists from reused asynchronous windows', async () => {

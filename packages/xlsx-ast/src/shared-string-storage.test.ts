@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { createZipCodec } from '@poe-code/office-package';
 import { parseXmlStream } from '@poe-code/safe-fs/xml';
 import { ZipStorageFailure } from '@poe-code/office-package';
@@ -39,8 +39,8 @@ async function fixture(utf16 = false, sharedAlias = false) {
 }
 it.each(['tree', 'decoded', 'retained-alias'].flatMap(mode => [false, true].map(utf16 => ({ mode, utf16 }))))('stages XLSX shared-string $mode with rich-text and reverse lookup parity (UTF-16: $utf16)', async ({ mode, utf16 }) => {
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
-  const bytes = await fixture(utf16, mode === 'retained-alias'), expected = await readXlsx(bytes, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } }), fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
-  vi.spyOn(fs, 'readFile').mockRejectedValue(new Error('whole-file read')); vi.spyOn(fs, 'writeFile').mockRejectedValue(new Error('whole-file write'));
+  const bytes = await fixture(utf16, mode === 'retained-alias'), expected = await readXlsx(bytes, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } }), fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(257);
+  expect(fs).not.toHaveProperty("readFile"); expect(fs).not.toHaveProperty("writeFile");
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(source, ctx) {
     guard.tree = mode === 'tree'; const map = Array.prototype.map;
     Array.prototype.map = function(callback: any, thisArg?: any): any[] {
@@ -55,11 +55,11 @@ it.each(['tree', 'decoded', 'retained-alias'].flatMap(mode => [false, true].map(
     const take = Math.min(maximum, borrowed.length, bytes.length - position); borrowed.set(bytes.subarray(position, position + take)); return borrowed.subarray(0, take);
   } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await fs.readdir('/')).toEqual([]);
+  expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('replays shared strings beyond the index cache with bounded borrowed transfers and owned rich text', async () => {
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
   let saved: ReturnType<typeof createSharedStringStorage> | undefined, pending = 0, reads = 0, writes = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     const store = saved = createSharedStringStorage({ ...ctx, createWorkingStorage() {
@@ -87,11 +87,11 @@ it('replays shared strings beyond the index cache with bounded borrowed transfer
   finally { await engine.dispose(); }
   const failure = await saved!.get(0).catch(error => error); expect(failure).toBeInstanceOf(ZipStorageFailure); expect(failure.cause.message).toContain('closed');
   expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(payloads.length).toBeGreaterThan(0);
-  expect(payloads.every(bytes => bytes.every(value => value === 0))).toBe(true); expect(await fs.readdir('/')).toEqual([]);
+  expect(payloads.every(bytes => bytes.every(value => value === 0))).toBe(true); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['acquire', 'write', 'read', 'cancel', 'read-close'])('retires shared-string storage after %s failure', async mode => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('shared strings backing'), closeFailure = new Error('shared strings close');
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error('shared strings backing'), closeFailure = new Error('shared strings close');
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const store = createSharedStringStorage({ ...ctx, createWorkingStorage() {
@@ -113,5 +113,5 @@ it.each(['acquire', 'write', 'read', 'cancel', 'read-close'])('retires shared-st
   finally { await engine.dispose(); }
   const leaves = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(leaves) : error instanceof ZipStorageFailure ? leaves(error.cause) : [error];
   expect(leaves(caught)).toContain(failure); if (mode === 'read-close') expect(leaves(caught)).toContain(closeFailure);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

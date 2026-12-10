@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { expect, it } from 'vitest';
 import type { CapabilityContext } from '@poe-code/spreadsheet-engine/contracts';
 import { encryptedBiffPropertyStream } from './biff-encrypted-properties.js';
@@ -39,14 +40,14 @@ it.each([false, true])('validates caller-backed plaintext collision=%s before pa
   const { createBiffWriter, readBiff } = await import('./biff.js');
   const { readCfb } = await import('./biff-binary.js'), { writeCfb } = await import('./biff-write-binary.js');
   const { createEngine } = await import('@poe-code/spreadsheet-engine');
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const secret = { ...context, password: { async read() { return 'secret'; } },
     entropy: { async read() { return Uint8Array.from({ length: 32 }, (_, i) => i); } } };
   const book = { sheets: [{ id: 's', name: 'S', cells: [] }], properties: { 'dc:title': 'Encrypted title' } };
   const streams = new Map(readCfb(await createBiffWriter(8)(book, ['encryption=rc4-cryptoapi-128-properties'], secret), context));
   const plain = placeholder(); if (collision) new DataView(plain.buffer).setUint32(56, 2, true);
   streams.set('\u0005DocumentSummaryInformation', plain);
-  const bytes = writeCfb(streams, context), fs = createMemoryFileSystem(); let passwords = 0;
+  const bytes = writeCfb(streams, context), fs = createMemoryFuseFileSystem(); let passwords = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [],
     readSource(input, ctx) { return readBiff(input, { ...ctx, password: { async read() { passwords++; return 'secret'; } } }); }
   }] });
@@ -56,5 +57,5 @@ it.each([false, true])('validates caller-backed plaintext collision=%s before pa
     if (collision) { await expect(result).rejects.toThrow('ambiguous plaintext'); expect(passwords).toBe(0); }
     else { expect((await result).properties).toEqual(book.properties); expect(passwords).toBe(1); }
   } finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

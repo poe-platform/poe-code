@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { ZipWriteChain } from "@poe-code/office-package";
 import * as support from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
@@ -7,17 +7,14 @@ import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
 it.each(["strict", "extended"] as const)("stages %s cell styles without resident key/name collections or XML containers", async profile => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs), signal = new AbortController().signal;
   let written = 0, pending = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, ...args) => {
-      pending += bytes.length; expect(pending).toBeLessThanOrEqual(16384); written += bytes.length;
-      try { await Promise.resolve(); return await write(bytes, ...args); } finally { pending -= bytes.length; }
-    });
-    return handle;
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+    const bytes = args[3];
+    pending += bytes.length; expect(pending).toBeLessThanOrEqual(16384); written += bytes.length;
+    try { await Promise.resolve(); return await write(...args); } finally { pending -= bytes.length; }
   });
   const raw = { sheets: [{ id: "s", name: "Styles", cells: Array.from({ length: 600 }, (_, row) => ({ row, column: 0,
     value: { kind: "number" as const, value: row }, style: { gnumeric: { name: "Style", attributes: { Rotation: String(row) }, children: [] } }
@@ -51,13 +48,13 @@ it.each(["strict", "extended"] as const)("stages %s cell styles without resident
       } } }, { exportType: profile === "strict" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_OpenCalc:odf" }, { signal });
     } finally { xmlSpy.mockRestore(); mapSpy.mockRestore(); setSpy.mockRestore(); }
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected));
-    expect(written).toBeGreaterThan(16384); expect(pending).toBe(0); expect(await fs.readdir("/")).toEqual([]);
+    expect(written).toBeGreaterThan(16384); expect(pending).toBe(0); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });
 
 
 it("bounds generated style and table staging together before publishing", async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal, budget = 35000;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, budget = 35000;
   const engine = createEngine({ formats: [odsFormat], limits: { outputBytes: budget }, workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const append = ZipWriteChain.prototype.append; let staged = 0;
   const spy = vi.spyOn(ZipWriteChain.prototype, "append").mockImplementation(async function(this: ZipWriteChain, chunks, length) {
@@ -71,12 +68,12 @@ it("bounds generated style and table staging together before publishing", async 
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected publication"); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal })).rejects.toMatchObject({ code: "resource-limit" });
     expect(staged).toBeGreaterThan(0); expect(staged).toBeLessThanOrEqual(budget);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it.each(["write", "cancel"])("clears pending cell-style bytes and removes staging after %s failure", async mode => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), reason = new Error("style staging failed");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("style staging failed");
   const engine = createEngine({ formats: [odsFormat], workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const append = ZipWriteChain.prototype.append;
   let borrowed: Uint8Array | undefined, prefix = "";
@@ -97,6 +94,6 @@ it.each(["write", "cancel"])("clears pending cell-style bytes and removes stagin
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected publication"); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal: controller.signal })).rejects.toBe(reason);
     expect(prefix).toContain("<style:style"); expect(borrowed).toBeDefined();
-    expect(borrowed!.every(byte => byte === 0)).toBe(true); expect(await fs.readdir("/")).toEqual([]);
+    expect(borrowed!.every(byte => byte === 0)).toBe(true); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });

@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { expect, test } from "vitest";
 import { Binary } from "./biff-binary.js";
 import { BiffStrings, readBiffStrings } from "./biff-strings.js";
@@ -57,12 +58,12 @@ test("closes the active continuation producer on early return, malformed input a
 test("retained BIFF ingestion does not collect shared-string CONTINUE payloads", async () => {
   const { createBiffWriter, readBiff } = await import("./biff.js");
   const { createEngine } = await import("@poe-code/spreadsheet-engine");
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
   const ctx = { ...context, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 2e6, outputBytes: 2e6, cells: 1000, sheets: 5, operations: 100 } };
   const cells = Array.from({ length: 500 }, (_, row) => ({ row, column: 0, value: { kind: "string" as const, value: `${row}:` + "aβ".repeat(100) } }));
   const bytes = await createBiffWriter(8)({ sheets: [{ id: "s", name: "Strings", cells }] }, [], ctx), expected = await readBiff(bytes, ctx);
-  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
+  const fs = createMemoryFuseFileSystem(), engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "fixture", description: "fixture", extensions: [], async readSource(source, ctx) { return readBiff(source, ctx); }
   }] });
   const push = Array.prototype.push;
@@ -77,7 +78,7 @@ test("retained BIFF ingestion does not collect shared-string CONTINUE payloads",
       { importType: "fixture" }, { signal: context.signal });
     expect(result.sheets[0]!.cells).toEqual(expected.sheets[0]!.cells);
   } finally { Array.prototype.push = push; await engine.dispose(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 test("preserves source and producer cleanup failures together", async () => {
@@ -101,7 +102,7 @@ test("does not acquire an already cancelled continuation producer", async () => 
 test('does not collect non-SST label and format continuations', async () => {
   const { readBiff } = await import('./biff.js');
   const { createEngine } = await import('@poe-code/spreadsheet-engine');
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const record = (opcode: number, data: number[]) => [opcode & 255, opcode >> 8, data.length & 255, data.length >> 8, ...data];
   const payloads = [record(0x409, [0, 0, 16, 0]), record(0x41e, [0, 0, 200, ...Array<number>(10).fill(48)])];
   for (let i = 0; i < 19; i++) payloads.push(record(0x3c, Array<number>(10).fill(48)));
@@ -111,7 +112,7 @@ test('does not collect non-SST label and format continuations', async () => {
   const bytes = Uint8Array.from(payloads.flat());
   const ctx = { ...context, own() {}, environment: { env: {}, locale: 'C', timezone: 'UTC' },
     limits: { inputBytes: 2e6, outputBytes: 2e6, cells: 1000, sheets: 5, operations: 100 } };
-  const expected = await readBiff(bytes, ctx), fs = createMemoryFileSystem();
+  const expected = await readBiff(bytes, ctx), fs = createMemoryFuseFileSystem();
   expect(expected.sheets[0]!.cells[0]!.value).toEqual({ kind: 'string', value: 'a'.repeat(3000) });
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{
     id: 'fixture', description: 'fixture', extensions: [], async readSource(source, context) { return readBiff(source, context); }
@@ -127,7 +128,7 @@ test('does not collect non-SST label and format continuations', async () => {
     } }, { importType: 'fixture' }, { signal: context.signal });
     expect(actual).toEqual(expected);
   } finally { Array.prototype.push = push; await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 test('reads non-SST Unicode and legacy values lazily from borrowed record windows', async () => {

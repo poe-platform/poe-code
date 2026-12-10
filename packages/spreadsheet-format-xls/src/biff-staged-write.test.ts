@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from 'vitest';
 import type { CapabilityContext } from '@poe-code/spreadsheet-engine/contracts';
 import { createBiffWriter, createBiffStreamWriter } from './biff.js';
@@ -33,18 +34,16 @@ it.each([[7, false], [8, false], ['dsf', false], [7, true], [8, true], ['dsf', t
 });
 
 it.each([[7, false], [8, false], ['dsf', false], [7, true], [8, true], ['dsf', true], [8, 'rc4'], [8, 'rc4-cryptoapi-40-properties'], [8, 'rc4-cryptoapi-128']] as const)('publishes BIFF %s encryption=%s through injected safe-fs with bounded transfers', async (profile, xor) => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const { createEngine } = await import('@poe-code/spreadsheet-engine');
   const { xlsFormat } = await import('./index.js');
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs); let written = 0, pending = 0;
-  vi.spyOn(fs, 'readFile').mockRejectedValue(new Error('whole-file read'));
-  vi.spyOn(fs, 'writeFile').mockRejectedValue(new Error('whole-file write'));
-  vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, 'write').mockImplementation(async (bytes, ...args) => {
-      pending += bytes.length; expect(pending).toBeLessThanOrEqual(16384); written += bytes.length;
-      try { await Promise.resolve(); return await write(bytes, ...args); } finally { pending -= bytes.length; }
-    }); return handle;
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs); let written = 0, pending = 0;
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
+  vi.spyOn(fs, 'write').mockImplementation(async (...args) => {
+    const bytes = args[3];
+    pending += bytes.length; expect(pending).toBeLessThanOrEqual(16384); written += bytes.length;
+    try { await Promise.resolve(); return await write(...args); } finally { pending -= bytes.length; }
   });
   const buffered = vi.fn(() => { throw new Error('buffered writer'); });
   const password = { async read() { return xor === true ? new Uint8Array([112, 97, 115, 115]) : 'password'; } };
@@ -61,23 +60,19 @@ it.each([[7, false], [8, false], ['dsf', false], [7, true], [8, true], ['dsf', t
       at += bytes.length; await Promise.resolve();
     } } }, { exportOptions: options, exportType: `Gnumeric_Excel:excel_${profile === 'dsf' ? profile : `biff${profile}`}` }, { signal: context.signal });
     expect(at).toBe(expected.length); expect(written).toBeGreaterThan(16384); expect(buffered).not.toHaveBeenCalled();
-    expect(await fs.readdir('/')).toEqual([]);
+    expect(await readFuseDirectory(fs, '/')).toEqual([]);
   } finally { await engine.dispose(); }
 });
 
 it.each(['write', 'read', 'sink', 'cancel', 'password', 'entropy'].flatMap(mode => [[mode, false], [mode, true]] as const))('cleans injected BIFF output storage after %s failure with properties=%s', async (mode, properties) => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const { createEngine } = await import('@poe-code/spreadsheet-engine');
   const { xlsFormat } = await import('./index.js');
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController(), reason = new Error(mode);
+  const fs = createMemoryFuseFileSystem(), release = fs.release.bind(fs), controller = new AbortController(), reason = new Error(mode);
   let closed = 0;
-  vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    vi.spyOn(handle, 'close').mockImplementation(async (...args) => { closed++; await close(...args); });
-    if (mode === 'write') vi.spyOn(handle, 'write').mockRejectedValue(reason);
-    if (mode === 'read') vi.spyOn(handle, 'read').mockRejectedValue(reason);
-    return handle;
-  });
+  vi.spyOn(fs, 'release').mockImplementation(async (...args) => { closed++; await release(...args); });
+  if (mode === 'write') vi.spyOn(fs, 'write').mockRejectedValue(reason);
+  if (mode === 'read') vi.spyOn(fs, 'read').mockRejectedValue(reason);
   const credentialFailure = mode === 'password' || mode === 'entropy';
   const engine = createEngine({
     password: { async read() { if (mode === 'password') throw reason; return 'password'; } },
@@ -92,6 +87,6 @@ it.each(['write', 'read', 'sink', 'cancel', 'password', 'entropy'].flatMap(mode 
     } } }, { exportType: 'Gnumeric_Excel:excel_biff8', exportOptions: properties ? ['encryption=rc4-cryptoapi-128-properties'] : credentialFailure ? ['encryption=rc4'] : [] }, { signal: controller.signal });
     if (credentialFailure) await expect(operation).rejects.toThrow('acquisition failed');
     else await expect(operation).rejects.toBe(reason);
-    expect(closed).toBeGreaterThan(0); expect(await fs.readdir('/')).toEqual([]);
+    expect(closed).toBeGreaterThan(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   } finally { await engine.dispose(); }
 });

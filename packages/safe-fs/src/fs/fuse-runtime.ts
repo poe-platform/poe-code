@@ -3,7 +3,7 @@ import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals, type AbortSignalScope } from "../contracts/abort.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
 import type { FuseAncestorBinding, FuseFollowConfirmation, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
-import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
+import { listenForAbort, readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
 import { BytePath } from "../contracts/object.js";
 import { budgetKey, traversalScopeKey, type TraversalOptions } from "../platform/transport-budget.js";
 const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
@@ -510,6 +510,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
   const generator = (async function* (): AsyncGenerator<Uint8Array> {
     let resolved: ResolvedFusePath | undefined;
     let fh: FuseFileHandle | undefined;
+    let pendingRead: Promise<Uint8Array> | undefined;
     let failed = false;
     try {
       if (stopping) {
@@ -558,7 +559,18 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
         const maximum = Math.min(needsStreamBound ? 1 : chunkSize, Number(BigInt(end) - position), maxBytes === Infinity ? Infinity : maxBytes - total + 1);
         const read = fs.read;
         signal?.throwIfAborted();
-        const chunk = await read.call(fs, resolved.ino, fh, position, maximum, controls);
+        const reading = pendingRead = read.call(fs, resolved.ino, fh, position, maximum, controls);
+        const readSignal = signal;
+        let dispose: (() => void) | undefined;
+        let chunk: Uint8Array;
+        try {
+          chunk = await (readSignal === undefined ? reading : new Promise<Uint8Array>((resolve, reject) => {
+            dispose = listenForAbort(readSignal, () => reject(readSignal.reason));
+            reading.then(resolve, reject);
+            if (readSignal.aborted) reject(readSignal.reason);
+          }));
+        } finally { dispose?.(); }
+        pendingRead = undefined;
         signal?.throwIfAborted();
         if (arrayType.call(chunk) !== "Uint8Array") fail("EIO", "read");
         const length = byteLength.call(chunk) as number;
@@ -574,18 +586,23 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
     } catch (error) {
       if (stopping?.signal.aborted && signal?.reason === stopping.signal.reason && error === signal?.reason) return;
       failed = true;
+      signal?.throwIfAborted();
       throw error;
     } finally {
       try {
         if (resolved) {
           const entry = resolved;
           cleanup = (async () => {
+            // Cancellation settles the caller before the provider. Keep both
+            // the descriptor and lookup alive until its admitted read settles.
+            if (pendingRead) await pendingRead.catch(() => {});
             let releaseFailed = false;
             try { if (fh !== undefined) await fs.release(entry.ino, fh); }
             catch (error) { releaseFailed = true; throw error; }
             finally { await finishCleanup(entry.forget, releaseFailed); }
           })();
-          await finishCleanup(() => cleanup!, failed);
+          if (signal?.aborted) void cleanup.catch(() => {});
+          else await finishCleanup(() => cleanup!, failed);
         }
       } finally { finished = true; signals?.dispose(); }
     }

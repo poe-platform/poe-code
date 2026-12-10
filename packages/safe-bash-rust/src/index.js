@@ -874,7 +874,11 @@ export class RustWasmBash extends WasmShell {
       }
       if (!this.#hostRoot) this.#refreshNativeFs();
     } catch (error) {
-      void this.dispose().catch(failure => { try { options.onInternalError?.(failure); } catch {} });
+      const report = failure => { try { options.onInternalError?.(failure); } catch {} };
+      // Construction has only touched the private native session. Retire it
+      // before a caller catching a rejected seed can see that session again.
+      try { Promise.resolve(super.dispose()).catch(report); } catch (failure) { report(failure); }
+      void this.dispose().catch(report);
       throw error;
     }
   }

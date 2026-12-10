@@ -333,7 +333,8 @@ function __setup(config, platformSource) {
   path.posix = path;
   ${builtinsSource}
   const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
-    crypto, os, util, url, assert, 'assert/strict': strictAssert };
+    crypto, os, util, url, assert, 'assert/strict': strictAssert,
+    timers: { setTimeout, clearTimeout, setImmediate, clearImmediate } };
   const platform = {exports:{}};
   new Function('require', 'module', platformSource)(name => {
     if (!Object.hasOwn(builtins, name)) throw new Error('Unsupported platform import: ' + name);

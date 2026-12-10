@@ -23,7 +23,7 @@
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.1",
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.1",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",
     "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "@noble/hashes": "2.4.0"

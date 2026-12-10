@@ -27,7 +27,7 @@
     "directory": "packages/task-list"
   },
   "dependencies": {
-    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.1",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "yaml": "*",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"

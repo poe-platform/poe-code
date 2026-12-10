@@ -3563,7 +3563,7 @@ fn guarded_getattr_preserves_lower_handle_after_copy_up_and_checks_merged_direct
     let upper = Arc::new(MemoryVfs::new().fuse());
     seed(lower.as_ref(), b"/file", b"lower");
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
-    let mut input = block_on(open_fuse_file(&fs, b"/file", &Default::default(), &Default::default())).unwrap();
+    let mut input = block_on(open_fuse_file(&fs, b"/file", &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
     let ino = input.path.entry.ino;
     let guard = FuseGetattrOptions {
         expected: fs.getattr(ino, Some(input.fh), &Default::default()).unwrap().revision,

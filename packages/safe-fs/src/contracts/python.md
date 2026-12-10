@@ -1,7 +1,7 @@
 # Python filesystem translation
 
 `PythonFileSystem` is the asynchronous, portable filesystem half of interpreter
-worker RPC. The constructor receives the authoritative application FileSystem;
+worker RPC. The constructor receives the authoritative application `FuseFileSystem`;
 `dispatch` accepts only the enumerated operation tuples. It must execute on an
 event loop that the synchronous interpreter cannot block. The runtime owns that
 transport and its interpreter/pipe shutdown. The service never mirrors a tree,
@@ -9,19 +9,19 @@ reopens a descriptor by pathname, or buffers a file for delayed writeback.
 
 Paths are joined to the absolute constructor cwd without collapsing supplied
 symlink-sensitive components. Canonical backends remain responsible for path,
-symlink, permission, mount and quota semantics. Filesystem acquisition may be
-wrapped using `open`, for shell-owned output accounting; the original filesystem
-still supplies path-specific capability admission. The service does not advertise
+symlink, permission, mount and quota semantics. The optional `write` callback
+wraps descriptor writes for shell-owned output accounting. Acquisition and
+capability admission use the shared FUSE runtime. The service does not advertise
 the backing filesystem's capabilities as its own supported RPC surface.
 
 Transfers, simultaneous descriptors and directory listing entries are unlimited
 unless configured. `maxTransferBytes`, `maxOpenFiles`, and `maxDirectoryEntries`
 accept `Infinity` to disable their admission bounds. Concrete read lengths and
-transport chunk sizes remain finite. Directory listing limits
-are forwarded to the backend; cancellation is checked when the listing returns,
-then an oversized reply is rejected with `EFBIG` before reaching the interpreter.
-This does not bound allocations
-already made by a backend that ignores the requested limit. Transfers return the
+transport chunk sizes remain finite. Directory enumeration uses retained FUSE
+directory handles and bounded pages. `directoryNext` yields one name at a time;
+`readdir` collects a listing under the same entry limit. Cancellation and entry
+limits are checked before returning results to the interpreter. This does not
+bound allocations already made by a backend that ignores its page budget. Transfers return the
 actual partial count; no write retry is hidden. The transport additionally must
 bound admitted concurrent messages and its serialized reply capacity. Errors,
 including exact cancellation reasons, are propagated by the asynchronous service;
@@ -41,7 +41,7 @@ descriptor's admitted work before releasing it.
 
 `translatePythonOpenFlags` translates the pinned Emscripten flag ABI. Exclusive
 creation delegates directly to canonical acquisition; O_NOFOLLOW is supported
-only with O_CREAT|O_EXCL. Other unsupported flags refuse before effects. General
+with O_CREAT|O_EXCL or anonymous O_TMPFILE acquisition. Other unsupported flags refuse before effects. General
 no-follow acquisition, retained fchmod/futimes, and unqualified provider guarantees
 are not synthesized. Guest unlink requires canonical unlink, never weaker rm.
 
@@ -54,20 +54,15 @@ mask. File acquisition uses exclusive creation to distinguish new entries from
 existing ones; recursive exact-mode mkdir is unsupported. Remote permission
 metadata remains subject to each backend's advertised permission support.
 
-`PythonStatTranslator` maps complete canonical scope/device identities into a
-bounded, invocation-local guest device namespace while retaining inode numbers.
-The default limit is 1,024 scope/device pairs, configurable by constructor.
-Aliases retain the same pair, disjoint scopes get distinct devices, and opaque
-scope authority is never serialized. Incomplete canonical identities omit device
-and inode fields; a runtime ABI must treat any required numeric placeholders as
-unknown, never as a complete canonical identity. Other metadata is preserved.
+`PythonStatTranslator` assigns invocation-local guest device and inode numbers.
+When a provider supplies `identityDomain` and backing inode metadata, aliases
+share the same guest identity. Otherwise, retained FUSE tokens identify entries.
+The constructor can bound the number of translated inodes; the default is unlimited.
+Opaque FUSE tokens never cross RPC. Exact sizes, allocation counts, timestamps
+and device numbers are checked against the guest ABI's numeric limits.
 Runtime bootstrap/std-library storage and namespace collision admission belong
 to the runtime mount integration, separately from this application filesystem.
 
-Exclusive opens skip capability queries that follow the final entry: those queries
-would turn a self-loop into ELOOP before canonical exclusive acquisition can return
-EEXIST. Explicit global descriptor refusal remains authoritative. A composite
-reporting open:false and readOnly:false therefore refuses exclusive acquisition
-with ENOTSUP; it does not expose a backing read-only error for an operation never
-admitted. An exposed readOnly:true mutation restriction takes precedence over
-open:false and returns EROFS. Nonexclusive queries retain selected-path policy.
+Exclusive opens do not follow the final entry: a self-loop returns EEXIST from
+atomic creation. Unsupported descriptor operations and read-only mutations
+are refused by the owning FUSE provider before effects.

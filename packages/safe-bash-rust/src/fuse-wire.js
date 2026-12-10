@@ -355,6 +355,11 @@ const operations = {
   opendir: [[inode], directory],
   readdir: [[inode, directory, u64, u32], record([["entries", array(dirent)], ["eof", bool]])],
   releasedir: [[inode, directory], empty],
+  confirmFollow: [[record([
+    ["root", inode], ["link", record([["parent", inode], ["name", bytes], ["ino", inode]])],
+    ["operand", bytes], ["canonical", bytes], ["confined", bool], ["followFinal", bool],
+    ["allowMissing", bool], ["absolutePrefix", optional(bytes)],
+  ])], empty],
   readlink: [[inode], raw], seekEnd: [[inode, file], u64],
   probeRead: [[inode, file], choice(["ready", "blocked", "unknown"])],
   fileInfo: [[inode, file], record([["publication", choice([undefined, "conditional", "staged"])], ["seekable", bool], ["appendPosition", bool, false], ["wholeFile", bool, false]])],

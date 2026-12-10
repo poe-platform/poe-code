@@ -28,6 +28,7 @@ export async function createOfflineCache() {
 
 export function delayedFileSystem(storage, delayMs = 1) {
   const handles = new Set();
+  const directoryHandles = new Set();
   let count = 0;
   const wait = async () => { count++; if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs)); };
   const fs = new Proxy(storage, {
@@ -36,16 +37,15 @@ export function delayedFileSystem(storage, delayMs = 1) {
       if (typeof value !== 'function') return value;
       return async (...args) => {
         await wait();
-        try {
-          const result = await value.apply(target, args);
-          if (member === 'open') handles.add(result);
-          else if (member === 'create' || member === 'createAnonymous') handles.add(result.fh);
-          return result;
-        } finally {
-          if (member === 'release') handles.delete(args[1]);
-        }
+        const result = await value.apply(target, args);
+        if (member === 'open') handles.add(result);
+        else if (member === 'create' || member === 'createAnonymous') handles.add(result.fh);
+        else if (member === 'release') handles.delete(args[1]);
+        else if (member === 'opendir') directoryHandles.add(result);
+        else if (member === 'releasedir') directoryHandles.delete(args[1]);
+        return result;
       };
     },
   });
-  return { fs, handles, operations: () => count };
+  return { fs, handles, directoryHandles, operations: () => count };
 }

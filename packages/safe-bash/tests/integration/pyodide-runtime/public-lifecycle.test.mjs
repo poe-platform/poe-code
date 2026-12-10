@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem, createReadOnlyFuseFileSystem, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem, createReadOnlyFuseFileSystem, iterateFuseDirectory, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Shell, agentCommands, pythonCommands } from "@poe-platform/safe-bash";
@@ -32,6 +32,7 @@ sys.exit(${status})
     assert.equal(result.stderr, '');
     assert.deepEqual(await readFuseFile(tracked.fs, '/shutdown'), Uint8Array.from({ length: 256 }, (_, index) => index));
     assert.equal(tracked.handles.size, 0);
+    assert.equal(tracked.directoryHandles.size, 0);
   }
 });
 
@@ -75,6 +76,7 @@ atexit.register(shutdown)
     await rejected;
     assert.ok(performance.now() - started < 2000, 'termination interrupts finalization');
     assert.equal(tracked.handles.size, 0);
+    assert.equal(tracked.directoryHandles.size, 0);
     assert.deepEqual(await readFuseFile(tracked.fs, '/held'), encode('before abort'));
     assert.deepEqual(writes, [encode('shutdown')]);
     const recovered = await shell.exec(`python3 -c 'print("recovered")'`);
@@ -82,6 +84,7 @@ atexit.register(shutdown)
     assert.equal(recovered.stdout, 'recovered\n');
     assert.deepEqual(writes, [encode('shutdown')], 'no late output after retirement');
     assert.equal(tracked.handles.size, 0);
+    assert.equal(tracked.directoryHandles.size, 0);
   });
 }
 
@@ -117,6 +120,7 @@ assert path.read_bytes() == b'replacement'
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await readFuseFile(storage, '/tmp/shared café'), encode('replacement'));
     assert.equal(tracked.handles.size, 0);
+    assert.equal(tracked.directoryHandles.size, 0);
   });
 });
 
@@ -148,6 +152,7 @@ with open('/held', 'r+b', buffering=0) as stream:
     assert.deepEqual(await readFuseFile(storage, '/held'), encode('replacement'));
     assert.deepEqual(await readFuseFile(storage, '/renamed'), encode('ori'));
     assert.equal(tracked.handles.size, 0);
+    assert.equal(tracked.directoryHandles.size, 0);
   });
 });
 
@@ -212,6 +217,7 @@ print('effects passed')
     assert.equal(second.exitCode, 0, second.stderr); assert.equal(second.stdout, 'reopened');
     assert.deepEqual(await readFuseFile(writable, '/output'), encode('reopened'));
     assert.equal(tracked.handles.size, 0); assert.ok(tracked.operations() > 30);
+    assert.equal(tracked.directoryHandles.size, 0);
   });
 });
 
@@ -242,6 +248,7 @@ print('refusals preserved')
     assert.deepEqual((await readFuseDirectory(storage, '/')).map(entry => new TextDecoder().decode(entry.name)), ['kept']);
     assert.deepEqual(await readFuseFile(root, '/recovered'), encode('successful'));
     assert.equal(tracked.handles.size, 0);
+    assert.equal(tracked.directoryHandles.size, 0);
   });
 });
 
@@ -304,8 +311,10 @@ test('built public Python cancellation and output exhaustion retire descriptors 
   const rejected = assert.rejects(running, error => error === reason);
   await ready; assert.equal(tracked.handles.size, 1); controller.abort(reason); await rejected;
   assert.equal(tracked.handles.size, 0); assert.deepEqual(await readFuseFile(tracked.fs, '/held'), encode('persisted'));
+  assert.equal(tracked.directoryHandles.size, 0);
   await assert.rejects(shell.exec(`python -c 'held=open("/exhausted","wb"); print("x" * 10000)'`, { limits: { maxOutputBytes: 16 } }), error => error.limit === 'maxOutputBytes');
   assert.equal(tracked.handles.size, 0);
+  assert.equal(tracked.directoryHandles.size, 0);
   const recovered = await shell.exec(`python3 -c 'print("recovered")'`);
   assert.equal(recovered.exitCode, 0, recovered.stderr); assert.equal(recovered.stdout, 'recovered\n');
 });
@@ -368,4 +377,51 @@ test('built public package installation cancellation preserves cached environmen
   assert.deepEqual(cache.entries, before, 'aborted setup must not publish an altered environment');
   const success = await shell.exec(`python3 -c 'import docx, pypdf; print("retried installation")'`);
   assert.equal(success.exitCode, 0, success.stderr); assert.equal(success.stdout, 'retried installation\n');
+});
+
+test('runtime fixture observes a directory cursor until partial enumeration retires it', async () => {
+  const storage = createMemoryFuseFileSystem();
+  await writeFuseFile(storage, '/first', new Uint8Array([1]));
+  await writeFuseFile(storage, '/second', new Uint8Array([2]));
+  const tracked = delayedFileSystem(storage, 0);
+  const entries = iterateFuseDirectory(tracked.fs, '/');
+  try {
+    assert.equal((await entries.next()).done, false);
+    assert.equal(tracked.directoryHandles.size, 1);
+    assert.equal(tracked.handles.size, 0);
+  } finally {
+    await entries.return();
+  }
+  assert.equal(tracked.directoryHandles.size, 0);
+});
+
+for (const directoryFirst of [false, true]) test(`runtime fixture retains failed releases until retry; directory first: ${directoryFirst}`, async () => {
+  const failure = new Error('release failed');
+  let fail = true;
+  const tracked = delayedFileSystem({
+    async open() { return 1n; },
+    async opendir() { return 1n; },
+    async release() { if (fail) throw failure; },
+    async releasedir() { if (fail) throw failure; },
+  }, 0);
+  const file = await tracked.fs.open(1n);
+  const directory = await tracked.fs.opendir(1n);
+  await assert.rejects(tracked.fs.release(1n, file), error => error === failure);
+  await assert.rejects(tracked.fs.releasedir(1n, directory), error => error === failure);
+  assert.equal(tracked.handles.size, 1);
+  assert.equal(tracked.directoryHandles.size, 1);
+  fail = false;
+  if (directoryFirst) {
+    await tracked.fs.releasedir(1n, directory);
+    assert.equal(tracked.handles.size, 1);
+    assert.equal(tracked.directoryHandles.size, 0);
+    await tracked.fs.release(1n, file);
+    assert.equal(tracked.handles.size, 0);
+    return;
+  }
+  await tracked.fs.release(1n, file);
+  assert.equal(tracked.handles.size, 0);
+  assert.equal(tracked.directoryHandles.size, 1);
+  await tracked.fs.releasedir(1n, directory);
+  assert.equal(tracked.directoryHandles.size, 0);
 });

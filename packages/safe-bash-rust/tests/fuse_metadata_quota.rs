@@ -47,12 +47,14 @@ fn names_and_retained_inodes_have_separate_metadata_lifetimes() {
     for kind in ["file", "directory", "symlink"] {
         let storage = limited(3);
         match kind {
-            "file" => run_fuse_future(write_fuse_file(
-                &storage.fuse(),
-                b"/a",
-                b"",
-                &Default::default(),
-            )),
+            "file" => storage.replace_entries(&[safe_bash_rust::VfsFileEntry {
+                path: "/a".into(),
+                kind: safe_bash_rust::VfsEntryKind::File,
+                data: b"".as_slice().into(),
+                link_group: None,
+                symlink_target: None,
+                mode: 0o100644,
+            }]),
             "directory" => run_fuse_future(mkdir_fuse_path(
                 &storage.fuse(),
                 b"/a",
@@ -116,13 +118,16 @@ fn names_and_retained_inodes_have_separate_metadata_lifetimes() {
 #[test]
 fn hardlinks_charge_only_a_name_and_rename_does_not_allocate_an_inode() {
     let storage = limited(4);
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"hello",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"hello".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
     run_fuse_future(link_fuse_path(
         &storage.fuse(),
         b"/a",
@@ -151,7 +156,15 @@ fn hardlinks_charge_only_a_name_and_rename_does_not_allocate_an_inode() {
     ))
     .unwrap();
     assert_eq!(
-        run_fuse_future(read_fuse_file(&storage.fuse(), b"/c", &Default::default())).unwrap(),
+        storage
+            .export_entries()
+            .map(|entries| entries
+                .into_iter()
+                .find(|entry| entry.path == "/c")
+                .unwrap()
+                .data
+                .to_vec())
+            .unwrap(),
         b"hello"
     );
     run_fuse_future(remove_fuse_path(
@@ -176,13 +189,16 @@ fn hardlinks_charge_only_a_name_and_rename_does_not_allocate_an_inode() {
 #[test]
 fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects() {
     let storage = limited(4);
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"keep",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"keep".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
     let fs = storage.fuse();
     let other = storage.fuse();
     let a = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
@@ -210,7 +226,15 @@ fn handle_quota_is_shared_across_sessions_and_refuses_truncation_before_effects(
     ));
     assert!(result.err().unwrap().starts_with("ENOSPC:"));
     assert_eq!(
-        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        storage
+            .export_entries()
+            .map(|entries| entries
+                .into_iter()
+                .find(|entry| entry.path == "/a")
+                .unwrap()
+                .data
+                .to_vec())
+            .unwrap(),
         b"keep"
     );
     fs.release(a.ino, handle, &Default::default()).unwrap();
@@ -245,13 +269,16 @@ fn failed_creation_refunds_its_handle_reservation() {
         .unwrap();
     let dir = fs.opendir(fs.root(), &Default::default()).unwrap();
     fs.releasedir(fs.root(), dir).unwrap();
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"ok",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"ok".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
 }
 
 #[path = "support/fuse_async.rs"]
@@ -282,13 +309,16 @@ impl FuseByteSource for Source {
 #[test]
 fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams() {
     let storage = limited(4);
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"old",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"old".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
     let fs = storage.fuse();
     let entry = fs.lookup(fs.root(), b"a", &Default::default()).unwrap();
     let options = FusePublicationOptions {
@@ -306,7 +336,15 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
     ));
     assert!(result.err().unwrap().starts_with("ENOSPC:"));
     assert_eq!(
-        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        storage
+            .export_entries()
+            .map(|entries| entries
+                .into_iter()
+                .find(|entry| entry.path == "/a")
+                .unwrap()
+                .data
+                .to_vec())
+            .unwrap(),
         b"old"
     );
     let options = FusePublicationOptions {
@@ -325,7 +363,15 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
     .unwrap();
     assert_eq!(published.entry.ino, entry.ino);
     assert_eq!(
-        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        storage
+            .export_entries()
+            .map(|entries| entries
+                .into_iter()
+                .find(|entry| entry.path == "/a")
+                .unwrap()
+                .data
+                .to_vec())
+            .unwrap(),
         b"new"
     );
     let options = FusePublicationOptions {
@@ -353,13 +399,16 @@ fn publication_admits_metadata_before_replacement_and_refunds_abandoned_streams(
 #[test]
 fn snapshot_replacement_admits_the_metadata_peak_without_discarding_current_entries() {
     let storage = limited(5);
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"old",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"old".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
     let mut entries = storage.export_entries().unwrap();
     entries
         .iter_mut()
@@ -375,14 +424,30 @@ fn snapshot_replacement_admits_the_metadata_peak_without_discarding_current_entr
             .starts_with("ENOSPC:")
     );
     assert_eq!(
-        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        storage
+            .export_entries()
+            .map(|entries| entries
+                .into_iter()
+                .find(|entry| entry.path == "/a")
+                .unwrap()
+                .data
+                .to_vec())
+            .unwrap(),
         b"old"
     );
     drop(held);
     storage.replace_entries(&entries).unwrap();
     storage.replace_entries(&entries).unwrap();
     assert_eq!(
-        run_fuse_future(read_fuse_file(&storage.fuse(), b"/a", &Default::default())).unwrap(),
+        storage
+            .export_entries()
+            .map(|entries| entries
+                .into_iter()
+                .find(|entry| entry.path == "/a")
+                .unwrap()
+                .data
+                .to_vec())
+            .unwrap(),
         b"new"
     );
 }
@@ -402,13 +467,16 @@ fn session_destruction_refunds_active_handles_in_the_shared_ledger() {
 #[test]
 fn stream_permissions_precede_quota() {
     let storage = limited(3);
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"secret",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"secret".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
     run_fuse_future(setattr_fuse_path(
         &storage.fuse(),
         b"/a",
@@ -468,11 +536,14 @@ fn device_streams_consume_units_and_refund_at_eof_or_drop() {
     .unwrap();
     drop(zero);
     drop(random);
-    run_fuse_future(write_fuse_file(
-        &storage.fuse(),
-        b"/a",
-        b"ok",
-        &Default::default(),
-    ))
-    .unwrap();
+    storage
+        .replace_entries(&[safe_bash_rust::VfsFileEntry {
+            path: "/a".into(),
+            kind: safe_bash_rust::VfsEntryKind::File,
+            data: b"ok".as_slice().into(),
+            link_group: None,
+            symlink_target: None,
+            mode: 0o100644,
+        }])
+        .unwrap();
 }

@@ -7771,7 +7771,7 @@ fn run_grep_engine(
                     } else {
                         "readStream"
                     };
-                    if cfg.max_count == Some(0) && !label.is_empty() {
+                    if cfg.max_count == Some(0) {
                         Vec::new()
                     } else {
                         let read = read_search_file(fs, budget, path, op);

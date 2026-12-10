@@ -14710,15 +14710,17 @@ test("rg publishes line and context batches and closes stdin when output stops",
 });
 
 
-test("grep accounts for named input setup even when max-count is zero", async () => {
+test("grep skips named input setup when max-count is zero", async () => {
   const sh = new RustWasmBash();
   try {
-    const cmd = "grep -m0 x /missing /missing";
-    await assert.rejects(sh.exec(cmd, {limits:{maxFileSystemOperations:1}}), {limit:"maxFileSystemOperations"});
-    // With a finite input quota the named source is only opened on its first pull.
-    const limits = {maxFileSystemOperations:1, maxInputBytes:16};
-    assert.equal((await sh.exec(cmd, {limits})).exitCode, 1);
-    assert.equal((await sh.exec("grep -m0 x ''", {limits})).exitCode, 1);
+    for (const maxInputBytes of [undefined, 16]) {
+      const limits = {maxFileSystemOperations:0, maxInputBytes};
+      for (const cmd of ["grep -m0 x /missing /missing", "grep -m0 x ''"]) {
+        const result = await sh.exec(cmd, {limits});
+        assert.deepEqual([result.exitCode,result.stdout,result.stderr], [1,"",""]);
+      }
+    }
+    const limits = {maxFileSystemOperations:0, maxInputBytes:16};
     await assert.rejects(sh.exec("grep -n x /missing", {limits}), {limit:"maxFileSystemOperations"});
   } finally { await sh.dispose(); }
 });

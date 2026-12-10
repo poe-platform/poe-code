@@ -18051,7 +18051,7 @@ mod media_unit_tests {
     #[test]
     fn ffmpeg_concat_list_resolves_relative_paths_and_cuts_each_clip() {
         let fs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/lists", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/lists", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.mp4", include_bytes!("../../tests/fixtures/av.mp4"), &Default::default()))
             .unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/lists/cut", b"file '../clip.mp4'\ninpoint 0.1\noutpoint 0.5\nfile '../clip.mp4'\nduration 0.2\n", &Default::default()))
@@ -21580,7 +21580,7 @@ mod media_unit_tests {
             "shell: line 1: ENOENT: no such file or directory, stat '/missing'\n"
         );
         assert!(!fuse_io::stat_fuse_path(&fs, b"/missing", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/dir.png", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/dir.png", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         assert_eq!(write("dir.png").exit_code, 1);
         fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"/new.png", b"/link.png", &Default::default())).unwrap();
         assert_eq!(write("link.png").exit_code, 0);
@@ -21599,7 +21599,7 @@ mod media_unit_tests {
         assert!(!fuse_io::stat_fuse_path(&fs, b"/dir.png/nested.png", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());
     }
 
-    fn gradient_png_pair() -> MemoryVfs {
+    fn gradient_png_pair() -> crate::vfs::memory::MemoryFuse {
         let fs = MemoryVfs::new().fuse();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/a.png", &hex_dec("89504e470d0a1a0a0000000d494844520000000d000000090806000000e97aa66a000000097048597300000b1300000b1301009a9c180000000249444154789c62a4912b0000003b4944415463945170facf40226034b3f2235d53404814e99ab2f25249d7d4da5148baa6f98b6a49d7b4734f27e99a2e5f9b42baa6b71f1690ac0900dff8166cd748a1f90000000049454e44ae426082"), &Default::default())).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/b.png", &hex_dec("89504e470d0a1a0a0000000d4948445200000007000000050806000000899af6d8000000097048597300000b1300000b1301009a9c180000000249444154789c62a4912b0000006149444154639c51a6f4ff2d37cbe34f9c4c2f7f33337d67fdfb8f93effb3f71e1af7f64197b6b54debde263b9fb9687e5e13736a68f5cbffef10b7ff9232ff6e98f326357bdea8b177cacb75ef0b3dc06d1129f7eab497cfca30aa2f1ebc4672700f4c246b0d78da95f0000000049454e44ae426082"), &Default::default())).unwrap();
@@ -24365,7 +24365,7 @@ mod media_unit_tests {
     #[test]
     fn qr_structured_append_stops_at_failed_output() {
         let fs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/block-02.png", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/block-02.png", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let data = "0123456789".repeat(10);
         let args = media_args(&["-S", "-v", "1", "-l", "H", "-o", "block.png", &data]);
         let result = cmd_media_doc("qrencode", &args, "", "/", &fs, &crate::ExecutionBudget::default());
@@ -24429,7 +24429,7 @@ mod media_unit_tests {
     #[test]
     fn unit_media_qrencode_svgo_and_rsvg_convert() {
         let vfs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/media", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/media", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
 
         let qr_ascii = cmd_media_doc(
             "qrencode",
@@ -25299,7 +25299,7 @@ mod media_unit_tests {
             &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(list.stdout, "2 embedded files\n1: note.bin\n2: more.bin\n");
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/saved", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/saved", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let save = cmd_media_doc(
             "pdfdetach",
             &media_args(&["-saveall", "-o", "/saved", "book.pdf"]),
@@ -28877,7 +28877,7 @@ mod media_unit_tests {
     #[test]
     fn unit_media_wkhtmltopdf_pdfinfo_pdftotext_and_identify() {
         let vfs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/docs", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/docs", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/docs/page.html", b"<html><head><title>SpecDoc</title></head><body><h1>Hello PDF World</h1></body></html>", &Default::default()))
         .unwrap();
 
@@ -28936,7 +28936,7 @@ mod media_unit_tests {
     #[test]
     fn unit_media_exiftool_sips_and_diffpdf() {
         let vfs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/img", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/img", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let mk = cmd_media_doc(
             "magick",
             &media_args(&["-size", "32x24", "xc:blue", "/img/a.png"]),
@@ -29039,7 +29039,7 @@ mod media_unit_tests {
     #[test]
     fn unit_media_ffmpeg_ffprobe_soffice_svgo_sox_qrencode_diagnostics() {
         let vfs = MemoryVfs::new().fuse();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work/dir", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work/dir", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
 
         let ff_empty = cmd_media_doc("ffmpeg", &[], "", "/work", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(ff_empty.exit_code, 1);
@@ -29177,7 +29177,7 @@ mod media_unit_tests {
     #[test]
     fn unit_pdftk_pdftoppm_pdftocairo_pdftotext_pdftohtml_magick_and_exiftool_diagnostics() {
         let vfs = MemoryVfs::new().fuse();
-        let _ = fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ());
+        let _ = fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&vfs, b"/work", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ());
         let _ = fuse_io::run_fuse_future(fuse_io::write_fuse_file(&vfs, b"/work/bad.pdf", b"not a pdf", &Default::default()));
 
         let pdftk_help = cmd_media_doc("pdftk", &media_args(&["--help"]), "", "/work", &vfs, &crate::ExecutionBudget::default());
@@ -32630,7 +32630,7 @@ mod media_unit_tests {
             assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{name}")), &Default::default())).unwrap(), hex_dec(hex));
         }
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/invalid.mp4", b"invalid", &Default::default())).unwrap();
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/directory", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/directory", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         for input in ["missing.mp4", "invalid.mp4", "directory"] {
             let result = cmd_media_doc(
                 "ffprobe",
@@ -38041,7 +38041,7 @@ mod media_unit_tests {
     fn rsvg_convert_reports_write_failures_and_preserves_the_destination() {
         let fs = MemoryVfs::new().fuse();
         let svg = r#"<svg width="2" height="1"><rect width="2" height="1" fill="red"/></svg>"#;
-        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/directory", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/directory", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let result = cmd_media_doc(
             "rsvg-convert",
             &media_args(&["-o", "/directory"]),
@@ -38252,7 +38252,7 @@ mod media_unit_tests {
                         panic!("code")
                     };
                     let fs = MemoryVfs::new().fuse();
-                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
                     let input = format!("/{name}{extension}");
                     fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&input), &bytes, &Default::default())).unwrap();
                     fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"existing output", &Default::default())).unwrap();
@@ -38367,7 +38367,7 @@ mod media_unit_tests {
                     panic!("code")
                 };
                 let fs = MemoryVfs::new().fuse();
-                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/date.xlsx", &bytes, &Default::default())).unwrap();
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"existing output", &Default::default())).unwrap();
                 let result = cmd_media_doc("soffice", &args, "", "/", &fs, &crate::ExecutionBudget::default());
@@ -38513,7 +38513,7 @@ mod media_unit_tests {
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &hex_dec(text("bytes")), &Default::default()))
                     .unwrap();
                 if !text("stderr").is_empty() && fields.iter().any(|(k, _)| k == "dest") {
-                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, &path_bytes(&crate::vfs::dirname_posix_path(text("dest"))), &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ())
+                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, &path_bytes(&crate::vfs::dirname_posix_path(text("dest"))), &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ())
                         .unwrap();
                     fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"existing output", &Default::default())).unwrap();
                 }
@@ -38608,7 +38608,7 @@ mod media_unit_tests {
                 let fs = MemoryVfs::new().fuse();
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &hex_dec(input), &Default::default()))
                     .unwrap();
-                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/output", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/output", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"destination sentinel", &Default::default()))
                     .unwrap();
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output/unrelated", b"keep", &Default::default())).unwrap();
@@ -38733,7 +38733,7 @@ mod media_unit_tests {
                 for existing in [false, true] {
                     let fs = MemoryVfs::new().fuse();
                     fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&name), &source, &Default::default())).unwrap();
-                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                    fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
                     if existing {
                         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&dest), b"destination sentinel", &Default::default())).unwrap();
                     }
@@ -38808,7 +38808,7 @@ mod media_unit_tests {
                     panic!("outputs")
                 };
                 let fs = MemoryVfs::new().fuse();
-                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
                 let mut args = media_args(&["--convert-to", target, "--outdir", "/out"]);
                 for name in names {
                     let JVal::Str(name) = name else {
@@ -38882,7 +38882,7 @@ mod media_unit_tests {
                     if blocked_parent {
                         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out", b"saved", &Default::default())).unwrap();
                     } else {
-                        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, &path_bytes(&destination), &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+                        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, &path_bytes(&destination), &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
                     }
                     let result = cmd_media_doc(
                         "soffice",
@@ -38932,7 +38932,7 @@ mod media_unit_tests {
     fn soffice_preserves_output_links_permissions_and_sequential_inputs() {
         for link in ["file", "symlink", "hardlink"] {
             let fs = MemoryVfs::new().fuse();
-            fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).map(|_| ()).unwrap();
+            fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/out", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/source.html", b"<p>source</p>", &Default::default())).unwrap();
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/out/source.txt", b"saved", &Default::default())).unwrap();
             fuse_io::run_fuse_future(fuse_io::setattr_fuse_path(&fs, b"/out/source.txt", &crate::vfs::fuse::FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();

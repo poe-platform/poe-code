@@ -272,7 +272,7 @@ mod tests {
         7, 80, 148, 154, 23, 170, 255, 1, 128, 32, 252, 111, 155, 136, 232, 127, 8,
     ];
 
-    fn convert(fs: &MemoryVfs) -> crate::commands::BuiltinOutcome {
+    fn convert(fs: &dyn crate::vfs::fuse::FuseFileSystem) -> crate::commands::BuiltinOutcome {
         crate::commands::archive::try_run_archive_command(
             "convert",
             &["/source.webp".into(), "/result.png".into()],

@@ -6169,6 +6169,11 @@ impl<'a> EvalState<'a> {
                         exit_code: 0,
                     });
                 }
+                let parent_pid = if self.subshell_environment {
+                    self.env.get("$").cloned().unwrap_or_else(|| "1".into())
+                } else {
+                    self.env.get("PPID").cloned().unwrap_or_else(|| "0".into())
+                };
                 if clear_env {
                     let keys: Vec<String> = self
                         .env
@@ -6187,7 +6192,17 @@ impl<'a> EvalState<'a> {
                     self.env.insert("0".to_string(), a0.clone());
                     self.env.insert("\0argv0".to_string(), a0);
                 }
-                let out = self.dispatch_words(&args[exec_idx..], stdin, DispatchMode::External)?;
+                self.env.insert("\0exec_parent_pid".into(), parent_pid);
+                let shell_level = self.env.get("SHLVL").cloned();
+                if let Some(level) = shell_level.as_deref().and_then(|level| level.trim().parse::<i64>().ok()) {
+                    self.env.insert("SHLVL".into(), level.saturating_sub(1).to_string());
+                }
+                let out = self.dispatch_words(&args[exec_idx..], stdin, DispatchMode::External);
+                self.env.remove("\0exec_parent_pid");
+                if let Some(level) = shell_level {
+                    self.env.insert("SHLVL".into(), level);
+                }
+                let out = out?;
                 self.exit_requested = Some(out.exit_code);
                 return Ok(out);
             }
@@ -6917,6 +6932,11 @@ impl<'a> EvalState<'a> {
                             .functions
                             .retain(|name, _| sub_eval.exported_functions.contains(name));
                     }
+                    // env and stdbuf replace their process. Other commands
+                    // launch children, which are parented by that process.
+                    if !matches!(effective_cmd, "env" | "stdbuf") {
+                        sub_eval.env.remove("\0exec_parent_pid");
+                    }
                     sub_eval.dispatch_words(sub_words, sub_stdin, DispatchMode::External)
                 };
                 sub_eval.budget.leave_substitution();
@@ -7589,7 +7609,12 @@ impl<'a> EvalState<'a> {
         sub_env.insert("BASH_ARGV0".into(), arg0.to_string());
         sub_env.insert("\0bash_argv0_initialized".into(), "1".into());
         sub_env.insert("0".to_string(), arg0.to_string());
-        sub_env.insert("\0parent_pid".into(), self.env.get("BASHPID").or_else(|| self.env.get("$")).cloned().unwrap_or_else(|| "1".into()));
+        if let Some(parent) = self.env.get("\0exec_parent_pid") {
+            sub_env.insert("\0parent_pid".into(), parent.clone());
+        } else {
+            sub_env.insert("\0parent_pid".into(), self.env.get("BASHPID").or_else(|| self.env.get("$")).cloned().unwrap_or_else(|| "1".into()));
+        }
+        initialize_shell_variables(&mut sub_env);
         sub_env
     }
 
@@ -14407,6 +14432,7 @@ impl<'a> EvalState<'a> {
             "\0set_errexit".to_string(),
             if sub.errexit { "1" } else { "0" }.to_string(),
         );
+        sub.sync_option_variables();
         let mut saved_stdout = None;
         sub.redirect_child_stdout(FdTarget::Stdout, &mut saved_stdout);
         let res = sub.eval_script_units(cmd_str, &mut sub_in);
@@ -20959,6 +20985,27 @@ printf 'rc=%d:%d:%d:%d|o=%s|i=%s|m=%s|a=%s\n' \
         assert_eq!(
             r2.stdout,
             "rc=1:1:1:1|o=shell: line 1: 0: Bad file descriptor|i=shell: line 3: 1: Bad file descriptor|m=shell: line 6: 1-: ambiguous redirect|a=shell: line 8: ((: 1 / 0 : division by 0 (error token is \"0 \")\n"
+        );
+    }
+
+    #[test]
+    fn command_substitution_shellopts_tracks_errexit_inheritance() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let result = shell
+            .exec(
+                r#"set -e
+echo "$(echo "$SHELLOPTS")"
+echo "$SHELLOPTS"
+shopt -s inherit_errexit
+echo "$(echo "$SHELLOPTS")"
+"#,
+            )
+            .unwrap();
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stderr, "");
+        assert_eq!(
+            result.stdout,
+            "braceexpand:hashall\nbraceexpand:errexit:hashall\nbraceexpand:errexit:hashall\n"
         );
     }
 

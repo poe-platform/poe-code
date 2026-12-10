@@ -455,9 +455,25 @@ mod tests {
         for sh in [&mut original, &mut restored] {
             let result = sh.exec("printf '%s:%s:%s\\n' \"$SHLVL\" \"$PPID\" \"$UID\"; bash -c 'printf \"%s:%s\\n\" \"$SHLVL\" \"$PPID\"'").unwrap();
             assert_eq!(result.stdout, "1:0:1000\n2:1\n", "{result:?}");
+            let script = sh.exec(r#"printf '%s\n' 'printf "%s:%s\n" "$SHLVL" "$PPID"' > /child; bash /child; (printf '%s:%s\n' "$SHLVL" "$PPID")"#).unwrap();
+            assert_eq!(script.stdout, "2:1\n1:0\n", "{script:?}");
             let readonly = sh.exec("UID=7").unwrap();
             assert_ne!(readonly.exit_code, 0);
             assert!(readonly.stderr.contains("readonly"), "{readonly:?}");
+            for (command, expected) in [
+                (r#"exec bash -c 'printf "%s:%s\n" "$SHLVL" "$PPID"'"#, "1:0\n"),
+                ("exec bash /child", "1:0\n"),
+                (r#"exec timeout 1 bash -c 'printf "%s:%s\n" "$SHLVL" "$PPID"'"#, "1:1\n"),
+                (r#"exec env bash -c 'printf "%s:%s\n" "$SHLVL" "$PPID"'"#, "1:0\n"),
+                (r#"(exec bash -c 'echo "$PPID"')"#, "1\n"),
+                (r#"echo "$(exec bash -c 'echo "$PPID"')""#, "1\n"),
+                (r#"exec xargs bash -c 'echo "$PPID"' </dev/null"#, "1\n"),
+                (r#"exec env SHLVL=4 bash -c 'printf "%s\n" "$SHLVL"'"#, "5\n"),
+                ("exec printenv SHLVL", "0\n"),
+            ] {
+                let replaced = sh.exec(command).unwrap();
+                assert_eq!(replaced.stdout, expected, "{command}: {replaced:?}");
+            }
         }
     }
 

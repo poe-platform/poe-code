@@ -1,0 +1,31 @@
+name: CI tesseract-rust
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/tesseract-rust/**
+      - .github/workflows/ci-github-tesseract-rust.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/tesseract-rust/**
+      - .github/workflows/ci-github-tesseract-rust.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-tesseract-rust-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: tesseract-rust

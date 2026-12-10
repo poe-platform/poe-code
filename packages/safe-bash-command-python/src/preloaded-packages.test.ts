@@ -52,7 +52,7 @@ for node in tree.body[:end]:
  if isinstance(node,ast.ClassDef) and node.name!='_SafePreloaded':continue
  if isinstance(node,ast.Assign) and any(isinstance(target,ast.Attribute) for target in node.targets):continue
  body.append(node)
-sys.modules['pyodide.ffi']=types.SimpleNamespace(run_sync=lambda value:value)
+sys.modules['pyodide.ffi']=types.SimpleNamespace(run_sync=lambda value:json.dumps({'value':value.value}))
 class Name(str):
  live=0
  def __new__(cls,value):
@@ -74,7 +74,7 @@ class Result:
  def __init__(self,value):self.value=value
  def __await__(self):
   if False:yield
-  return self.value
+  return json.dumps({'value':self.value})
  def __bool__(self):return bool(self.value)
 def snapshot(operation,name=None):
  global sealed
@@ -125,8 +125,9 @@ async def snapshot(operation,name=None):
  assert all(value.closed for value in opened)
  assert all(value.closed for value in stores)
  events.append((operation,name))
+ return json.dumps({'value':None})
 from functools import cache
-namespace={'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata,'_safe_name':lambda name:name.lower().replace('_','-'),'_safe_package_preloaded':snapshot}
+namespace={'_safe_json':json,'_safe_metadata_scope':__import__('contextlib').contextmanager,'_safe_installation_root':'/caller','_safe_cache':cache,'_safe_metadata':metadata,'_safe_name':lambda name:name.lower().replace('_','-'),'_safe_package_preloaded':snapshot}
 code=compile(ast.Module(body=body,type_ignores=[]),'<bootstrap>','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
 class Spool(io.StringIO):
  def write(self,value):

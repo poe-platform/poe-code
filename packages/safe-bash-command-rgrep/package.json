@@ -31,9 +31,11 @@
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
+  },
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "safe-bash-command-grep": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.1"
   }
 }

@@ -111,14 +111,14 @@
     "generate:printable-ranges": "node scripts/generate-unicode-ranges.mjs"
   },
   "devDependencies": {
-    "safe-bash-csv-engine": "*",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-contracts": "*",
-    "safe-bash-mime-engine": "*",
-    "safe-bash-checksum-engine": "*",
-    "safe-bash-sqlite-engine": "*",
-    "safe-bash-query-engine": "*",
-    "safe-bash-regex-engine": "*"
+    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.1",
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
+    "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.1",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.1",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.1"
   },
   "peerDependencies": {
     "yaml": "2.9.0"

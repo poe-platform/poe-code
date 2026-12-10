@@ -1,0 +1,125 @@
+use super::*;
+use crate::budget::CancellationToken;
+use crate::vfs::fuse_runtime::run_fuse_future;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll};
+
+unsafe extern "C" fn publication(request: *const Request, reply: *mut Reply, _: u32) -> i32 {
+    let data = unsafe { &(*request).data };
+    let mut input = Input(unsafe { std::slice::from_raw_parts(data.ptr, data.len) });
+    let mut out = Output::default();
+    match input.text().unwrap() {
+        "publishBegin" => {
+            out.u32(42);
+            out.byte(0);
+        }
+        "publishStep" => {
+            assert_eq!(input.u32().unwrap(), 42);
+            match input.byte().unwrap() {
+                0 => {
+                    assert_eq!(input.bytes().unwrap(), [0, 255]);
+                    out.byte(0);
+                }
+                1 | 3 => out.byte(1),
+                2 => {
+                    out.byte(3);
+                    out.bytes(b"EIO: publication rejected").unwrap();
+                }
+                _ => unreachable!(),
+            }
+        }
+        _ => unreachable!(),
+    }
+    let size = out.0.len();
+    unsafe {
+        reply.write(Reply {
+            ptr: Box::into_raw(out.0.into_boxed_slice()).cast::<u8>(),
+            len: size,
+        });
+    }
+    0
+}
+
+struct Source {
+    polls: usize,
+    closed: Arc<AtomicUsize>,
+    waiting: Option<std::sync::mpsc::SyncSender<()>>,
+}
+impl FuseByteSource for Source {
+    fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {
+        if let Some(waiting) = self.waiting.take() {
+            waiting.send(()).unwrap();
+            return Poll::Pending;
+        }
+        self.polls += 1;
+        Poll::Ready((self.polls == 1).then(|| Ok(vec![0, 255])))
+    }
+    fn poll_close(&mut self, _: &mut Context<'_>) -> Poll<Result<(), String>> {
+        self.closed.fetch_add(1, Ordering::SeqCst);
+        Poll::Ready(Ok(()))
+    }
+}
+fn host() -> HostFs {
+    HostFs {
+        call: publication,
+        root: FuseInode { scope: 1, id: 1 },
+        fsync: false,
+        path_limits: None,
+        cleanup_ids: Default::default(),
+    }
+}
+
+#[test]
+fn publication_closes_once_after_the_last_demand() {
+    let fs = host();
+    let closed = Arc::new(AtomicUsize::new(0));
+    let result = run_fuse_future(fs.publish(
+        fs.root(),
+        b"name",
+        Box::new(Source {
+            polls: 0,
+            closed: closed.clone(),
+            waiting: None,
+        }),
+        &Default::default(),
+    ));
+    assert_eq!(result.err().unwrap(), "EIO: publication rejected");
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn cancelling_a_pending_source_wakes_publication_and_closes_it() {
+    let (tx, rx) = std::sync::mpsc::sync_channel(0);
+    let token = CancellationToken::new();
+    let closed = Arc::new(AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        let cancel = token.clone();
+        scope.spawn(move || {
+            rx.recv().unwrap();
+            cancel.cancel();
+        });
+        let fs = host();
+        let options = FusePublicationOptions {
+            mutation: FuseMutationOptions {
+                operation: FuseOptions {
+                    cancel: Some(&token),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let result = run_fuse_future(fs.publish(
+            fs.root(),
+            b"name",
+            Box::new(Source {
+                polls: 0,
+                closed: closed.clone(),
+                waiting: Some(tx),
+            }),
+            &options,
+        ));
+        assert!(result.err().unwrap().starts_with("ECANCELED:"));
+    });
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+}

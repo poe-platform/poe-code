@@ -34,7 +34,12 @@ fn terminal_registers_and_null_do_not_publish_files() {
         assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
         assert!(result.stdout.is_empty());
         assert!(result.stderr.is_empty());
-        assert!(fs.read_dir("/work").unwrap().is_empty(), "{command}");
+        assert!(
+            read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
+                .unwrap()
+                .is_empty(),
+            "{command}"
+        );
         run_fuse_future(async {
             let fixture_fs = fs.fuse();
             let fixture_path = &format!("/work/{destination}");
@@ -102,7 +107,12 @@ fn terminal_registers_and_null_do_not_publish_files() {
             .unwrap(),
             b"KEEP"
         );
-        assert_eq!(fs.read_dir("/work").unwrap().len(), 2);
+        assert_eq!(
+            read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
+                .unwrap()
+                .len(),
+            2
+        );
     }
 }
 
@@ -118,7 +128,14 @@ fn terminal_registers_publish_prior_explicit_writes() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(result.stdout.is_empty());
         assert!(result.stderr.is_empty());
-        assert_eq!(fs.read_dir("/work").unwrap(), ["saved.ppm"]);
+        assert_eq!(
+            read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect::<Vec<_>>(),
+            [b"saved.ppm".to_vec()]
+        );
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
@@ -141,7 +158,12 @@ fn terminal_registers_still_require_valid_images() {
     ] {
         let (mut sh, fs) = shell();
         assert_ne!(sh.exec(command).unwrap().exit_code, 0, "{command}");
-        assert!(fs.read_dir("/work").unwrap().is_empty(), "{command}");
+        assert!(
+            read_fuse_directory(&fs.fuse(), b"/work", &Default::default())
+                .unwrap()
+                .is_empty(),
+            "{command}"
+        );
     }
 }
 

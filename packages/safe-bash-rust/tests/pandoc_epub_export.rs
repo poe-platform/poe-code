@@ -148,8 +148,24 @@ fn epub_export_packages_original_images_and_resolves_every_reference() {
             "![Signed receipt](receipt.png)\n\n![Signed again](receipt.png)\n\n<div><img src=\"images/receipt.png\" alt=\"Second receipt\"></div>\n",
         ] {
             let fs = MemoryVfs::new();
-            fs.mkdir("/inspection", false, 0o755).unwrap();
-            fs.mkdir("/inspection/images", false, 0o755).unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/inspection",
+                &FuseMkdirPathOptions {
+                    mode: Some(0o755),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/inspection/images",
+                &FuseMkdirPathOptions {
+                    mode: Some(0o755),
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
             run_fuse_future(async {
                 let fixture_fs = fs.fuse();
                 let fixture_path = "/inspection/receipt.png";

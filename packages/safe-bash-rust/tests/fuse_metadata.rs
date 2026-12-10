@@ -484,6 +484,7 @@ fn shared_metadata_fixtures_validate_before_mutation() {
                     ..Default::default()
                 },
             ))
+            .map(|_| ())
             .unwrap(),
             "symlink" => run_fuse_future(symlink_fuse_path(
                 &storage.fuse(),
@@ -535,7 +536,7 @@ fn shared_metadata_fixtures_validate_before_mutation() {
         } else {
             let stat = result.unwrap().metadata;
             match *field {
-                "size" => assert_eq!(stat.size, value.parse::<usize>().unwrap(), "{row}"),
+                "size" => assert_eq!(stat.size, value.parse::<u64>().unwrap(), "{row}"),
                 "mode" => assert_eq!(stat.mode & 0o7777, value.parse::<u32>().unwrap(), "{row}"),
                 "atimeNs" => assert_eq!(
                     (stat.atime_ms * 1_000_000.0).round() as i128,
@@ -697,7 +698,8 @@ fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged
 fn staged_symlink_times_survive_shared_status_storage() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();
-    let stage = run_fuse_future(fs.mkdir(fs.root(), b"stage", Some(0o700), &Default::default())).unwrap();
+    let stage =
+        run_fuse_future(fs.mkdir(fs.root(), b"stage", Some(0o700), &Default::default())).unwrap();
     let staged = run_fuse_future(fs.publish_symlink(
         stage.entry.ino,
         b"link",

@@ -79,7 +79,7 @@ fn yq_preserves_nonfinite_floats() {
             for file in files {
                 let actual = run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&string(file.get("path").unwrap())).as_bytes(),
+                    string(file.get("path").unwrap()).as_bytes(),
                     &Default::default(),
                 ))
                 .unwrap();

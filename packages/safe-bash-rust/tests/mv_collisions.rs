@@ -294,7 +294,7 @@ fn mv_no_clobber_and_update_keep_the_first_move() {
             &fs.fuse(),
             b"/teamA/report",
             &FuseAttributes {
-                mtime_ns: Some((2000) as i128 * 1_000_000),
+                mtime_ns: Some(2000 * 1_000_000),
                 ..Default::default()
             },
             &Default::default(),
@@ -305,7 +305,7 @@ fn mv_no_clobber_and_update_keep_the_first_move() {
             &fs.fuse(),
             b"/teamB/report",
             &FuseAttributes {
-                mtime_ns: Some((1000) as i128 * 1_000_000),
+                mtime_ns: Some(1000 * 1_000_000),
                 ..Default::default()
             },
             &Default::default(),

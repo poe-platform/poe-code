@@ -228,7 +228,7 @@ impl FuseFileSystem for Trash {
         &'a self,
         parent: FuseInode,
         name: &'a [u8],
-        mode: u32,
+        mode: Option<u32>,
         options: &'a FuseMkdirOptions<'a>,
     ) -> FuseFuture<'a, FuseDirectoryCreation> {
         self.inner.mkdir(parent, name, mode, options)
@@ -262,7 +262,7 @@ impl FuseFileSystem for Trash {
         parent: FuseInode,
         name: &'a [u8],
         destination: FuseInode,
-        _newname: &'a [u8],
+        new_name: &'a [u8],
         options: &'a FuseRenameOptions<'a>,
     ) -> FuseFuture<'a, ()> {
         self.inner

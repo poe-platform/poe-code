@@ -160,7 +160,7 @@ fn custom_rust_commands_execute_with_shared_vfs() {
             };
             let upper = format!("{}\n", input.trim().to_uppercase());
             run_fuse_future(write_fuse_file(
-                ctx.fs.as_ref(),
+                ctx.fs,
                 b"/upper.txt",
                 upper.as_bytes(),
                 &Default::default(),

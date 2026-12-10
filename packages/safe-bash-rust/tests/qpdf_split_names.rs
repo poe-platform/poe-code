@@ -105,7 +105,11 @@ fn qpdf_negative_split_groups_fail_before_inspection_or_output() {
                 &Default::default(),
             ))
             .unwrap();
-            let before = fs.read_dir("/").unwrap();
+            let before = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect::<Vec<_>>();
             let mut shell = Shell::new(
                 Arc::new(fs.fuse()),
                 ShellOptions {
@@ -146,7 +150,14 @@ fn qpdf_negative_split_groups_fail_before_inspection_or_output() {
                 .unwrap(),
                 b"existing split"
             );
-            assert_eq!(fs.read_dir("/").unwrap(), before);
+            assert_eq!(
+                read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+                    .unwrap()
+                    .into_iter()
+                    .map(|entry| entry.name)
+                    .collect::<Vec<_>>(),
+                before
+            );
             assert!(!result.used_typescript_bridge);
         }
     }
@@ -210,7 +221,11 @@ fn qpdf_split_names_use_literal_percent_d_without_changing_extensions() {
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
             original
         );
-        let mut names = fs.read_dir("/").unwrap();
+        let mut names = read_fuse_directory(&fs.fuse(), b"/", &Default::default())
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>();
         names.sort();
         let mut expected = vec![
             "dev".to_owned(),
@@ -220,6 +235,12 @@ fn qpdf_split_names_use_literal_percent_d_without_changing_extensions() {
             last.to_owned(),
         ];
         expected.sort();
-        assert_eq!(names, expected);
+        assert_eq!(
+            names,
+            expected
+                .into_iter()
+                .map(String::into_bytes)
+                .collect::<Vec<_>>()
+        );
     }
 }

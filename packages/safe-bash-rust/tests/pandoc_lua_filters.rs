@@ -147,7 +147,7 @@ fn lua_filters_match_javascript() {
         .unwrap();
         run_fuse_future(mkdir_fuse_path(
             &fs.fuse(),
-            (&cwd).as_bytes(),
+            cwd.as_bytes(),
             &FuseMkdirPathOptions {
                 recursive: true,
                 ..Default::default()

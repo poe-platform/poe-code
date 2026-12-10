@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isolatedPackage, publicationManifest } from "./isolated-package.mjs";
+import { isolatedLockfile, isolatedPackage, publicationManifest } from "./isolated-package.mjs";
 
 const root = {
   name: "poe-code", version: "0.0.0", packageManager: "npm@11.6.0",
   workspaces: ["packages/*"], scripts: { posttest: "run-everything" },
   dependencies: { yaml: "2.9.0" },
-  devDependencies: { typescript: "5.9.3", "safe-bash-byte-engine": "*" }
+  peerDependencies: { "@poe-platform/safe-fs": "^1.0.0" },
+  devDependencies: { typescript: "5.9.3", "safe-bash-byte-engine": "*", "poe-code": "file:.", "@poe-platform/safe-fs": "file:packages/safe-fs" }
 };
 const packages = new Map([
   ["safe-bash-byte-codec-engine", { directory: "safe-bash-byte-codec-engine", manifest: {
@@ -21,6 +22,27 @@ const packages = new Map([
 ]);
 
 describe("isolated package installation", () => {
+  it("removes excluded workspace links without losing locked registry integrity", () => {
+    const prepared = isolatedPackage(root, packages, "safe-bash-byte-engine", { tasks: {} });
+    const lock = { lockfileVersion: 3, packages: {
+      "": { name: root.name, workspaces: root.workspaces, devDependencies: root.devDependencies },
+      "node_modules/typescript": { version: "5.9.3", integrity: "sha512-locked", resolved: "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz" },
+      "node_modules/safe-bash-byte-engine": { resolved: "packages/safe-bash-byte-engine", link: true },
+      "node_modules/safe-bash-byte-codec-engine": { resolved: "packages/safe-bash-byte-codec-engine", link: true },
+      "packages/safe-bash-byte-engine": { version: "0.0.2", devDependencies: { "safe-bash-byte-codec-engine": "*" } },
+      "packages/safe-bash-byte-codec-engine": { version: "0.0.1" }
+    } };
+    const isolated = isolatedLockfile(lock, prepared.root, "safe-bash-byte-engine", prepared.manifest);
+    expect(isolated.packages["node_modules/safe-bash-byte-codec-engine"]).toBeUndefined();
+    expect(isolated.packages["packages/safe-bash-byte-codec-engine"]).toBeUndefined();
+    expect(isolated.packages["node_modules/typescript"]).toEqual(lock.packages["node_modules/typescript"]);
+    expect(isolated.packages["node_modules/safe-bash-byte-engine"]).toEqual(lock.packages["node_modules/safe-bash-byte-engine"]);
+    expect(isolated.packages[""].workspaces).toEqual(prepared.root.workspaces);
+    expect(isolated.packages[""].devDependencies).toEqual({ typescript: "5.9.3" });
+    expect(isolated.packages["packages/safe-bash-byte-engine"].devDependencies).toEqual(prepared.manifest.devDependencies);
+    expect(lock.packages["node_modules/safe-bash-byte-codec-engine"].link).toBe(true);
+  });
+
   it("installs only the selected workspace and published dependency versions", () => {
     const prepared = isolatedPackage(root, packages, "safe-bash-byte-engine", { tasks: {
       build: { dependsOn: ["^build"], outputs: ["dist/**"] },
@@ -28,6 +50,7 @@ describe("isolated package installation", () => {
     } });
     expect(prepared.root.workspaces).toEqual(["packages/safe-bash-byte-engine"]);
     expect(prepared.root.scripts).toEqual({});
+    expect(prepared.root.peerDependencies).toBeUndefined();
     expect(prepared.root.devDependencies).toEqual({ typescript: "5.9.3" });
     expect(prepared.manifest.devDependencies).toEqual({
       "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"

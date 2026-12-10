@@ -29,9 +29,11 @@ export function isolatedPackage(root, packages, directory, configuration) {
   installation.private = true;
   installation.workspaces = ["packages/" + directory];
   installation.scripts = {};
+  delete installation.peerDependencies;
+  delete installation.peerDependenciesMeta;
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     if (installation[field]) installation[field] = Object.fromEntries(
-      Object.entries(installation[field]).filter(([name]) => !packages.has(name)));
+      Object.entries(installation[field]).filter(([name, version]) => !packages.has(name) && !version.startsWith("file:")));
   }
   const tasks = {};
   for (const task of ["build", "lint", "test:unit"]) {
@@ -47,6 +49,26 @@ export function isolatedPackage(root, packages, directory, configuration) {
   tasks["test:unit"].inputs = [...(tasks["test:unit"].inputs ?? ["$TURBO_DEFAULT$"]),
     "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/tests/setup.ts", "$TURBO_ROOT$/tests/test-env.ts"];
   return { root: installation, manifest, turbo: { ...configuration, tasks } };
+}
+
+export function isolatedLockfile(lock, root, directory, manifest) {
+  const isolated = structuredClone(lock);
+  const selected = "packages/" + directory;
+  for (const [location, entry] of Object.entries(isolated.packages)) {
+    if (entry.link && entry.resolved !== selected || location.startsWith("packages/")
+      && location !== selected && !location.startsWith(selected + "/node_modules/")) {
+      delete isolated.packages[location];
+    }
+  }
+  for (const [location, source] of [["", root], [selected, manifest]]) {
+    const entry = isolated.packages[location] ??= {};
+    for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+      if (source[field]) entry[field] = structuredClone(source[field]);
+      else delete entry[field];
+    }
+  }
+  isolated.packages[""].workspaces = [...root.workspaces];
+  return isolated;
 }
 
 export function publicationManifest(pkg, packages, imports) {
@@ -79,6 +101,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   assert.ok(selected, "Unknown package directory: " + directory);
   if (command === "prepare") {
     const prepared = isolatedPackage(read("package.json"), packages, directory, read("turbo.json"));
+    write("package-lock.json", isolatedLockfile(read("package-lock.json"), prepared.root, directory, prepared.manifest));
     write("package.json", prepared.root);
     write(`packages/${directory}/package.json`, prepared.manifest);
     write("turbo.json", prepared.turbo);

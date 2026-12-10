@@ -451,7 +451,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     async link(ino, parent, input, controls = {}) {
       check();
       const node = inode(ino), directory = inode(parent), name = component(input);
-      if (controls.expected !== undefined && controls.expected !== null) throw new FsError("ENOTSUP");
+      if (controls.backup || controls.expected !== undefined && controls.expected !== null) throw new FsError("ENOTSUP");
       return run(node, controls, () => run(directory, controls, async () => {
         success(await binding.realLink(node.fd, directory.fd, name));
         const attr = snapshot(success(await binding.realGetattr(node.fd)).stat);

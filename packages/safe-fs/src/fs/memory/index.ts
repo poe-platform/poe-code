@@ -1,6 +1,6 @@
 import { registerFuseIdentity } from "../fuse-identity.js";
 
-import type { FuseBatchFile, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FusePublicationBackup, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 
@@ -640,6 +640,38 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       this.permission(directory, syscall === "create" && node ? 1 : 3, syscall, name);
       return { parent: directory, name, path: name, node };
     };
+    const backupLocation = (target: Location, expected: FuseRevision | null | undefined, backup: FusePublicationBackup | undefined, syscall: string): Location | undefined => {
+      if (!backup) return undefined;
+      if (expected == null || backup.expected === undefined || backup.rename !== undefined && typeof backup.rename !== "boolean") return fail("EINVAL", syscall);
+      const saved = location(backup.parent, backup.name, syscall, backup);
+      if (!backup.rename && saved.parent !== target.parent) return fail("ENOTSUP", syscall);
+      if (saved.parent === target.parent && saved.name === target.name) return fail("EINVAL", syscall);
+      checkExpected(saved.node, backup.expected, syscall);
+      if (saved.node?.type === "directory") return fail("EISDIR", syscall);
+      return saved;
+    };
+    const installReplacement = (target: Location, replacement: MemoryNode, backup: Location | undefined, saved: MemoryNode | undefined): void => {
+      if (backup) backup.parent.entries.set(backup.name, saved!);
+      try { target.parent.entries.set(target.name, replacement); }
+      catch (error) {
+        if (backup) {
+          if (backup.node) backup.parent.entries.set(backup.name, backup.node);
+          else backup.parent.entries.delete(backup.name);
+        }
+        throw error;
+      }
+    };
+    const finishReplacement = (target: Location, backup: Location | undefined, displaced: boolean): void => {
+      const changed = (node: MemoryNode, unlink: boolean): void => {
+        if (unlink) node.nlink--;
+        node.ctimeNs = BigInt(Date.now()) * 1000000n;
+        node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
+        this.releaseNode(node);
+      };
+      if (target.node) changed(target.node, !displaced);
+      if (backup?.node) changed(backup.node, true);
+      if (backup && backup.parent !== target.parent) this.changed(backup.parent);
+    };
     const checkOutput = (ownership: OutputOwnership | undefined, node: MemoryNode, syscall: string): void => {
       if (ownership && (!ownership.target.parent.nlink || ownership.target.parent.entries.get(ownership.target.name) !== node
         || node.revision !== ownership.revision || !Number.isSafeInteger(node.revision))) fail("EAGAIN", syscall);
@@ -927,15 +959,19 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         checkExpected(target.node, options.expected, "link");
         if (target.node && options.expected === undefined) return fail("EEXIST", "link");
         if (target.node?.type === "directory") return fail("EISDIR", "link");
-        if (target.node === node) return retain(node);
-        this.ledger.reserve(target.node ? 0 : target.name.length * 2, target.node ? 0 : 1, "link", target.name);
-        try { target.parent.entries.set(target.name, node); }
-        catch (error) { this.ledger.release(target.node ? 0 : target.name.length * 2, target.node ? 0 : 1); throw error; }
-        if (target.node) {
-          target.node.nlink--; target.node.ctimeNs = BigInt(Date.now()) * 1000000n;
-          target.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, target.node.revision + 1);
-          this.releaseNode(target.node);
-        }
+        const saved = backupLocation(target, options.expected, options.backup, "link");
+        if (saved?.node === node) return fail("EINVAL", "link");
+        if (!saved && target.node === node) return retain(node);
+        const bytesNeeded = (target.node ? 0 : target.name.length * 2) + (saved && !saved.node ? saved.name.length * 2 : 0);
+        const units = (target.node ? 0 : 1) + (saved && !saved.node ? 1 : 0);
+        this.ledger.reserve(bytesNeeded, units, "link", target.name);
+        let snapshot: FileNode | SymlinkNode | undefined;
+        try {
+          if (saved && !options.backup!.rename) snapshot = this.snapshotBackup(target.node as FileNode | SymlinkNode, "link", saved.name);
+          installReplacement(target, node, saved, snapshot ?? target.node);
+        } catch (error) {
+          if (snapshot) { snapshot.nlink = 0; this.releaseNode(snapshot); } this.ledger.release(bytesNeeded, units); throw error; }
+        finishReplacement(target, saved, options.backup?.rename === true);
         anonymous.delete(node);
         node.nlink++; node.ctimeNs = BigInt(Date.now()) * 1000000n;
         node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, node.revision + 1);
@@ -957,7 +993,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (options.remove !== undefined && !Array.isArray(options.remove)) return fail("EINVAL", "publish");
         checkMutation(options, "publish");
         if (options.backup) checkMutation(options.backup, "publish");
-        options = { ...options, ...(options.backup === undefined ? {} : { backup: { ...options.backup, name: new Uint8Array(options.backup.name), ...(options.backup.ancestors === undefined ? {} : { ancestors: options.backup.ancestors.map(binding => ({ ...binding, name: new Uint8Array(binding.name) })) }) } }), ...(options.ancestors === undefined ? {} : { ancestors: options.ancestors.map(binding => ({ ...binding, name: new Uint8Array(binding.name) })) }) };
+        options = { ...options, ...(options.backup === undefined ? {} : { backup: { ...options.backup, name: new Uint8Array(options.backup.name), ...(options.backup.entries === undefined ? {} : { entries: options.backup.entries.map(entry => ({ ...entry, name: new Uint8Array(entry.name) })) }), ...(options.backup.ancestors === undefined ? {} : { ancestors: options.backup.ancestors.map(binding => ({ ...binding, name: new Uint8Array(binding.name) })) }) } }), ...(options.ancestors === undefined ? {} : { ancestors: options.ancestors.map(binding => ({ ...binding, name: new Uint8Array(binding.name) })) }) };
         options = { ...options,
           ...(options.entries === undefined ? {} : { entries: options.entries.map(entry => ({...entry, name: entry.name.slice()})) }),
           ...(options.remove === undefined ? {} : { remove: options.remove.map(entry => ({...entry, name: entry.name.slice()})) }),
@@ -987,17 +1023,20 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const receipt = expected === null ? undefined : revisions.get(expected);
         if (expected !== null && !receipt) return fail("EAGAIN", "publish");
         const backup = options.backup;
-        if (backup && (backup.expected === undefined || preserveIdentity || expected === null)) return fail("EINVAL", "publish");
-        if (backup && backup.parent !== parent) return fail("ENOTSUP", "publish");
+        if (backup && preserveIdentity) return fail("EINVAL", "publish");
         if (backup) {
-          const destination = location(backup.parent, backup.name, "publish", backup);
-          if (destination.name === target.name) return fail("EINVAL", "publish");
-          checkExpected(destination.node, backup.expected, "publish");
-          if (destination.node?.type === "directory") return fail("EISDIR", "publish");
+          checkExpected(target.node, expected, "publish");
+          if (target.node?.type !== "file" && target.node?.type !== "symlink") return fail("EINVAL", "publish");
+          backupLocation(target, expected, backup, "publish");
         }
         this.ledger.reserve(0, 1, "publish", target.name);
-        const retained = inodes.get(parent)!;
-        retained.operations++; retained.node.references++;
+        const pins = new Set([parent, ...backup ? [backup.parent] : []]);
+        for (const controls of [options, backup]) {
+          for (const guard of controls?.ancestors ?? []) { pins.add(guard.parent); pins.add(guard.ino); }
+          for (const guard of controls?.entries ?? []) pins.add(guard.parent);
+        }
+        for (const guard of options.remove ?? []) pins.add(guard.parent);
+        for (const ino of pins) { const held = inodes.get(ino)!; held.operations++; held.node.references++; }
         let finish!: () => void;
         const operation = new Promise<void>(resolve => { finish = resolve; });
         pending.add(operation);
@@ -1010,7 +1049,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         let cleanup: { reason: unknown } | undefined;
         let cancellation: AbortSignalScope | undefined;
         try {
-          cancellation = options.signal ? composeAbortSignals([options.signal, publicationAbort.signal]) : undefined;
+          cancellation = options.signal || backup?.signal ? composeAbortSignals([options.signal, backup?.signal, publicationAbort.signal].filter((item): item is AbortSignal => item !== undefined)) : undefined;
           const signal = cancellation?.signal ?? publicationAbort.signal;
           for await (const chunk of readBytes(source, signal)) {
             if (closed) return fail("EBADF", "publish");
@@ -1032,13 +1071,9 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             if (current?.type !== "file") return fail("EINVAL", "publish");
             this.permission(current, 2, "publish", target.name);
           }
-          const backupTarget = backup ? location(backup.parent, backup.name, "publish", backup) : undefined;
-          if (backupTarget) {
-            checkExpected(backupTarget.node, backup!.expected, "publish");
-            if (backupTarget.node?.type === "directory") return fail("EISDIR", "publish");
-          }
+          const backupTarget = backupLocation(target, expected, backup, "publish");
           const removed = removals();
-          if (backupTarget) backupNode = this.snapshotBackup(current as FileNode | SymlinkNode, "publish", backupTarget.name);
+          if (backupTarget && !backup?.rename) backupNode = this.snapshotBackup(current as FileNode | SymlinkNode, "publish", backupTarget.name);
           this.admitSize(!backup && current?.type === "file" && (preserveIdentity || current.nlink === 1 && current.references === 0) ? current : undefined, length, "publish", target.name);
           allocation = chunks.length === 1 ? chunks.pop()! : this.allocate(length, "publish", target.name);
           if (chunks.length) {
@@ -1058,29 +1093,14 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             this.ledger.reserve(reservedBytes, reservedNodes, "publish", target.name);
             node = new MemoryFileNode(typeModes.file | mode, this.nextInode++, BigInt(Date.now()) * 1000000n, length, allocation);
             try {
-              if (backupTarget) backupTarget.parent.entries.set(backupTarget.name, backupNode!);
-              target.parent.entries.set(target.name, node);
+              installReplacement(target, node, backupTarget, backup?.rename ? current : backupNode);
             } catch (error) {
-              if (backupTarget) {
-                if (backupTarget.node) backupTarget.parent.entries.set(backupTarget.name, backupTarget.node);
-                else backupTarget.parent.entries.delete(backupTarget.name);
-              }
               this.ledger.release(reservedBytes, reservedNodes); throw error;
             }
             backupNode = undefined;
             allocation = undefined;
             this.totalBytes += length;
-            if (current) {
-              current.nlink--;
-              current.ctimeNs = BigInt(Date.now()) * 1000000n;
-              current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
-              this.releaseNode(current);
-            }
-            if (backupTarget?.node) {
-              backupTarget.node.nlink--; backupTarget.node.ctimeNs = BigInt(Date.now()) * 1000000n;
-              backupTarget.node.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, backupTarget.node.revision + 1);
-              this.releaseNode(backupTarget.node);
-            }
+            finishReplacement({ ...target, node: current }, backupTarget, backup?.rename === true);
           }
           if (atimeNs !== undefined) node.atimeNs = atimeNs;
           if (mtimeNs !== undefined) node.mtimeNs = mtimeNs;
@@ -1095,8 +1115,11 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             try { chunk.release(); } catch (reason) { cleanup ??= { reason }; }
           }
           this.ledger.release(0, 1);
-          retained.operations--; retained.node.references--;
-          try { retire(parent, retained); } catch (reason) { cleanup ??= { reason }; }
+          for (const ino of pins) {
+            const held = inodes.get(ino)!;
+            held.operations--; held.node.references--;
+            try { retire(ino, held); } catch (reason) { cleanup ??= { reason }; }
+          }
           cancellation?.dispose();
           pending.delete(operation); finish();
           if (cleanup && failed) suppressedCleanup ??= cleanup;
@@ -1230,7 +1253,8 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         return published;
       },
       publishSymlink: async (parent, bytes, targetBytes, options) => {
-        if (options.ownCleanup || options.backup || options.remove?.length) return fail("ENOTSUP", "publishSymlink");
+        if ("preserveIdentity" in options && options.preserveIdentity) return fail(options.backup?.rename ? "EINVAL" : "ENOTSUP", "publishSymlink");
+        if (options.ownCleanup || options.remove?.length) return fail("ENOTSUP", "publishSymlink");
         const target = location(parent, bytes, "publishSymlink", options);
         if (!(targetBytes instanceof Uint8Array) || !targetBytes.length || targetBytes.includes(0)) return fail("EINVAL", "publishSymlink");
         let link: string;
@@ -1245,19 +1269,21 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (expected === null ? current !== undefined : !receipt || !current || receipt.node !== current
           || receipt.ino !== current.ino || receipt.revision !== current.revision || !Number.isSafeInteger(current.revision)) return fail(expected === null ? "EEXIST" : "EAGAIN", "publishSymlink");
         if (current && current.type !== "file" && current.type !== "symlink") return fail("EINVAL", "publishSymlink");
-        const reservedBytes = (current ? 0 : target.name.length * 2) + link.length * 2;
-        this.ledger.reserve(reservedBytes, current ? 1 : 2, "publishSymlink", target.name);
+        const saved = backupLocation(target, expected, options.backup, "publishSymlink");
+        const reservedBytes = (current ? 0 : target.name.length * 2) + link.length * 2 + (saved && !saved.node ? saved.name.length * 2 : 0);
+        const units = (current ? 1 : 2) + (saved && !saved.node ? 1 : 0);
+        this.ledger.reserve(reservedBytes, units, "publishSymlink", target.name);
         const node: SymlinkNode = { ...this.metadata(typeModes.symlink | mode), type: "symlink", target: link };
         if (atimeNs !== undefined) node.atimeNs = atimeNs;
         if (mtimeNs !== undefined) node.mtimeNs = mtimeNs;
-        try { target.parent.entries.set(target.name, node); }
-        catch (error) { this.ledger.release(reservedBytes, current ? 1 : 2); throw error; }
+        let snapshot: FileNode | SymlinkNode | undefined;
+        try {
+          if (saved && !options.backup!.rename) snapshot = this.snapshotBackup(current as FileNode | SymlinkNode, "publishSymlink", saved.name);
+          installReplacement(target, node, saved, snapshot ?? current);
+        } catch (error) {
+          if (snapshot) { snapshot.nlink = 0; this.releaseNode(snapshot); } this.ledger.release(reservedBytes, units); throw error; }
         this.symlinkCount++;
-        if (current) {
-          current.nlink--; current.ctimeNs = BigInt(Date.now()) * 1000000n;
-          current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
-          this.releaseNode(current);
-        }
+        finishReplacement(target, saved, options.backup?.rename === true);
         memoryCaches.get(this.ledger)!.clearWrites();
         this.changed(target.parent);
         return retain(node);

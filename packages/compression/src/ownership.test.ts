@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { findPackageJSON } from "node:module";
 import { expect, it } from "vitest";
@@ -9,7 +10,7 @@ it("bundles the pure codec for Workers with no external imports or consumer retu
   const binary = result.outputFiles.find(file => file.path.endsWith(".wasm"));
   expect(binary).toBeDefined();
   expect(WebAssembly.Module.imports(new WebAssembly.Module(new Uint8Array(binary!.contents)))).toEqual([]);
-  const codec = relative(process.cwd(), dirname(findPackageJSON("safe-bash-byte-codec-engine", import.meta.url)!)) + "/";
+  const codec = relative(process.cwd(), realpathSync(dirname(findPackageJSON("safe-bash-byte-codec-engine", import.meta.url)!))) + "/";
   for (const input of Object.keys(result.metafile!.inputs)) {
     expect(input.startsWith("packages/compression/") || input.startsWith(codec), input).toBe(true);
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Native FFmpeg 7.0.2 selects the top (0d14) or bottom (1b22) row.
@@ -23,16 +23,16 @@ for (const [expression, expected] of [
 ] as const) {
   for (const named of [false, true]) {
     it(`field=${named ? "type=" : ""}${expression} preserves native row selection`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.from("0d141b22", "hex");
-      await fs.writeFile("/in.raw", input);
+      await writeFuseFile(fs, "/in.raw", input);
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const result = await createFfmpegCommand().execute({
         args: ["-hide_banner", "-loglevel", "info", "-f", "rawvideo", "-pix_fmt", "gray",
           "-s", "2x2", "-i", "in.raw", "-vf", `field=${named ? "type=" : ""}${expression},showinfo`,
           "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -49,7 +49,7 @@ for (const [expression, expected] of [
         assert.ok(frames[0]!.includes("s:2x1"), stderr);
         assert.ok(frames[0]!.includes("pts_time:0"), stderr);
       }
-      assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
     });
   }
 }

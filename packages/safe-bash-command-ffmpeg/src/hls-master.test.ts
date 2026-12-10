@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { CommandContext } from "safe-bash-contracts/command";
@@ -11,16 +11,16 @@ async function fixture(args: string[], files: Record<string, Uint8Array> = { "/i
   const errors: string[] = [];
   const controller = new AbortController();
   const totals: number[] = [];
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   for (const [path, bytes] of Object.entries(files)) {
-    await memory.mkdir(path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true });
-    await memory.writeFile(path, bytes);
+    await mkdirFusePath(memory, path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true });
+    await writeFuseFile(memory, path, bytes);
   }
   const context = {
     args, cwd: "/", env: {}, signal: controller.signal,
     inputBudget: { check(n: number) { totals.push(n); } },
     stdin: (async function* () { yield media.subarray(0, 10); yield media.subarray(10); })(),
-    fs: memory.fuse!,
+    fs: memory,
     stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { errors.push(new TextDecoder().decode(bytes)); } }
   } as unknown as CommandContext;
@@ -38,7 +38,7 @@ for (const probe of [false, true]) {
     });
     assert.equal((await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute(f.context)).exitCode, 0, f.errors.join(""));
     assert.equal(f.totals.at(-1), master.length + playlist.length + media.length);
-    if (!probe) assert.deepEqual(parseMp4(await f.memory.readFile("/out.mp4")).tracks[0]!.samples.map(s => s.data),
+    if (!probe) assert.deepEqual(parseMp4(await readFuseFile(f.memory, "/out.mp4")).tracks[0]!.samples.map(s => s.data),
       parseMp4(media).tracks[0]!.samples.map(s => s.data));
   });
 }
@@ -48,7 +48,7 @@ for (const uri of ["missing.m3u8", "https://example.com/media.m3u8", "master.m3u
       "/hls/master.m3u8": encode(`#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n${uri}\n`)
     });
     assert.equal((await createFfmpegCommand().execute(f.context)).exitCode, 1);
-    await assert.rejects(f.memory.stat("/out.mp4"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(f.memory, "/out.mp4"), { code: "ENOENT" });
   });
 }
 it("includes the child playlist in the input limit", async () => {
@@ -56,7 +56,7 @@ it("includes the child playlist in the input limit", async () => {
     "/hls/master.m3u8": master, "/hls/sub/media.m3u8": playlist, "/hls/part.mp4": media
   });
   assert.equal((await createFfmpegCommand({ limits: { maxInputBytes: master.length + playlist.length - 1 } }).execute(f.context)).exitCode, 1);
-  await assert.rejects(f.memory.stat("/out.mp4"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(f.memory, "/out.mp4"), { code: "ENOENT" });
 });
 
 for (const probe of [false, true]) {
@@ -74,7 +74,7 @@ for (const probe of [false, true]) {
       assert.equal((await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute(f.context)).exitCode, 1);
       assert.ok(f.errors.join("").includes("HLS header"), f.errors.join(""));
       assert.deepEqual(f.totals, nested ? [master.length, master.length + invalid.length] : [invalid.length]);
-      assert.deepEqual(await f.memory.readFile("/out.mp4"), prior);
+      assert.deepEqual(await readFuseFile(f.memory, "/out.mp4"), prior);
     });
   }
 }

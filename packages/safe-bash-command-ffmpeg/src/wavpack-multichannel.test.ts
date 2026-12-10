@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { wavpackAst } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Native FFmpeg 7.0.2: -f s16le -ar 8000 -ac N -i pipe:0
@@ -18,13 +18,13 @@ for (const channels of [2, 4, 6]) {
   }
 
   it(`decodes ${channels}-channel WavPack groups into all 300 interleaved PCM frames`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.wv", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.wv", input);
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-i", "/in.wv", "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

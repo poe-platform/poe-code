@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // FFmpeg 7.0.2 references include whole frames read ahead by atempo.
@@ -20,17 +20,17 @@ for (const [filter, limit, bytes, hash, measurements] of [
     ["n_samples: 0", "n_samples: 128", "mean_volume: -30.3 dB", "max_volume: -30.3 dB"]]
 ] as const) {
   it(`measures atempo input demand without changing PCM: ${filter}, limit=${limit}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Buffer.alloc(3072 * 2);
     for (let i = 0; i < 3072; i++) input.writeInt16LE(i < 128 ? 1000 : i < 256 ? 16000 : 8000, i * 2);
-    await fs.writeFile("/in.raw", input);
+    await writeFuseFile(fs, "/in.raw", input);
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-hide_banner", "-nostats", "-v", "info", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
         "-af", `asetnsamples=n=128:p=0,${filter}`, ...(limit === undefined ? [] : ["-frames:a", String(limit)]),
         "-f", "s16le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

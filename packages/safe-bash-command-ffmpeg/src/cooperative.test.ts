@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it, mock } from "node:test";
@@ -25,7 +25,7 @@ it("yields audio sample work and observes cancellation with frozen clocks", asyn
     registerYieldCheckpoint(controller.signal, () => {
       if (++turns === 4) setTimeout(() => controller.abort(new Error("cancel samples")), 0);
     });
-    const memory = createMemoryFileSystem();
+    const memory = createMemoryFuseFileSystem();
     const context = {
       args: ["-f", "lavfi", "-i", "sine=duration=1", "-ar", "48000", "out.wav"],
       cwd: "/", env: {}, signal: controller.signal,
@@ -60,8 +60,8 @@ for (const mode of ["audio resampling", "video frames"] as const) {
       registerYieldCheckpoint(controller.signal, () => {
         if (++turns === 4) setTimeout(() => controller.abort(new Error("cancel media")), 0);
       });
-      const memory = createMemoryFileSystem();
-      await memory.writeFile(mode === "audio resampling" ? "/in.wav" : "/in.mp4", input);
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, mode === "audio resampling" ? "/in.wav" : "/in.mp4", input);
       const context = {
         args: mode === "audio resampling" ? ["-i", "in.wav", "-ar", "48000", "out.wav"] : ["-i", "in.mp4", "out%02d.png"],
         cwd: "/", env: {}, signal: controller.signal,

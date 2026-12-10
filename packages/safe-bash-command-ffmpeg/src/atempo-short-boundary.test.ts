@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Complete native FFmpeg 7.0.2 PCM16 references at the 8 kHz overlap-window boundary.
@@ -13,17 +13,17 @@ for (const [length, filter, count, hash] of [
 ] as const) {
   for (const graph of [false, true]) {
     it(`matches native ${length}-sample boundary through ${filter} (${graph ? "graph" : "simple"})`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.alloc(length * 2);
       for (let i = 0; i < length; i++) input.writeInt16LE(i * 2903 % 40001 - 20000, i * 2);
-      await fs.writeFile("/in.raw", input);
+      await writeFuseFile(fs, "/in.raw", input);
       const output: Uint8Array[] = [];
       let stderr = "";
       const result = await createFfmpegCommand().execute({
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { output.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

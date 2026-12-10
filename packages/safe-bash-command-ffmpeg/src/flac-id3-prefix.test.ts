@@ -2,28 +2,28 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseAudio } from "@poe-code/audio-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const name of ["base", "bare", "v3", "v4", "id3only"]) for (const sync of [false, true]) {
   it(`copies ${name} FLAC with leading ID3 (${sync ? "sync" : "async"})`, async () => {
     const bytes = new Uint8Array(readFileSync(new URL(`../../audio-ast/src/fixtures/id3-prefix-${name}.flac`, import.meta.url)));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/no-extension", bytes);
-    await fs.writeFile("/out.flac", new TextEncoder().encode("KEEP"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/no-extension", bytes);
+    await writeFuseFile(fs, "/out.flac", new TextEncoder().encode("KEEP"));
     const args = ["-v", "error", "-y", "-i", "/no-extension", "-c", "copy", "/out.flac"];
     let output: Uint8Array | undefined;
     if (sync) assert.equal(evalSyncFfmpeg(args, undefined, () => bytes, (_path, data) => { output = data; return true; }), "");
     else {
       let diagnostic = "";
-      const result = await createFfmpegCommand().execute({ args, cwd: "/", env: {}, fs: fs.fuse!,
+      const result = await createFfmpegCommand().execute({ args, cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(chunk: Uint8Array) { diagnostic += new TextDecoder().decode(chunk); } }
       } as never);
       assert.equal(result.exitCode, 0, diagnostic);
-      output = await fs.readFile("/out.flac");
+      output = await readFuseFile(fs, "/out.flac");
     }
     assert.ok(output);
     assert.equal(new TextDecoder().decode(output.subarray(0, 4)), "fLaC");

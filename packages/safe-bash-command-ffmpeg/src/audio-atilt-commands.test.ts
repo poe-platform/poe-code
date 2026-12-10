@@ -2,26 +2,26 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = Float64Array.from({ length: 128 }, (_, i) => (i % 8 === 0 ? 3000 : -800) / 32768);
 const tilt = "atilt@tilt=freq=500:slope=0.5";
 
 async function run(filter: string, complex = false, channels = [input]) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.wav", encodeWav({ sampleRate: 8000, channels }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.wav", encodeWav({ sampleRate: 8000, channels }));
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-i", "/in.wav", ...(complex
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
     "-f", "s16le", "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
   assert.equal(result.exitCode, 0, stderr);
-  const output = Buffer.from(await fs.readFile("/out.raw"));
+  const output = Buffer.from(await readFuseFile(fs, "/out.raw"));
   assert.equal(output.length, input.length * channels.length * 2);
   return output;
 }

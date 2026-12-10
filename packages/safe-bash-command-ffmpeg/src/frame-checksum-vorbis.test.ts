@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 for (const format of ["framemd5", "framehash", "framecrc"]) {
   for (const codec of [undefined, "pcm_s16le", "pcm_f32le"]) {
     it(`${format} preserves decoded Vorbis frame timing and ${codec ?? "default PCM"} payloads`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.ogg", readFileSync(new URL("./fixtures/frame-checksum-vorbis.ogg", import.meta.url)));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.ogg", readFileSync(new URL("./fixtures/frame-checksum-vorbis.ogg", import.meta.url)));
       const run = async (args: string[]) => {
         let stdout = "", stderr = "";
         const result = await createFfmpegCommand().execute({
           args: ["-v", "error", "-i", "/in.ogg", ...(codec ? ["-c:a", codec] : []), ...args],
-          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -23,7 +23,7 @@ for (const format of ["framemd5", "framehash", "framecrc"]) {
         return stdout;
       };
       await run(["-f", (codec ?? "pcm_s16le").slice(4), "/pcm"]);
-      const pcm = await fs.readFile("/pcm");
+      const pcm = await readFuseFile(fs, "/pcm");
       const output = await run(["-f", format, "-"]);
       const rows = output.split("\n").filter(line => line.startsWith("0,")).map(line => line.split(",").map(field => field.trim()));
       // Native FFmpeg 7.0.2: 20 frames, with a priming window and final padding.

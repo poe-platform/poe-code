@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Four 2x2 gray frames at 6 fps: FFmpeg keeps bytes 0..3 and 8..11, at PTS 0 and 2.
@@ -22,9 +22,9 @@ for (const [options, status] of [
 ] as const) {
   for (const graph of [false, true]) {
     it(`framestep ${options} preserves status, frames and PTS (${graph ? "graph" : "simple"})`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.from(Array.from({ length: 16 }, (_, i) => 13 + 7 * i));
-      await fs.writeFile("/in.raw", input);
+      await writeFuseFile(fs, "/in.raw", input);
       const output: Uint8Array[] = [];
       let stderr = "";
       const filter = `framestep${graph ? "@step" : ""}=${graph ? "2" : "step=2"}:${options},showinfo`;
@@ -33,7 +33,7 @@ for (const [options, status] of [
           "-s", "2x2", "-r", "6", "-i", "in.raw",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(chunk) { output.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -43,7 +43,7 @@ for (const [options, status] of [
       const pts = stderr.split("\n").filter(line => line.includes(" pts:"))
         .map(line => Number(line.split(" pts:")[1]!.trimStart().split(" ")[0]));
       assert.deepEqual(pts, status === 0 ? [0, 2] : []);
-      assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
     });
   }
 }

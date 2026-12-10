@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createFfmpegCommand } from "./index.js";
@@ -12,7 +12,7 @@ for (const [duration, frames] of [[0.128, 1024], [0.25, 2000]] as const) for (co
       const result = await createFfmpegCommand().execute({
         args: ["-v", "error", "-f", "lavfi", "-i", `sine=r=8000:d=${duration}:f=${frequency}`,
           "-c:a", "pcm_s16le", "-f", format, "pipe:1"],
-        cwd: "/", env: {}, signal: new AbortController().signal, fs: createMemoryFileSystem().fuse!,
+        cwd: "/", env: {}, signal: new AbortController().signal, fs: createMemoryFuseFileSystem(),
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { chunks.push(Buffer.from(bytes)); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

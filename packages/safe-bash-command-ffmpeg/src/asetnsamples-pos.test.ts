@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = Buffer.alloc(44 + 29 * 2);
@@ -21,8 +21,8 @@ for (const graph of [false, true]) {
     ["pos", 64, "0x2d5001b3"]
   ] as const) {
     it(`asetnsamples enable=${enable} uses packet position (graph ${graph})`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.wav", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.wav", input);
       const filter = `asetnsamples=n=32:enable='${enable}'`;
       let stdout = "";
       let stderr = "";
@@ -30,7 +30,7 @@ for (const graph of [false, true]) {
         args: ["-v", "error", "-i", "/in.wav",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "framecrc", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

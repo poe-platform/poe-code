@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { encodeWavpackTrack, allMediaAsts, MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 const input = Buffer.alloc(256 * 4);
@@ -13,11 +13,11 @@ for (let i = 0; i < 256; i++) for (let ch = 0; ch < 2; ch++) {
 const inputArgs = ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw", "-c:a", "wavpack"];
 
 async function run(args: string[]) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.raw", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.raw", input);
   let stdout = "", stderr = "";
   const result = await createFfmpegCommand().execute({
-    args: [...inputArgs, ...args], command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!,
+    args: [...inputArgs, ...args], command: "ffmpeg", cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -38,7 +38,7 @@ it("encodes distinct stereo PCM as WavPack packets for framecrc", async () => {
 
 it("encodes WavPack in Matroska with an exact native PCM round trip", async () => {
   const { fs } = await run(["-f", "matroska", "/out.mkv"]);
-  const output = await fs.readFile("/out.mkv");
+  const output = await readFuseFile(fs, "/out.mkv");
   assert.ok(Buffer.from(output).includes(Buffer.from("A_WAVPACK4")));
   const decoded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-f", "s16le", "pipe:1"], { input: output });
   assert.equal(decoded.status, 0, decoded.stderr?.toString() ?? String(decoded.error));

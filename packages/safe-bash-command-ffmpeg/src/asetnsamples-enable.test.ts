@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const samples = Array.from({ length: 11 }, (_, i) => i + 1);
 
 async function run(filter: string, graph: boolean, keep = false, options: string[] = []) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = Buffer.alloc(samples.length * 2);
   samples.forEach((sample, i) => input.writeInt16LE(sample, i * 2));
-  await fs.writeFile("/in.raw", input);
-  if (keep) await fs.writeFile("/out.raw", new TextEncoder().encode("KEEP"));
+  await writeFuseFile(fs, "/in.raw", input);
+  if (keep) await writeFuseFile(fs, "/out.raw", new TextEncoder().encode("KEEP"));
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       ...options, "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
@@ -32,7 +32,7 @@ for (const graph of [false, true]) {
         const enabled = expression === "isnan(t)" ? missingTimestamp : expression === "lt(t,0.002)" && !missingTimestamp;
         const result = await run(`${missingTimestamp ? "asetpts=NAN," : ""}asetnsamples=n=32:enable='${expression}'`, graph);
         assert.equal(result.exitCode, 0, result.stderr);
-        const output = Buffer.from(await result.fs.readFile("/out.raw"));
+        const output = Buffer.from(await readFuseFile(result.fs, "/out.raw"));
         assert.deepEqual(Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2)),
           enabled ? [...samples, ...new Array<number>(32 - samples.length).fill(0)] : samples);
       });
@@ -55,7 +55,7 @@ for (const graph of [false, true]) {
     it(`asetnsamples timeline ${filter} (graph ${graph})`, async () => {
       const result = await run(`${filter},ashowinfo`, graph);
       assert.equal(result.exitCode, 0, result.stderr);
-      const output = Buffer.from(await result.fs.readFile("/out.raw"));
+      const output = Buffer.from(await readFuseFile(result.fs, "/out.raw"));
       assert.deepEqual(Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2)), expected);
       const lines = result.stderr.split("\n").filter(line => line.includes("nb_samples:"));
       assert.equal(lines.length, frames.length, result.stderr);
@@ -75,7 +75,7 @@ for (const graph of [false, true]) {
     it(`asetnsamples timeline honors output frame limits after ${filter} (graph ${graph})`, async () => {
       const result = await run(filter, graph, false, ["-frames:a", "4"]);
       assert.equal(result.exitCode, 0, result.stderr);
-      const output = Buffer.from(await result.fs.readFile("/out.raw"));
+      const output = Buffer.from(await readFuseFile(result.fs, "/out.raw"));
       assert.deepEqual(Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2)), expected);
     });
   }
@@ -85,7 +85,7 @@ for (const graph of [false, true]) {
       const result = await run(`asetnsamples=4:1:enable=${enable}`, graph, true);
       assert.notEqual(result.exitCode, 0);
       assert.ok(result.stderr.includes("asetnsamples"), result.stderr);
-      assert.equal(new TextDecoder().decode(await result.fs.readFile("/out.raw")), "KEEP");
+      assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/out.raw")), "KEEP");
     });
   }
 }

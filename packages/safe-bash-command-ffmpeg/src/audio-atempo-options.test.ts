@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Native FFmpeg 7.0.2, mono PCM16LE at 8 kHz, repeating 32-sample ramp.
@@ -31,22 +31,22 @@ const cases: [string, number | null][] = [
 for (const [filter, samples] of cases) {
   for (const graph of [false, true]) {
     it(`${filter} matches native atempo options (${graph ? "graph" : "simple"})`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.alloc(4096 * 2);
       for (let i = 0; i < 4096; i++) input.writeInt16LE(((i % 32) - 16) * 800, i * 2);
-      await fs.writeFile("/in.raw", input);
-      await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+      await writeFuseFile(fs, "/in.raw", input);
+      await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
       let stderr = "";
       const result = await createFfmpegCommand().execute({
         args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
           "-f", "s16le", "/out.raw"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
-      const output = Buffer.from(await fs.readFile("/out.raw"));
-      assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+      const output = Buffer.from(await readFuseFile(fs, "/out.raw"));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
       if (samples === null) {
         assert.notEqual(result.exitCode, 0);
         assert.equal(output.toString(), "KEEP");

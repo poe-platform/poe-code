@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 for (const [options, valid] of [
@@ -20,9 +20,9 @@ for (const [options, valid] of [
 ] as const) {
   for (const [type, expected] of [["", "0d14"], ["type=top", "0d14"], ["bottom", "1b22"]] as const) {
     it(`field ${[type, options].filter(Boolean).join(":")} preserves row selection and option validation`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.from("0d141b22", "hex");
-      await fs.writeFile("/in.raw", input);
+      await writeFuseFile(fs, "/in.raw", input);
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const filter = `field=${[type, options].filter(Boolean).join(":")},showinfo`;
@@ -30,7 +30,7 @@ for (const [options, valid] of [
         args: ["-hide_banner", "-loglevel", "info", "-f", "rawvideo", "-pix_fmt", "gray",
           "-s", "2x2", "-i", "in.raw", "-vf", filter,
           "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -46,7 +46,7 @@ for (const [options, valid] of [
         assert.ok(stderr.includes("field:"), stderr);
       }
       assert.equal(Buffer.concat(stdout).toString("hex"), valid ? expected : "");
-      assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
     });
   }
 }

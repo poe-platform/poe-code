@@ -1,5 +1,5 @@
 import { executeWithFiles, observeFiles } from "./test-filesystem.test.js";
-import type { FuseFileSystem, MemoryFileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -3062,7 +3062,7 @@ function createTestVfs(initialFiles: Record<string, Uint8Array | string> = {}) {
     store.set(key, typeof v === "string" ? new TextEncoder().encode(v) : v);
   }
 
-  return { store, configure: undefined as ((memory: MemoryFileSystem) => FuseFileSystem) | undefined };
+  return { store, configure: undefined as ((memory: FuseFileSystem) => FuseFileSystem) | undefined };
 }
 
 async function runCmd(
@@ -4697,7 +4697,7 @@ describe("HLS temp_file", () => {
         const input = createSyntheticMp4({ width: 32, height: 32, fps: 1, frameCount: 3, includeAudio: false });
         const vfs = createTestVfs({ "/in.mp4": input });
         const operations: string[] = [];
-        const configure = (memory: MemoryFileSystem) => observeFiles(memory, {
+        const configure = (memory: FuseFileSystem) => observeFiles(memory, {
           write(path) { operations.push(`write ${path}`); },
           rename(from, to) { operations.push(`rename ${from} ${to}`); }
         });

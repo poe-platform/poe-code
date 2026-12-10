@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 async function run(filter: string, graph = false, channels = 1) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.raw", Buffer.alloc(528 * channels * 2));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.raw", Buffer.alloc(528 * channels * 2));
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", String(channels), "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", "f32le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

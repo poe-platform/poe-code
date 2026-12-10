@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 for (const graph of [false, true]) {
@@ -11,8 +11,8 @@ for (const graph of [false, true]) {
     ["gte(t\\,0.004)", "417a21999970a4983c8f328291a1e99057c56e96e4d173f0c07c4fc40fcf60cd"]
   ]) {
     it(`matches native adenorm enable=${enable}, graph=${graph}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.raw", new Uint8Array(1056));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.raw", new Uint8Array(1056));
       const chunks: Uint8Array[] = [];
       let stderr = "";
       const filter = `asetnsamples=n=8:p=0,adenorm@a=level=-120:type=dc:enable=${enable}`;
@@ -20,7 +20,7 @@ for (const graph of [false, true]) {
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
           "-f", "f32le", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });

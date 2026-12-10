@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { wavpackAst } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const stereo = Buffer.alloc(256 * 2 * 4);
@@ -18,13 +18,13 @@ for (let i = 0; i < bits.length * 32; i++) extra.writeUInt32LE(bits[i % bits.len
 // Native FFmpeg: -f f32le -ar 8000 -ac 2 -i input -c:a wavpack output.wv
 for (const [name, expected] of [["stereo", stereo], ["extra", extra]] as const) {
   it(`decodes lossless floating-point WavPack ${name} to the exact source PCM`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.wv", readFileSync(new URL(`./fixtures/wavpack-float-${name}.wv`, import.meta.url)));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.wv", readFileSync(new URL(`./fixtures/wavpack-float-${name}.wv`, import.meta.url)));
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-i", "/in.wv", "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

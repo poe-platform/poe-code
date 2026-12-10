@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -45,7 +45,7 @@ for (const graph of [false, true]) {
         args: ["-v", "error", "-f", "lavfi", "-i", "color=black:s=4x4:d=1:r=1",
           ...(graph ? ["-filter_complex", `[0:v]${filter}[out]`, "-map", "[out]"] : ["-vf", filter]),
           "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
-        cwd: "/", env: {}, signal: new AbortController().signal, fs: createMemoryFileSystem().fuse!,
+        cwd: "/", env: {}, signal: new AbortController().signal, fs: createMemoryFuseFileSystem(),
         stdin: (async function* () {})(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }

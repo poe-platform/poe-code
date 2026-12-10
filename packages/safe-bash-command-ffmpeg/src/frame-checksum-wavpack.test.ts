@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { wavpackAst } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/frame-checksum-wavpack.wv", import.meta.url));
 const wav = readFileSync(new URL("./fixtures/frame-checksum-wavpack.wav", import.meta.url));
 
 async function run(args: string[], bytes: Uint8Array = input) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.wv", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.wv", bytes);
   let stdout = "", stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-i", "/in.wv", ...args],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -45,7 +45,7 @@ it("decodes WavPack to the original WAV audio bytes", async () => {
   const { fs } = await run(["-f", "s16le", "/pcm"]);
   let offset = 12;
   while (wav.toString("ascii", offset, offset + 4) !== "data") offset += 8 + wav.readUInt32LE(offset + 4) + (wav.readUInt32LE(offset + 4) & 1);
-  assert.deepEqual(Buffer.from(await fs.readFile("/pcm")), wav.subarray(offset + 8, offset + 8 + wav.readUInt32LE(offset + 4)));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/pcm")), wav.subarray(offset + 8, offset + 8 + wav.readUInt32LE(offset + 4)));
 });
 
 // Native FFmpeg stereo fixture uses six blocks, including a short final block.

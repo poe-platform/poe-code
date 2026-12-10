@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { observeFiles } from "./test-filesystem.test.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
@@ -53,8 +53,8 @@ for (const value of ["0", "-1", "1.5", "2147483648", "invalid", ""]) {
       () => input, () => { written = true; return true; }),
     undefined);
     let stderr = "";
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/in.mp4", input);
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/in.mp4", input);
     const result = await createFfmpegCommand().execute({
       args: ["-i", "/in.mp4", "-c", "copy", "-fragment_index", value, "/out.mp4"],
       cwd: "/", env: {}, signal: new AbortController().signal,

@@ -1,25 +1,25 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 async function run(filter: string, graph = false, samples = 32) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = Buffer.alloc(44 + samples * 4);
   input.write("RIFF"); input.writeUInt32LE(input.length - 8, 4); input.write("WAVEfmt ", 8);
   input.writeUInt32LE(16, 16); input.writeUInt16LE(1, 20); input.writeUInt16LE(2, 22);
   input.writeUInt32LE(48000, 24); input.writeUInt32LE(192000, 28);
   input.writeUInt16LE(4, 32); input.writeUInt16LE(16, 34); input.write("data", 36);
   input.writeUInt32LE(samples * 4, 40);
-  await fs.writeFile("/in.wav", input);
+  await writeFuseFile(fs, "/in.wav", input);
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-i", "/in.wav",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
       "-c:a", "pcm_f32le", "-f", "f32le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
@@ -68,14 +68,14 @@ for (const [type, hash] of [
   ["ac", "d4f740f28c691bffa32f9b79e808a82b922b2331d3bb85186331c19d15e768a8"]
 ]) {
   it(`matches native ${type} across 8-sample frames`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.raw", Buffer.alloc(1056));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.raw", Buffer.alloc(1056));
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
         "-af", `asetnsamples=n=8:p=0,adenorm@a=level=-120:type=${type}`, "-f", "f32le", "pipe:1"],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });

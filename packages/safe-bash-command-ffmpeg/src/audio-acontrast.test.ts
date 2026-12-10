@@ -4,28 +4,28 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { encodeWav } from "@poe-code/audio-ast";
 import { parseWav } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 for (const filter of ["acontrast=50:", "acontrast=contrast=50:", "acontrast=50", "acontrast=contrast=50", "acontrast=", "acontrast=50::", "acontrast=contrast=50::", "acontrast=:"]) {
   for (const graph of [false, true]) {
     it(`${filter} matches native raw PCM and output preservation (${graph ? "graph" : "simple"})`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const samples = [-30000, -12345, -401, -1, 0, 1, 401, 12345, 30000];
       const bytes = Buffer.alloc(samples.length * 2);
       samples.forEach((sample, index) => bytes.writeInt16LE(sample, index * 2));
-      await fs.writeFile("/in.raw", bytes);
-      await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+      await writeFuseFile(fs, "/in.raw", bytes);
+      await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
       let stderr = "";
       const result = await createFfmpegCommand().execute({
         args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
           "-f", "s16le", "/out.raw"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
-      const output = Buffer.from(await fs.readFile("/out.raw"));
+      const output = Buffer.from(await readFuseFile(fs, "/out.raw"));
       if (filter.endsWith("::") || filter === "acontrast=:") {
         assert.notEqual(result.exitCode, 0);
         assert.equal(output.toString(), "KEEP");

@@ -65,7 +65,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const nextTicks: QuickJSHandle[] = [];
     const textDecoders = new Map<number, TextDecoder>();
     const hashes = new Map<number, RustHash>();
-    const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; writable: boolean; append: boolean; position: bigint; bytes: number; flushed: boolean }>();
+    const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; readable: boolean; writable: boolean; append: boolean; position: bigint | undefined; bytes: number; flushed: boolean }>();
     let fileId = 2;
     let failed = false;
     let hashId = 0;
@@ -265,39 +265,47 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                 (mode !== null && (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 0o7777))) throw new TypeError('Invalid file stream options');
               if (writable) bound(position, limits.fileBytes, 'file');
               const append = flags.startsWith('a');
+              const canWrite = flags !== 'r';
               const file = await openFuseFile(fs, path(name), {
                 flag: (flags.endsWith('+') ? flags.slice(0, -1) : flags) as 'r' | 'w' | 'wx' | 'a' | 'ax',
                 access: flags.endsWith('+') ? 'readwrite' : writable ? 'write' : 'read',
-                ...(writable ? { writeOperation: append ? 'append' as const : 'write' as const } : {}), ...(mode === null ? {} : { mode }), signal,
+                ...(canWrite ? { writeOperation: append ? 'append' as const : 'write' as const } : {}), ...(mode === null ? {} : { mode }), signal,
               });
               value = ++fileId;
-              files.set(fileId, { file, writable, append, position: BigInt(position), bytes: 0, flushed: !writable });
+              files.set(fileId, { file, readable: flags.startsWith('r') || flags.endsWith('+'), writable: canWrite, append, position: 0n, bytes: 0, flushed: flags.startsWith('r') });
               break;
             }
             case 'fileRead': {
               const entry = files.get(Number(values[0])), size = values[1];
-              if (!entry || entry.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
-              if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > 65536) throw new RangeError('Invalid file read size');
-              const bytes = await fs.read(entry.file.ino, entry.file.fh, entry.position, Math.min(size, limits.fileBytes - entry.bytes + 1), { signal });
+              if (!entry?.readable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0) throw new RangeError('Invalid file read size');
+              if (values[2] != null && (typeof values[2] !== 'number' || !Number.isSafeInteger(values[2]) || values[2] < 0)) throw new RangeError('Invalid file position');
+              const position = values[2] == null ? entry.position : BigInt(values[2] as number);
+              if (position === undefined) throw Object.assign(new Error('File position is unavailable'), { code: 'ESPIPE' });
+              const bytes = await fs.read(entry.file.ino, entry.file.fh, position, Math.min(size, limits.fileBytes - entry.bytes + 1), { signal });
               if (!(bytes instanceof Uint8Array) || bytes.length > size) throw Object.assign(new Error('Invalid filesystem read'), { code: 'EIO' });
               entry.bytes += bytes.length;
               bound(entry.bytes, limits.fileBytes, 'file');
-              entry.position += BigInt(bytes.length);
+              if (values[2] == null) entry.position = position + BigInt(bytes.length);
               value = Array.from(bytes); break;
             }
             case 'fileWrite': {
               const entry = files.get(Number(values[0])), data = values[1];
               if (!entry?.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
-              if (!Array.isArray(data) || data.length > 65536 || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bounded bytes');
+              if (!Array.isArray(data) || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bytes');
+              if (values[2] != null && (typeof values[2] !== 'number' || !Number.isSafeInteger(values[2]) || values[2] < 0)) throw new RangeError('Invalid file position');
+              const position = values[2] == null ? entry.position : BigInt(values[2] as number);
+              if (!entry.append && position === undefined) throw Object.assign(new Error('File position is unavailable'), { code: 'ESPIPE' });
               bound(entry.bytes + data.length, limits.fileBytes, 'file');
               if (data.length === 0) { value = 0; break; }
-              const end = (entry.append ? (await fs.getattr(entry.file.ino, entry.file.fh, { signal })).size : entry.position) + BigInt(data.length);
+              const end = (entry.append ? (await fs.getattr(entry.file.ino, entry.file.fh, { signal })).size : position!) + BigInt(data.length);
               if (entry.file.attr.type === 'file') bound(Number(end), limits.fileBytes, 'file');
               const bytes = new Uint8Array(data);
-              const count = entry.append ? (await fs.append!(entry.file.ino, entry.file.fh, bytes, { signal })).count
-                : await fs.write!(entry.file.ino, entry.file.fh, entry.position, bytes, { signal });
+              const appended = entry.append ? await fs.append!(entry.file.ino, entry.file.fh, bytes, { signal }) : undefined;
+              const count = appended ? appended.count : await fs.write!(entry.file.ino, entry.file.fh, position!, bytes, { signal });
               if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length) throw Object.assign(new Error('Invalid filesystem write'), { code: 'EIO' });
-              entry.position += BigInt(count); entry.bytes += count; entry.flushed = false;
+              if (values[2] == null) entry.position = appended ? appended.position : position! + BigInt(count);
+              entry.bytes += count; entry.flushed = false;
               value = count; break;
             }
             case 'fileFlush': {

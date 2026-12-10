@@ -15,19 +15,19 @@ test('TypeScript Node entry transpiles virtual source and follows filesystem ali
   });
   const fs=createMemoryFuseFileSystem();let stderr='';
   try{
-    await writeFuseFile(fs,'/input.ts',new TextEncoder().encode(`export const square = (x: number): number => x*x;`));
+    await writeFuseFile(fs,'/input.ts',new TextEncoder().encode(`export const square = (x: number): number => x*x;\nexport const payload = ${JSON.stringify('x'.repeat(70000))};`));
     await symlinkFusePath(fs,'/input.ts','/alias.ts');
     const result=await createNodeCommand({libraries:[{typescript:async()=>({source:outputFiles[0]!.text,names:[]})}]}).execute({
       command:'node',args:['--input-type=module','-e',`
-        import ts from 'typescript';import fs from 'node:fs';
+        import ts from 'typescript';
         if(ts.sys.realpath('/alias.ts')!=='/input.ts')throw new Error('virtual realpath');
         const source=ts.sys.readFile('/alias.ts');
         const result=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,sourceMap:true},fileName:'/input.ts',reportDiagnostics:true});
         if(result.diagnostics.length)throw new Error('transpile diagnostics');
-        fs.writeFileSync('/output.mjs',result.outputText);
-        fs.writeFileSync('/output.mjs.map',result.sourceMapText);
+        ts.sys.writeFile('/output.mjs',result.outputText);
+        ts.sys.writeFile('/output.mjs.map',result.sourceMapText);
         const compiled=await import('/output.mjs');
-        if(compiled.square(7)!==49)throw new Error('transpiled execution');
+        if(compiled.square(7)!==49 || compiled.payload.length!==70000)throw new Error('transpiled execution');
       `],fs,cwd:'/',env:{},signal:new AbortController().signal,stdin:toByteSource(''),stdout:{async write(){}},
       stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}},
     });

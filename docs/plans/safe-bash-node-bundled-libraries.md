@@ -438,3 +438,20 @@ support from import-only smoke tests or substitute APIs.
   lint/typecheck/build, and local workerd checks that read through symlink/..
   and dispatch a child command from its physical cwd. Existing document and
   TypeScript worker workflows continue to pass.
+- Added synchronous virtual descriptors: open/read/write/close, explicit and
+  implicit positions, byte views, string writes, shared stdio and descriptor
+  readFile/writeFile. Short writes remain observable and whole-file writes
+  retry. Append cursor updates use atomic receipts; unavailable positions fail
+  implicit reads with ESPIPE. Explicitly positioned file streams keep their
+  offsets separate from the descriptor cursor. Numeric flags and options-object
+  read/write overloads are not implemented.
+- Descriptor qualification passes 162 unit tests, 36 integrations, 14 public
+  boundary checks, scoped lint/typecheck and the maintained workspace build.
+  Tests include invalid ranges, zero-length transfers, access modes, binary
+  stdio, cancellation cleanup, and cumulative descriptor budgets. TypeScript's
+  actual sys.writeFile emits code with a 70,000-character literal and its source
+  map; the emitted module executes successfully. Local workerd also executes
+  sys.writeFile alongside the standalone document bundles and shared shell/FS
+  checks: 3,906,127 compressed bytes with five WASM modules. Full TypeScript
+  compiler/watch APIs remain unqualified. Prior path-traversal Package CI was
+  still pending; no release or npm publication claimed.

@@ -14,7 +14,7 @@ const fileStreamOptions = (path, options, writable) => {
   if (writable && options.end !== undefined) throw new TypeError('Write streams do not accept an end offset');
   if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
   encoding(options.encoding);
-  return {...options,flags,start,end,mode,highWaterMark:options.highWaterMark ?? 65536};
+  return {...options,flags,start:options.start,end,mode,highWaterMark:options.highWaterMark ?? 65536};
 };
 class ReadStream extends builtins.stream.Readable {
   constructor(path, options) {
@@ -28,7 +28,7 @@ class ReadStream extends builtins.stream.Readable {
   _construct(callback) {
     setImmediate(() => {
       if (this.destroyed) return callback();
-      try { this.fd = call('fileOpen', this.path, this.flags, false, this.start, this.mode); }
+      try { this.fd = call('fileOpen', this.path, this.flags, false, this.start ?? 0, this.mode); }
       catch (error) { return callback(error); }
       callback(); this.emit('open', this.fd); this.emit('ready');
     });
@@ -36,14 +36,14 @@ class ReadStream extends builtins.stream.Readable {
   _read(size) {
     setImmediate(() => {
       if (this.destroyed) return;
-      const count = Math.min(Math.max(1, size), 65536, this.end - this.pos + 1);
+      const count = Math.min(Math.max(1, size), 65536, this.end - (this.pos ?? this.bytesRead) + 1);
       if (count <= 0) return this.push(null);
       let data;
-      try { data = Buffer.from(call('fileRead', this.fd, count)); }
+      try { data = Buffer.from(call('fileRead', this.fd, count, this.pos)); }
       catch (error) { this.destroy(error); return; }
-      this.bytesRead += data.length; this.pos += data.length;
+      this.bytesRead += data.length; if (this.pos !== undefined) this.pos += data.length;
       if (data.length) this.push(data);
-      if (!data.length || this.pos > this.end) this.push(null);
+      if (!data.length || (this.pos ?? this.bytesRead) > this.end) this.push(null);
     });
   }
   _destroy(error, callback) {
@@ -60,13 +60,13 @@ class WriteStream extends builtins.stream.Writable {
     options = fileStreamOptions(path, options, true);
     super({...options,defaultEncoding:options.encoding ?? 'utf8'});
     this.path = path; this.flags = options.flags; this.mode = options.mode;
-    this.start = options.start; this.fd = null; this.bytesWritten = 0;
+    this.start = options.start; this.pos = this.start; this.fd = null; this.bytesWritten = 0;
   }
   get pending() { return this.fd === null; }
   _construct(callback) {
     setImmediate(() => {
       if (this.destroyed) return callback();
-      try { this.fd = call('fileOpen', this.path, this.flags, true, this.start, this.mode); }
+      try { this.fd = call('fileOpen', this.path, this.flags, true, this.start ?? 0, this.mode); }
       catch (error) { return callback(error); }
       callback(); this.emit('open', this.fd); this.emit('ready');
     });
@@ -76,7 +76,8 @@ class WriteStream extends builtins.stream.Writable {
     const write = () => {
       if (this.destroyed) return callback(new Error('File stream is destroyed'));
       try {
-        const count = call('fileWrite', this.fd, Array.from(chunk.subarray(offset, offset + 65536)));
+        const count = call('fileWrite', this.fd, Array.from(chunk.subarray(offset, offset + 65536)), this.pos);
+        if (this.pos !== undefined) this.pos += count;
         this.bytesWritten += count; offset += count;
       } catch (error) { return callback(error); }
       if (offset < chunk.length) setImmediate(write);

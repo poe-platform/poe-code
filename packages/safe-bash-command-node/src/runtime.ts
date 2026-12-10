@@ -3,6 +3,7 @@ import { webPlatformSource } from './web-platform.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
 import { stdioSource } from './stdio.js';
+import { fileDescriptorsSource } from './file-descriptors.js';
 
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
@@ -92,8 +93,28 @@ const fileEncoding = (options, allowBuffer = false) => {
   return allowBuffer && options === 'buffer' ? options : encoding(options);
 };
 const fs = {
-  readFileSync(path, enc) { enc = fileEncoding(enc); const bytes = Buffer.from(call('read', path)); return enc ? bytes.toString(enc) : bytes; },
-  writeFileSync(path, data, enc) { enc = fileEncoding(enc); call('write', path, Array.from(Buffer.from(data, typeof data === 'string' ? enc : undefined))); },
+  readFileSync(path, enc) {
+    enc = fileEncoding(enc);
+    let bytes;
+    if (typeof path === 'number' && path > 2) {
+      const chunks = [];
+      while (true) {
+        const chunk = Buffer.from(call('fileRead', path, 65536));
+        if (!chunk.length) break;
+        chunks.push(chunk);
+      }
+      bytes = Buffer.concat(chunks);
+    } else bytes = Buffer.from(call('read', path));
+    return enc ? bytes.toString(enc) : bytes;
+  },
+  writeFileSync(path, data, enc) {
+    enc = fileEncoding(enc);
+    const bytes = Buffer.from(data, typeof data === 'string' ? enc : undefined);
+    if (typeof path === 'number' && path > 2) {
+      let offset = 0;
+      while (offset < bytes.length) offset += fs.writeSync(path, bytes, offset, bytes.length - offset);
+    } else call('write', path, Array.from(bytes));
+  },
   readFile(path, options, callback) {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
@@ -190,6 +211,7 @@ function __setup(config, platformSource) {
   }, platform);
   Object.assign(builtins, platform.exports);
   ${stdioSource}
+  ${fileDescriptorsSource}
   ${fileStreamsSource}
   const cache = new Map();
   const load = base => name => {

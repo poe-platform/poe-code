@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createPlaywrightController, playwrightCommandCatalog, type PlaywrightAbilities, type PlaywrightAbilityRequest, type PlaywrightCommand, type PlaywrightAdapter, type PlaywrightPage } from '../../src/playwright/index.js';
 import { createPlaywrightCli } from '../../src/commands/playwright/index.js';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 
 function invocation(args: string[], write: (text: string) => Promise<void> = async () => {}) {
   return { args, env: {}, signal: new AbortController().signal, write };
@@ -139,10 +141,10 @@ test('client configuration is validated and copied rather than allowing mutable 
 });
 
 test('the actual CLI wires uploads, state files and binary response artifacts through the virtual filesystem', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
-  await fs.writeFile('/work/input.bin', new Uint8Array([0, 255, 128]));
-  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
+  await writeFuseFile(fs, '/work/input.bin', new Uint8Array([0, 255, 128]));
+  const shell = new Shell({ fs: fs, cwd: '/work' });
   shell.use(createPlaywrightCli({ abilities: {
     upload: { async execute(request) { const bytes = await request.readFile(request.args[0]!); assert.deepEqual([...bytes], [0, 255, 128]); await request.write('uploaded\n'); } },
     'response-body': { options: ['filename'], async execute(request) { await request.writeArtifact(new Uint8Array([0, 254, 129]), request.options.filename as string); } },
@@ -154,7 +156,7 @@ test('the actual CLI wires uploads, state files and binary response artifacts th
       const result = await shell.exec(`playwright-cli ${command}`);
       assert.equal(result.exitCode, 0, result.stderr);
     }
-    assert.deepEqual([...await fs.readFile('/work/response.bin')], [0, 254, 129]);
+    assert.deepEqual([...await readFuseFile(fs, '/work/response.bin')], [0, 254, 129]);
     const missing = await shell.exec('playwright-cli upload missing.bin');
     assert.equal(missing.exitCode, 1);
   } finally { await shell.dispose(); }

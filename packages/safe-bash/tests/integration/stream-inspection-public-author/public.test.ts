@@ -1,11 +1,13 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { openRealFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
-  agentCommands, CommandRegistry, createAgentCommands, createMemoryFileSystem,
-  createRealFileSystem, createStreamInspectionCommands, Shell, ShellLimitError,
+  agentCommands, CommandRegistry, createAgentCommands, createMemoryFuseFileSystem,
+  createStreamInspectionCommands, Shell, ShellLimitError,
   streamInspectionCommands, toByteSource,
   type AgentCommandsOptions, type CommandContext, type PluginHost,
   type StreamInspectionCommandsOptions, type StreamInspectionLimits,
@@ -43,10 +45,10 @@ test("root family exports preserve four inspection definitions in the 115-comman
 for (const mode of ["factory", "plugin"] as const) {
   for (const fixture of cases) {
     test(`${mode} actual Shell dispatch: ${fixture.name}`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const shell = mode === "factory"
-        ? new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createAgentCommands()) })
-        : new Shell({ fs: fs.fuse! }).use(agentCommands());
+        ? new Shell({ fs: fs, commands: new CommandRegistry(createAgentCommands()) })
+        : new Shell({ fs: fs }).use(agentCommands());
       const seen: string[] = [];
       shell.use(async (context, next) => { seen.push(context.command); return next(); });
       try {
@@ -96,7 +98,7 @@ test("aggregate validates stream limits before registration", () => {
 });
 
 test("stream family limits reach all four defaults without restricting other families", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ streamInspection: { limits: { maxInputBytes: 3 } } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ streamInspection: { limits: { maxInputBytes: 3 } } }));
   try {
     for (const name of names) {
       const result = await shell.exec(name, { stdin: "abcd" });
@@ -112,16 +114,16 @@ test("stream family limits reach all four defaults without restricting other fam
 for (const backend of ["memory", "real"] as const) {
   test(`${backend} defaults preserve byte pipes and VFS publication`, async () => {
     const directory = backend === "real" ? await mkdtemp(fileURLToPath(new URL("./author-real-", import.meta.url))) : undefined;
-    const fs = directory ? await createRealFileSystem({ root: directory }) : createMemoryFileSystem();
-    const core = "fuse" in fs ? fs.fuse! : await openRealFuseFileSystem(directory!);
+    const fs = directory ? await openRealFuseFileSystem(directory) : createMemoryFuseFileSystem();
+    const core = fs;
     const shell = new Shell({ fs: core, env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const report = await shell.exec("printf 'old\\tline\\nnew\\tline\\n' > log; tac log | expand -4 | fold -bw8 > report; cat report");
       assert.equal(report.exitCode, 0, report.stderr);
       assert.equal(report.stderr, "");
       assert.equal(report.stdout, "new line\nold line\n");
-      assert.deepEqual(Buffer.from(await fs.readFile("/report")), Buffer.from(report.stdout));
-      await fs.writeFile("/artifact", Uint8Array.of(0, 77, 65, 71, 73, 67, 0, 112, 97, 121, 108, 111, 97, 100, 255));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/report")), Buffer.from(report.stdout));
+      await writeFuseFile(fs, "/artifact", Uint8Array.of(0, 77, 65, 71, 73, 67, 0, 112, 97, 121, 108, 111, 97, 100, 255));
       const markers = await shell.exec("strings -5 artifact | tac | head -n1");
       assert.equal(markers.exitCode, 0, markers.stderr);
       assert.equal(markers.stdout, "payload\n");
@@ -131,7 +133,7 @@ for (const backend of ["memory", "real"] as const) {
       assert.equal(bytes.exitCode, 0, bytes.stderr);
       assert.equal(bytes.stderr, "");
       assert.deepEqual(bytes.stdoutBytes, expected);
-      assert.deepEqual(new Uint8Array(await fs.readFile("/binary")), expected);
+      assert.deepEqual(new Uint8Array(await readFuseFile(fs, "/binary")), expected);
     } finally {
       await shell.dispose();
       await core.destroy();
@@ -148,7 +150,7 @@ test("registry-only fallback dispatches all four without an invocation stub", as
       command: "env", args: [fixture.name, ...fixture.args], stdin: toByteSource(fixture.input), stdinIsDefault: false,
       stdout: { async write(chunk) { output.push(chunk.slice()); } },
       stderr: { async write(chunk) { errors.push(chunk.slice()); } },
-      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     };
     assert.equal((await commands.get("env")!.execute(context)).exitCode, 0);
     assert.equal(Buffer.concat(output).toString(), fixture.output);
@@ -157,14 +159,14 @@ test("registry-only fallback dispatches all four without an invocation stub", as
 });
 
 test("actual invoke retains literal argv, middleware, VFS and shared output budget", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/literal; echo BAD", Buffer.from("first\nsecond\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/literal; echo BAD", Buffer.from("first\nsecond\n"));
   const commands = new CommandRegistry(createAgentCommands());
   commands.register({ name: "forward", execute(context) {
     assert.ok(context.invoke);
     return context.invoke("tac", ["/literal; echo BAD"]);
   } });
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   const seen: string[] = [];
   shell.use(async (context, next) => { seen.push(context.command); return next(); });
   try {
@@ -177,7 +179,7 @@ test("actual invoke retains literal argv, middleware, VFS and shared output budg
 });
 
 test("default bundle leaves optional curl and SafeJS unavailable", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     for (const name of ["curl", "safejs"]) {
       const result = await shell.exec(name);

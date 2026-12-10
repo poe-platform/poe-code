@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createShufCommand } from "safe-bash-command-shuf";
@@ -23,13 +25,13 @@ test("stream fold uses the package command with its family limits", () => {
 });
 
  test("default and optional shuf produce the same deterministic output", async () => {
-  const { Shell, agentCommands, createMemoryFileSystem } = await import("../../src/index.js");
+  const { Shell, agentCommands, createMemoryFuseFileSystem } = await import("../../src/index.js");
   const { shufCommands } = await import("../../src/optional.js");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev");
-  await fs.writeFile("/dev/zero", new Uint8Array(4096));
-  const standard = new Shell({ fs: fs.fuse! }).use(agentCommands());
-  const optional = new Shell({ fs: fs.fuse! }).use(shufCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev");
+  await writeFuseFile(fs, "/dev/zero", new Uint8Array(4096));
+  const standard = new Shell({ fs: fs }).use(agentCommands());
+  const optional = new Shell({ fs: fs }).use(shufCommands());
   try {
     const source = "shuf --random-source=/dev/zero -n 2 -e alpha beta gamma";
     const first = await standard.exec(source);

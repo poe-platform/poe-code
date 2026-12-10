@@ -1,22 +1,25 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CommandRegistry, FsError, pipeBytes, toByteSource, writeText } from "../../../src/contracts/index.js";
 import type { ByteSource } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createStandardCommands } from "../../../src/commands/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import type { ShellLimits } from "../../../src/shell/index.js";
 import { cases } from "./cases.js";
 import { fixtureBytes, inputBytes } from "./harness.js";
 
+export const fixture = { create: createMemoryFuseFileSystem };
+
 async function setup() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = fixture.create();
+  await mkdirFusePath(fs, "/work");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work", env: { PATH: "base", HOME: "/nonexistent", LC_ALL: "C", LANG: "C", TZ: "UTC" } });
+  const shell = new Shell({ fs: fs, commands, cwd: "/work", env: { PATH: "base", HOME: "/nonexistent", LC_ALL: "C", LANG: "C", TZ: "UTC" } });
   return { fs, commands, shell };
 }
 
@@ -28,16 +31,16 @@ export async function differential(id: string) {
     const renderedFixtures = [];
     for (const fixture of row.fixtures ?? []) {
       const path = `/work/${fixture.path}`;
-      await fs.mkdir(dirname(path), { recursive: true });
-      if (fixture.directory) await fs.mkdir(path, { recursive: true });
-      else if (fixture.link) await fs.symlink(fixture.link, path);
+      await mkdirFusePath(fs, dirname(path), { recursive: true });
+      if (fixture.directory) await mkdirFusePath(fs, path, { recursive: true });
+      else if (fixture.link) await symlinkFusePath(fs, fixture.link, path);
       else {
         const bytes = fixtureBytes(fixture, "/bin/bash");
-        await fs.writeFile(path, bytes, { mode: fixture.mode ?? 0o644 });
+        await writeFuseFile(fs, path, bytes, { mode: fixture.mode ?? 0o644 });
         renderedFixtures.push({ path, hex: bytes.toString("hex"), mode: fixture.mode ?? 0o644 });
       }
     }
-    for (const fixture of row.fixtures ?? []) if (fixture.mode !== undefined && fixture.directory) await fs.chmod(`/work/${fixture.path}`, fixture.mode);
+    for (const fixture of row.fixtures ?? []) if (fixture.mode !== undefined && fixture.directory) await setattrFusePath(fs, `/work/${fixture.path}`, {mode:fixture.mode});
     const input = inputBytes(row);
     const stdin = (async function* (): AsyncGenerator<Uint8Array> {
       for (let offset = 0; offset < input.length; offset += row.chunkBytes ?? input.length) yield input.subarray(offset, offset + (row.chunkBytes ?? input.length));
@@ -45,7 +48,7 @@ export async function differential(id: string) {
     const result = await shell.exec(row.source, { stdin });
     const effects: Record<string, string> = {};
     for (const path of ["effect", "fd-output"]) {
-      try { effects[path] = Buffer.from(await fs.readFile(`/work/${path}`)).toString("hex"); } catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+      try { effects[path] = Buffer.from(await readFuseFile(fs, `/work/${path}`)).toString("hex"); } catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
     }
     return { id, exitCode: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex"), stdout: result.stdout, stderr: result.stderr, effects, renderedFixtures };
   })().then(value => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, error }));
@@ -97,8 +100,8 @@ async function host(id: string) {
     const result = await shell.exec("bash -c false; sh -s; PATH=missing invtool");
     assert.equal(result.stdout, "registry:bash\nregistry:sh\nregistry:invtool\n");
   } else if (id === "host-path-permission-capability") {
-    await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\nprintf 'never\\n'\n"), { mode: 0o755 });
-    const unknown = new Proxy(fs.fuse!, { get(target, property) {
+    await writeFuseFile(fs, "/work/tool", Buffer.from("#!/bin/bash\nprintf 'never\\n'\n"), { mode: 0o755 });
+    const unknown = new Proxy(fs, { get(target, property) {
       if (property === "access") return async (...args: Parameters<FuseFileSystem["access"]>) => { if (args[1] === 1) throw new FsError("ENOTSUP"); return target.access(...args); };
       if (property === "getattr") return async (...args: Parameters<FuseFileSystem["getattr"]>) => ({ ...await target.getattr(...args), permissions: false });
       if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return { ...entry, attr: { ...entry.attr, permissions: false } }; };
@@ -110,7 +113,7 @@ async function host(id: string) {
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /tool/u);
   } else if (id === "host-no-startup-host-fallback") {
-    await fs.writeFile("/work/startup", Buffer.from("printf 'STARTUP-LEAK\\n'\n"));
+    await writeFuseFile(fs, "/work/startup", Buffer.from("printf 'STARTUP-LEAK\\n'\n"));
     // An explicit host path must stay in the VFS even when uname is registered.
     const result = await shell.exec("bash -c 'printf child'; sh -c 'printf child'; PATH=/bin:/usr/bin /usr/bin/uname", { env: { BASH_ENV: "/work/startup", ENV: "/work/startup" } });
     assert.equal(result.stdout, "childchild");
@@ -118,7 +121,7 @@ async function host(id: string) {
     assert.match(result.stderr, /uname/u);
   } else if (id === "host-middleware-denies-path-before-io") {
     let accesses = 0;
-    const guarded = new Proxy(fs.fuse!, { get(target, property) {
+    const guarded = new Proxy(fs, { get(target, property) {
       if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
         if (new TextDecoder().decode(args[1]) !== "work") { accesses++; throw new Error("forbidden lookup"); }
         return target.lookup(...args);
@@ -148,7 +151,7 @@ async function host(id: string) {
     const controller = new AbortController();
     const reason = new FsError("EACCES", { path: "caller-reason" });
     let entered = false;
-    const delayed = new Proxy(fs.fuse!, { get(target, property) {
+    const delayed = new Proxy(fs, { get(target, property) {
       if (property === "lookup") return (...[_parent, _name, options]: Parameters<FuseFileSystem["lookup"]>) => {
         assert.ok(options?.signal);
         entered = true;
@@ -179,7 +182,7 @@ async function host(id: string) {
       expected = "maxSourceBytes";
     } else if (mode === "path-repeated-source") {
       const text = "#!/bin/bash\nprintf é\n";
-      await fs.writeFile("/work/tool", Buffer.from(text), { mode: 0o755 });
+      await writeFuseFile(fs, "/work/tool", Buffer.from(text), { mode: 0o755 });
       source = "PATH=''; tool; tool";
       limits = { maxSourceBytes: Buffer.byteLength(source) + Buffer.byteLength(text) * 2 - 1 };
       expected = "maxSourceBytes";
@@ -192,7 +195,7 @@ async function host(id: string) {
       source = "repeat";
       limits = { maxCommands: 6 };
     } else if (mode === "mixed-output") {
-      await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\nprintf é\n"), { mode: 0o755 });
+      await writeFuseFile(fs, "/work/tool", Buffer.from("#!/bin/bash\nprintf é\n"), { mode: 0o755 });
       source = `bash -c 'printf é'; bash -s; PATH='' tool`;
       stdin = toByteSource("printf é\nexit\n");
       limits = { maxOutputBytes: 5 };
@@ -203,7 +206,7 @@ async function host(id: string) {
       limits = { maxLoopIterations: 3 };
       expected = "maxLoopIterations";
     } else if (mode === "path-invoke-depth") {
-      await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\nrecur\n"), { mode: 0o755 });
+      await writeFuseFile(fs, "/work/tool", Buffer.from("#!/bin/bash\nrecur\n"), { mode: 0o755 });
       commands.register({ name: "recur", async execute(context) { assert.ok(context.invoke); return context.invoke("tool", [], { env: { PATH: "" } }); } });
       source = "PATH='' tool";
       limits = { maxSubstitutionDepth: 4, maxCommands: 100 };

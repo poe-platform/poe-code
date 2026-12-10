@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { portableRuntime } from "../helpers/portable-runtime.js";
@@ -6,16 +8,16 @@ test("portable shell runs default network factories and all WinZip AES strengths
   const { api } = await portableRuntime(`
     globalThis.fetch = async () => new Response("portable response");
     export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { MemoryFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
     export * from "./packages/safe-bash/src/commands/network/public.ts";
     export * from "./packages/safe-bash/src/commands/archive/index.ts";
   `);
   assert.equal(api.createCurlCommand().name, "curl");
   assert.equal(api.createWgetCommand().name, "wget");
-  const fs = new api.MemoryFileSystem();
-  const shell = new api.Shell({ fs: fs.fuse! }).use(api.networkCommands()).use(api.archiveCommands({ zipHost: { entropy: length => crypto.getRandomValues(new Uint8Array(length)) } }));
+  const fs = api.createMemoryFuseFileSystem();
+  const shell = new api.Shell({ fs: fs }).use(api.networkCommands()).use(api.archiveCommands({ zipHost: { entropy: length => crypto.getRandomValues(new Uint8Array(length)) } }));
   context.after(() => shell.dispose());
-  await fs.writeFile("/input.txt", new TextEncoder().encode("portable encrypted content\n"));
+  await writeFuseFile(fs, "/input.txt", new TextEncoder().encode("portable encrypted content\n"));
   for (const strength of [128, 192, 256]) {
     for (const version of [1, 2]) {
       const archive = `/aes-${strength}-${version}.zip`;
@@ -33,14 +35,14 @@ test("portable network accepts default and explicit unlimited quotas without Buf
   const { api } = await portableRuntime(`
     globalThis.fetch = async request => new Response(new URL(request.url).searchParams.get("message") ?? "download");
     export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { MemoryFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
     export * from "./packages/safe-bash/src/commands/network/public.ts";
   `);
   for (const limits of [undefined, { maxUrls: Infinity, maxBufferBytes: Infinity }]) {
     const options = { authorize: () => true, ...(limits ? { limits } : {}) };
     assert.equal(api.createCurlCommand(options).name, "curl");
     assert.equal(api.createWgetCommand(options).name, "wget");
-    const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! }).use(api.networkCommands(options));
+    const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(api.networkCommands(options));
     context.after(() => shell.dispose());
     const query = await shell.exec("curl -G --data-urlencode 'message=héllo世界' https://example.test/");
     assert.equal(query.exitCode, 0, query.stderr);

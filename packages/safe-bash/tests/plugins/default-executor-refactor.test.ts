@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { build } from "esbuild";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry, type CommandDefinition, type VirtualShellPlugin } from "../../src/contracts/index.js";
 import { agentCommands, createAgentCommands } from "../../src/plugins/index.js";
 import { grepCommands } from "../../src/commands/grep.js";
@@ -32,7 +32,7 @@ type Installation = readonly CommandDefinition[] | VirtualShellPlugin;
 type Factory = (options: { readonly regexExecutor?: BoundedRegexProvider }) => Installation;
 
 function install(commands: Installation): Shell {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   if ("setup" in commands) shell.use(commands);
   else for (const command of commands) shell.register(command);
   return shell;

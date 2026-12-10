@@ -1,6 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem } from "../../src/index.js";
 import { xmlCommands } from "../../src/commands/xml/index.js";
 const xml = '<root><item id="1"><name>first</name></item><item><name>second</name></item></root>';
 const first = '<item id="1"><name>first</name></item>\n';
@@ -16,7 +18,7 @@ for (const [query, expected] of [
   ['count ( //item )', '2\n'],
   ["//item[name='first']/name/.", '<name>first</name>\n'],
 ] as const) test(`XPath basics: ${query}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(xmlCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(xmlCommands());
   try {
     const result = await shell.exec('xmllint --xpath "' + query + '" -', { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -24,9 +26,9 @@ for (const [query, expected] of [
   } finally { await shell.dispose(); }
 });
 for (const args of ['-', '/input', '-- /input']) test(`flagless xmllint ${args}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', Buffer.from(xml));
-  const shell = new Shell({ fs: fs.fuse! }).use(xmlCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', Buffer.from(xml));
+  const shell = new Shell({ fs: fs }).use(xmlCommands());
   try {
     const result = await shell.exec('xmllint ' + args, { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -36,7 +38,7 @@ for (const args of ['-', '/input', '-- /input']) test(`flagless xmllint ${args}`
 
 for (const query of ['//item |', '//item[]', '//item[last(1)]', '//item[@id=]']) {
   test(`XPath rejects malformed query: ${query}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(xmlCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(xmlCommands());
     try {
       const result = await shell.exec('xmllint --xpath "' + query + '" -', { stdin: Buffer.from(xml) });
       assert.equal(result.exitCode, 10);
@@ -45,7 +47,7 @@ for (const query of ['//item |', '//item[]', '//item[last(1)]', '//item[@id=]'])
   });
 }
 test("XPath positions are per parent and equality checks every child/text node", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(xmlCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(xmlCommands());
   try {
     const input = '<r><g><i/><i id="a"/></g><g><i id="b"/></g><v><n>no</n><n>yes</n>no<b/>yes</v></r>';
     for (const [query, expected] of [
@@ -60,7 +62,7 @@ test("XPath positions are per parent and equality checks every child/text node",
 });
 
 test("xmllint --xpath serializes the document root node for /., //., and /r/..", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(xmlCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(xmlCommands());
   try {
     const input = Buffer.from("<r><a>1</a></r>");
     const docOut = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<r><a>1</a></r>\n\n";
@@ -70,9 +72,8 @@ test("xmllint --xpath serializes the document root node for /., //., and /r/..",
   } finally { await shell.dispose(); }
 });
 
-
 test("XPath zero position is a valid predicate with an empty result", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(xmlCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(xmlCommands());
   try {
     const result = await shell.exec('xmllint --xpath "//item[position()=0]" -', { stdin: Buffer.from(xml) });
     assert.equal(result.exitCode, 10);

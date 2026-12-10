@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
+import type { FuseStat } from "@poe-code/safe-fs/runtime-core";
 import type { MockS3Request, S3ObjectInput } from "../../../../src/fs/s3/index.js";
 
 export interface ObjectSnapshot {
@@ -9,7 +9,7 @@ export interface ObjectSnapshot {
   readonly etag: string | undefined;
 }
 
-export function assertSnapshotProfile(capabilities: FileSystemCapabilities): void {
+export function assertSnapshotProfile(capabilities: FuseStat): void {
   assert.equal(capabilities.snapshotRmdir, true);
 }
 

@@ -5,7 +5,7 @@ import { portableRuntime } from "../helpers/portable-runtime.js";
 test("shuf entropy, explicit traps, and node path contracts work without Node globals", async context => {
   const { api } = await portableRuntime(`
     import { Shell as BaseShell } from "./packages/safe-bash/src/shell/index.ts";
-    import { MemoryFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    import { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
     import { shufCommands } from "./packages/safe-bash/src/core.ts";
     import { basicCommands } from "./packages/safe-bash/src/commands/basic.ts";
     import { trapExtension } from "./packages/safe-bash/src/shell/extensions/trap/index.ts";
@@ -16,7 +16,7 @@ test("shuf entropy, explicit traps, and node path contracts work without Node gl
     }
     export class Shell extends BaseShell {
       constructor() {
-        super({ fs: new MemoryFileSystem().fuse, extensions: [trapExtension()] });
+        super({ fs: createMemoryFuseFileSystem(), extensions: [trapExtension()] });
         for (const command of basicCommands()) this.register(command);
         this.use(shufCommands());
       }

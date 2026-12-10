@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { cases } from "./cases.js";
 import { boundedProcess, sanitizedEnv } from "./harness.js";
-import { differential, differentialBatch } from "./virtual-child.js";
+import { differential, differentialBatch, fixture } from "./virtual-child.js";
 
 const sampleIds = ["bash-c-empty", "bash-c-name-omitted", "path-first-usable"];
 
@@ -20,17 +20,21 @@ test("invocation batch rejects empty, oversized, duplicate, host and unknown sel
 test("invocation batch uses fresh filesystems, registries and shells and disposes before advancing", async context => {
   const execute = Shell.prototype.exec;
   const dispose = Shell.prototype.dispose;
-  const mkdir = MemoryFileSystem.prototype.mkdir;
-  const filesystems = new Set<MemoryFileSystem>();
+  const filesystems = new Set<ReturnType<typeof createMemoryFuseFileSystem>>();
   const shells = new Set<Shell>();
   const registries = new Set<Shell["commands"]>();
   const disposed = new Set<Shell>();
-  context.mock.method(MemoryFileSystem.prototype, "mkdir", async function(this: MemoryFileSystem, ...args: Parameters<MemoryFileSystem["mkdir"]>) {
-    if (args[0] === "/work") {
-      assert.equal(filesystems.has(this), false);
-      filesystems.add(this);
-    }
-    return mkdir.apply(this, args);
+  context.mock.method(fixture, "create", () => {
+    const fs = createMemoryFuseFileSystem();
+    const mkdir = fs.mkdir!;
+    fs.mkdir = async (...args) => {
+      if (args[0] === fs.root && new TextDecoder().decode(args[1]) === "work") {
+        assert.equal(filesystems.has(fs), false);
+        filesystems.add(fs);
+      }
+      return mkdir(...args);
+    };
+    return fs;
   });
   context.mock.method(Shell.prototype, "exec", async function(this: Shell, ...args: Parameters<Shell["exec"]>) {
     assert.equal(shells.size, disposed.size, "previous row must be disposed before next execution");
@@ -100,7 +104,11 @@ test("invocation batch treats disposal-only failure as a failed batch", async co
 
 test("invocation batch disposes its shell when fixture setup fails", async context => {
   const primary = new Error("fixture write failed");
-  context.mock.method(MemoryFileSystem.prototype, "writeFile", async () => { throw primary; });
+  context.mock.method(fixture, "create", () => {
+    const fs = createMemoryFuseFileSystem();
+    fs.write = async () => { throw primary; };
+    return fs;
+  });
   const execute = context.mock.method(Shell.prototype, "exec");
   const cleanup = context.mock.method(Shell.prototype, "dispose");
   await assert.rejects(differentialBatch(["path-first-usable"]), error => error === primary);

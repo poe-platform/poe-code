@@ -28,12 +28,12 @@ describe("compiled optional readonly indexed declarations", { skip: selected ===
   for (const record of reference.records) {
     test(`primary Bash 5.3 public replay ${record.id}`, async context => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const extension = optional.arraysExtension();
       assert.equal(extension.runtimeIdentity, published.commandRuntimeIdentity);
       const shell = new published.Shell({
-        fs: (createMemoryFileSystem()).fuse!, extensions: [extension],
+        fs: (createMemoryFuseFileSystem()), extensions: [extension],
         limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
       }).use(published.agentCommands());
       context.after(() => shell.dispose());
@@ -53,14 +53,14 @@ describe("compiled optional readonly indexed declarations", { skip: selected ===
   for (const profile of ["default", "name-only", "array-keys-only"] as const) {
     test(`${profile} supports indexed readonly declarations`, async context => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       assert.equal(Object.hasOwn(published, "arraysExtension"), false);
       const extensions: Extension[] = profile === "default" ? [] : [{
         name: "arrays", runtimeIdentity: published.commandRuntimeIdentity,
         ...(profile === "array-keys-only" ? { syntax: { arrayKeys: true as const } } : {}),
         create: () => ({ builtins: [] }),
       }];
-      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions }).use(published.agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec('readonly -a values=(one two); printf "<%s>" "${values[@]}"');
       assert.equal(result.exitCode, 0);
@@ -106,9 +106,9 @@ printf "second:%s;" "$?"'; printf 'outer:%s' "$?"`,
   ]) {
     test(`compiled primary Bash 5.3: ${record.name}`, async context => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
-      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [optional.arraysExtension()] }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [optional.arraysExtension()] }).use(published.agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(record.source, { env: { LC_ALL: "C" } });
       assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {

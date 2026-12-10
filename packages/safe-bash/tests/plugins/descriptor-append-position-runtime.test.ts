@@ -1,6 +1,8 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { FileDescriptorCapabilities } from "poe-code/safe-fs";
+import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
 if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_OPTIONAL_BUILD must be 1 when supplied");
@@ -11,87 +13,72 @@ describe("compiled public positioned append capability", { skip: selected === un
       for (const access of ["write", "readwrite"] as const) {
         test(`${entry}: ${access} append requires affirmative positioned support ${String(advertised)}`, async context => {
           const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
-          const resource = { cursor: 7, writes: [] as { position: number | null; bytes: number[] }[], closes: 0 };
-          const capabilities: FileDescriptorCapabilities = {
-            position: true, positionedRead: true, positionedWrite: true, truncate: false,
-            synchronization: "none",
-            ...(advertised === undefined ? {} : { positionedAppendWrite: advertised }),
+          const resource = { writes: [] as { position: bigint | null; bytes: number[] }[], closes: 0 };
+          const filesystem = published.createMemoryFuseFileSystem();
+          await writeFuseFile(filesystem, "/device", new Uint8Array(7));
+          const write = filesystem.write!, append = filesystem.append!, release = filesystem.release;
+          filesystem.fileInfo = async () => ({ seekable: true, ...(advertised === undefined ? {} : { appendPosition: advertised }) });
+          filesystem.write = async (...args) => {
+            resource.writes.push({ position: args[2], bytes: [...args[3]] });
+            return write(...args);
           };
-          const descriptor = await published.openFileDescriptor("/device", { access, append: true }, capabilities, async () => ({
-            resource,
-            async getPosition(retained) { return retained.cursor; },
-            async stat() { return { type: "character", size: 0, mode: 0o020666, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 }; },
-            async read() { assert.fail("Positioned output must not consume input"); },
-            async write(retained, bytes, position) {
-              retained.writes.push({ position, bytes: [...bytes] });
-              if (position === null) retained.cursor += bytes.length;
-              return bytes.length;
-            },
-            async truncate() { assert.fail("Truncation is not advertised"); },
-            async sync() { assert.fail("Synchronization is not advertised"); },
-            async close(retained) { retained.closes++; },
-          }));
-          context.after(() => descriptor.close());
-          assert.equal(descriptor.capabilities.positionedWrite, advertised === true);
-          assert.equal(descriptor.capabilities.positionedAppendWrite, advertised);
-          assert.equal(await descriptor.getPosition!(), 7);
-          if (advertised === true) {
-            assert.equal(await descriptor.write(Uint8Array.of(0, 255), 3), 2);
-            assert.equal(await descriptor.getPosition!(), 7);
-            assert.deepEqual(resource.writes, [{ position: 3, bytes: [0, 255] }]);
-          } else {
-            await assert.rejects(descriptor.write(Uint8Array.of(0, 255), 3), { code: "EINVAL" });
-            await assert.rejects(descriptor.write(new Uint8Array(), 3), { code: "EINVAL" });
-            assert.deepEqual(resource.writes, []);
-          }
-          assert.equal(await descriptor.write(Uint8Array.of(97), null), 1);
-          assert.equal(await descriptor.getPosition!(), 8);
+          filesystem.append = async (...args) => {
+            resource.writes.push({ position: null, bytes: [...args[2]] });
+            const receipt = await append(...args);
+            return advertised === true ? receipt : { count: receipt.count };
+          };
+          filesystem.release = async (...args) => { resource.closes++; await release(...args); };
+          const descriptor = await openCommandFile({ fs: filesystem, signal: new AbortController().signal, outputBudget: "independent" }, "/device", { access, flag: "a" });
+          context.after(() => descriptor.release());
+          assert.equal((await descriptor.fileInfo())?.seekable, true);
+          assert.equal((await descriptor.fileInfo())?.appendPosition, advertised);
+          assert.equal(await descriptor.seekEnd(), 7n);
+          assert.equal(await descriptor.write(3n, Uint8Array.of(0, 255)), 2);
+          assert.equal(await descriptor.seekEnd(), 7n);
+          assert.deepEqual(resource.writes, [{ position: 3n, bytes: [0, 255] }]);
+          const receipt = await descriptor.append(Uint8Array.of(97));
+          assert.equal(receipt.count, 1);
+          assert.equal(receipt.position, advertised === true ? 8n : undefined);
           assert.deepEqual(resource.writes.at(-1), { position: null, bytes: [97] });
-          await descriptor.close();
-          await descriptor.close();
+          await descriptor.release();
+          await descriptor.release();
           assert.equal(resource.closes, 1);
-          await assert.rejects(descriptor.write(Uint8Array.of(1), 3), { code: "EBADF" });
+          await assert.rejects(descriptor.write(3n, Uint8Array.of(1)), { code: "EBADF" });
         });
       }
     }
 
     test(`${entry}: new capability does not silently change memory append semantics`, async context => {
       const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
-      const filesystem = published.createMemoryFileSystem();
-      await filesystem.writeFile("/file", Uint8Array.of(1, 2));
-      const descriptor = await filesystem.open!("/file", { access: "write", append: true });
-      context.after(() => descriptor.close());
-      assert.equal(descriptor.capabilities.positionedWrite, false);
-      assert.notEqual(descriptor.capabilities.positionedAppendWrite, true);
-      await assert.rejects(descriptor.write(Uint8Array.of(9), 0), { code: "EINVAL" });
-      assert.deepEqual(await filesystem.readFile("/file"), Uint8Array.of(1, 2));
-      assert.equal(await descriptor.write(Uint8Array.of(3), null), 1);
-      assert.deepEqual(await filesystem.readFile("/file"), Uint8Array.of(1, 2, 3));
+      const filesystem = published.createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/file", Uint8Array.of(1, 2));
+      const descriptor = await openCommandFile({ fs: filesystem, signal: new AbortController().signal, outputBudget: "independent" }, "/file", { access: "write", flag: "a" });
+      context.after(() => descriptor.release());
+      assert.equal((await descriptor.fileInfo())?.seekable, true);
+      assert.equal((await descriptor.fileInfo())?.appendPosition, true);
+      await assert.rejects(descriptor.write(-1n, Uint8Array.of(9)), { code: "EINVAL" });
+      assert.deepEqual(await readFuseFile(filesystem, "/file"), Uint8Array.of(1, 2));
+      assert.deepEqual(await descriptor.append(Uint8Array.of(3)), { count: 1, position: 3n });
+      assert.deepEqual(await readFuseFile(filesystem, "/file"), Uint8Array.of(1, 2, 3));
       for (const device of ["null", "zero", "random", "urandom"]) {
-        await assert.rejects(filesystem.stat(`/dev/${device}`), { code: "ENOENT" });
+        await assert.rejects(statFusePath(filesystem, `/dev/${device}`), { code: "ENOENT" });
       }
     });
 
     test(`${entry}: capability cannot grant positioned writes to read-only access`, async context => {
       const published = entry === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
-      const capabilities: FileDescriptorCapabilities = {
-        positionedRead: true, positionedWrite: true, positionedAppendWrite: true,
-        truncate: false, synchronization: "none",
-      };
+      const filesystem = published.createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/device", new Uint8Array());
       let writes = 0;
-      const descriptor = await published.openFileDescriptor("/device", { access: "read" }, capabilities, async () => ({
-        resource: undefined,
-        async stat() { return { type: "character", size: 0, mode: 0o020666, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 }; },
-        async read() { return 0; },
-        async write(_resource, bytes) { writes++; return bytes.length; },
-        async truncate() { assert.fail("Truncation is not advertised"); },
-        async sync() { assert.fail("Synchronization is not advertised"); },
-        async close() {},
-      }));
-      context.after(() => descriptor.close());
-      assert.equal(descriptor.capabilities.positionedWrite, false);
-      assert.equal(descriptor.capabilities.positionedAppendWrite, false);
-      await assert.rejects(descriptor.write(Uint8Array.of(1), 0), { code: "EBADF" });
+      const write = filesystem.write!, append = filesystem.append!;
+      filesystem.write = async (...args) => { writes++; return write(...args); };
+      filesystem.append = async (...args) => { writes++; return append(...args); };
+      const descriptor = await openCommandFile({ fs: filesystem, signal: new AbortController().signal }, "/device", { access: "read", flag: "r" });
+      context.after(() => descriptor.release());
+      assert.equal((await descriptor.fileInfo())?.seekable, true);
+      assert.equal((await descriptor.fileInfo())?.appendPosition, true);
+      await assert.rejects(descriptor.append(Uint8Array.of(1)), { code: "EBADF" });
+      await assert.rejects(descriptor.write(0n, Uint8Array.of(1)), { code: "EBADF" });
       assert.equal(writes, 0);
     });
   }

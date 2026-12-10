@@ -4,7 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import {
   CommandRegistry,
-  MemoryFileSystem,
+  createMemoryFuseFileSystem,
   createCurlCommand,
   type ByteSink,
   type CommandContext,
@@ -163,7 +163,7 @@ for (const fixture of expectations.cases) {
     const context: CommandContext = {
       command: "curl", args: expectations.args, stdin, stdinIsDefault: false,
       stdout: sink(stdout), stderr: sink(stderr), cwd: "/", env: {},
-      fs: new MemoryFileSystem().fuse!, signal: controller.signal,
+      fs: createMemoryFuseFileSystem(), signal: controller.signal,
     };
     let result: CommandResult | undefined;
     let finalizedAtExecuteSettlement = -1;

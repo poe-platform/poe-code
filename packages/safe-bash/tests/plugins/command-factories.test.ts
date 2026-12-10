@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -24,18 +26,18 @@ test("public entry exposes every extracted command factory", async () => {
 
 test("spreadsheet plugins execute with omitted and empty options", async () => {
   const { Shell, csvkitCommands, ssconvertCommands } = await import("../../src/core.js");
-  const { createMemoryFileSystem } = await import("../../src/fs/memory/index.js");
+  const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.js");
   for (const options of [undefined, {}]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/sales.csv", new TextEncoder().encode("name,total\nAlice,12.5\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options)).use(ssconvertCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/sales.csv", new TextEncoder().encode("name,total\nAlice,12.5\n"));
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options)).use(ssconvertCommands(options));
     try {
       for (const command of ["csvcut -c name /sales.csv", "ssconvert /sales.csv /sales.xlsx", "ssconvert /sales.xlsx /roundtrip.csv"]) {
         const result = await shell.exec(command);
         assert.equal(result.exitCode, 0, result.stderr);
         if (command.startsWith("csvcut")) assert.equal(result.stdout, "name\nAlice\n");
       }
-      assert.equal(new TextDecoder().decode(await fs.readFile("/roundtrip.csv")), "name,total\nAlice,12.5\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/roundtrip.csv")), "name,total\nAlice,12.5\n");
     } finally { await shell.dispose(); }
   }
 });
@@ -73,8 +75,8 @@ test("Mike yq profile is exported by public core", async () => {
 
 test("public shell executes the Mike profile and numeric XPath predicates", async () => {
   const { Shell, mikeYqCommands, xmllintCommands } = await import("../../src/core.js");
-  const { createMemoryFileSystem } = await import("../../src/fs/memory/index.js");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mikeYqCommands()).use(xmllintCommands());
+  const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.js");
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(mikeYqCommands()).use(xmllintCommands());
   try {
     const yaml = await shell.exec("yq -n -o=json '.name = \"Alpha\"'");
     assert.equal(yaml.exitCode, 0, yaml.stderr);
@@ -91,7 +93,7 @@ XML`);
 
 test("public mmdc factories validate options and retain the array plugin contract", async () => {
   const { Shell, createMmdcCommand, createMmdcCommands, mmdcCommands } = await import("../../src/core.js");
-  const { createMemoryFileSystem } = await import("../../src/fs/memory/index.js");
+  const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.js");
   assert.throws(() => createMmdcCommand({ limits: { maxSourceBytes: -1 } }));
   assert.equal(createMmdcCommands()[0]?.name, "mmdc");
   const settings = { replace: true };
@@ -99,7 +101,7 @@ test("public mmdc factories validate options and retain the array plugin contrac
   settings.replace = false;
   assert.ok(Array.isArray(plugin));
   assert.ok(Object.isFrozen(plugin));
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mmdcCommands()).use(plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(mmdcCommands()).use(plugin);
   try {
     const result = await shell.exec("mmdc --help");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -109,11 +111,10 @@ test("public mmdc factories validate options and retain the array plugin contrac
   }
 });
 
-
 test("default public yq accepts attached YAML and TOML format flags", async () => {
   const { Shell, yqCommands } = await import("../../src/core.js");
-  const { createMemoryFileSystem } = await import("../../src/fs/memory/index.js");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(yqCommands());
+  const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.js");
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(yqCommands());
   try {
     for (const [format, input] of [["yaml", "name: Alpha\n"], ["toml", 'name = "Alpha"\n']] as const) {
       const result = await shell.exec(`yq -p=${format} -o=json .`, { stdin: input });

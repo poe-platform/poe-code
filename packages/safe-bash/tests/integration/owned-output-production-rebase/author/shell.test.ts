@@ -1,9 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createOutputOperation, FsError, readBytes, type CommandResult, type ByteSink,
 } from "../../../../src/contracts/index.js";
-import { writeFuseFile } from "@poe-code/safe-fs";
 import { ShellLimitError } from "../../../../src/shell/index.js";
 import { bytes, deferred, discard, fixture, remainsPending, turn } from "./helpers.js";
 
@@ -111,7 +112,7 @@ test("external stdout closes only its child, preserving parent file and stderr e
   assert.equal(result.stderr, "stderr");
   assert.deepEqual(output, [120]);
   assert.equal(parentAborted, false);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/required")), "file");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/required")), "file");
   await shell.dispose();
 });
 
@@ -187,8 +188,8 @@ test("cat cancels file first-read and drains explicitly registered provider clea
   const providerClosed = deferred();
   let cleaned = false;
   let commandSignal!: AbortSignal;
-  await fs.writeFile("/remote", bytes("unreachable"));
-  const core = fs.fuse!, originalRead = core.read, originalRelease = core.release;
+  await writeFuseFile(fs, "/remote", bytes("unreachable"));
+  const core = fs, originalRead = core.read, originalRelease = core.release;
   core.read = async (...args) => {
     entered.resolve();
     await new Promise<void>((_resolve, reject) => {
@@ -223,8 +224,8 @@ test("cat cancels file first-read and drains explicitly registered provider clea
 
 test("cat preserves reused producer bytes and borrowed stdin sequential cursors", async () => {
   const { shell, fs } = fixture();
-  await fs.writeFile("/reused", bytes("a\nb\n"));
-  const core = fs.fuse!, originalRead = core.read;
+  await writeFuseFile(fs, "/reused", bytes("a\nb\n"));
+  const core = fs, originalRead = core.read;
   const reused = Buffer.alloc(2);
   core.read = async (...args) => {
     const chunk = await originalRead(args[0], args[1], args[2], Math.min(2, args[3]), args[4]);

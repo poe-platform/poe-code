@@ -76,12 +76,12 @@ describe("compiled wait options: exact pinned Bash 5.3 requests", { skip: select
     test("native25 case " + record.id + ": " + record.name, async context => {
       assert.equal(createHash("sha256").update(record.source).digest("hex"), record.sourceSHA256);
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
       context.after(() => resources.shell?.dispose());
       const shell = new published.Shell({
-        fs: (createMemoryFileSystem()).fuse!,
+        fs: (createMemoryFuseFileSystem()),
         extensions: [optional.jobsExtension()],
         limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 64 },
       });

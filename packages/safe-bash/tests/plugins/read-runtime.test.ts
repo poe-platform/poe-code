@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { primaryReference } from "../shell/extensions/read/primary-reference.js";
@@ -6,7 +8,7 @@ type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensio
 type Optional = {
   readExtension(options?: { readonly nonTerminalInput?: boolean }): Extension;
   arraysExtension(): Extension;
-  createDeviceFileSystem(): import("poe-code/safe-fs").FileSystem;
+  createDeviceFuseFileSystem(): import("poe-code/safe-fs").FuseFileSystem;
 };
 
 const selected = process.env.SAFE_BASH_TEST_OPTIONAL_BUILD;
@@ -17,9 +19,9 @@ async function setup(options: { arrays?: boolean; devices?: boolean; nonTerminal
   const filesystem = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extension = optional.readExtension(options.nonTerminalInput === undefined ? {} : { nonTerminalInput: options.nonTerminalInput });
-  const root = filesystem.createMemoryFileSystem();
-  const fs = options.devices ? filesystem.createMountFileSystem({ root, mounts: { "/dev": optional.createDeviceFileSystem() } }) : root;
-  const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension, ...(options.arrays ? [optional.arraysExtension()] : [])] }).use(published.agentCommands());
+  const root = filesystem.createMemoryFuseFileSystem();
+  const fs = options.devices ? filesystem.createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:"/dev",core:optional.createDeviceFuseFileSystem(),readOnly:false}]) : root;
+  const shell = new published.Shell({ fs: fs, extensions: [extension, ...(options.arrays ? [optional.arraysExtension()] : [])] }).use(published.agentCommands());
   return { published, extension, shell, fs };
 }
 
@@ -48,8 +50,8 @@ const primaryCases = [
 describe("compiled optional read", { skip: selected === undefined ? "Requires current public/optional builds and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("default public shell retains core read without exporting the extension", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     assert.equal((published as unknown as Record<string, unknown>).readExtension, undefined);
     const result = await shell.exec('read -r value; printf "<%s>" "$value"', { stdin: "one two\n" });
@@ -84,7 +86,7 @@ describe("compiled optional read", { skip: selected === undefined ? "Requires cu
       const subject = await setup({ arrays: true });
       context.after(() => subject.shell.dispose());
       const source = `values=([7]=old); read -r -a values <<'RECORD'\none two three\nRECORD\nprintf '<%s>' "\${values[@]}"; printf '|%s' "\${!values[*]}"`;
-      if (route !== "inline") await subject.fs.writeFile("/read.sh", new TextEncoder().encode(source));
+      if (route !== "inline") await writeFuseFile(subject.fs, "/read.sh", new TextEncoder().encode(source));
       const result = await subject.shell.exec(route === "inline" ? source : `${route} /read.sh`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "<one><two><three>|0 1 2");
@@ -94,9 +96,9 @@ describe("compiled optional read", { skip: selected === undefined ? "Requires cu
     test(`${route}: descriptor aliases share record consumption`, async context => {
       const subject = await setup();
       context.after(() => subject.shell.dispose());
-      await subject.fs.writeFile("/input", new TextEncoder().encode("one\ntwo\n"));
+      await writeFuseFile(subject.fs, "/input", new TextEncoder().encode("one\ntwo\n"));
       const source = '{ read -u3 first; read -r -u4 second; printf "<%s><%s>" "$first" "$second"; } 3</input 4<&3';
-      if (route !== "inline") await subject.fs.writeFile("/read.sh", new TextEncoder().encode(source));
+      if (route !== "inline") await writeFuseFile(subject.fs, "/read.sh", new TextEncoder().encode(source));
       const result = await subject.shell.exec(route === "inline" ? source : `${route} /read.sh`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "<one><two>");

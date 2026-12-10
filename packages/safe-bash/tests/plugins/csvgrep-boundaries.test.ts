@@ -1,38 +1,40 @@
+import { readFuseFile, realpathFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { csvgrep, csvgrepCommands } from "../../src/commands/csvgrep/index.js";
 test("csvgrep quota failure preserves a partial redirect and blocks conditional publication", async (t) => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(csvgrepCommands({ replace: true, limits: { outputBytes: 2 } }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(csvgrepCommands({ replace: true, limits: { outputBytes: 2 } }));
   t.after(() => shell.dispose());
   const enc = new TextEncoder();
-  await fs.writeFile("/input", enc.encode("x\na\n"));
-  await fs.writeFile("/published", enc.encode("previous"));
+  await writeFuseFile(fs, "/input", enc.encode("x\na\n"));
+  await writeFuseFile(fs, "/published", enc.encode("previous"));
   const result = await shell.exec("csvgrep -cx -ma /input > /partial && cp /partial /published");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/partial"), enc.encode("x\n"));
-  assert.deepEqual(await fs.readFile("/published"), enc.encode("previous"));
+  assert.deepEqual(await readFuseFile(fs, "/partial"), enc.encode("x\n"));
+  assert.deepEqual(await readFuseFile(fs, "/published"), enc.encode("previous"));
 });
 test("csvgrep same-file redirects through symlink aliases are destructive, not atomic", async (t) => {
   for (const destination of ["/input", "/alias"]) {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(csvgrepCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(csvgrepCommands());
     t.after(() => shell.dispose());
-    await fs.writeFile("/input", new TextEncoder().encode("x\na\n"));
-    await fs.symlink("/input", "/alias");
-    assert.equal(await fs.realpath("/input"), await fs.realpath(destination));
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("x\na\n"));
+    await symlinkFusePath(fs, "/input", "/alias");
+    assert.equal(await realpathFusePath(fs, "/input"), await realpathFusePath(fs, destination));
     const result = await shell.exec(`csvgrep -cx -ma /input > ${destination}`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/input"), Uint8Array.of(10));
+    assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(10));
   }
 });
 test("csvgrep has no host executable or network command fallback", async (t) => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: {} }).use(csvgrepCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: {} }).use(csvgrepCommands());
   t.after(() => shell.dispose());
   assert.deepEqual(await shell.exec("/usr/bin/csvgrep -c x -m a /etc/passwd"), await shell.exec("csvgrep -c x -m a /etc/passwd"));
   for (const command of ["/usr/local/bin/csvgrep", "python -m csvkit", "curl https://example.invalid"]) {
@@ -42,20 +44,17 @@ test("csvgrep has no host executable or network command fallback", async (t) => 
   }
 });
 test("csvgrep explicit replacement dispatch uses VFS scripts, pipes, redirects and SDK parity", async (t) => {
-  const fs = createMemoryFileSystem(),
-    shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(csvgrepCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem(),
+    shell = new Shell({ fs: fs }).use(agentCommands()).use(csvgrepCommands({ replace: true }));
   t.after(() => shell.dispose());
   const enc = new TextEncoder();
-  await fs.writeFile("/input", enc.encode("x,y\na,b\nb,a\n"));
-  await fs.writeFile(
-    "/run.sh",
-    enc.encode("cat /input | csvgrep -c x -m a > /output; cat /output")
-  );
+  await writeFuseFile(fs, "/input", enc.encode("x,y\na,b\nb,a\n"));
+  await writeFuseFile(fs, "/run.sh", enc.encode("cat /input | csvgrep -c x -m a > /output; cat /output"));
   const result = await shell.exec("sh /run.sh");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "x,y\na,b\n");
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/output"), enc.encode(result.stdout));
+  assert.deepEqual(await readFuseFile(fs, "/output"), enc.encode(result.stdout));
   shell.use({
     name: "sdk-csvgrep",
     setup(host) {

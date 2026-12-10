@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as turn } from "node:timers/promises";
 import test from "node:test";
-import { agentCommands, createAgentCommands, createDuCommand, createDuCommands, createMemoryFileSystem, duCommands, FsError, Shell, type ByteSink, type CommandContext, type InvocationCleanup } from "../../../src/index.js";
+import { agentCommands, createAgentCommands, createDuCommand, createDuCommands, createMemoryFuseFileSystem, duCommands, FsError, Shell, type ByteSink, type CommandContext, type InvocationCleanup } from "../../../src/index.js";
 import { metadata, wrapped } from "../../commands/du/helpers.js";
 
 function deferred<Value>() {
@@ -17,7 +19,7 @@ async function deadline<Value>(pending: Promise<Value>): Promise<Value> {
 }
 function context(overrides: Partial<CommandContext> = {}) {
   const cleanup: InvocationCleanup[] = [], stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const value: CommandContext = { command: "du", args: ["-b", "/payload"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+  const value: CommandContext = { command: "du", args: ["-b", "/payload"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { throw new Error("DU must not acquire stdin"); } },
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
     registerCleanup: callback => { cleanup.push(callback); }, ...overrides };
@@ -28,9 +30,9 @@ function owned(closed: AbortSignal, write: ByteSink["write"] = async () => { thr
 }
 
 test("DU default allocation stays unknown, apparent bytes and known zero remain distinct", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/payload", Buffer.from("1234567"));
   for (const args of [["-B1", "/payload"], ["-b", "/payload"]]) {
-    const fixture = context({ fs: fs.fuse!, args });
+    const fixture = context({ fs: fs, args });
     try {
       const result = await createDuCommand().execute(fixture.value);
       if (args[0] === "-B1") {
@@ -45,10 +47,10 @@ test("DU default allocation stays unknown, apparent bytes and known zero remain 
 });
 
 test("DU owned output is accounted once and metadata uses the operation signal", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/payload", Buffer.from("1234567"));
   const caller = new AbortController(), closed = new AbortController(); let writes = 0, signal: AbortSignal | undefined;
   const output: Uint8Array[] = [], fixture = context({ signal: caller.signal, stdout: owned(closed.signal, async bytes => { writes++; output.push(new Uint8Array(bytes)); }),
-    fs: wrapped(fs.fuse!, { async lookup(parent, name, options) { assert.ok(fixture.cleanup.length >= 2); signal = options?.signal; return fs.fuse!.lookup(parent, name, options); } }) });
+    fs: wrapped(fs, { async lookup(parent, name, options) { assert.ok(fixture.cleanup.length >= 2); signal = options?.signal; return fs.lookup(parent, name, options); } }) });
   try {
     assert.equal((await createDuCommand().execute(fixture.value)).exitCode, 0);
     assert.equal(writes, 1); assert.equal(Buffer.concat(output).toString(), "7\t/payload\n");
@@ -60,7 +62,7 @@ test("DU owned output is accounted once and metadata uses the operation signal",
 test("preclosed DU output rejects exact reason without metadata or diagnostic", async () => {
   const caller = new AbortController(), closed = new AbortController(), reason = new FsError("EPIPE"); closed.abort(reason);
   let calls = 0;
-  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem().fuse!, { async lookup() { calls++; throw new Error("unexpected metadata"); } }) });
+  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFuseFileSystem(), { async lookup() { calls++; throw new Error("unexpected metadata"); } }) });
   try {
     await assert.rejects(Promise.resolve(createDuCommand().execute(fixture.value)), error => error === reason);
     assert.equal(calls, 0); assert.equal(fixture.stderr.length, 0); assert.equal(caller.signal.aborted, false);
@@ -70,7 +72,7 @@ test("preclosed DU output rejects exact reason without metadata or diagnostic", 
 test("preclosed stdout never hides invalid-argument required stderr", async () => {
   const caller = new AbortController(), closed = new AbortController(); closed.abort(new FsError("EPIPE"));
   let calls = 0;
-  const fixture = context({ args: ["--not-a-du-option"], signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem().fuse!, { async lookup() { calls++; throw new Error("unexpected metadata"); } }) });
+  const fixture = context({ args: ["--not-a-du-option"], signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFuseFileSystem(), { async lookup() { calls++; throw new Error("unexpected metadata"); } }) });
   try {
     assert.equal((await createDuCommand().execute(fixture.value)).exitCode, 1);
     assert.equal(Buffer.concat(fixture.stderr).toString(), "du: unrecognized option '--not-a-du-option'\n");
@@ -91,9 +93,9 @@ test("pending required diagnostic survives output closure and awaits release", a
 });
 
 test("one combined output budget remains shared with diagnostics after enrollment", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/payload", Buffer.from("1234567"));
   const closed = new AbortController(), output: Uint8Array[] = [];
-  const fixture = context({ fs: fs.fuse!, args: ["-b", "/payload", "/missing"], stdout: owned(closed.signal, async bytes => { output.push(new Uint8Array(bytes)); }) });
+  const fixture = context({ fs: fs, args: ["-b", "/payload", "/missing"], stdout: owned(closed.signal, async bytes => { output.push(new Uint8Array(bytes)); }) });
   try {
     assert.equal((await createDuCommand({ limits: { maxOutputBytes: 11 } }).execute(fixture.value)).exitCode, 1);
     assert.equal(Buffer.concat(output).toString(), "7\t/payload\n"); assert.equal(fixture.stderr.length, 0);
@@ -103,8 +105,8 @@ test("one combined output budget remains shared with diagnostics after enrollmen
 
 for (const callerAbort of [false, true]) test(`cooperative DU metadata cancellation preserves exact reason; caller=${callerAbort}`, async () => {
   const caller = new AbortController(), closed = new AbortController(), started = deferred<void>(), reason = new FsError(callerAbort ? "ENOENT" : "EPIPE");
-  let active = 0, calls = 0, finalized = 0; const fs = createMemoryFileSystem();
-  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(fs.fuse!, { async lookup(_parent, _name, options) {
+  let active = 0, calls = 0, finalized = 0; const fs = createMemoryFuseFileSystem();
+  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(fs, { async lookup(_parent, _name, options) {
     assert.ok(fixture.cleanup.length >= 2); const signal = options!.signal!; calls++; active++; started.resolve();
     return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { active--; finalized++; reject(signal.reason); }, { once: true }); });
   } }) });
@@ -120,7 +122,7 @@ for (const callerAbort of [false, true]) test(`cooperative DU metadata cancellat
 test("DU does not claim to preempt an opaque provider and observes its late rejection", async () => {
   const caller = new AbortController(), closed = new AbortController(), started = deferred<void>();
   let rejectHost!: (error: unknown) => void, hostSettled = false;
-  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFileSystem().fuse!, { async lookup() {
+  const fixture = context({ signal: caller.signal, stdout: owned(closed.signal), fs: wrapped(createMemoryFuseFileSystem(), { async lookup() {
     started.resolve(); return new Promise((_resolve, reject) => { rejectHost = error => { hostSettled = true; reject(error); }; });
   } }) });
   let settled = false;
@@ -137,10 +139,10 @@ test("DU does not claim to preempt an opaque provider and observes its late reje
 });
 
 for (const count of [0, 1]) test(`actual DU pipeline closes metadata after head ${count} without caller abort`, async () => {
-  const base = createMemoryFileSystem(); await base.mkdir("/usage"); await base.writeFile("/usage/a", Buffer.from("123")); await base.writeFile("/usage/b", Buffer.from("4567"));
+  const base = createMemoryFuseFileSystem(); await mkdirFusePath(base, "/usage"); await writeFuseFile(base, "/usage/a", Buffer.from("123")); await writeFuseFile(base, "/usage/b", Buffer.from("4567"));
   const started = deferred<void>(), caller = new AbortController(); let blocked = 0, finalized = 0, active = 0;
-  const fs = wrapped(base.fuse!, { async lookup(parent, name, options) {
-    if (new TextDecoder().decode(name) !== (count === 0 ? "usage" : "b")) return base.fuse!.lookup(parent, name, options);
+  const fs = wrapped(base, { async lookup(parent, name, options) {
+    if (new TextDecoder().decode(name) !== (count === 0 ? "usage" : "b")) return base.lookup(parent, name, options);
     blocked++; active++; started.resolve(); const signal = options!.signal!;
     return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => { finalized++; active--; reject(signal.reason); }, { once: true }); });
   } });
@@ -155,22 +157,22 @@ for (const count of [0, 1]) test(`actual DU pipeline closes metadata after head 
 });
 
 test("DU redirected output survives unrelated downstream head-zero", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/payload", Buffer.from("1234567"));
-  const caller = new AbortController(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/payload", Buffer.from("1234567"));
+  const caller = new AbortController(), shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await deadline(shell.exec("du -b /payload > /usage.txt | head -n0", { signal: caller.signal }));
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
-    assert.equal(Buffer.from(await fs.readFile("/usage.txt")).toString(), "7\t/payload\n"); assert.equal(caller.signal.aborted, false);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/usage.txt")).toString(), "7\t/payload\n"); assert.equal(caller.signal.aborted, false);
   } finally { await shell.dispose(); }
 });
 
 test("DU standalone and aggregate replacement remain explicit with limit forwarding", async () => {
   assert.deepEqual(createDuCommands().map(command => command.name), ["du"]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/usage"); await fs.writeFile("/usage/a", Buffer.from("a"));
-  const collision = new Shell({ fs: fs.fuse! }).use(duCommands()).use(agentCommands());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/usage"); await writeFuseFile(fs, "/usage/a", Buffer.from("a"));
+  const collision = new Shell({ fs: fs }).use(duCommands()).use(agentCommands());
   try { await assert.rejects(collision.exec(":"), /already registered/u); assert.equal(collision.commands.has("echo"), false); }
   finally { await collision.dispose(); }
-  const shell = new Shell({ fs: fs.fuse! }).use(duCommands()).use(agentCommands({ replace: true, du: { limits: { maxEntries: 1 } } }));
+  const shell = new Shell({ fs: fs }).use(duCommands()).use(agentCommands({ replace: true, du: { limits: { maxEntries: 1 } } }));
   try {
     const result = await shell.exec("du -b /usage"); assert.equal(result.exitCode, 1); assert.match(result.stderr, /entry limit exceeded/u);
     const expected = [

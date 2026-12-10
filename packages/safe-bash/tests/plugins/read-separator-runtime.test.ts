@@ -17,7 +17,7 @@ const cases = [
 
 async function setup(replaceDuringRead: boolean, forbidIFS: boolean) {
   const published = await import("poe-code/safe-bash");
-  const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const definition = optional.readExtension();
   const events: string[] = [];
@@ -45,7 +45,7 @@ async function setup(replaceDuringRead: boolean, forbidIFS: boolean) {
       });
     } })) };
   } };
-  const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension, optional.arraysExtension()] }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension, optional.arraysExtension()] }).use(published.agentCommands());
   return { shell, events };
 }
 

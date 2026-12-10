@@ -1,10 +1,12 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { createPlaywrightCli, createPlaywrightController, getPlaywrightMainFrameNavigation, type PlaywrightAdapter, type PlaywrightContext, type PlaywrightPage, type PlaywrightSnapshotHook } from '../../src/commands/playwright/index.js';
 import { observePlaywrightCapabilities } from '../../src/playwright/capability-events.js';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import type { PlaywrightElementHandle } from '../../src/playwright/adapter.js';
 import { createSnapshotFrame } from '../helpers/playwright-snapshot.js';
 
@@ -104,8 +106,8 @@ for (const format of ['yaml', 'json'] as const) test(`${format} hook recaptures 
 
 test('CLI forwards the hook and writes its returned snapshot to the artifact', async () => {
   const f = fixture();
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   shell.use(createPlaywrightCli({ adapter: f.adapter, onSnapshot: async request => {
     f.resolve();
     return request.recapture();
@@ -114,8 +116,8 @@ test('CLI forwards the hook and writes its returned snapshot to the artifact', a
     const result = await shell.exec('playwright-cli open https://example.com');
     assert.equal(result.exitCode, 0, result.stdout);
     assert.ok(result.stdout.includes('- Page Title: Welcome'));
-    const filename = (await fs.readdir('/.playwright-cli')).find(entry => entry.name.endsWith('.yml'))!.name;
-    assert.equal(new TextDecoder().decode(await fs.readFile(`/.playwright-cli/${filename}`)), '- document "Welcome"\n');
+    const filename = new TextDecoder().decode((await readFuseDirectory(fs, '/.playwright-cli')).find(entry => new TextDecoder().decode(entry.name).endsWith('.yml'))!.name);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/.playwright-cli/${filename}`)), '- document "Welcome"\n');
   } finally { await shell.dispose(); }
 });
 

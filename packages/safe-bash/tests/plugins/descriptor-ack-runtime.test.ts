@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -8,14 +10,14 @@ describe("compiled command descriptor close acknowledgement", { skip: selected =
   for (const acknowledge of [false, true]) {
     test(`public close failure recovery requires explicit acknowledgement: ${acknowledge}`, async () => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem, FsError } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem, FsError } = await import("poe-code/safe-fs");
       const helpers = await import(new URL("../../dist/contracts/filesystem-descriptor.js", import.meta.url).href) as typeof import("../../src/contracts/filesystem-descriptor.js");
-      const fs = createMemoryFileSystem();
-      const core = fs.fuse!, release = core.release.bind(core);
+      const fs = createMemoryFuseFileSystem();
+      const core = fs, release = core.release.bind(core);
       const failure = new FsError("EIO", { syscall: "release", path: "/output" });
       let closes = 0;
       core.release = async (...args) => {closes++; await release(...args); throw failure;};
-      const shell = new published.Shell({ fs: fs.fuse! }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: fs }).use(published.agentCommands());
       shell.register({ name: "close-file", runtimeIdentity: published.commandRuntimeIdentity, async execute(context) {
         const descriptor = await helpers.openCommandFile(context, "/output", { access: "write", flag: "wx" });
         await descriptor.write(0n, Uint8Array.of(255, 0));
@@ -40,7 +42,8 @@ describe("compiled command descriptor close acknowledgement", { skip: selected =
         } else {
           await assert.rejects(shell.exec("close-file || printf recovered"), error => error === failure || error instanceof AggregateError && error.errors.includes(failure));
         }
-        assert.deepEqual(await fs.readFile("/output"), Uint8Array.of(255, 0));
+        core.release = release;
+        assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(255, 0));
         assert.equal(closes, 1);
       } finally { await shell.dispose(); }
     });

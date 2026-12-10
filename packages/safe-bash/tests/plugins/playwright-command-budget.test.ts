@@ -7,7 +7,7 @@ import type { PlaywrightInvocation } from '../../src/playwright/invocation.js';
 import { PlaywrightResourceLimitError } from '../../src/playwright/resource-limit.js';
 import { createPlaywrightCli } from '../../src/commands/playwright/index.js';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 
 function deferred() {
   let resolve!: () => void;
@@ -117,7 +117,7 @@ test('output sink rejection keeps its identity and receives no second write', as
 
 test('public JSON budget failure is nonzero without an oversized stdout fallback', async context => {
   const cli = createPlaywrightCli({ limits: { maxCommandBytes: 1 } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
   context.after(() => shell.dispose());
   const result = await shell.exec('playwright-cli --json --version');
   assert.equal(result.exitCode, 1);

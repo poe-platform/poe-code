@@ -6,7 +6,7 @@ import { createPlaywrightCli, createPlaywrightController } from '../../src/comma
 import type { PlaywrightAdapter, PlaywrightContext, PlaywrightElementHandle, PlaywrightLease, PlaywrightPage } from '../../src/playwright/index.js';
 import { parsePlaywrightOperationOutcome, validatePlaywrightSessionName } from '../../src/playwright/index.js';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { createSnapshotFrame } from '../helpers/playwright-snapshot.js';
 
 test('public recovery validators retain only bounded correlation metadata', () => {
@@ -552,7 +552,7 @@ test('CLI checkpoints remain host-only and guest commands cannot request restora
   const secret = 'host-provider-private-token';
   Object.assign(host.context, { providerToken: secret });
   const cli = createPlaywrightCli({ adapter: host.adapter });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.use(cli.plugin);
   try {
     await cli.restoreSession({ name: 'owned', expiresAt: Date.now() + 60_000, async acquire() {
@@ -658,7 +658,7 @@ test('standard commands report a reconstructed page and continue only after expl
     async restore() { restores++; return { lease: host.lease, selectedPage: host.page, livePageStateLost: true }; },
     async checkpoint() {}, async close() {}, async delete() {},
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
   try {
     for (const command of ['snapshot', 'click e123', 'press Enter', 'eval "() => fetch(\'/submit\', {method: \'POST\'})"']) {
       const result = await shell.exec(`playwright-cli -s owned ${command}`);
@@ -696,7 +696,7 @@ test('standard snapshot reconnects a retained page without replaying its effects
     async restore() { restores++; return { lease: host.lease, selectedPage: host.page }; },
     async checkpoint() {}, async delete() {},
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
   try {
     const first = await shell.exec('playwright-cli -s owned snapshot');
     assert.equal(first.exitCode, 0, first.stdout + first.stderr);
@@ -736,7 +736,7 @@ test('restored tabs require their own main-document navigation and remain select
     async restore() { return { lease: host.lease, selectedPage: host.page, livePageStateLost: true }; },
     async checkpoint() {}, async delete() {},
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
   try {
     assert.equal((await shell.exec('playwright-cli -s owned goto https://example.test/status')).exitCode, 0);
     const selected = await shell.exec('playwright-cli -s owned tab-select 1');
@@ -762,7 +762,7 @@ test('closing a restored tab reports and checkpoints the completed close without
     async restore() { return { lease: host.lease, selectedPage: host.page, livePageStateLost: true }; },
     async checkpoint(session) { checkpoints.push([...session.context.pages()]); }, async delete() {},
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
   try {
     const closed = await shell.exec('playwright-cli -s owned tab-close 0');
     assert.equal(closed.exitCode, 0, closed.stdout + closed.stderr);

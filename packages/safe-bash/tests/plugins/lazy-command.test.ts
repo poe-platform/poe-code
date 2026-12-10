@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createLazyCommandLoader, createLazyCommands } from "../../src/plugins/lazy-command.js";
 import { Shell } from "../../src/shell/shell.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import type { CommandContext } from "../../src/contracts/command.js";
 import { writeText } from "../../src/contracts/io.js";
 
@@ -30,8 +30,8 @@ test("registration and discovery do not load; concurrent first executions share 
     };
   });
   const commands = createLazyCommands([{ name: "lazy", description: "Lazy test" }], load);
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   shell.register(commands[0]!);
   assert.equal(shell.commands.get("lazy")?.description, "Lazy test");
   assert.equal(loads, 0);

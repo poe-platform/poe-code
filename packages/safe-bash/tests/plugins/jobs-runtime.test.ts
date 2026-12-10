@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { primaryJobReference } from "../shell/extensions/jobs/primary53-reference.js";
@@ -10,19 +12,19 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 async function setup() {
   const published = await import("poe-code/safe-bash");
-  const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extension = optional.jobsExtension();
-  const fs = createMemoryFileSystem();
-  const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new published.Shell({ fs: fs, extensions: [extension], limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
   return { published, extension, fs, shell };
 }
 
 describe("compiled optional background jobs", { skip: selected === undefined ? "Requires current public/optional builds and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("default public entry neither exports jobs nor installs wait", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     assert.equal((published as unknown as Record<string, unknown>).jobsExtension, undefined);
     const result = await shell.exec("wait");
@@ -32,8 +34,8 @@ describe("compiled optional background jobs", { skip: selected === undefined ? "
 
   test("default public shell keeps asynchronous syntax disabled", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec("true &");
     assert.equal(result.exitCode, 2);
@@ -68,7 +70,7 @@ describe("compiled optional background jobs", { skip: selected === undefined ? "
     const expected = primaryJobReference(2);
     const subject = await setup();
     context.after(() => subject.shell.dispose());
-    await subject.fs.writeFile("/jobs.sh", new TextEncoder().encode(expected.source));
+    await writeFuseFile(subject.fs, "/jobs.sh", new TextEncoder().encode(expected.source));
     const result = await subject.shell.exec(`${command} /jobs.sh`, { stdin: expected.stdin, env: { LC_ALL: "C" } });
     assert.equal(result.exitCode, expected.status);
     assert.deepEqual(Buffer.from(result.stdoutBytes), expected.stdout);

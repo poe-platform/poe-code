@@ -1,24 +1,23 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { Shell, createMemoryFileSystem, agentCommands } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, agentCommands } from "../../src/index.js";
 
 test("stress: multi-turn session hooks + extglob + process substitution + fd + rg + bc + sponge + backgroundJobs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/repo/src/modules", { recursive: true });
-  await fs.mkdir("/repo/docs", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/repo/src/modules", { recursive: true });
+  await mkdirFusePath(fs, "/repo/docs", { recursive: true });
 
   for (let i = 1; i <= 25; i++) {
-    await fs.writeFile(
-      `/repo/src/modules/mod${i}.ts`,
-      Buffer.from(`export const value_${i} = ${i * 10}; // TODO(agent-${i}): verify\n`)
-    );
+    await writeFuseFile(fs, `/repo/src/modules/mod${i}.ts`, Buffer.from(`export const value_${i} = ${i * 10}; // TODO(agent-${i}): verify\n`));
   }
-  await fs.writeFile("/repo/docs/guide.md", Buffer.from("# Guide\n"));
+  await writeFuseFile(fs, "/repo/docs/guide.md", Buffer.from("# Guide\n"));
 
   const snapshots: number[] = [];
   const shell = new Shell({
-    fs: fs.fuse!,
+    fs: fs,
     cwd: "/repo",
     backgroundJobs: true,
     hooks: {
@@ -78,8 +77,8 @@ test("stress: multi-turn session hooks + extglob + process substitution + fd + r
 });
 
 test("stress & performance: 5,000-line ergonomic regex + multiline PikeVM + 300-iteration extglob & bc loop", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/bench", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/bench", { recursive: true });
 
   const lines: string[] = [];
   for (let i = 0; i < 5000; i++) {
@@ -89,9 +88,9 @@ test("stress & performance: 5,000-line ergonomic regex + multiline PikeVM + 300-
       lines.push(`const internal_${i} = "plain line without exported handler";`);
     }
   }
-  await fs.writeFile("/bench/large.ts", Buffer.from(lines.join("\n") + "\n"));
+  await writeFuseFile(fs, "/bench/large.ts", Buffer.from(lines.join("\n") + "\n"));
 
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/bench" }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs, cwd: "/bench" }).use(agentCommands({ muscleMemory: true }));
   try {
     const start = performance.now();
     const res = await shell.exec(`
@@ -143,8 +142,8 @@ printf 'trim:%s:%s\\n' "\${v##+(a)}" "\${v%%+([0-9])}"
     hostOut = undefined;
   }
 
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands({ muscleMemory: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands({ muscleMemory: true }));
   try {
     const res = await shell.exec(script);
     assert.equal(res.stderr, "");

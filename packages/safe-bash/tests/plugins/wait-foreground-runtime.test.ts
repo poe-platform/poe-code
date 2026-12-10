@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
@@ -62,19 +64,19 @@ describe("compiled wait status retention after foreground constructs", { skip: s
         assert.deepEqual(reference.stdout, Buffer.from(record.stdoutHex, "hex"));
         assert.deepEqual(reference.stderr, Buffer.from(record.stderrHex, "hex"));
         const published = await import("poe-code/safe-bash");
-        const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+        const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
         context.after(() => resources.shell?.dispose());
         const shell = new published.Shell({
-          fs: fs.fuse!,
+          fs: fs,
           extensions: [optional.jobsExtension()],
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
         });
         resources.shell = shell;
         shell.use(published.agentCommands());
-        if (route !== "inline") await fs.writeFile("/wait-foreground.sh", new TextEncoder().encode(record.source));
+        if (route !== "inline") await writeFuseFile(fs, "/wait-foreground.sh", new TextEncoder().encode(record.source));
         const result = await shell.exec(route === "inline" ? record.source : route + " /wait-foreground.sh", { stdin: Buffer.from(record.stdinHex, "hex"), env: { LC_ALL: "C" } });
         assert.equal(result.exitCode, record.status, result.stderr);
         assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from(record.stdoutHex, "hex"), result.stderr);

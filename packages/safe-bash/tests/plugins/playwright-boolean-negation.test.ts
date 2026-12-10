@@ -4,7 +4,7 @@ import { registerPlaywrightAbilities } from '../../src/playwright/abilities.js';
 import { parseInvocation } from '../../src/playwright/invocation.js';
 import { createPlaywrightCli } from '../../src/commands/playwright/index.js';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 
 const abilities = registerPlaywrightAbilities({
   list: { options: 'all', async execute() {} },
@@ -63,7 +63,7 @@ for (const [prefix, json] of [
 ] as const) {
   test(`public parse errors honor final JSON selection: ${prefix}`, async context => {
     const cli = createPlaywrightCli();
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
     context.after(() => shell.dispose());
     const result = await shell.exec(`playwright-cli ${prefix} unknown`);
     assert.equal(result.exitCode, 1);

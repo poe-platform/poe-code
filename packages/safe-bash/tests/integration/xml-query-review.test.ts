@@ -1,10 +1,12 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createXmlCommands, type XmlQueryLimits } from "../../src/commands/xml/index.js";
 import { createCommandArguments, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 async function query(source: string, xml: string, limits: Partial<XmlQueryLimits> = {}, signal = new AbortController().signal, afterInput?: () => void) {
   const stdout: Uint8Array[] = [];
@@ -17,7 +19,7 @@ async function query(source: string, xml: string, limits: Partial<XmlQueryLimits
     })() : toByteSource(xml),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal,
   });
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
@@ -113,20 +115,20 @@ test("output backpressure failure retains false identity and stops further write
     command: "xmllint", args: ["--xpath", "//i"], stdin: toByteSource("<r><i/><i/><i/></r>"),
     stdout: { async write() { writes++; throw false; } },
     stderr: { async write() { assert.fail("sink failure must not become an XML diagnostic"); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   };
   await assert.rejects(Promise.resolve(createXmlCommands().find(command => command.name === "xmllint")!.execute(context)), error => error === false);
   assert.equal(writes, 1);
 });
 
 for (const operand of ["query", "filename"] as const) test(`invalid UTF-8 ${operand} bytes cannot alias a replacement-character operand`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const filename = operand === "filename" ? "/\ufffd.xml" : "/document.xml";
-  await fs.writeFile(filename, Buffer.from('<r a="\ufffd">private</r>'));
+  await writeFuseFile(fs, filename, Buffer.from('<r a="\ufffd">private</r>'));
   const raw = shellValueFromBytes(Buffer.from(operand === "query" ? '/r[@a="\xff"]' : "/\xff.xml", "latin1"));
   const carrier = createCommandArguments(operand === "query" ? ["--xpath", raw, filename] : ["--xpath", "/r", raw]);
   let reads = 0;
-  const observed = new Proxy(fs.fuse!, { get(target, property) {
+  const observed = new Proxy(fs, { get(target, property) {
     const value = Reflect.get(target, property);
     if (typeof value !== "function") return value;
     return (...args: unknown[]) => {

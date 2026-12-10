@@ -1,7 +1,9 @@
+import { resolveFusePath, type FuseFileHandle, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "poe-code/safe-fs";
 import type { Shell, ShellResult } from "poe-code/safe-bash";
 import { nextJobReference } from "../shell/extensions/jobs/next53-reference.js";
 
@@ -14,15 +16,15 @@ async function fixture(context: TestContext, profile: "enabled" | "default" | "n
   const owner: { shell?: Shell } = {};
   context.after(async () => { await owner.shell?.dispose(); });
   const published = await import("poe-code/safe-bash");
-  const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const extensions: Extension[] = profile === "enabled" ? [optional.arraysExtension(), optional.jobsExtension()] : profile === "default" ? [] : [{
     name: "arrays", runtimeIdentity: published.commandRuntimeIdentity,
     ...(profile === "keys-only" ? { syntax: { arrayKeys: true as const } } : profile === "readonly-only" ? { syntax: { indexedDeclarations: ["readonly"] as const } } : {}),
     create: () => ({ builtins: [] }),
   }];
-  owner.shell = new published.Shell({ fs: fs.fuse!, extensions }).use(published.agentCommands());
+  owner.shell = new published.Shell({ fs: fs, extensions }).use(published.agentCommands());
   return { shell: owner.shell, fs, published, optional };
 }
 
@@ -39,7 +41,7 @@ describe("compiled opt-in literal indexed element operators", { skip: selected =
       assert.equal(reference.provenance.sourceSHA256, "b18e1b23b1e20fedb6110d9b7087191e2f0162bd8214596d5a99ba392d1df1df");
       assert.equal(reference.request.gates.length, 0);
       const { shell, fs } = await fixture(context);
-      if (route !== "inline") await fs.writeFile("/indexed.sh", Buffer.from(reference.source));
+      if (route !== "inline") await writeFuseFile(fs, "/indexed.sh", Buffer.from(reference.source));
       const result = await shell.exec(route === "inline" ? reference.source : `${route} /indexed.sh`, { stdin: reference.stdin, env: reference.request.environment });
       assert.equal(result.exitCode, reference.status, result.stderr);
       assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout);
@@ -61,42 +63,52 @@ describe("compiled opt-in literal indexed element operators", { skip: selected =
         await owner.shell?.dispose();
       });
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
-      const memory = createMemoryFileSystem();
-      await memory.writeFile("/gate3", Buffer.from(reference.request.gates[0]!.bytesHex, "hex"));
-      await memory.writeFile("/control", new Uint8Array());
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, "/gate3", Buffer.from(reference.request.gates[0]!.bytesHex, "hex"));
+      await writeFuseFile(memory, "/control", new Uint8Array());
       const resources: { path: string; closes: number }[] = [];
       let control = "";
       let released = false;
-      const fs: FileSystem = new Proxy(memory, { get(target, property) {
-        if (property === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-          const descriptor = await target.open!(...args);
-          const resource = { path: args[0], closes: 0 };
+      const gateEntry = await resolveFusePath(memory, "/gate3");
+      const controlEntry = await resolveFusePath(memory, "/control");
+      context.after(async () => { await gateEntry.forget(); await controlEntry.forget(); });
+      const handles = new Map<FuseFileHandle, { path: string; closes: number }>();
+      const fs: FuseFileSystem = new Proxy(memory, { get(target, property) {
+        if (property === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
+          const handle = await target.open(...args);
+          const resource = { path: args[0] === gateEntry.ino ? "/gate3" : args[0] === controlEntry.ino ? "/control" : "", closes: 0 };
           resources.push(resource);
-          return new Proxy(descriptor, { get(retained, member) {
-            if (member === "close") return async () => { resource.closes++; await retained.close(); };
-            if (member === "read" && args[0] === "/gate3") return async (...operation: Parameters<typeof descriptor.read>) => {
-              await gate.promise;
-              operation[2]?.signal?.throwIfAborted();
-              return retained.read(...operation);
-            };
-            if (member === "write" && args[0] === "/control") return async (...operation: Parameters<typeof descriptor.write>) => {
-              const count = await retained.write(...operation);
-              control += Buffer.from(operation[0].subarray(0, count)).toString();
-              if (control.includes("WAIT_READY\n")) { released = true; gate.resolve(); }
-              return count;
-            };
-            const value: unknown = Reflect.get(retained, member, retained);
-            return typeof value === "function" ? value.bind(retained) : value;
-          } });
+          handles.set(handle, resource);
+          return handle;
+        };
+        if (property === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+          const resource = handles.get(args[1]);
+          if (resource) resource.closes++;
+          await target.release(...args);
+        };
+        if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+          if (args[0] === gateEntry.ino) {
+            await gate.promise;
+            args[4]?.signal?.throwIfAborted();
+          }
+          return target.read(...args);
+        };
+        if (property === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+          const count = await target.write!(...args);
+          if (args[0] === controlEntry.ino) {
+            control += Buffer.from(args[3].subarray(0, count)).toString();
+            if (control.includes("WAIT_READY\n")) { released = true; gate.resolve(); }
+          }
+          return count;
         };
         const value: unknown = Reflect.get(target, property, target);
         return typeof value === "function" ? value.bind(target) : value;
       } });
-      owner.shell = new published.Shell({ fs: fs.fuse!, extensions: [optional.arraysExtension(), optional.jobsExtension()], env: reference.request.environment }).use(published.agentCommands());
+      owner.shell = new published.Shell({ fs: fs, extensions: [optional.arraysExtension(), optional.jobsExtension()], env: reference.request.environment }).use(published.agentCommands());
       const source = `{ ${reference.source}; } 3</gate3 7>/control`;
-      if (route !== "inline") await memory.writeFile("/indexed.sh", Buffer.from(source));
+      if (route !== "inline") await writeFuseFile(memory, "/indexed.sh", Buffer.from(source));
       owner.timer = setTimeout(() => { controller.abort(new Error("public indexed wait fixture deadline")); gate.resolve(); }, 1500);
       owner.running = owner.shell.exec(route === "inline" ? source : `${route} /indexed.sh`, { stdin: reference.stdin, signal: controller.signal });
       const result = await owner.running;
@@ -114,7 +126,7 @@ describe("compiled opt-in literal indexed element operators", { skip: selected =
       test(`public ${route} distinguishes literal element presence: ${setup}`, async context => {
         const { shell, fs } = await fixture(context);
         const source = `${setup}; printf '%s:%s' "\${values[1]-fallback}" "\${values[1]+x}"`;
-        if (route !== "inline") await fs.writeFile("/indexed.sh", Buffer.from(source));
+        if (route !== "inline") await writeFuseFile(fs, "/indexed.sh", Buffer.from(source));
         const result = await shell.exec(route === "inline" ? source : `${route} /indexed.sh`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, "");

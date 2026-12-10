@@ -1,7 +1,9 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate as turn } from "node:timers/promises";
 import test from "node:test";
-import { Shell, FsError, agentCommands, createAgentCommands, createMemoryFileSystem, createHtmlToMarkdownCommand, htmlToMarkdownCommands, networkCommands, type ByteSource, type HttpRequest } from "../../../src/index.js";
+import { Shell, FsError, agentCommands, createAgentCommands, createMemoryFuseFileSystem, createHtmlToMarkdownCommand, htmlToMarkdownCommands, networkCommands, type ByteSource, type HttpRequest } from "../../../src/index.js";
 import { byteChunks, convert } from "../../commands/html-to-markdown/helpers.js";
 
 function deferred<Value>() {
@@ -41,7 +43,7 @@ for (const headers of [false, true]) test(`cooperative curl input closes before 
   const started = deferred<void>(); const caller = new AbortController();
   let request: HttpRequest | undefined, reads = 0, returns = 0, disposed = 0, active = 0;
   const authorized: string[] = [];
-  const fs = createMemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(networkCommands({
+  const fs = createMemoryFuseFileSystem(); const shell = new Shell({ fs: fs }).use(agentCommands()).use(networkCommands({
     authorize: context => { authorized.push(context.url); return context.url === "https://page.test/document"; },
     transport: async incoming => {
       request = incoming;
@@ -61,20 +63,20 @@ for (const headers of [false, true]) test(`cooperative curl input closes before 
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
     assert.deepEqual(authorized, ["https://page.test/document"]); assert.equal(reads, 1); assert.equal(active, 0);
     assert.equal(returns, 1); assert.equal(disposed, 1); assert.equal(request?.signal.aborted, !headers); assert.equal(caller.signal.aborted, false);
-    if (headers) assert.match(Buffer.from(await fs.readFile("/headers")).toString(), /content-type: text\/html/iu);
+    if (headers) assert.match(Buffer.from(await readFuseFile(fs, "/headers")).toString(), /content-type: text\/html/iu);
   } finally { caller.abort(new Error("author fixture cleanup")); await shell.dispose(); }
 });
 
 test("fake-authorized curl to HTML conversion and required redirected output", async () => {
-  const fs = createMemoryFileSystem(), caller = new AbortController(); let disposed = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(networkCommands({
+  const fs = createMemoryFuseFileSystem(), caller = new AbortController(); let disposed = 0;
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(networkCommands({
     authorize: context => context.url === "https://page.test/document",
     transport: async () => ({ status: 200, statusText: "OK", headers: [], body: byteChunks("<h1>Keep</h1><p>body</p>"), async dispose() { disposed++; } }),
   }));
   try {
     const result = await deadline(shell.exec("curl https://page.test/document | html-to-markdown > /doc.md | head -n 0", { signal: caller.signal }));
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
-    assert.equal(Buffer.from(await fs.readFile("/doc.md")).toString(), "# Keep\n\nbody\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/doc.md")).toString(), "# Keep\n\nbody\n");
     assert.equal(disposed, 1); assert.equal(caller.signal.aborted, false);
   } finally { caller.abort(new Error("author fixture cleanup")); await shell.dispose(); }
 });
@@ -123,13 +125,13 @@ test("opaque input finalization is awaited, never claimed preempted", async () =
 });
 
 test("standalone plugin and aggregate preserve limits, collision preflight and replacement", async () => {
-  const fs = createMemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! }).use(htmlToMarkdownCommands());
+  const fs = createMemoryFuseFileSystem(); const shell = new Shell({ fs: fs }).use(htmlToMarkdownCommands());
   try {
     shell.use(agentCommands());
     await assert.rejects(shell.exec(":"), /already registered/u);
     assert.equal(shell.commands.has("echo"), false);
   } finally { await shell.dispose(); }
-  const replacing = new Shell({ fs: fs.fuse! }).use(htmlToMarkdownCommands()).use(agentCommands({ replace: true, htmlToMarkdown: { limits: { maxInputBytes: 4 } } }));
+  const replacing = new Shell({ fs: fs }).use(htmlToMarkdownCommands()).use(agentCommands({ replace: true, htmlToMarkdown: { limits: { maxInputBytes: 4 } } }));
   try {
     const result = await replacing.exec("html-to-markdown", { stdin: "too long" });
     assert.equal(result.exitCode, 1); assert.match(result.stderr, /input limit exceeded/u);

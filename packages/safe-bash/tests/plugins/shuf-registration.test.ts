@@ -1,13 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, createAgentCommands, CommandRegistry, createMemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createAgentCommands, CommandRegistry, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 
 for (const route of ["factory", "plugin"] as const) {
   test(`shuf default ${route} supports seeded direct, nested, pipeline and VFS workflows`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/random", new Uint8Array(64));
-    await fs.writeFile("/lines", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, commands: new CommandRegistry(route === "factory" ? createAgentCommands() : []) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/random", new Uint8Array(64));
+    await writeFuseFile(fs, "/lines", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+    const shell = new Shell({ fs: fs, env: { LC_ALL: "C" }, commands: new CommandRegistry(route === "factory" ? createAgentCommands() : []) });
     if (route === "plugin") shell.use(agentCommands());
     try {
       for (const script of [
@@ -26,9 +28,9 @@ for (const route of ["factory", "plugin"] as const) {
 }
 
 test("shuf public registration preserves binary delimiters, range selection and zero-entropy paths", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/random", new Uint8Array(64));
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/random", new Uint8Array(64));
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     const range = await shell.exec("shuf --random-source=/random -i7-10 -n3");
     assert.deepEqual([range.exitCode, range.stdout, range.stderr], [0, "7\n8\n9\n", ""]);

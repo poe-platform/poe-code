@@ -120,6 +120,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   _vals: MemoryNode[] = EMPTY_DIR_VALS;
   _next = 0;
   size = 0;
+  directoryCount = 0;
   readonly [Symbol.toStringTag] = "Map";
 
   private _hash(k: string): number {
@@ -267,6 +268,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
       this._keys[entryIdx] = k;
       this._vals[entryIdx] = v;
       this.size++;
+      if (v.type === "directory") this.directoryCount++;
       this._generation++;
       return this;
     }
@@ -287,13 +289,18 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
         keys[entryIdx] = k;
         this._vals[entryIdx] = v;
         this.size++;
+        if (v.type === "directory") this.directoryCount++;
         this._generation++;
         return this;
       }
       if (idx === -2) {
         if (firstDeleted === -1) firstDeleted = slot;
       } else if (keys[idx] === k) {
-        if (this._vals[idx] !== v) this._generation++;
+        if (this._vals[idx] !== v) {
+          if (this._vals[idx]!.type === "directory") this.directoryCount--;
+          if (v.type === "directory") this.directoryCount++;
+          this._generation++;
+        }
         this._vals[idx] = v;
         return this;
       }
@@ -317,6 +324,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
           this.clear();
           return true;
         }
+        if (this._vals[idx]!.type === "directory") this.directoryCount--;
         table[slot] = -2;
         keys[idx] = "";
         this._vals[idx] = DUMMY_POOL_FILE_NODE;
@@ -341,6 +349,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
       }
       this._next = 0;
       this.size = 0;
+      this.directoryCount = 0;
       this._generation++;
     }
   }
@@ -425,9 +434,7 @@ function replenishSharedMemoryPools(): void {
 
 interface DirectoryNode extends Metadata {
   type: "directory";
-  entries: Map<string, MemoryNode>;
-  cachedNlink?: number;
-  cachedNlinkRev?: number;
+  entries: FastDirectoryEntriesMap;
 }
 
 class MemoryDirectoryNode implements DirectoryNode {
@@ -441,9 +448,7 @@ class MemoryDirectoryNode implements DirectoryNode {
   declare mtimeNs: bigint;
   declare ctimeNs: bigint;
   declare birthtimeNs: bigint;
-  declare entries: Map<string, MemoryNode>;
-  declare cachedNlink?: number;
-  declare cachedNlinkRev?: number;
+  declare entries: FastDirectoryEntriesMap;
 
   constructor(mode: number, ino: number, now: bigint) {
     this.revision = 0;
@@ -456,8 +461,6 @@ class MemoryDirectoryNode implements DirectoryNode {
     this.ctimeNs = now;
     this.birthtimeNs = now;
     this.entries = new FastDirectoryEntriesMap();
-    this.cachedNlink = 2;
-    this.cachedNlinkRev = 0;
   }
 }
 
@@ -466,8 +469,6 @@ Object.assign(MemoryDirectoryNode.prototype, {
   revision: 0,
   nlink: 1,
   references: 0,
-  cachedNlink: 2,
-  cachedNlinkRev: 0,
 });
 
 const DUMMY_POOL_DIR_NODE = new MemoryDirectoryNode(0, 0, 0n);
@@ -566,7 +567,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       identityDomain, conditionalRemoval: node.type === "directory", treeRemoval: node.type === "directory", treeCleanup: node.type === "directory", anonymousFiles: node.type === "directory", atomicPublication: node.type === "directory", preserveIdentityPublication: true, permissions: true, dev: 0n, ino: BigInt(node.ino), uid: 0, gid: 0,
       filesystemType: "memory", ioBlockSize: BigInt(preferredIoBlockSize), preferredIoBlockSize: 4096n,
       size: BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0),
-      nlink: BigInt(node.type === "directory" && node.nlink !== 0 ? this.directoryNlink(node) : node.nlink), mode: node.mode,
+      nlink: BigInt(node.type === "directory" && node.nlink !== 0 ? 2 + node.entries.directoryCount : node.nlink), mode: node.mode,
       atimeNs: node.atimeNs,
       mtimeNs: node.mtimeNs,
       ctimeNs: node.ctimeNs,
@@ -1480,7 +1481,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         options.signal?.throwIfAborted();
         if (retained.node.type !== "directory") return fail("ENOTDIR", "opendir");
         if (Reflect.get(options, fuseQuotaCensus) !== true) this.permission(retained.node, 4, "opendir", "");
-        const generation = (retained.node.entries as FastDirectoryEntriesMap)._generation;
+        const generation = retained.node.entries._generation;
         if (!Number.isSafeInteger(generation)) return fail("ENOSPC", "opendir");
         this.ledger.reserve(0, 1, "opendir", "");
         const dh = Object.freeze({}) as FuseDirectoryHandle;
@@ -1496,7 +1497,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         options.signal?.throwIfAborted();
         if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn
           || !Number.isSafeInteger(maxEntries) || maxEntries < 0) return fail("EINVAL", "readdir");
-        const entries = (opened.inode.node as DirectoryNode).entries as FastDirectoryEntriesMap;
+        const entries = (opened.inode.node as DirectoryNode).entries;
         if (entries._generation !== opened.generation) return fail("EAGAIN", "readdir");
         if (offset > BigInt(entries._next)) return fail("EINVAL", "readdir");
         if (maxEntries === 0) return { entries: [], eof: false };
@@ -1559,7 +1560,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const enter = (node: DirectoryNode) => {
           if (ancestors.has(node)) return fail("ELOOP", "opendir");
           if (stack.length > limits.maxDepth) return fail("EFBIG", "opendir");
-          if (!Number.isSafeInteger((node.entries as FastDirectoryEntriesMap)._generation)) return fail("ENOSPC", "opendir");
+          if (!Number.isSafeInteger(node.entries._generation)) return fail("ENOSPC", "opendir");
           this.ledger.reserve(0, 1, "opendir", "");
           stack.push({ node, entries: node.entries.entries() });
           ancestors.add(node);
@@ -1612,18 +1613,6 @@ constructor(options: MemoryFileSystemOptions = {}) {
  this.ledger.reserve(0,1,"mkdir","/"); this.root = this.directory(0o755);
 }
 private readonly root: DirectoryNode;
-private directoryNlink(node: DirectoryNode): number {
-    if (node.cachedNlinkRev === node.revision && node.cachedNlink !== undefined) {
-      return node.cachedNlink;
-    }
-    let nlink = 2;
-    node.entries.forEach(entry => {
-      if (entry.type === "directory") nlink++;
-    });
-    node.cachedNlinkRev = node.revision;
-    node.cachedNlink = nlink;
-    return nlink;
-  }
 private releaseNode(node: MemoryNode): void {
     if (node.nlink !== 0 || node.references !== 0) return;
     const cache = memoryCaches.get(this.ledger)!;
@@ -1860,8 +1849,6 @@ private directory(mode: number, now = BigInt(Date.now()) * 1000000n): DirectoryN
       pooled.mtimeNs = now;
       pooled.ctimeNs = now;
       pooled.birthtimeNs = now;
-      pooled.cachedNlink = 2;
-      pooled.cachedNlinkRev = 0;
       return pooled;
     }
     return new MemoryDirectoryNode(fullMode, ino, now);

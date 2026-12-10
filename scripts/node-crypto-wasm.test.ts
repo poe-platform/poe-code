@@ -14,7 +14,7 @@ const program = `
 const expected = [
   createHash("sha512").update(Uint8Array.of(0, 255, 128, 65)).update("café").digest("base64url"),
   createHmac("sha384", "k".repeat(131073)).update("abc").digest("hex"),
-  JSON.stringify(Array.from(createHmac("sha256", "").update("abc").digest())),
+  JSON.stringify(createHmac("sha256", "").update("abc").digest()),
 ].join("\n") + "\n";
 const source = `
 import {createNodeCommand} from "safe-bash-command-node/commands/node/browser";

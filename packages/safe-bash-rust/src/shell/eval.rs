@@ -11597,10 +11597,14 @@ impl<'a> EvalState<'a> {
                     access: FuseAccess::Read, write_operation: None, special: None, synchronization: None,
                 }, &resolution))
             };
-            let opened = match opening {
+            let mut opened = match opening {
                 Err(reason) if self.in_cmdsub_file_shortcut && reason.starts_with("EISDIR:") => return Ok((unread, None)),
                 result => result.map_err(error)?,
             };
+            if self.in_cmdsub_file_shortcut && opened.path.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+                opened.release(&Default::default()).map_err(error)?;
+                return Ok((unread, None));
+            }
             let file = Rc::new(ShellFile::acquire(self.fs, opened, &resolution.operation).map_err(error)?);
             if writable {
                 outputs.push((self.stage_depth, file.clone()));
@@ -20985,6 +20989,7 @@ fi"#,
         let mut env = BTreeMap::new();
         env.insert("LC_ALL".to_string(), "C".to_string());
         let vfs = crate::vfs::MemoryVfs::new();
+        vfs.set_devices(crate::vfs::memory::Devices::None);
         let view: Arc<dyn FuseFileSystem> = Arc::new(vfs.fuse());
         seed_directory(&vfs, "/workspace").unwrap();
         seed_directory(&vfs, "/dev/fd").unwrap();

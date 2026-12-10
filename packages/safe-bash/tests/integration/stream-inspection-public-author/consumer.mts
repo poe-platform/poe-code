@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import {
-  agentCommands, CommandRegistry, createAgentCommands, createMemoryFileSystem,
+  agentCommands, CommandRegistry, createAgentCommands, createMemoryFuseFileSystem, readFuseFile,
   createStreamInspectionCommands, Shell, streamInspectionCommands,
   type AgentCommandsOptions, type CommandDefinition, type VirtualShellPlugin,
   type StreamInspectionCommandsOptions, type StreamInspectionLimits,
-} from "virtual-bash";
+} from "@poe-platform/safe-bash";
 import {
   createStreamInspectionCommands as subpathFactory,
   streamInspectionCommands as subpathPlugin,
   type StreamInspectionCommandsOptions as SubpathOptions,
   type StreamInspectionLimits as SubpathLimits,
-} from "virtual-bash/commands/stream-inspection";
+} from "@poe-platform/safe-bash/commands/stream-inspection";
 
 const limits: StreamInspectionLimits = {
   maxInputBytes: 1024, maxOutputBytes: 4096, maxRecordBytes: 1024,
@@ -27,31 +27,40 @@ assert.equal(replacementIsTopLevel, true);
 assert.equal(createStreamInspectionCommands, subpathFactory);
 assert.equal(streamInspectionCommands, subpathPlugin);
 assert.deepEqual(definitions.map(command => command.name), ["tac", "expand", "fold", "strings"]);
-assert.deepEqual(Object.keys(await import("virtual-bash/commands/stream-inspection")).sort(), ["createStreamInspectionCommands", "streamInspectionCommands"]);
-const rootResolution = import.meta.resolve("virtual-bash");
-const subpathResolution = import.meta.resolve("virtual-bash/commands/stream-inspection");
-assert.ok(rootResolution.includes("/consumer/node_modules/virtual-bash/dist/index.js"), rootResolution);
-assert.ok(subpathResolution.includes("/consumer/node_modules/virtual-bash/dist/commands/stream-inspection/index.js"), subpathResolution);
+assert.deepEqual(Object.keys(await import("@poe-platform/safe-bash/commands/stream-inspection")).sort(), ["createStreamInspectionCommands", "streamInspectionCommands"]);
+const rootResolution = import.meta.resolve("@poe-platform/safe-bash");
+const subpathResolution = import.meta.resolve("@poe-platform/safe-bash/commands/stream-inspection");
+assert.ok(rootResolution.includes("/consumer/node_modules/@poe-platform/safe-bash/dist/safe-bash/index.js"), rootResolution);
+assert.ok(subpathResolution.includes("/consumer/node_modules/@poe-platform/safe-bash/dist/safe-bash/commands/stream-inspection/index.js"), subpathResolution);
 
 const names = createAgentCommands(aggregateOptions).map(command => command.name);
 const expectedNames = [
-  "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch", "cp", "mv", "rm", "rmdir", "ln", "readlink", "realpath",
-  "ls", "cat", "head", "tail", "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[", "env", "xargs", "find", "sed", "awk", "jq", "rg",
-  "base64", "base32", "xxd", "od", "sha256sum", "sha1sum", "md5sum", "cksum", "gzip", "gunzip", "zcat", "diff", "patch", "chmod", "stat", "mktemp", "tar",
-  "paste", "comm", "join", "tac", "expand", "fold", "strings", "seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file",
-  "egrep", "fgrep", "column", "html-to-markdown", "du", "expr", "which", "timeout", "apply_patch", "git",
+  "gh", "trash-put", "trash-list", "trash-restore", "true", "false", "echo", "pwd", "basename", "dirname", "printf", "mkdir", "touch", "cp",
+  "mv", "rm", "rmdir", "ln", "readlink", "realpath", "ls", "cat", "head", "tail", "wc", "tee", "tr", "sort", "uniq", "cut", "grep", "test", "[",
+  "cmp", "fmt", "shuf", "numfmt", "env", "xargs", "find", "sed", "awk", "jq", "rg", "base64", "base32", "basenc", "xxd", "od", "sha512sum",
+  "sha384sum", "sha256sum", "sha224sum", "sha1sum", "md5sum", "cksum", "gzip", "gunzip", "zcat", "zgrep", "zegrep", "zfgrep", "zdiff", "zcmp",
+  "zless", "zmore", "bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat", "zstd", "unzstd", "zstdcat", "dd", "diff",
+  "patch", "chmod", "stat", "mktemp", "truncate", "install", "tar", "zip", "unzip", "paste", "comm", "join", "tac", "expand", "fold", "strings",
+  "seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column",
+  "html-to-markdown", "du", "expr", "which", "stdbuf", "timeout", "apply_patch", "xq", "xmllint", "csplit", "pr", "tsort", "factor", "getopt",
+  "hexdump", "hd", "iconv", "dos2unix", "unix2dos", "mdq", "xan", "bc", "sponge", "openssl", "ssh", "ssh-keygen", "gpg", "fd", "less", "more",
+  "id", "whoami", "uname", "hostname", "nproc", "yes", "envsubst", "cal", "ncal", "pathchk", "getconf", "locale", "df", "sqlite3", "yq", "htmlq",
+  "diff3", "exiftool", "unrtf", "mmdc", "op", "ffmpeg", "ffprobe", "soffice", "libreoffice", "pandoc", "ssconvert", "pdfinfo", "pdfunite",
+  "pdfseparate", "pdffonts", "pdfdetach", "pdftotext", "pdftohtml", "pdfimages", "pdftoppm", "pdftocairo", "pdftk", "qpdf", "sips", "magick",
+  "convert", "mogrify", "composite", "montage", "identify", "compare", "wkhtmltopdf", "csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin",
+  "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv",
 ];
 assert.deepEqual(names, expectedNames);
 assert.equal(names.length, expectedNames.length);
 assert.equal(new Set(names).size, expectedNames.length);
-assert.equal(names.at(75), "expr");
-assert.deepEqual(names.slice(56, 60), ["tac", "expand", "fold", "strings"]);
-assert.deepEqual(names.slice(60, 76), ["seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "column", "html-to-markdown", "du", "expr"]);
+assert.equal(names.at(114), "expr");
+assert.deepEqual(names.slice(92, 96), ["tac", "expand", "fold", "strings"]);
+assert.deepEqual(names.slice(96, 115), ["seq", "nl", "rev", "unexpand", "split", "date", "sleep", "printenv", "tree", "file", "egrep", "fgrep", "rgrep", "col", "colrm", "column", "html-to-markdown", "du", "expr"]);
 assert.equal(names.includes("curl"), false);
 assert.equal(names.includes("safejs"), false);
 const results: { mode: string; command: string; stdoutHex: string }[] = [];
 for (const mode of ["plugin", "factory", "standalone"]) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const shell = mode === "factory"
     ? new Shell({ fs, commands: new CommandRegistry(createAgentCommands(aggregateOptions)) })
     : new Shell({ fs }).use(mode === "standalone" ? plugin : agentCommands(aggregateOptions));
@@ -75,7 +84,7 @@ for (const mode of ["plugin", "factory", "standalone"]) {
       const bytes = await shell.exec("tac | expand | fold -b -w80 > binary; cat binary", { stdin: Uint8Array.of(255, 0, 120, 10, 89, 10) });
       assert.equal(bytes.exitCode, 0, bytes.stderr);
       assert.deepEqual(bytes.stdoutBytes, Uint8Array.of(89, 10, 255, 0, 120, 10));
-      assert.deepEqual(new Uint8Array(await fs.readFile("/binary")), bytes.stdoutBytes);
+      assert.deepEqual(new Uint8Array(await readFuseFile(fs, "/binary")), bytes.stdoutBytes);
     }
   } finally { await shell.dispose(); }
 }

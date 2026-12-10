@@ -1,0 +1,31 @@
+name: CI spreadsheet-format-html
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/spreadsheet-format-html/**
+      - .github/workflows/ci-github-spreadsheet-format-html.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/spreadsheet-format-html/**
+      - .github/workflows/ci-github-spreadsheet-format-html.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-spreadsheet-format-html-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: spreadsheet-format-html

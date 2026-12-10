@@ -315,6 +315,24 @@ for (const mode of ["-u", "-f"]) for (const extended of [false, true]) {
   });
 }
 
+for (const mode of ["-u", "-f"]) for (const stamp of [-2147483648, -1, 0, 2147483647]) {
+  test(`unzip ${mode} floors signed extended timestamps at ${stamp}`, async () => {
+    const extra = Buffer.alloc(9);
+    extra.writeUInt16LE(0x5455, 0); extra.writeUInt16LE(5, 2); extra[4] = 1;
+    extra.writeInt32LE(stamp, 5);
+    for (const offset of [-1_000_000_000n, -1n, 0n, 1n, 1_000_000_000n]) {
+      const fs = await fixture([{ name: "a.txt", body: "archive", extra }]);
+      await writeFuseFile(fs, "/work/a.txt", Buffer.from("keep"));
+      const mtimeNs = BigInt(stamp) * 1_000_000_000n + offset;
+      await setattrFusePath(fs, "/work/a.txt", { atimeNs: mtimeNs, mtimeNs });
+      const result = await run(fs, [mode, "-oq", "sample.zip"]);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/a.txt")).toString(),
+        offset < 0n ? "archive" : "keep", `offset ${offset}`);
+    }
+  });
+}
+
 for (const archiveComment of ["", "hello\r\nworld\u001b!", "hello\0hidden"]) test(`unzip -z displays only archive comment ${JSON.stringify(archiveComment)}`, async () => {
   const fs = await fixture();
   await writeFuseFile(fs, "/work/sample.zip", zip([{ name: "hello.txt", body: "hello", crc: 0 }], archiveComment));

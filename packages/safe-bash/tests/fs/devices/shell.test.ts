@@ -1,10 +1,11 @@
-import {createMountFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
+import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { createMemoryFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "poe-code/safe-fs";
 import { streamCommands } from "../../../src/commands/streams.js";
-import { createDeviceFileSystem } from "../../../src/fs/devices/index.js";
+import { createDeviceFuseFileSystem } from "../../../src/fs/devices/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const scripts = [
@@ -23,7 +24,7 @@ for (const script of scripts) {
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000, maxBuffer: 65536,
     });
     const shell = new Shell({
-      fs: createMountFuseFileSystem([{path:"/",core:createMemoryFileSystem().fuse!,readOnly:false},{path:"/dev",core:createDeviceFileSystem(),readOnly:false}]),
+      fs: createMountFuseFileSystem([{path:"/",core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dev",core:createDeviceFuseFileSystem(),readOnly:false}]),
       limits: { maxWallClockMs: 1000 },
     });
     for (const command of streamCommands()) shell.register(command);
@@ -38,7 +39,7 @@ for (const script of scripts) {
 
 test("mounted random streams return bytes through command and redirected input", async () => {
   const shell = new Shell({
-    fs: createMountFuseFileSystem([{path:"/",core:createMemoryFileSystem().fuse!,readOnly:false},{path:"/dev",core:createDeviceFileSystem(),readOnly:false}]),
+    fs: createMountFuseFileSystem([{path:"/",core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dev",core:createDeviceFuseFileSystem(),readOnly:false}]),
   });
   for (const command of streamCommands()) shell.register(command);
   try {

@@ -8,9 +8,6 @@ impl OverlayFuse {
         options: &FuseMutationOptions<'_>,
     ) -> Result<Vec<FuseAtomicObservation>, String> {
         options.operation.check()?;
-        if !options.entries.is_empty() {
-            return Err("ENOTSUP: overlay entry guards unavailable".into());
-        }
         // The admitted operation pins these validated tokens even after forget.
         let bindings = {
             let state = self.shared.state.lock().unwrap();
@@ -31,6 +28,44 @@ impl OverlayFuse {
                 .collect::<Result<Vec<_>, String>>()?
         };
         let mut observations = options.observations.to_vec();
+        for binding in options.entries {
+            validate_name(&binding.name)?;
+            let entry = match self.lookup_pinned(binding.parent, &binding.name, &options.operation) {
+                Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),
+                Err(reason) if reason.starts_with("ENOENT:") => None,
+                Err(reason) => return Err(reason),
+            };
+            if entry.as_ref().and_then(|(_, entry)| entry.stat.revision.as_ref()) != binding.expected.as_ref()
+                || entry.is_some() != binding.expected.is_some()
+            {
+                return Err("EAGAIN: overlay observed entry changed".into());
+            }
+            let (parent, target) = {
+                let state = self.shared.state.lock().unwrap();
+                (state.nodes[&binding.parent.id].clone(), entry.as_ref().map(|(_, entry)| state.nodes[&entry.ino.id].clone()))
+            };
+            let selected = target.as_ref().map(Node::selected);
+            for (layer, parent) in [parent.upper, parent.lower].into_iter().enumerate() {
+                let Some(parent) = parent else { continue; };
+                // A visible upper entry shadows the lower entry. Whiteouts also
+                // make lower changes irrelevant to this observed binding.
+                if layer == 1 && (selected.is_some_and(|(layer, _)| layer == 0)
+                    || !self.lower_visible(binding.parent.id, &binding.name))
+                {
+                    continue;
+                }
+                let expected = if selected.is_some_and(|(selected, _)| selected == layer) {
+                    binding.expected.as_ref().map(|expected| {
+                        if expected.scope == self.shared.scope {
+                            expected.backing.as_deref().cloned().ok_or("EAGAIN: invalid overlay directory revision")
+                        } else { Ok(expected.clone()) }
+                    }).transpose()?
+                } else { None };
+                observations.push(self.shared.layers[layer].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
+                    parent, name: binding.name.clone(), expected,
+                }))?);
+            }
+        }
         for (binding, parent, target) in bindings {
             if let (Some(parent), Some(ino)) = (parent.lower, target.lower) {
                 observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Ancestor(
@@ -168,6 +203,7 @@ impl OverlayFuse {
             let _operation = {
                 let mut state = self.live()?;
                 let mut pins = vec![parent];
+                pins.extend(options.entries.iter().map(|binding| binding.parent));
                 for binding in options.ancestors {
                     pins.extend([binding.parent, binding.ino]);
                 }
@@ -285,6 +321,7 @@ impl OverlayFuse {
             let _operation = {
                 let mut state = self.live()?;
                 let mut pins = vec![parent];
+                pins.extend(options.mutation.entries.iter().map(|binding| binding.parent));
                 for binding in options.mutation.ancestors {
                     pins.extend([binding.parent, binding.ino]);
                 }

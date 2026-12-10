@@ -117,6 +117,7 @@ impl OverlayFuse {
                 let mut state = self.live()?;
                 let mut pins = vec![parent];
                 for mutation in std::iter::once(&options.mutation).chain(options.backup.iter().map(|backup| &backup.mutation)) {
+                    pins.extend(mutation.entries.iter().map(|binding| binding.parent));
                     for binding in mutation.ancestors { pins.extend([binding.parent, binding.ino]); }
                 }
                 self.operation(&mut state, pins, None)?
@@ -202,17 +203,15 @@ impl OverlayFuse {
             self.observations(&guards)?;
             let committing = RefCell::new(None);
             let needs_copy = (options.preserve_identity || options.backup.is_some()) && original_upper.is_none();
-            let copying = needs_copy.then(|| {
-                self.shared.state.lock().unwrap().copying = true;
-                super::materialize::Copying(self)
-            });
+            self.shared.state.lock().unwrap().copying = true;
+            let copying = super::materialize::Copying(self);
             let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let copied_revision = if needs_copy {
                 self.copy_up(existing.as_ref().unwrap().1.ino.id, &controls, &guards).await?.1
             } else { None };
-            let copies = needs_copy.then(|| PublicationCopies {
+            let copies = PublicationCopies {
                 fs: self, copies: std::mem::take(&mut self.shared.state.lock().unwrap().copies),
-            });
+            };
             drop(copying);
             let observations = self.observations(&guards)?;
             let backup_observations = options.backup.as_ref().map(|backup| self.observations(&backup.mutation)).transpose()?.unwrap_or_default();
@@ -240,6 +239,8 @@ impl OverlayFuse {
                         source: Some(source), held: &committing, eof: false, closed: false,
                         acquire: Box::pin(async {
                             let mutation = self.mutation(&mapped.mutation.operation).await?;
+                            self.observations(&guards)?;
+                            if let Some(backup) = &options.backup { self.observations(&backup.mutation)?; }
                             if expected_node.is_some() && self.shared.state.lock().unwrap().nodes[&parent.id].children.get(name).copied() != expected_node {
                                 return Err("EAGAIN: overlay publication binding changed".into());
                             }
@@ -259,7 +260,7 @@ impl OverlayFuse {
                     cleanup: None,
                 },
             };
-            if let Some(copies) = copies { copies.keep(); }
+            copies.keep();
             if let Some(backup) = options.backup.as_ref().filter(|b| b.rename) {
                 let mut state = self.shared.state.lock().unwrap();
                 let id = existing.as_ref().unwrap().1.ino.id;

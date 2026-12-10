@@ -99,6 +99,7 @@ impl OverlayFuse {
             let _operation = {
                 let mut state = self.live()?;
                 let mut pins = vec![parent];
+                pins.extend(options.mutation.entries.iter().map(|binding| binding.parent));
                 for binding in options.mutation.ancestors { pins.extend([binding.parent, binding.ino]); }
                 self.operation(&mut state, pins, None)?
             };

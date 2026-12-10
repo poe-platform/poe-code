@@ -802,6 +802,16 @@ impl OverlayFuse {
     }
 }
 impl FuseFileSystem for OverlayFuse {
+    fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
+        let _operation = {
+            let mut state = self.live()?;
+            let mut pins: Vec<_> = options.entries.iter().map(|binding| binding.parent).collect();
+            for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
+            self.operation(&mut state, pins, None)?
+        };
+        self.observations(options).map(|_| ())
+    }
+
     fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
         options.check()?;
         let (node, _operation) = self.admit(ino)?;
@@ -1001,6 +1011,7 @@ impl FuseFileSystem for OverlayFuse {
                 let _operation = {
                     let mut state = self.live()?;
                     let mut pins = vec![ino];
+                    pins.extend(options.entries.iter().map(|binding| binding.parent));
                     for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
                     self.operation(&mut state, pins, None)?
                 };
@@ -1309,6 +1320,7 @@ impl FuseFileSystem for OverlayFuse {
             self.node(&state, ino)?;
             let file = *state.files.get(&fh.id).filter(|file| fh.scope == self.shared.scope && file.node == ino.id).ok_or("EBADF: invalid overlay file handle")?;
             let mut pins = vec![ino];
+            pins.extend(options.entries.iter().map(|binding| binding.parent));
             for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
             (file, self.operation(&mut state, pins, Some(fh.id))?)
         };
@@ -1329,6 +1341,7 @@ impl FuseFileSystem for OverlayFuse {
             self.node(&state, ino)?;
             let file = *state.files.get(&fh.id).filter(|file| fh.scope == self.shared.scope && file.node == ino.id).ok_or("EBADF: invalid overlay file handle")?;
             let mut pins = vec![ino];
+            pins.extend(options.entries.iter().map(|binding| binding.parent));
             for binding in options.ancestors { pins.extend([binding.parent, binding.ino]); }
             (file, self.operation(&mut state, pins, Some(fh.id))?)
         };

@@ -260,9 +260,12 @@ pub async fn rename_fuse_path(
     let trim = |path: &[u8]| path.iter().rposition(|&b| b != b'/').map_or(path.len(), |last| last + 1);
     let source_end = trim(source);
     let destination_end = trim(destination);
-    for path in [source, destination] {
-        admit_path(&[fs.path_limits(), options.path_limits], path.len(), components(path).count())?;
-    }
+    let admit = |path: &[u8]| admit_path(
+        &[fs.path_limits(), options.path_limits],
+        path.len(),
+        path.split(|&b| b == b'/').filter(|part| !part.is_empty()).count(),
+    );
+    admit(source)?;
     let mut from = resolve_fuse_path(fs, &source[..source_end], &nofollow)?;
     let result = async {
         let directory = from.entry.stat.metadata.kind == VfsEntryKind::Directory;
@@ -270,6 +273,7 @@ pub async fn rename_fuse_path(
             if !directory { return Err("ENOTDIR: rename source requires a directory".into()); }
             fs.access(from.entry.ino, 1, &FuseAccessOptions { operation: options.operation.clone(), ..Default::default() })?;
         }
+        admit(destination)?;
         let mut to = resolve_fuse_publication_target(fs, &destination[..destination_end], &nofollow)?;
         let result = async {
             if destination_end < destination.len() {

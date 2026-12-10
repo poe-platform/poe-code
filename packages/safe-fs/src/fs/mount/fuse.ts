@@ -493,7 +493,8 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const node = inode(parent), name = component(input), route = node.route?.children.get(key(name));
         if (node.type !== "directory") fail("ENOTDIR");
         return invoke(async () => {
-          if (node.backing !== undefined && Reflect.get(options, fuseQuotaCensus) !== true)
+          // Ordinary lookup checks parent search authority; a mount crossing bypasses it.
+          if (route?.mount && node.backing !== undefined && Reflect.get(options, fuseQuotaCensus) !== true)
             await dispatch(node.mount, node.mount.core.access!, options, node.backing, 1, options);
           options.signal?.throwIfAborted();
           if (route?.mount) {

@@ -58,6 +58,39 @@ async function listing(core: FuseFileSystem, path: string) {
   return result;
 }
 
+test("ordinary mount lookups delegate live search checks without a separate access call", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", bytes("value"));
+  const observed = instrument(backing), core = createMountFuseFileSystem([source("/", observed.core)]);
+  try {
+    const entry = await core.lookup(core.root, bytes("file"));
+    await assert.rejects(core.lookup(entry.ino, bytes("child")), code("ENOTDIR"));
+    await core.forget(entry.ino, 1);
+    await backing.setattr!(backing.root, { mode: 0o600 });
+    for (const name of ["file", "missing"]) await assert.rejects(core.lookup(core.root, bytes(name)), code("EACCES"));
+    assert.equal(observed.calls.get("lookup"), 3);
+    assert.equal(observed.calls.get("access") ?? 0, 0);
+  } finally { await core.destroy(); await backing.destroy(); }
+});
+
+test("mount crossings keep parent search checks and virtual fallback preserves denials", async () => {
+  const root = createMemoryFuseFileSystem(), mounted = createMemoryFuseFileSystem();
+  const parent = instrument(root), target = instrument(mounted);
+  const core = createMountFuseFileSystem([source("/", parent.core), source("/mnt", target.core), source("/missing/deep", target.core)]);
+  try {
+    const entry = await core.lookup(core.root, bytes("mnt"));
+    await core.forget(entry.ino, 1);
+    assert.equal(parent.calls.get("access"), 1);
+    assert.equal(parent.calls.get("lookup") ?? 0, 0);
+    assert.equal(target.calls.get("getattr"), 1);
+    await root.setattr!(root.root, { mode: 0o600 });
+    for (const name of ["mnt", "missing"]) await assert.rejects(core.lookup(core.root, bytes(name)), code("EACCES"));
+    assert.equal(target.calls.get("getattr"), 1);
+    await assert.rejects(core.access(core.root, 1), code("EACCES"));
+    for (const path of ["/.", "/..", "/"]) await assert.rejects(resolveFusePath(core, path), code("EACCES"));
+  } finally { await core.destroy(); await root.destroy(); await mounted.destroy(); }
+});
+
 test("mount roots, nested mounts and missing ancestors route without backing-path reads", async () => {
   const { core, root, mounted, nested } = await fixture();
   try {

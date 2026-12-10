@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { inspectDocumentSignatures, stripDocumentSignatures } from "./signatures.js";
@@ -59,12 +60,12 @@ it.each(["protected","invalid-xml"])("preserves input for refused removal: %s",a
 });
 it("preserves input and existing destination when atomic signature publication fails",async()=>{
  const {publication}=await import("../tests/fixtures/object-publication.js"), input=await signatureFixture(), env=(await publication(input));
- await env.volume.writeFile("/out/result.docx", new TextEncoder().encode("existing"));
+ await writeFuseFile(env.backing, "/out/result.docx", new TextEncoder().encode("existing"));
  const fs={...env.fs,publish:async()=>{throw new Error("Original publication refusal");}};
  await expect(stripDocumentSignatures(input,{output:"/out/result.docx",force:true},{...textContext,encoding,filesystem:fs})).rejects.toMatchObject({code:"sink-failure"});
- expect(Buffer.from(await env.volume.readFile("/input.docx"))).toEqual(Buffer.from(input));
- expect(new TextDecoder().decode(await env.volume.readFile("/out/result.docx"))).toBe("existing");
- expect((await env.volume.readdir("/out")).map(entry => entry.name)).toEqual(["result.docx"]);
+ expect(Buffer.from(await readFuseFile(env.backing, "/input.docx"))).toEqual(Buffer.from(input));
+ expect(new TextDecoder().decode(await readFuseFile(env.backing, "/out/result.docx"))).toBe("existing");
+ expect((await readFuseDirectory(env.backing, "/out")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["result.docx"]);
 });
 it("admits precise effects before publication and preserves source on admission failure",async()=>{
  const input=await signatureFixture(), original=new Uint8Array(input);

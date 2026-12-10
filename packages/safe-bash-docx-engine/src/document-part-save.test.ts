@@ -35,7 +35,7 @@ it(`native DocumentPart.save uses admitted ${outputKind} authority and publishes
   const bytes = (await env.bytes(outputKind === "sink" ? "/work/output" : "/work/result")), after = readPackage(bytes);
   for (const [name, bytes] of before) expect(after.get(name), name).toEqual(bytes);
   expect((await api.Document(bytes, textContext)).paragraphs[0]!.text).toBe("Recorded shore — 波");
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/keep"))).toBe("unrelated");
+  expect(new TextDecoder().decode(await env.bytes("/work/keep"))).toBe("unrelated");
   if (outputKind === "sink") expect(env.events.slice(-2)).toEqual(["close", "commit"]);
   else expect(env.fs.publish).toHaveBeenCalledTimes(1);
 });
@@ -60,5 +60,5 @@ it(`native DocumentPart.save preserves destinations at ${boundary}; strict=${str
   } else {
     await expect(part.save({ path: "/work/output", capability: env.vfs })).rejects.toMatchObject({ code: "conflict" }); expect(env.fs.publish).not.toHaveBeenCalled();
   }
-  expect(new TextDecoder().decode(await env.volume.readFile("/work/output"))).toBe("previous"); expect(new TextDecoder().decode(await env.volume.readFile("/work/keep"))).toBe("unrelated");
+  expect(new TextDecoder().decode(await env.bytes("/work/output"))).toBe("previous"); expect(new TextDecoder().decode(await env.bytes("/work/keep"))).toBe("unrelated");
 });

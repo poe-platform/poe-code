@@ -1,4 +1,4 @@
-import type { FuseEntry, FuseFileSystem, FuseInode, FuseRevision, FuseStat, ResolvedFusePath } from "../contracts/fuse.js";
+import type { FuseEntry, FuseFileSystem, FuseFileHandle, FuseInode, FuseRevision, FuseStat, ResolvedFusePath } from "../contracts/fuse.js";
 import { finishCleanup } from "../contracts/cleanup.js";
 import { toByteSource } from "../contracts/io.js";
 import { readFuseDirectory, readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "../fs/fuse-runtime.js";
@@ -50,6 +50,13 @@ async function entries(fs: FuseFileSystem, path: string, expected: readonly stri
   const names = [...expected].sort();
   check(actual.length === names.length && actual.every((name, index) => name === names[index]), `${path}: unexpected directory entries (${actual.join(", ")})`);
 }
+async function unchangedFile(fs: FuseFileSystem, entry: FuseEntry, fh: FuseFileHandle, path: Context["path"], expected: Uint8Array): Promise<void> {
+  sameSnapshot(await fs.getattr(entry.ino, fh), entry.attr);
+  sameSnapshot(await statFusePath(fs, path("file")), entry.attr);
+  const held = await fs.read(entry.ino, fh, 0n, expected.length + 1);
+  check(held.length === expected.length && held.every((byte, index) => byte === expected[index]), "refused publication changed retained bytes");
+  await bytes(fs, path("file"), expected); await entries(fs, path(""), ["file"]);
+}
 async function refuses(operation: () => Promise<unknown>, codes: readonly string[]): Promise<void> {
   try { await operation(); }
   catch (error) {
@@ -79,7 +86,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
           if (options.includeSymlinks) for (const method of ["publishSymlink", "symlink", "readlink"] as const) check(typeof fs[method] === "function", `selected method ${method} is unavailable`);
           const entry = await resolveFusePath(fs, root, { followFinal: false }); roots.push(entry);
           check(entry.attr.type === "directory", "fixture root must be an owned directory, not a symlink");
-          for (const capability of ["atomicPublication", "preserveIdentityPublication", "conditionalRemoval"] as const) check(entry.attr[capability] === true, `required capability ${capability} is unavailable`);
+          for (const capability of ["atomicPublication", "conditionalRemoval"] as const) check(entry.attr[capability] === true, `required capability ${capability} is unavailable`);
           await entries(fs, root, []);
           return entry;
         };
@@ -103,7 +110,13 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     const original = { ...created.attr }, fh = await fs.open(created.ino);
     try {
       sameSnapshot(created.attr, await fs.getattr(created.ino));
-      const updated = keep(fs, await fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(3, 4)), { expected: revision(created.attr), preserveIdentity: true }));
+      const publish = () => fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(3, 4)), { expected: revision(created.attr), preserveIdentity: true });
+      if (root.attr.preserveIdentityPublication !== true) {
+        await refuses(publish, ["ENOTSUP"]);
+        await unchangedFile(fs, created, fh, path, Uint8Array.of(1, 2));
+        return;
+      }
+      const updated = keep(fs, await publish());
       check(revision(updated.attr) !== original.revision, "publication must advance revision");
       sameSnapshot(created.attr, original);
       sameSnapshot(updated.attr, await fs.getattr(created.ino, fh));
@@ -138,7 +151,7 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     await writeFuseFile(peer, path("file"), Uint8Array.of(3, 4));
     const current = await statFusePath(fs, path("file"));
     check(revision(current) !== revision(created.attr), "same-length writes must advance revisions");
-    await refuses(() => fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(5, 6)), { expected: revision(created.attr), preserveIdentity: true }), ["EAGAIN"]);
+    await refuses(() => fs.publish(root.ino, encode("file"), toByteSource(Uint8Array.of(5, 6)), { expected: revision(created.attr) }), ["EAGAIN"]);
     await refuses(() => fs.unlink(root.ino, encode("file"), { expected: revision(created.attr) }), ["EAGAIN"]);
     sameSnapshot(await statFusePath(fs, path("file")), current); await bytes(fs, path("file"), Uint8Array.of(3, 4));
   });
@@ -266,7 +279,13 @@ export function createAtomicFileSystemConformance(options: AtomicFileSystemConfo
     const fh = await fs.open(original.ino);
     try {
       const source = (async function* () { yield await fs.read(original.ino, fh, 0n, 2); yield Uint8Array.of(128, 1); })();
-      const updated = keep(fs, await fs.publish(root.ino, encode("file"), source, { expected: revision(original.attr), preserveIdentity: true }));
+      const publish = () => fs.publish(root.ino, encode("file"), source, { expected: revision(original.attr), preserveIdentity: true });
+      if (root.attr.preserveIdentityPublication !== true) {
+        await refuses(publish, ["ENOTSUP"]);
+        await unchangedFile(fs, original, fh, path, Uint8Array.of(0, 255));
+        return;
+      }
+      const updated = keep(fs, await publish());
       check(revision(updated.attr) !== revision(original.attr), "append must advance revision");
       sameSnapshot(updated.attr, await fs.getattr(original.ino, fh));
       await bytes(fs, path("file"), Uint8Array.of(0, 255, 128, 1));

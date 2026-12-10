@@ -19441,9 +19441,9 @@ const DD_IBM_HEX: &str = concat!(
     "b8b9babbbcbdbebfcacbcccdcecfdadbdcdddedfeaebecedeeeffafbfcfdfeff"
 );
 
-fn parse_dd_number(text: &str, warnings: &mut Vec<String>) -> Result<usize, String> {
+fn parse_dd_number(text: &str, warnings: &mut Vec<String>) -> Result<u64, String> {
     let factors: Vec<&str> = text.split('x').collect();
-    let mut product = 1usize;
+    let mut product = 1u64;
     for &factor in &factors {
         let trimmed = factor.trim_start_matches([' ', '\t', '\r', '\n', '\x0b', '\x0c']);
         let rest = trimmed.strip_prefix('+').unwrap_or(trimmed);
@@ -19455,18 +19455,18 @@ fn parse_dd_number(text: &str, warnings: &mut Vec<String>) -> Result<usize, Stri
             {
                 return Err(format!("dd: invalid number: '{text}'\n"));
             }
-            1usize
+            1u64
         } else {
             rest[..num_len]
-                .parse::<usize>()
+                .parse::<u64>()
                 .map_err(|_| format!("dd: invalid number: '{text}'\n"))?
         };
         let mult = if suffix == "b" || suffix == "bB" {
-            512usize
+            512u64
         } else if suffix == "w" || suffix == "wB" {
-            2usize
+            2u64
         } else if suffix.is_empty() || suffix == "B" || suffix == "c" || suffix == "cB" {
-            1usize
+            1u64
         } else {
             let first = suffix.chars().next().unwrap_or('\0');
             let tail = &suffix[first.len_utf8()..];
@@ -19487,9 +19487,9 @@ fn parse_dd_number(text: &str, warnings: &mut Vec<String>) -> Result<usize, Stri
                 return Err(format!("dd: invalid number: '{text}'\n"));
             }
             let base = if tail == "B" || tail == "D" {
-                1000usize
+                1000u64
             } else {
-                1024usize
+                1024u64
             };
             base.saturating_pow(power)
         };
@@ -19620,9 +19620,9 @@ fn cmd_dd(
     let mut ibs = 512usize;
     let mut obs = 512usize;
     let mut cbs = 0usize;
-    let mut skip = 0usize;
-    let mut seek = 0usize;
-    let mut count: Option<usize> = None;
+    let mut skip = 0u64;
+    let mut seek = 0u64;
+    let mut count: Option<u64> = None;
     let mut count_bytes = false;
     let mut skip_bytes = false;
     let mut seek_bytes = false;
@@ -19813,11 +19813,17 @@ fn cmd_dd(
                         1,
                     );
                 }
+                let block_size = if matches!(name, "bs" | "ibs" | "obs" | "cbs") {
+                    match usize::try_from(n) {
+                        Ok(size) => size,
+                        Err(_) => return err_out(&format!("{}dd: invalid number: '{value}'\n", warnings.concat()), 1),
+                    }
+                } else { 0 };
                 match name {
-                    "bs" => bs_opt = Some(n),
-                    "ibs" => ibs = n,
-                    "obs" => obs = n,
-                    "cbs" => cbs = n,
+                    "bs" => bs_opt = Some(block_size),
+                    "ibs" => ibs = block_size,
+                    "obs" => obs = block_size,
+                    "cbs" => cbs = block_size,
                     "count" => {
                         count = Some(n);
                         count_bytes = value.contains('B');
@@ -19942,7 +19948,7 @@ fn cmd_dd(
     let skip_offset = if skip_bytes {
         skip
     } else {
-        skip.saturating_mul(ibs)
+        skip.saturating_mul(ibs as u64)
     };
     let mut file_input = None;
     let mut input_size = None;
@@ -19987,14 +19993,14 @@ fn cmd_dd(
         let start = if seek_bytes {
             seek
         } else {
-            seek.saturating_mul(obs)
+            seek.saturating_mul(obs as u64)
         };
         let mode = 0o666
             & !env
                 .get("\0umask")
                 .and_then(|v| u32::from_str_radix(v, 8).ok())
                 .unwrap_or(0o022);
-        match dd_output(fs, budget, cwd, name, &oflags, &conv_set, start as u64, mode) {
+        match dd_output(fs, budget, cwd, name, &oflags, &conv_set, start, mode) {
             Ok(writer) => target = Some(writer),
             Err(message) => return err_out(&format!("{}dd: {message}\n", warnings.concat()), 1),
         }
@@ -20204,10 +20210,10 @@ fn cmd_dd(
     let mut writable = true;
     let mut read_error = None;
     if let Some(mut read) = file_input {
-        let mut pos = skip_offset as u64;
-        let mut records = count.map_or(usize::MAX, |n| if count_bytes { n / ibs } else { n });
+        let mut pos = skip_offset;
+        let mut records = count.map_or(u64::MAX, |n| if count_bytes { n / ibs as u64 } else { n });
         let mut tail = if count_bytes {
-            count.unwrap_or(0) % ibs
+            (count.unwrap_or(0) % ibs as u64) as usize
         } else {
             0
         };
@@ -20270,25 +20276,25 @@ fn cmd_dd(
                 .file
                 .is_some_and(|s| matches!(s.source, super::InputSource::Chunks(_)))
         {
-            let records = if skip_bytes { skip / ibs } else { skip };
+            let records = if skip_bytes { skip / ibs as u64 } else { skip };
             records
                 .saturating_mul(512)
-                .saturating_add(if skip_bytes { skip % ibs } else { 0 })
+                .saturating_add(if skip_bytes { skip % ibs as u64 } else { 0 })
         } else {
             skip_offset
         };
-        let maximum = count.map_or(usize::MAX, |n| {
+        let mut maximum = count.map_or(u64::MAX, |n| {
             skip_left.saturating_add(if count_bytes {
                 n
             } else {
-                n.saturating_mul(ibs)
+                n.saturating_mul(ibs as u64)
             })
         });
         let mut partial = Vec::new();
         let mut consume = |chunk: &[u8], _: bool| {
-            let skipped = skip_left.min(chunk.len());
+            let skipped = skip_left.min(chunk.len() as u64);
             skip_left -= skipped;
-            let mut used = skipped;
+            let mut used = skipped as usize;
             while used < chunk.len() {
                 let n = (ibs - partial.len()).min(chunk.len() - used);
                 let bytes = &chunk[used..used + n];
@@ -20310,15 +20316,28 @@ fn cmd_dd(
         };
         if maximum != 0 {
             let read = if let Some(source) = stdin.file {
-                source
-                    .admit_bounded_read()
-                    .and_then(|()| source.read(stdin.text, maximum, consume))
+                source.admit_bounded_read().and_then(|()| {
+                    while maximum != 0 {
+                        let request = maximum.min(usize::MAX as u64) as usize;
+                        let mut fetched = 0u64;
+                        let mut finished = false;
+                        source.read(stdin.text, request, |chunk, eof| {
+                            let (more, used) = consume(chunk, eof)?;
+                            fetched += used as u64;
+                            finished |= eof || !more;
+                            Ok((more, used))
+                        })?;
+                        maximum -= fetched;
+                        if finished || fetched < request as u64 { break; }
+                    }
+                    Ok(())
+                })
             } else {
                 let bytes = stream_string_to_bytes(stdin.text);
                 if bytes.len() > budget.limits.max_input_bytes {
                     return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
                 }
-                consume(&bytes[..bytes.len().min(maximum)], false).map(|(_, used)| {
+                consume(&bytes[..maximum.min(bytes.len() as u64) as usize], false).map(|(_, used)| {
                     *stdin.text = crate::vfs::bytes_to_stream_string(&bytes[used..]);
                 })
             };
@@ -20360,7 +20379,7 @@ fn cmd_dd(
         result.exit_code = 1;
     }
     if status_level != "none" {
-        if input_size.is_some_and(|n| n < skip_offset as u64) {
+        if input_size.is_some_and(|n| n < skip_offset) {
             stderr.push_str(&format!(
                 "dd: '{}': cannot skip to specified offset\n",
                 in_file.as_deref().unwrap()

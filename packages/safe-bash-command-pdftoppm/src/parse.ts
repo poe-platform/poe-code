@@ -133,7 +133,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
             }
         }
         if (arg === "-v" || arg === "--version") {
-            return { exitCode: 0, stdout: "pdftoppm version 24.08.0\n", stderr: "" };
+            return { exitCode: 0, stdout: "", stderr: "pdftoppm version 24.08.0\n" };
         }
         if (arg === "-h" || arg === "-help" || arg === "--help" || arg === "-?") {
             return {
@@ -408,7 +408,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
             break;
         }
         if (arg === "-v" || arg === "--version") {
-            return { exitCode: 0, stdout: "pdftocairo version 24.08.0\n", stderr: "" };
+            return { exitCode: 0, stdout: "", stderr: "pdftocairo version 24.08.0\n" };
         }
         if (arg === "-h" || arg === "-help" || arg === "--help" || arg === "-?") {
             return {

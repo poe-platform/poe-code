@@ -18,17 +18,17 @@
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
-    "test": "cd ../.. && vitest run packages/agent-hook-config/src",
-    "test:unit": "cd ../.. && vitest run packages/agent-hook-config/src"
+    "test": "cd ../.. && vitest run --config packages/agent-hook-config/vitest.config.ts packages/agent-hook-config/src",
+    "test:unit": "cd ../.. && vitest run --config packages/agent-hook-config/vitest.config.ts packages/agent-hook-config/src"
   },
   "files": [
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-defs": "*",
-    "@poe-code/agent-skill-config": "*",
-    "@poe-code/user-error": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.1",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "imports": {
     "#hook-platform": {

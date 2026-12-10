@@ -1,0 +1,31 @@
+name: CI agent-hook-config
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/agent-hook-config/**
+      - .github/workflows/ci-github-agent-hook-config.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/agent-hook-config/**
+      - .github/workflows/ci-github-agent-hook-config.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-agent-hook-config-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: agent-hook-config

@@ -27,6 +27,7 @@ test("node provides Buffer string and byte conversions through the real SafeJS r
       ['const b = Buffer.from("abc"); const view = b.slice(1); view[0] = 100; console.log(b.toString(), view.toString(), Buffer.isBuffer(view));', "adc dc true\n"],
       ['const a = new Uint8Array([97, 98]); const copy = Buffer.from(a); const view = Buffer.from(a.buffer, 1, 1); a[1] = 99; console.log(copy.toString(), view.toString());', "ab c\n"],
       ['console.log(Buffer.alloc(3, "ab").toString(), Buffer.concat([Buffer.from("a"), Buffer.from("b")], 3).toString("hex"))', "aba 616200\n"],
+      ['console.log(Buffer.concat([], 3).length, Buffer.concat([Buffer.alloc(0), Buffer.from("a")]).toString())', "0 a\n"],
       ['console.log(Buffer.alloc(3, "").toString("hex"), Buffer.from("abc").toString("utf8", -1, 2), Buffer.from("abc").equals(Buffer.from("abc")))', "000000 ab true\n"],
       ['const b = Buffer.from("abc"); console.log(b.copy(b, 1, 0, 2), b.toString(), Buffer.allocUnsafe(2).toString("hex"));', "2 aab 0000\n"],
     ]) {
@@ -44,7 +45,7 @@ test("node bounds Buffer allocations and rejects invalid inputs without native c
     for (const source of ['Buffer.alloc(65)', 'Buffer.from("a".repeat(65))', 'Buffer.alloc(64).toString("hex").repeat(17)']) {
       assert.equal((await shell.exec("node -e " + quote(source))).exitCode, 124, source);
     }
-    for (const source of ['Buffer.from(3)', 'Buffer.from("a", "bad")', 'Buffer.alloc(-1)', 'Buffer.alloc("3")', 'Buffer.concat([], 1.5)', 'Buffer.from("abc").constructor.constructor("return process")().binding("fs")']) {
+    for (const source of ['Buffer.from(3)', 'Buffer.from("a", "bad")', 'Buffer.alloc(-1)', 'Buffer.alloc("3")', 'Buffer.concat([Buffer.from("a")], 1.5)', 'Buffer.from("abc").constructor.constructor("return process")().binding("fs")']) {
       assert.equal((await shell.exec("node -e " + quote(source))).exitCode, 1, source);
     }
     assert.equal((await shell.exec("node -p 'Buffer.from(\"abc\").toString()'")).stdout, "abc\n");

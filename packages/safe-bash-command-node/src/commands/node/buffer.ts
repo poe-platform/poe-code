@@ -39,6 +39,7 @@ class Buffer extends Uint8Array {
   }
   static concat(list, totalLength) {
     if (!Array.isArray(list) || !list.every(value => value instanceof Uint8Array)) throw new TypeError("Buffer.concat requires byte arrays");
+    if (list.length === 0) return Buffer.alloc(0);
     if (totalLength === undefined) totalLength = list.reduce((size, value) => size + value.length, 0);
     if (typeof totalLength !== "number") throw new TypeError("Buffer length must be a number");
     if (!Number.isInteger(totalLength) || totalLength < 0) throw new RangeError("Invalid Buffer length");
@@ -46,7 +47,6 @@ class Buffer extends Uint8Array {
     let offset = 0;
     for (const value of list) {
       const count = Math.min(value.length, result.length - offset);
-      if (count <= 0) break;
       result.set(value.subarray(0, count), offset);
       offset += count;
     }

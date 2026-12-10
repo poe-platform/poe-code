@@ -1,4 +1,4 @@
-import {MockS3Client,S3FileSystem} from '@poe-platform/safe-fs/fs/s3';
+import {MockS3Client,createS3FuseFileSystem} from '@poe-platform/safe-fs/fs/s3';
 import {createPythonPackageFileManifestStore} from '@poe-platform/safe-bash/commands/python';
 import {extractPythonSourceArchive} from "@poe-platform/safe-bash/commands/python/source-archive";
 import { standardCommands } from '@poe-platform/safe-bash/core';
@@ -11,19 +11,20 @@ import lockFileContents from 'pinned-pyodide-lock';
 import trampoline from 'trampoline.wasm';
 import nativeCall from 'native-call.wasm';
 import statResult from 'stat-result.wasm';
-import { createDeviceFileSystem, MemoryFileSystem, MountFileSystem, PythonFileSystem, PythonStatTranslator, withObjectFileDescriptors } from '@poe-platform/safe-fs/core';
+import { createDeviceFuseFileSystem, createMemoryFuseFileSystem, createMountFuseFileSystem, PythonFileSystem, PythonStatTranslator, createObjectPublicationFuseFileSystem, readFuseFile, writeFuseFile, statFusePath, readFuseDirectory, openFuseFile, mkdirFusePath, removeFusePath, setattrFusePath } from '@poe-platform/safe-fs/core';
 import { createPythonJspiExecutor, createPythonPackageEnvironment, createPythonBuildEnvironment, createPythonBuildBackend, createPythonBuildDependencies, createPythonSourceSnapshot, publishPythonBuildWheel, createPythonSourcePackageEnvironment, createPythonPackageManifestStore, createPythonLlmPackageManager, createPythonLlmToolLoader, createPythonLlmLoaderProvider, pythonCommands, createPythonExecutorPool, createPythonShellCapability, createPythonLlmCapability, installPythonLlmPackages } from '@poe-platform/safe-bash/commands/python';
 import { Shell, createSearchCommands } from '@poe-platform/safe-bash/search';
 import { createLlmService, llmCommands } from '@poe-platform/safe-bash/commands/llm';
 import { withFileEmbeddingEntries } from '@poe-platform/safe-bash/commands/llm/collections';
 import { observePythonJspiUnhandledErrors } from './python-jspi-errors.mjs';
+import { createStagingStore } from '../../../safe-fs/tests/integration/object-staging-store.mjs';
 
 const unhandledErrors = observePythonJspiUnhandledErrors(globalThis);
 
 async function qualifyNetworkCache(backend) {
  const client=new MockS3Client({buckets:['packages']});
  let uploads=0,maximum=0,requests=0,disposed=0;
- const remote=new S3FileSystem({bucket:'packages',transport:new Proxy(client,{get(target,key){
+ const remote=createS3FuseFileSystem({bucket:'packages',transport:new Proxy(client,{get(target,key){
   if(key==='putObjectStream')return (input,options)=>{
    if(!input.Key.includes('-sha256-'))return target.putObjectStream(input,options);
    uploads++;
@@ -31,17 +32,17 @@ async function qualifyNetworkCache(backend) {
   };
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }})});
- const fs=new MountFileSystem({root:backend,mounts:{'/cache':new Proxy(remote,{get(target,key){
-  if(key==='readFile'||key==='writeFile')return (...args)=>{
-   if(args[0].includes('-sha256-'))throw new Error('Whole cache payload access');
-   return target[key](...args);
-  };
+ const staging=new Set();
+ const caller=new Proxy(backend,{get(target,key){
+  if(key==='createAnonymous')return async(...args)=>{const file=await target.createAnonymous(...args);staging.add(file.fh);return file;};
+  if(key==='release')return async(ino,fh,...args)=>{try{return await target.release(ino,fh,...args);}finally{staging.delete(fh);}};
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
- }})}});
+ }});
+ const fs=createMountFuseFileSystem([{path:'/',core:caller,readOnly:false},{path:'/cache',core:remote,readOnly:false}]);
  const environment=createPythonPackageEnvironment({cacheDirectory:'/cache',authorize:()=>true,transport:async()=>{
   requests++;
   return {status:200,statusText:'OK',headers:[],body:(async function*(){
-   if(!(await backend.readdir('/work')).some(entry=>entry.name.startsWith('.python-package-')))throw new Error('Missing caller staging');
+   if(!staging.size)throw new Error('Missing caller staging');
    for(let offset=0;offset<150000;offset+=30000)yield new Uint8Array(30000).fill(42);
   })(),async dispose(){disposed++;}};
  }});
@@ -56,20 +57,33 @@ async function qualifyNetworkCache(backend) {
    }finally{await environment.finish(start);}
   }
  }finally{await environment.dispose();}
- return {results,uploads,maximum,requests,disposed,staging:(await backend.readdir('/work')).filter(entry=>entry.name.startsWith('.python-package-')).length};
+ return {results,uploads,maximum,requests,disposed,staging:staging.size};
 }
 
 async function qualifyNativeWheel(backend,createExecutor,micropip,defaultCache=false,invalidNative=false,streamOnly=false,weakCache=false) {
   let stagedBytes=0,maxWrite=0,canonicalBytes=0;
+  const staging=new Set();
+  const canonicalInodes=new WeakSet();
   const canonicalSource='/work/directory_fixture-1.0-py3-none-any.whl';
-  const storage=new Proxy(weakCache?new MountFileSystem({root:backend,mounts:{'/work/wheel-cache':new S3FileSystem({bucket:'packages',transport:new MockS3Client({buckets:['packages']})})}}):backend,{get(target,key){
-    if(streamOnly&&key==='capabilitiesFor')return async(path,options)=>({...(await target.capabilitiesFor?.(path,options)??target.capabilities),...path===canonicalSource?{retainedRead:false}:{}});
-    if(streamOnly&&key==='readStream')return async function*(path,options){for await(const bytes of target.readStream(path,options)){if(path===canonicalSource)canonicalBytes+=bytes.length;yield bytes;}};
-    if(key==='createStagedFile')return async(...args)=>{
-      const stage=await target.createStagedFile(...args);
-      return {...stage,writer:{...stage.writer,async write(bytes,options){maxWrite=Math.max(maxWrite,bytes.length);if(bytes.length>65536)throw new Error("Unbounded package staging write");await stage.writer.write(bytes,options);stagedBytes+=bytes.length;}}};
+  const storage=new Proxy(weakCache?createMountFuseFileSystem([{path:'/',core:backend,readOnly:false},{path:"/work/wheel-cache",core:createS3FuseFileSystem({bucket:'packages',transport:new MockS3Client({buckets:['packages']})}),readOnly:false}]):backend,{get(target,key){
+    if(streamOnly&&key==='lookup')return async(parent,name,...args)=>{const entry=await target.lookup(parent,name,...args);if(new TextDecoder().decode(name)===canonicalSource.split('/').at(-1))canonicalInodes.add(entry.ino);return entry;};
+    if(streamOnly&&key==='fileInfo')return async(ino,fh,...args)=>{
+      const info=await target.fileInfo(ino,fh,...args);
+      return canonicalInodes.has(ino)?{...info,seekable:false}:info;
     };
-    if(key==='readFile'||key==='writeFile')return (...args)=>{if(args[0].includes('-sha256-')||streamOnly&&args[0]===canonicalSource)throw new Error("Whole package buffer access");return target[key](...args);};
+    if(streamOnly&&key==='read')return async(ino,fh,offset,count,...args)=>{
+      const data=await target.read(ino,fh,offset,count,...args);
+      if(canonicalInodes.has(ino))canonicalBytes+=data.length;
+      return data;
+    };
+    if(key==='createAnonymous')return async(...args)=>{const file=await target.createAnonymous(...args);staging.add(file.fh);return file;};
+    if(key==='write')return async(ino,fh,offset,data,...args)=>{
+      if(staging.has(fh)&&data.length>65536)throw new Error('Unbounded package staging write');
+      const count=await target.write(ino,fh,offset,data,...args);
+      if(staging.has(fh)){maxWrite=Math.max(maxWrite,count);stagedBytes+=count;}
+      return count;
+    };
+    if(key==='release')return async(ino,fh,...args)=>{try{return await target.release(ino,fh,...args);}finally{staging.delete(fh);}};
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
   const base='https://cdn.jsdelivr.net/pyodide/v314.0.6/full/';
@@ -106,7 +120,7 @@ PY`);
   try {
     const command=`python -c '${defaultCache?'from directory_fixture import value; import importlib.resources; assert value == 42; resource = importlib.resources.files("directory_fixture").joinpath("data/payload.bin"); assert resource.stat().st_size == 2097159; source = resource.open("rb"); assert sum(len(chunk) if chunk == b"x" * len(chunk) else -1 for chunk in iter(lambda: source.read(65536), b"")) == 2097159; source.close(); ':''}from pydantic_core import SchemaValidator; print(SchemaValidator({"type":"int"}).validate_python("42"))'`;
     const result=await shell.exec(command),before=requests.length;
-    if(weakCache&&defaultCache&&result.exitCode===0){await backend.unlink(canonicalSource);requirements.length=0;}
+    if(weakCache&&defaultCache&&result.exitCode===0){await removeFusePath(backend,canonicalSource);requirements.length=0;}
     const replay=weakCache&&result.exitCode===0?await shell.exec(command):undefined;
     return {result,requests,diagnostics,stagedBytes,maxWrite,canonicalBytes,...weakCache?{replay,replayRequests:requests.length-before}:{}};
   }finally{await shell.dispose();await environment.dispose();}
@@ -114,8 +128,8 @@ PY`);
 
 async function qualifyPackagePaths(backend,createExecutor,micropip,metadataDiscovery=false) {
   const quote=value=>"'"+value.split("'").join("'\\''")+"'";
-  await backend.mkdir('/work/pth-source');
-  await backend.writeFile('/work/pth-source/linked_fixture.py',new TextEncoder().encode('value = 13\n'));
+  await mkdirFusePath(backend,'/work/pth-source');
+  await writeFuseFile(backend,'/work/pth-source/linked_fixture.py',new TextEncoder().encode('value = 13\n'));
   const bootstrap=new Shell({fs:backend,cwd:'/work'}).use(pythonCommands({createExecutor}));
   try{
     const generated=await bootstrap.exec('python -c '+quote(`import zipfile
@@ -133,8 +147,8 @@ with zipfile.ZipFile("pth_fixture-1.0-py3-none-any.whl","w") as wheel:
   if(metadataDiscovery){
     let metadata;
     try{
-      await backend.mkdir('/work/metadata');
-      for(let index=0;index<1024;index++)await backend.writeFile('/work/metadata/package_'+String(index).padStart(5,'0')+'-1.dist-info',new Uint8Array());
+      await mkdirFusePath(backend,'/work/metadata');
+      for(let index=0;index<1024;index++)await writeFuseFile(backend,'/work/metadata/package_'+String(index).padStart(5,'0')+'-1.dist-info',new Uint8Array());
       metadata=await shell.exec('python -c '+quote(`
 import gc, importlib.metadata as metadata, os, sys, weakref
 class Path(str):
@@ -235,13 +249,13 @@ finally:
 print('metadata-ok')
 `));
     }finally{await shell.dispose();await environment.dispose();}
-    if((await backend.readdir('/work')).some(entry=>entry.name.startsWith('.python-install-')))throw new Error('metadata scratch survived interpreter retirement');
+    if((await readFuseDirectory(backend,'/work')).some(entry=>new TextDecoder().decode(entry.name).startsWith('.python-install-')))throw new Error('metadata scratch survived interpreter retirement');
     return {metadata};
   }
   const command='python -c '+quote('import json, sys, __main__, linked_fixture; print(json.dumps([linked_fixture.value, sys.path.count("/work/pth-source"), getattr(sys, "_fixture_pth_runs", 0), getattr(__main__, "_pth_marker", None), getattr(sys, "_fixture_pth_argv", None)]))');
   try{
     const first=await shell.exec(command);
-    await backend.writeFile('/work/pth-source/linked_fixture.py',new TextEncoder().encode('value = 1313\n'));
+    await writeFuseFile(backend,'/work/pth-source/linked_fixture.py',new TextEncoder().encode('value = 1313\n'));
     const changed=await shell.exec(command);
     return {first,changed};
   }finally{await shell.dispose();await environment.dispose();}
@@ -252,8 +266,10 @@ async function qualifyLegacyBuild(backend,createExecutor,assets,format='director
   const base='https://cdn.jsdelivr.net/pyodide/v314.0.6/full/';
   const wheels=new Map(assets.map(({file,bytes})=>[base+file,Uint8Array.from(bytes)]));
   const requests=[],diagnostics=[];
+  const wheelInodes=new WeakSet();
   backend=new Proxy(backend,{get(target,key){
-    if(key==='readFile')return (path,...args)=>{if(path.endsWith('.whl')||path.includes('-sha256-'))throw new Error('Whole wheel read');return target.readFile(path,...args);};
+    if(key==='lookup')return async(parent,name,...args)=>{const entry=await target.lookup(parent,name,...args);const text=new TextDecoder().decode(name);if(text.endsWith('.whl')||text.includes('-sha256-'))wheelInodes.add(entry.ino);return entry;};
+    if(key==='read')return (ino,fh,offset,count,...args)=>{if(wheelInodes.has(ino)&&count>65536)throw new Error('Unbounded wheel read');return target.read(ino,fh,offset,count,...args);};
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
   const localHash=format.startsWith('local-pep517'),pep517=localHash||format.startsWith('remote-pep517'),hashName=format.endsWith('-md5')?'md5':format.endsWith('-sha512')?'sha512':'sha256';
@@ -262,7 +278,7 @@ async function qualifyLegacyBuild(backend,createExecutor,assets,format='director
   const sourceURL='https://build.test/'+(format.startsWith('remote-extensionless')?'download':'legacy-source.tar.gz');
   const sourceRequestURL=format==='remote-redirect'?'https://build.test/redirect':sourceURL;
   const sourceDirectory=format==='editable-file'?'/work/legacy source':'/work/legacy-source'+(format==='subdirectory'||pep517?'/nested':'');
-  await backend.mkdir(sourceDirectory,{recursive:true});await backend.mkdir('/work/builds');
+  await mkdirFusePath(backend,sourceDirectory,{recursive:true});await mkdirFusePath(backend,'/work/builds');
   const setupSource=format==='setup-requires'?`from setuptools import setup
 from setuptools.command.build_py import build_py
 class Build(build_py):
@@ -272,11 +288,11 @@ class Build(build_py):
   super().run()
 setup(name="legacy-fixture",version="1.0",py_modules=["legacy_fixture"],setup_requires=["build-helper @ file:///work/build_helper-1.0-py3-none-any.whl"],cmdclass={"build_py":Build})
 `:'from setuptools import setup\nsetup(name="legacy-fixture", version="1.0", py_modules=["legacy_fixture"]'+(extras?', extras_require={"feature": ["build-helper @ file:///work/build_helper-1.0-py3-none-any.whl"]}':'')+')\n';
-  await backend.writeFile(sourceDirectory+'/setup.py',new TextEncoder().encode(setupSource));
-  await backend.writeFile(sourceDirectory+'/legacy_fixture.py',new TextEncoder().encode('value = "legacy-original"\n'));
+  await writeFuseFile(backend,sourceDirectory+'/setup.py',new TextEncoder().encode(setupSource));
+  await writeFuseFile(backend,sourceDirectory+'/legacy_fixture.py',new TextEncoder().encode('value = "legacy-original"\n'));
   if(pep517){
-    await backend.writeFile(sourceDirectory+'/pyproject.toml',new TextEncoder().encode('[build-system]\nrequires=[]\nbuild-backend="backend"\nbackend-path=["."]\n'));
-    await backend.writeFile(sourceDirectory+'/backend.py',new TextEncoder().encode(String.raw`
+    await writeFuseFile(backend,sourceDirectory+'/pyproject.toml',new TextEncoder().encode('[build-system]\nrequires=[]\nbuild-backend="backend"\nbackend-path=["."]\n'));
+    await writeFuseFile(backend,sourceDirectory+'/backend.py',new TextEncoder().encode(String.raw`
 import os, zipfile
 from pathlib import Path
 def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
@@ -300,8 +316,8 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
   try{
     let rejected,rejectedBuildEntries;
     if(format==='directory'){
-      await backend.mkdir('/work/empty-project');
-      await backend.writeFile('/work/empty-project/should_not_install.py',new TextEncoder().encode('answer=99\n'));
+      await mkdirFusePath(backend,'/work/empty-project');
+      await writeFuseFile(backend,'/work/empty-project/should_not_install.py',new TextEncoder().encode('answer=99\n'));
       rejected=await shell.exec('python -m pip install ./empty-project');
     }
     if(format==='setup-requires'||extras){
@@ -319,13 +335,13 @@ with zipfile.ZipFile("build_helper-1.0-py3-none-any.whl","w") as wheel:
     const archive=async()=>{
       const result=await shell.exec(zipArchive?`python -c 'from zipfile import ZipFile; z=ZipFile("legacy-source.zip","w"); z.write("legacy-source/setup.py","project/setup.py"); z.write("legacy-source/legacy_fixture.py","project/legacy_fixture.py"); z.close()'`:`python -c 'import tarfile; z=tarfile.open("legacy-source.tar.gz","w:gz"); z.add("legacy-source",arcname="project"); z.close()'`);
       if(result.exitCode)throw new Error(JSON.stringify(result));
-      if(remote)wheels.set(sourceURL,await backend.readFile('/work/legacy-source'+(zipArchive?'.zip':'.tar.gz')));
+      if(remote)wheels.set(sourceURL,await readFuseFile(backend,'/work/legacy-source'+(zipArchive?'.zip':'.tar.gz')));
     };
     if(archived)await archive();
     const suffix=zipArchive?'.zip':'.tar.gz';
     if(format==='editable-file'){
-      await backend.mkdir('/work/config');
-      await backend.writeFile('/work/config/requirements.txt',new TextEncoder().encode('--editable "./legacy source[FEATURE]" # optional dependency\n'));
+      await mkdirFusePath(backend,'/work/config');
+      await writeFuseFile(backend,'/work/config/requirements.txt',new TextEncoder().encode('--editable "./legacy source[FEATURE]" # optional dependency\n'));
     }
     let sourceDigest;
     if(pep517){
@@ -340,20 +356,20 @@ with zipfile.ZipFile("build_helper-1.0-py3-none-any.whl","w") as wheel:
     }
     if(pep517){
       rejected=await shell.exec(install.replace(sourceDigest,'0'.repeat(sourceDigest.length)));
-      rejectedBuildEntries=(await backend.readdir('/work/builds')).map(entry=>entry.name);
+      rejectedBuildEntries=(await readFuseDirectory(backend,'/work/builds')).map(entry=>new TextDecoder().decode(entry.name));
     }
     if(invalidMetadata){rejected=await shell.exec(install);invalidMetadata=false;}
     const installed=await shell.exec(install+(format.startsWith('remote-metadata')?' --no-cache-dir':''));
-    await backend.writeFile(sourceDirectory+'/legacy_fixture.py',new TextEncoder().encode('value = "changed"\n'));
+    await writeFuseFile(backend,sourceDirectory+'/legacy_fixture.py',new TextEncoder().encode('value = "changed"\n'));
     const imported=await shell.exec(inspect);
-    await backend.writeFile(sourceDirectory+'/setup.py',new TextEncoder().encode('raise RuntimeError("legacy-build-failed")\n'));
+    await writeFuseFile(backend,sourceDirectory+'/setup.py',new TextEncoder().encode('raise RuntimeError("legacy-build-failed")\n'));
     if(archived)await archive();
     const failed=await shell.exec(install+(remote?' --no-cache-dir':''));
-    await backend.unlink(sourceDirectory+'/setup.py');if(!editable)await backend.unlink(sourceDirectory+'/legacy_fixture.py');
-    if(archived)await backend.unlink('/work/legacy-source'+suffix);
+    await removeFusePath(backend,sourceDirectory+'/setup.py');if(!editable)await removeFusePath(backend,sourceDirectory+'/legacy_fixture.py');
+    if(archived)await removeFusePath(backend,'/work/legacy-source'+suffix);
     if(remote)wheels.delete(sourceURL);
-    if(format==='setup-requires')await backend.unlink('/work/build_helper-1.0-py3-none-any.whl');
-    if(pep517)for(const file of ['backend.py','pyproject.toml'])await backend.unlink(sourceDirectory+'/'+file);
+    if(format==='setup-requires')await removeFusePath(backend,'/work/build_helper-1.0-py3-none-any.whl');
+    if(pep517)for(const file of ['backend.py','pyproject.toml'])await removeFusePath(backend,sourceDirectory+'/'+file);
     const restored=await shell.exec(inspect);
     const provenance=pep517?await shell.exec(`python -c 'from importlib.metadata import distribution; print(distribution("legacy-fixture").read_text("direct_url.json"))'`):undefined;
     const replayContext={fs:backend,cwd:'/work',signal:new AbortController().signal,offline:true};
@@ -367,9 +383,9 @@ with zipfile.ZipFile("build_helper-1.0-py3-none-any.whl","w") as wheel:
       metadata=await shell.exec(`python -c 'from importlib.metadata import distribution; d=distribution("legacy-fixture"); print(d.version); print(d.read_text("direct_url.json"))'`);
       uninstalled=await shell.exec('python -m pip uninstall -y legacy-fixture');
       removed=await shell.exec('python -c "import legacy_fixture"');
-      sourceRetained=new TextDecoder().decode(await backend.readFile(sourceDirectory+'/legacy_fixture.py'));
+      sourceRetained=new TextDecoder().decode(await readFuseFile(backend,sourceDirectory+'/legacy_fixture.py'));
     }
-    return {diagnostics,rejected,rejectedBuildEntries,installed,imported,failed,restored,records,provenance,sourceDigest,hashName,metadata,uninstalled,removed,sourceRetained,sourceReplay,replayedWithoutNetwork,requests,buildEntries:(await backend.readdir('/work/builds')).map(entry=>entry.name)};
+    return {diagnostics,rejected,rejectedBuildEntries,installed,imported,failed,restored,records,provenance,sourceDigest,hashName,metadata,uninstalled,removed,sourceRetained,sourceReplay,replayedWithoutNetwork,requests,buildEntries:(await readFuseDirectory(backend,'/work/builds')).map(entry=>new TextDecoder().decode(entry.name))};
   }finally{await shell.dispose();await environment.dispose();}
 }
 
@@ -392,7 +408,7 @@ for version in ('1.0', '2.0rc1'):
   const files=[];
   for(const version of ['1.0','2.0rc1']) {
     const filename='worker_candidate-'+version+'-py3-none-any.whl';
-    const bytes=await backend.readFile('/work/'+filename);
+    const bytes=await readFuseFile(backend,'/work/'+filename);
     const url='https://packages.example/'+filename;
     const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
     const metadata=new TextEncoder().encode('Metadata-Version: 2.1\nName: worker-candidate\nVersion: '+version+'\n');
@@ -458,7 +474,7 @@ for name in ('replace_root', 'replace_dep', 'replace_orphan'):
   const files=[];
   for(const version of ['1.0','2.0']){
    const filename=name+'-'+version+'-py3-none-any.whl',url='https://packages.example/'+filename;
-   const bytes=await backend.readFile('/work/'+filename);
+   const bytes=await readFuseFile(backend,'/work/'+filename);
    const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
    artifacts.set(url,bytes);files.push({filename,url,hashes:{sha256}});
   }
@@ -468,14 +484,19 @@ for name in ('replace_root', 'replace_dep', 'replace_orphan'):
  let published=false;
  const indexRequests=[];
  const manifestTransfer={chunks:0,maximum:0,commits:0,reads:0};
+ const manifestInodes=new WeakSet();
  const manifestFs=new Proxy(backend,{get(target,key){
-  if(key==='writeFile'||key==='readFile'||key==='appendFile')return (path,...args)=>{if(!directoryMode||path.endsWith('-environment'))throw new Error('Whole manifest filesystem IO');return target[key](path,...args);};
-  if(directoryMode&&key==='openReadFile')return async(path,...args)=>{if(path.endsWith('-environment'))manifestTransfer.reads++;return target.openReadFile(path,...args);};
-  if(key==='createStagedFile')return async(...args)=>{
-   const stage=await target.createStagedFile(...args),writer=stage.writer;
-   return {...stage,writer:{finish:writer.finish.bind(writer),async write(bytes,...options){manifestTransfer.chunks++;manifestTransfer.maximum=Math.max(manifestTransfer.maximum,bytes.length);return writer.write(bytes,...options);}}};
+  if(key==='lookup')return async(parent,name,...args)=>{const entry=await target.lookup(parent,name,...args);const text=new TextDecoder().decode(name);if(text.endsWith('-environment')||text.endsWith('.json'))manifestInodes.add(entry.ino);return entry;};
+  if(directoryMode&&key==='open')return async(ino,...args)=>{
+   const handle=await target.open(ino,...args);
+   if(manifestInodes.has(ino))manifestTransfer.reads++;
+   return handle;
   };
-  if(key==='publishStagedFile')return async(...args)=>{await target.publishStagedFile(...args);manifestTransfer.commits++;};
+  if(key==='read')return (ino,fh,offset,count,...args)=>{if(manifestInodes.has(ino)&&count>65536)throw new Error('Unbounded manifest read');return target.read(ino,fh,offset,count,...args);};
+  if(key==='publish')return async(parent,name,source,options)=>{
+   const result=await target.publish(parent,name,(async function*(){for await(const chunk of source){manifestTransfer.chunks++;manifestTransfer.maximum=Math.max(manifestTransfer.maximum,chunk.length);if(chunk.length>65536)throw new Error('Unbounded manifest publication');yield chunk;}})(),options);
+   manifestTransfer.commits++;return result;
+  };
   const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
  }});
  const fileStore=streamed&&!directoryMode?createPythonPackageFileManifestStore({fs:manifestFs,directory:'/work/manifests'}):undefined;
@@ -503,11 +524,11 @@ for name in ('replace_root', 'replace_dep', 'replace_orphan'):
     const isolated=createPythonPackageEnvironment({...configuration,scope:'indexes-'+rows.length});
     const child=new Shell({fs:directoryMode?manifestFs:backend,cwd:'/work'}).use(pythonCommands({createExecutor,environment:isolated}));
     const fileLines=['--index-url https://primary.example/simple\nreplace-root','--index-url https://primary.example/simple/\n--extra-index-url https://extra.example/simple/\nreplace-root --index-url https://ignored.example/simple','--no-index\nreplace-root','--no-index\n./replace_root-1.0-py3-none-any.whl'];
-    if(fromFile)await backend.writeFile('/work/indexes.txt',new TextEncoder().encode(fileLines[rows.length]));
+    if(fromFile)await writeFuseFile(backend,'/work/indexes.txt',new TextEncoder().encode(fileLines[rows.length]));
     try{rows.push({result:await child.exec('python -m pip install --no-deps '+(fromFile?'-r indexes.txt':command)),versions:await child.exec('python -c '+quote(inspect)),queries:indexRequests.splice(0)});}
     finally{await child.dispose();await isolated.dispose();}
    }
-   if(fromFile)await backend.writeFile('/work/indexes-sdk.txt',new TextEncoder().encode('--index-url https://primary.example/simple/\n--extra-index-url https://extra.example/simple/\nreplace-root'));
+   if(fromFile)await writeFuseFile(backend,'/work/indexes-sdk.txt',new TextEncoder().encode('--index-url https://primary.example/simple/\n--extra-index-url https://extra.example/simple/\nreplace-root'));
    const isolated=createPythonPackageEnvironment({...configuration,scope:'indexes-sdk',noDeps:true,...fromFile?{requirementFiles:['indexes-sdk.txt']}:{requirements:['replace-root'],indexUrl:'https://primary.example/simple/',extraIndexUrls:['https://extra.example/simple/']}});
    const child=new Shell({fs:directoryMode?manifestFs:backend,cwd:'/work'}).use(pythonCommands({createExecutor,environment:isolated}));
    try{return {rows,sdk:await child.exec('python -c '+quote(inspect))};}
@@ -524,16 +545,16 @@ for name in ('replace_root', 'replace_dep', 'replace_orphan'):
    const sdkShell=new Shell({fs:directoryMode?manifestFs:backend,cwd:'/work'}).use(pythonCommands({createExecutor,environment:isolated}));
    try{
     const sdk=await sdkShell.exec('python -c '+quote(inspect));
-    if(streamed)manifestTransfer.staging=(await backend.readdir(directoryMode?'/work/packages/'+(await backend.readdir('/work/packages'))[0].name:'/work/manifests')).filter(entry=>entry.name.startsWith('.python-manifest-')).length;
+    if(streamed)manifestTransfer.staging=(await readFuseDirectory(backend,directoryMode?'/work/packages/'+new TextDecoder().decode((await readFuseDirectory(backend,'/work/packages'))[0].name):'/work/manifests')).filter(entry=>new TextDecoder().decode(entry.name).startsWith('.python-manifest-')).length;
     return {rows,sdk,diagnostics,manifestTransfer};
    }
    finally{await sdkShell.dispose();await isolated.dispose();}
   }
   if(qualification==='/package-constraints'){
    published=true;
-   await backend.writeFile('/work/pins.txt',new TextEncoder().encode('replace-dep<2\nreplace-orphan==1.0'));
-   await backend.writeFile('/work/direct.txt',new TextEncoder().encode('replace-root @ https://packages.example/replace_root-1.0-py3-none-any.whl\nreplace-root<2'));
-   await backend.writeFile('/work/conflict.txt',new TextEncoder().encode('replace-root<1'));
+   await writeFuseFile(backend,'/work/pins.txt',new TextEncoder().encode('replace-dep<2\nreplace-orphan==1.0'));
+   await writeFuseFile(backend,'/work/direct.txt',new TextEncoder().encode('replace-root @ https://packages.example/replace_root-1.0-py3-none-any.whl\nreplace-root<2'));
+   await writeFuseFile(backend,'/work/conflict.txt',new TextEncoder().encode('replace-root<1'));
    const inspect='import importlib.metadata as m, json; print(json.dumps({d.metadata["Name"]: d.version for d in m.distributions() if d.metadata["Name"].startswith("replace-") or d.metadata["Name"].startswith("replace_")}))';
    for(const command of ['python -m pip install -c pins.txt replace-root','python -m pip install -c direct.txt replace-root','python -m pip install -c conflict.txt replace-root']){
     const result=await shell.exec(command),versions=await shell.exec('python -c '+quote(inspect));
@@ -571,14 +592,20 @@ for name in ('replace_root', 'replace_dep', 'replace_orphan'):
 
 async function qualifyPackages(backend, createExecutor, micropip, useLlm, legacyOnly=false, artifactOnly=false, buildOnly=false, integrityOnly=false, provenanceOnly=false, pluginCheck='', pluginPhase='all') {
   const wheelReads={opened:0,closed:0,reads:0,largest:0};
+  const wheelHandles=new Set();
+  const wheelInodes=new WeakSet();
   backend=new Proxy(backend,{get(target,key){
-    if(key==='readFile')return (path,...args)=>{if(path.endsWith('.whl'))throw Error('Whole canonical wheel read');return target.readFile(path,...args);};
-    if(key==='openReadFile')return async(path,...args)=>{
-      const handle=await target.openReadFile(path,...args);
-      if(!path.endsWith('.whl'))return handle;
-      wheelReads.opened++;
-      return {stat:handle.stat.bind(handle),async read(offset,count,options){wheelReads.reads++;wheelReads.largest=Math.max(wheelReads.largest,count);return handle.read(offset,count,options);},async close(){wheelReads.closed++;await handle.close();}};
+    if(key==='lookup')return async(parent,name,...args)=>{const entry=await target.lookup(parent,name,...args);if(new TextDecoder().decode(name).endsWith('.whl'))wheelInodes.add(entry.ino);return entry;};
+    if(key==='open')return async(ino,...args)=>{
+      const handle=await target.open(ino,...args);
+      if(wheelInodes.has(ino)){wheelReads.opened++;wheelHandles.add(handle);}
+      return handle;
     };
+    if(key==='read')return (ino,fh,offset,count,...args)=>{
+      if(wheelHandles.has(fh)){wheelReads.reads++;wheelReads.largest=Math.max(wheelReads.largest,count);if(count>65536)throw Error('Unbounded wheel read');}
+      return target.read(ino,fh,offset,count,...args);
+    };
+    if(key==='release')return async(ino,fh,...args)=>{try{return await target.release(ino,fh,...args);}finally{if(wheelHandles.delete(fh))wheelReads.closed++;}};
     const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
   }});
   const requests = [], diagnostics = [];
@@ -647,17 +674,17 @@ write_wheel('worker_provider-1.0-py3-none-any.whl', provider)
     if(created.exitCode)throw new Error(JSON.stringify({stage:'create',created,diagnostics}));
     if(provenanceOnly){
       const installed=await shell.exec(prefix+' install --no-cache-dir ./worker_fixture-1.0-py3-none-any.whl');
-      await backend.unlink('/work/worker_fixture-1.0-py3-none-any.whl');
-      await backend.unlink('/work/worker_dependency-1.0-py3-none-any.whl');
+      await removeFusePath(backend,'/work/worker_fixture-1.0-py3-none-any.whl');
+      await removeFusePath(backend,'/work/worker_dependency-1.0-py3-none-any.whl');
       const inspect='python -c '+quote('import json, worker_fixture, worker_dependency; assert worker_fixture.answer + worker_dependency.answer == 146; from importlib.metadata import distribution; print(json.dumps({name:distribution(name).read_text("direct_url.json") for name in ["worker-fixture","worker-dependency"]}))');
       const provenance=await shell.exec(inspect);
       const restored=await shell.exec(inspect);
-      const file=await backend.openReadFile('/work/worker_provider-1.0-py3-none-any.whl');
+      const file=await openFuseFile(backend,'/work/worker_provider-1.0-py3-none-any.whl',{flag:'r'});
       let bytes;
       try{
-        bytes=new Uint8Array((await file.stat()).size);
-        for(let offset=0;offset<bytes.length;){const chunk=await file.read(offset,Math.min(65536,bytes.length-offset));if(!chunk.length)throw Error('Fixture wheel ended early');bytes.set(chunk,offset);offset+=chunk.length;}
-      }finally{await file.close();}
+        bytes=new Uint8Array(Number((await backend.getattr(file.ino,file.fh)).size));
+        for(let offset=0;offset<bytes.length;){const chunk=await backend.read(file.ino,file.fh,BigInt(offset),Math.min(65536,bytes.length-offset));if(!chunk.length)throw Error('Fixture wheel ended early');bytes.set(chunk,offset);offset+=chunk.length;}
+      }finally{await file.release();}
       const indexWheel='https://wheels.test/worker_provider-1.0-py3-none-any.whl';
       provenanceArtifacts.set(indexWheel,bytes);
       provenanceArtifacts.set(provenanceIndex,new TextEncoder().encode(JSON.stringify({name:'worker-provider',files:[{filename:'worker_provider-1.0-py3-none-any.whl',url:indexWheel,hashes:{}}]})));
@@ -710,11 +737,11 @@ print(json.dumps(result))
           const targetState=await shell.exec(inspect);
           return {installed,buildInstalled,buildState,failed,buildRecovered,targetState,targetUnchanged:before.revision===after.revision,wheelReads,requests,diagnostics};
         }
-        await backend.mkdir('/work/build-source',{recursive:true});
-        await backend.mkdir('/work/built-wheels',{recursive:true});
-        await backend.writeFile('/work/build-source/input.txt',new TextEncoder().encode('caller source'));
-        await backend.writeFile('/work/build-source/pyproject.toml',new TextEncoder().encode('[build-system]\nrequires = ["worker-dependency @ file:///work/worker_dependency-1.0-py3-none-any.whl"]\nbuild-backend = "backend:factory"\nbackend-path = ["."]\n'));
-        await backend.writeFile('/work/build-source/backend.py',new TextEncoder().encode(String.raw`
+        await mkdirFusePath(backend,'/work/build-source',{recursive:true});
+        await mkdirFusePath(backend,'/work/built-wheels',{recursive:true});
+        await writeFuseFile(backend,'/work/build-source/input.txt',new TextEncoder().encode('caller source'));
+        await writeFuseFile(backend,'/work/build-source/pyproject.toml',new TextEncoder().encode('[build-system]\nrequires = ["worker-dependency @ file:///work/worker_dependency-1.0-py3-none-any.whl"]\nbuild-backend = "backend:factory"\nbackend-path = ["."]\n'));
+        await writeFuseFile(backend,'/work/build-source/backend.py',new TextEncoder().encode(String.raw`
 import os, zipfile, worker_dependency
 class Backend:
  def get_requires_for_build_wheel(self, config_settings):
@@ -741,16 +768,16 @@ class Backend:
 factory = Backend()
 `));
         if(buildOnly==='source'){
-          await backend.mkdir('/work/published-wheels');
-          await backend.writeFile('/work/build-source/input.txt',new TextEncoder().encode('changed original'));
-          const sourceBackend=new TextDecoder().decode(await backend.readFile('/work/build-source/backend.py')).replaceAll("config_settings == {'feature': ['one', 'two']}","config_settings is None");
-          await backend.writeFile('/work/build-source/backend.py',new TextEncoder().encode(sourceBackend));
+          await mkdirFusePath(backend,'/work/published-wheels');
+          await writeFuseFile(backend,'/work/build-source/input.txt',new TextEncoder().encode('changed original'));
+          const sourceBackend=new TextDecoder().decode(await readFuseFile(backend,'/work/build-source/backend.py')).replaceAll("config_settings == {'feature': ['one', 'two']}","config_settings is None");
+          await writeFuseFile(backend,'/work/build-source/backend.py',new TextEncoder().encode(sourceBackend));
           const sourceEnvironment=createPythonSourcePackageEnvironment({...configuration,scope:'source',maxMetadataBytes:4096},{directory:'/work/published-wheels',python:{createExecutor,maxTransferBytes:32}});
           const sourceShell=new Shell({fs:backend,cwd:'/work',onInternalError:error=>diagnostics.push(String(error?.stack??error))}).use(pythonCommands({createExecutor,environment:sourceEnvironment,maxTransferBytes:32}));
           let sourceInstalled,sourceImported,sourceMetadata,sourceUninstalled,sourceRemoved;
           try{
             sourceInstalled=await sourceShell.exec('python -m pip install ./build-source');
-            for(const file of ['backend.py','input.txt','pyproject.toml'])await backend.unlink('/work/build-source/'+file);
+            for(const file of ['backend.py','input.txt','pyproject.toml'])await removeFusePath(backend,'/work/build-source/'+file);
             sourceImported=await sourceShell.exec('python -c '+quote('import built_fixture; print(built_fixture.value)'));
             sourceMetadata=await sourceShell.exec('python -c '+quote('from importlib.metadata import distribution; print(distribution("built-fixture").read_text("direct_url.json"))'));
             sourceUninstalled=await sourceShell.exec('python -m pip uninstall -y built-fixture');
@@ -764,21 +791,21 @@ factory = Backend()
         const hookContext={fs:backend,cwd:'/work',env:{},signal:context.signal,maxBytes:512,stdout:{async write(bytes){hookOutput.push(new TextDecoder().decode(bytes));}},stderr:{async write(bytes){throw new Error(new TextDecoder().decode(bytes));}}};
         const snapshot=await createPythonSourceSnapshot('/work/build-source','/work',{...hookContext,command:'python',args:[],stdin:{async *[Symbol.asyncIterator](){}}});
         try{
-          await backend.writeFile('/work/build-source/input.txt',new TextEncoder().encode('changed original'));
+          await writeFuseFile(backend,'/work/build-source/input.txt',new TextEncoder().encode('changed original'));
           buildSystem=await hook({hook:'read_build_system',source:snapshot.path,name:'fixture'},hookContext);
           const hookRequest={source:snapshot.path,backend:buildSystem.backend,backendPath:buildSystem.backendPath,configSettings:{feature:['one','two']}};
           await prepareBuild({source:snapshot.path,name:'fixture',buildSystem,configSettings:hookRequest.configSettings},hookContext);
           hookRequirements=await hook({...hookRequest,hook:'get_requires_for_build_wheel'},hookContext);
           built=await hook({...hookRequest,hook:'build_wheel',wheelDirectory:'/work/built-wheels'},hookContext);
-          await backend.mkdir('/work/published-wheels');
+          await mkdirFusePath(backend,'/work/published-wheels');
           const published=await publishPythonBuildWheel('/work/built-wheels/'+built,'/work/published-wheels',16*1024*1024,hookContext);
-          await backend.unlink('/work/built-wheels/'+built);
+          await removeFusePath(backend,'/work/built-wheels/'+built);
           built=published.url;
-          await backend.writeFile(snapshot.path+'/pyproject.toml',new TextEncoder().encode('[build-system]\nrequires=["bad @@@"]'));
+          await writeFuseFile(backend,snapshot.path+'/pyproject.toml',new TextEncoder().encode('[build-system]\nrequires=["bad @@@"]'));
           try{await hook({hook:'read_build_system',source:snapshot.path,name:'fixture'},hookContext);}catch(error){invalidBuildSystem={name:error.name,message:error.message};}
         }finally{await snapshot.dispose();}
-        try{await backend.lstat(snapshot.path);throw new Error('Source snapshot survived disposal');}catch(error){if(error.code!=='ENOENT')throw error;}
-        if(new TextDecoder().decode(await backend.readFile('/work/build-source/input.txt'))!=='changed original')throw new Error('Source snapshot modified original');
+        try{await statFusePath(backend,snapshot.path,{followFinal:false});throw new Error('Source snapshot survived disposal');}catch(error){if(error.code!=='ENOENT')throw error;}
+        if(new TextDecoder().decode(await readFuseFile(backend,'/work/build-source/input.txt'))!=='changed original')throw new Error('Source snapshot modified original');
       }finally{await buildShell.dispose();await buildEnvironment.dispose();await wheelEnvironment.dispose();}
       const after=await manifestStore.get(manifestScope,context);
       const targetState=await shell.exec(inspect);
@@ -817,7 +844,7 @@ print(json.dumps(result))
     if(installed.exitCode)throw new Error(JSON.stringify({stage:'install',installed,diagnostics}));
     if(pluginCheck==='eof'||pluginCheck==='abort'){
       const results=[];
-      await backend.writeFile('/work/'+pluginCheck,Uint8Array.of(1));
+      await writeFuseFile(backend,'/work/'+pluginCheck,Uint8Array.of(1));
       if(pluginPhase!=='tools'&&pluginPhase!=='callback')for(const command of selectedLoaders)results.push(await shell.exec(command));
       if(pluginPhase==='all'||pluginPhase==='tools')results.push(await shell.exec('llm tools --functions '+quote('from click import Abort\nraise '+(pluginCheck==='eof'?'EOFError':'Abort')+'("raw plugin failure")')));
       return {results,diagnostics};
@@ -826,12 +853,12 @@ print(json.dumps(result))
       const results=[];
       if(pluginPhase==='all'||pluginPhase==='callback')for(const command of ['llm -t native:interrupt question','llm -f native:interrupt question'])results.push(await shell.exec(command));
       if(pluginPhase==='all'||pluginPhase==='tools')results.push(await shell.exec('llm tools --functions "raise KeyboardInterrupt()"'));
-      await backend.writeFile('/work/interrupt',Uint8Array.of(1));
+      await writeFuseFile(backend,'/work/interrupt',Uint8Array.of(1));
       if(pluginPhase!=='tools'&&pluginPhase!=='callback')for(const command of selectedLoaders)results.push(await shell.exec(command));
       return {results,diagnostics};
     }
     if(pluginCheck==='click'){
-      await backend.writeFile('/work/click-error',Uint8Array.of(1));
+      await writeFuseFile(backend,'/work/click-error',Uint8Array.of(1));
       const results=[];
       if(pluginPhase!=='tools'&&pluginPhase!=='callback')for(const command of selectedLoaders)results.push(await shell.exec(command));
       const definition='import click as _click\nclass _Failure(_click.ClickException):\n exit_code=9\n def format_message(self): return "formatted plugin failure"\nraise _Failure("raw plugin failure")';
@@ -846,8 +873,8 @@ print(json.dumps(result))
       return {fragment,template,tools,diagnostics};
     }
     if(artifactOnly){
-      await backend.unlink('/work/worker_fixture-1.0-py3-none-any.whl');
-      await backend.unlink('/work/worker_dependency-1.0-py3-none-any.whl');
+      await removeFusePath(backend,'/work/worker_fixture-1.0-py3-none-any.whl');
+      await removeFusePath(backend,'/work/worker_dependency-1.0-py3-none-any.whl');
       const manifestContext={signal:new AbortController().signal}, rejected=[];
       const original=await manifestStore.get(manifestScope,manifestContext);
       if(new TextDecoder().decode(original.bytes).includes('unneeded-description'))throw Error('Snapshot retained an unused package description');
@@ -909,14 +936,14 @@ print('worker package verified')
       template=await shell.exec("llm -t native:hello -p name Ada question");
       missingFragment=await shell.exec('llm -f missing:value question');
       missingTemplate=await shell.exec('llm -t missing:value question');
-      await backend.writeFile('/work/fail-register',new Uint8Array());
+      await writeFuseFile(backend,'/work/fail-register',new Uint8Array());
       failedFragment=await shell.exec('llm -f native:value question');
       failedTemplate=await shell.exec('llm -t native:value question');
-      await backend.unlink('/work/fail-register');
-      await backend.writeFile('/work/fail-import',new Uint8Array());
+      await removeFusePath(backend,'/work/fail-register');
+      await writeFuseFile(backend,'/work/fail-import',new Uint8Array());
       importFragment=await shell.exec('llm -f native:value question');
       importTemplate=await shell.exec('llm -t native:value question');
-      await backend.unlink('/work/fail-import');
+      await removeFusePath(backend,'/work/fail-import');
       const denied=new Shell({fs:backend,cwd:'/work'}).use(llmCommands({loadTools:createPythonLlmToolLoader({...pythonOptions,plugins:['worker-provider']})}));
       try {blocked=await denied.exec('llm plugins');} finally {await denied.dispose();}
       return {installed,plugins,listed,called,blocked,fragment,template,fragmentListing,templateListing,missingFragment,missingTemplate,failedFragment,failedTemplate,importFragment,importTemplate,wheelReads,requests,diagnostics};
@@ -984,57 +1011,43 @@ print('root removed; dependency retained')
   } finally {await shell.dispose();await environment.dispose();manifestStore.dispose();}
 }
 
-async function qualifyPublication(backend, createExecutor, cancel) {
-  const versions = new Map();
-  let revision = 0;
-  let cancelled = false;
-  let publishing = false;
+async function qualifyPublication(createExecutor, cancel) {
+  let cancelled = false, publishing = false;
   const controller = new AbortController();
-  const store = {
-    async acquire(path) { return versions.get(path); },
-    async publish(path, previous, source, options) {
-      if ((versions.get(path)?.revision ?? null) !== previous) throw new Error('publication conflict');
-      const chunks = [];
-      let size = 0;
-      publishing = true;
-      try {
-        for await (const chunk of source) {
-          if (path === '/work/cancel-large' && options.size > 0) {
-            // Expire while close is suspended in authoritative publication.
-            const timer = setTimeout(() => controller.abort(new Error('publication deadline')), 1);
-            try {
-              await new Promise((resolve, reject) => {
-                options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true});
-                if (options.signal.aborted) reject(options.signal.reason);
-              });
-            } finally { clearTimeout(timer); cancelled = true; }
+  const events={acquired:0,released:0,publications:0,publishedBytes:0};
+  const {store}=createStagingStore({events,chunkBytes:65536,
+    async upload(source,options){
+      const chunks=[];let size=0n;publishing=true;
+      try{
+        for await(const chunk of source){
+          if(cancel&&!cancelled&&options.size>0n){
+            const timer=setTimeout(()=>controller.abort(new Error('publication deadline')),1);
+            try{await new Promise((_resolve,reject)=>{
+              options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
+              if(options.signal.aborted)reject(options.signal.reason);
+            });}finally{clearTimeout(timer);cancelled=true;}
           }
-          options.signal.throwIfAborted();
-          chunks.push(Uint8Array.from(chunk));
-          size += chunk.length;
+          options.signal.throwIfAborted();chunks.push(chunk.slice());size+=BigInt(chunk.length);
         }
-        if (size !== options.size) throw new Error('incomplete publication');
-        const version = { revision: String(++revision),
-          stat: { type:'file', size, mode:options.mode, mtimeMs:0, atimeMs:0, ctimeMs:0 },
-          async read(position, count, options) {
-            options?.signal?.throwIfAborted();
-            const bytes = new Uint8Array(count);
-            let copied = 0;
-            while (copied < count) {
-              const offset = position + copied;
-              const chunk = chunks[Math.floor(offset / 65536)];
-              const part = chunk.subarray(offset % 65536, Math.min(chunk.length, offset % 65536 + count - copied));
-              bytes.set(part, copied);
-              copied += part.length;
-            }
-            return bytes;
-          }, async close() {} };
-        versions.set(path, version);
-        return version;
-      } finally { publishing = false; }
+        if(size!==options.size)throw new Error('incomplete publication');
+        return {chunks,size};
+      }finally{publishing=false;}
     },
-  };
-  const fs = withObjectFileDescriptors(backend, store, {maxOpenFiles:1});
+    async openPayload(file){return {
+      async read(position,count,options){
+        options?.signal?.throwIfAborted();
+        const data=new Uint8Array(count);let copied=0;
+        while(copied<count){
+          const offset=Number(position)+copied,chunk=file.chunks[Math.floor(offset/65536)];
+          const part=chunk.subarray(offset%65536,Math.min(chunk.length,offset%65536+count-copied));
+          data.set(part,copied);copied+=part.length;
+        }
+        return data;
+      },async close(){},
+    };},
+  });
+  const fs = createObjectPublicationFuseFileSystem(store, {maxOpenFiles:1});
+  await mkdirFusePath(fs,'/work');
   const pool = createPythonExecutorPool({maxConcurrentExecutors:1, createExecutor});
   const shell = new Shell({fs}).use(pythonCommands({createExecutor:pool.createExecutor, maxConcurrentWorkers:1, maxTransferBytes:1024 * 1024}));
   const quote = String.fromCharCode(39);
@@ -1058,14 +1071,20 @@ with open("/work/large", "rb") as source:
   hasher.update(data)
 print(hasher.hexdigest())
 ` + quote, {signal:AbortSignal.timeout(120000)});
-    const version = versions.get('/work/large');
-    // Verify the retained authoritative bytes independently of Python's digest.
-    for (let position = 0; position < version.stat.size; position += 65536) {
-      const bytes = await version.read(position, 65536);
-      for (let index = 0; index < bytes.length; index++) if (bytes[index] !== index % 256) throw new Error('authoritative byte mismatch');
-    }
-    return {error,cancelled,publishing,pool:pool.inspect(), result, size:version.stat.size};
-  } finally { await shell.dispose(); await pool.dispose(); }
+    const file=await openFuseFile(store,'/work/large',{flag:'r'});
+    let size;
+    try{
+      size=Number((await store.getattr(file.ino,file.fh)).size);
+      // Inspect the backend lease independently of the provider and Python.
+      const version=await store.acquireVersion(file.ino,file.fh,{});
+      try{for(let position=0;position<size;position+=65536){
+        const data=await version.read(BigInt(position),Math.min(65536,size-position));
+        for(let index=0;index<data.length;index++)if(data[index]!==index%256)throw new Error('authoritative byte mismatch');
+      }}finally{await version.close();}
+    }finally{await file.release();}
+    return {error,cancelled,publishing,pool:pool.inspect(),result,size};
+  } finally { await shell.dispose(); await pool.dispose(); await fs.destroy(); }
+
 }
 
 async function qualifyShells(backend, createExecutor) {
@@ -1075,26 +1094,24 @@ async function qualifyShells(backend, createExecutor) {
       enter: () => entered(), release: () => release()}];
   }));
   const closed = [];
+  const handles=new Map(), names=new WeakMap();
   const filesystem = new Proxy(backend, {get(target, key) {
-    if (key === 'open') return async (path, options) => {
-      const handle = await target.open(path, options);
-      const name = path.startsWith('/work/held-') ? path.slice('/work/held-'.length) : undefined;
-      if (!name || !gates[name]) return handle;
-      return new Proxy(handle, {get(retained, property) {
-        if (property === 'read') return async (...args) => { gates[name].enter(); await gates[name].held; return retained.read(...args); };
-        if (property === 'close') return async () => { closed.push(name); await retained.close(); };
-        const value = Reflect.get(retained, property, retained);
-        return typeof value === 'function' ? value.bind(retained) : value;
-      }});
+    if(key==='lookup')return async(parent,input,...args)=>{const entry=await target.lookup(parent,input,...args),name=new TextDecoder().decode(input);if(name.startsWith('held-'))names.set(entry.ino,name.slice('held-'.length));return entry;};
+    if (key === 'open') return async (ino, options) => {
+      const handle = await target.open(ino, options), name=names.get(ino);
+      if(name&&gates[name])handles.set(handle,name);
+      return handle;
     };
+    if(key==='read')return async(ino,fh,...args)=>{const name=handles.get(fh);if(name){gates[name].enter();await gates[name].held;}return target.read(ino,fh,...args);};
+    if(key==='release')return async(ino,fh,...args)=>{const name=handles.get(fh);try{return await target.release(ino,fh,...args);}finally{if(name){closed.push(name);handles.delete(fh);}}};
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;
   }});
-  await backend.writeFile('/work/held-first', new Uint8Array([48]));
-  await backend.writeFile('/work/held-sibling', new Uint8Array([49]));
-  await backend.writeFile('/work/first.py', new TextEncoder().encode("import atexit\natexit.register(_record_finalization_called)\nwith open('/work/held-first', 'rb') as source:\n source.read()\n"));
-  await backend.writeFile('/work/sibling.py', new TextEncoder().encode("import sys, types\nsys.modules['sibling_state'] = types.ModuleType('sibling_state')\nwith open('/work/held-sibling', 'rb') as source:\n data = source.read()\nsys.stdout.buffer.write(bytes([255, 0]) + data)\n"));
-  await backend.writeFile('/work/fresh.py', new TextEncoder().encode("import sys\nassert 'sibling_state' not in sys.modules\nprint('fresh')\n"));
+  await writeFuseFile(backend,'/work/held-first',new Uint8Array([48]));
+  await writeFuseFile(backend,'/work/held-sibling',new Uint8Array([49]));
+  await writeFuseFile(backend,'/work/first.py',new TextEncoder().encode("import atexit\natexit.register(_record_finalization_called)\nwith open('/work/held-first', 'rb') as source:\n source.read()\n"));
+  await writeFuseFile(backend,'/work/sibling.py',new TextEncoder().encode("import sys, types\nsys.modules['sibling_state'] = types.ModuleType('sibling_state')\nwith open('/work/held-sibling', 'rb') as source:\n data = source.read()\nsys.stdout.buffer.write(bytes([255, 0]) + data)\n"));
+  await writeFuseFile(backend,'/work/fresh.py',new TextEncoder().encode("import sys\nassert 'sibling_state' not in sys.modules\nprint('fresh')\n"));
   let acquisitions = 0;
   const pool = createPythonExecutorPool({maxConcurrentExecutors:2, createExecutor() { acquisitions++; return createExecutor(); }});
   const first = new Shell({fs:filesystem, cwd:'/work'}).use(pythonCommands({createExecutor:pool.createExecutor}));
@@ -1150,7 +1167,7 @@ async function qualifyToolExits(backend,createExecutor,aborts=false) {
       if(code==='interrupt') definition=definition.replace('raise SystemExit(interrupt)','raise KeyboardInterrupt()');
       if(code==='EOFError'||code==='Abort') definition='import click as _click\n'+definition.replace('raise SystemExit('+code+')','raise '+(code==='Abort'?'_click.Abort':code)+'("raw preparation failure")');
       requests=0;
-      await backend.writeFile('/work/exit.py',new TextEncoder().encode(definition));
+      await writeFuseFile(backend,'/work/exit.py',new TextEncoder().encode(definition));
       const result=await shell.exec('llm question '+(asynchronous?'--async ':'')+'--functions /work/exit.py'+selection);
       results.push({...result,requests});
     }
@@ -1165,7 +1182,7 @@ async function qualifyFunctionTools(backend, createExecutor) {
   const chatWire = [];
   const chatPrompts = [];
   const source = 'import asyncio as _asyncio\n_state = 0\n_event = _asyncio.Event()\ndef add(value: int):\n global _state\n _state += value\n return _state\nasync def first():\n await _event.wait()\n return "first"\nasync def second():\n _event.set()\n return "second"\ndef unicode_text():\n return "😀" * 4096\n';
-  await backend.writeFile('/work/functions.py', new TextEncoder().encode(source));
+  await writeFuseFile(backend,'/work/functions.py',new TextEncoder().encode(source));
   const toolbox = `import asyncio as _asyncio
 import llm as _llm
 from llm.plugins import pm as _pm
@@ -1184,11 +1201,11 @@ class _Plugin:
  def register_tools(self, register): register(_Counter, name="Counter")
 _pm.register(_Plugin(), name="fixture")
 `;
-  await backend.writeFile('/work/toolbox.py', new TextEncoder().encode(toolbox));
+  await writeFuseFile(backend,'/work/toolbox.py',new TextEncoder().encode(toolbox));
   const complete = async function* (request) {
     if (optionRun) {
       optionCalls.push({...request.options});
-      if (optionCalls.length === 1) await backend.writeFile('/work/llm-config/model_options.json', new TextEncoder().encode(JSON.stringify({fixture:{count:'7'}})));
+      if (optionCalls.length === 1) await writeFuseFile(backend,'/work/llm-config/model_options.json',new TextEncoder().encode(JSON.stringify({fixture:{count:'7'}})));
       yield 'ok'; return;
     }
     if (wireRun) {
@@ -1236,9 +1253,9 @@ _pm.register(_Plugin(), name="fixture")
   const shell = new Shell({fs:backend,cwd:'/work',env:{HOME:'/work',LLM_USER_PATH:'/work/llm-config'}}).use(llmCommands({service,loadTools}));
   shell.use({name: 'chat-editor-fixture', setup(host) {
     host.commands.register({name: 'fixture-editor', async execute(context) {
-      const path = context.args[0], before = await context.fs.stat(path);
-      await context.fs.writeFile(path, new TextEncoder().encode('edited prompt'));
-      await context.fs.utimes(path, before.atimeMs, before.mtimeMs + 1000);
+      const path = context.args[0], before = await statFusePath(context.fs,path);
+      await writeFuseFile(context.fs,path,new TextEncoder().encode('edited prompt'));
+      await setattrFusePath(context.fs,path,{atimeNs:before.atimeNs,mtimeNs:before.mtimeNs+1000000000n});
       return {exitCode: 0};
     }});
   }});
@@ -1268,25 +1285,25 @@ _pm.register(_Plugin(), name="fixture")
     const initialStdinChatFragment = await shell.exec("llm chat -f - <<'EOF'\nbody\nexit\nEOF");
     const stdinChatFragment = await shell.exec("llm chat --functions functions.py <<'EOF'\n!fragment -\nbody\nexit\nEOF");
     chatRun = false;
-    await backend.mkdir('/work/llm-config/templates', {recursive:true});
-    await backend.writeFile('/work/llm-config/templates/wire.yaml', new TextEncoder().encode('prompt: "$input"\nsystem: "$input"\n'));
-    await backend.writeFile('/work/llm-config/templates/missing.yaml', new TextEncoder().encode('prompt: "$missing $missing"\n'));
-    await backend.writeFile('/work/hz.txt',new TextEncoder().encode('A'.repeat(4095)+'~{VP~}\r\n'));
+    await mkdirFusePath(backend,'/work/llm-config/templates',{recursive:true});
+    await writeFuseFile(backend,'/work/llm-config/templates/wire.yaml',new TextEncoder().encode('prompt: "$input"\nsystem: "$input"\n'));
+    await writeFuseFile(backend,'/work/llm-config/templates/missing.yaml',new TextEncoder().encode('prompt: "$missing $missing"\n'));
+    await writeFuseFile(backend,'/work/hz.txt',new TextEncoder().encode('A'.repeat(4095)+'~{VP~}\r\n'));
     let hzText='';
     await withFileEmbeddingEntries({fs:backend,directory:'/work',signal:new AbortController().signal,encodings:['hz']},{async *[Symbol.asyncIterator](){yield {path:'/work/hz.txt',id:'hz'};}},async entries=>{
       for await(const entry of entries){const decoder=new TextDecoder();for await(const bytes of entry.input.bytes)hzText+=decoder.decode(bytes,{stream:true});hzText+=decoder.decode();}
     });
-    await backend.unlink('/work/hz.txt');
+    await removeFusePath(backend,'/work/hz.txt');
     const iso2022Texts={};
     for(const fixture of [{"encoding":"iso2022_jp","bytes":[65,13,10,27,36,66,70,124,75,92,27,40,66,13,27,36,66,67,102,27,40,66,10]},{"encoding":"iso2022_jp_1","bytes":[65,13,10,27,36,66,70,124,75,92,27,40,66,13,27,36,66,67,102,27,40,66,10]},{"encoding":"iso2022_jp_2","bytes":[65,13,10,27,36,66,70,124,75,92,27,40,66,13,27,36,66,67,102,27,40,66,10]},{"encoding":"iso2022_jp_2004","bytes":[65,13,10,27,36,66,70,124,75,92,27,40,66,13,27,36,66,67,102,27,40,66,10,27,36,40,81,46,34,27,40,66,10]},{"encoding":"iso2022_jp_3","bytes":[65,13,10,27,36,66,70,124,75,92,27,40,66,13,27,36,66,67,102,27,40,66,10,27,36,40,79,46,34,27,40,66,10]},{"encoding":"iso2022_jp_ext","bytes":[65,13,10,27,36,66,70,124,75,92,27,40,66,13,27,36,66,67,102,27,40,66,10,27,40,73,54,27,40,66,10]},{"encoding":"iso2022_kr","bytes":[65,13,10,27,36,41,67,14,108,109,92,98,15,13,14,113,105,15,10]}]){
       const bytes=new Uint8Array(4095+fixture.bytes.length);bytes.fill(65,0,4095);bytes.set(fixture.bytes,4095);
-      await backend.writeFile('/work/iso2022.txt',bytes);let text='';
+      await writeFuseFile(backend,'/work/iso2022.txt',bytes);let text='';
       await withFileEmbeddingEntries({fs:backend,directory:'/work',signal:new AbortController().signal,encodings:[fixture.encoding]},{async *[Symbol.asyncIterator](){yield {path:'/work/iso2022.txt',id:'iso2022'};}},async entries=>{
         for await(const entry of entries){const decoder=new TextDecoder();for await(const chunk of entry.input.bytes)text+=decoder.decode(chunk,{stream:true});text+=decoder.decode();}
       });
       iso2022Texts[fixture.encoding]=text;
     }
-    await backend.unlink('/work/iso2022.txt');
+    await removeFusePath(backend,'/work/iso2022.txt');
     const utf7Results=[];
     for(const fixture of [
       {input:'A'.repeat(4095)+'+'+'AGEAYQBh'.repeat(4096)+'-\r\n',encodings:['utf7']},
@@ -1294,23 +1311,23 @@ _pm.register(_Plugin(), name="fixture")
       {input:'+2AA-',encodings:['utf7']},
       {input:'+2AA-+A-',encodings:['utf7']}
     ]){
-      await backend.writeFile('/work/utf7.txt',new TextEncoder().encode(fixture.input));
+      await writeFuseFile(backend,'/work/utf7.txt',new TextEncoder().encode(fixture.input));
       const result={text:'',error:null,warnings:0};
       try{await withFileEmbeddingEntries({fs:backend,directory:'/work',signal:new AbortController().signal,encodings:fixture.encodings,undecodable(){result.warnings++;}},{async *[Symbol.asyncIterator](){yield {path:'/work/utf7.txt',id:'utf7'};}},async entries=>{
         for await(const entry of entries){const decoder=new TextDecoder();for await(const chunk of entry.input.bytes)result.text+=decoder.decode(chunk,{stream:true});result.text+=decoder.decode();}
       });}catch(error){result.error=error.message;}
       utf7Results.push(result);
     }
-    await backend.unlink('/work/utf7.txt');
+    await removeFusePath(backend,'/work/utf7.txt');
     const missingTemplateAtPrompt = await shell.exec("llm chat -t missing <<'EOF'\nhello\nEOF");
     const missingTemplateAtEof = await shell.exec('llm chat -t missing');
     wireRun = true;
     const wireChat = await shell.exec("llm chat -t wire <<'EOF'\none\none\ntwo\nexit\nEOF");
     wireRun = false;
     optionRun = true;
-    await backend.writeFile('/work/llm-config/model_options.json', new TextEncoder().encode(JSON.stringify({fixture:{count:'9',enabled:'false'}})));
+    await writeFuseFile(backend,'/work/llm-config/model_options.json',new TextEncoder().encode(JSON.stringify({fixture:{count:'9',enabled:'false'}})));
     const snapshotChatOptions = await shell.exec("llm chat <<'EOF'\none\ntwo\nexit\nEOF");
-    await backend.writeFile('/work/llm-config/model_options.json', new TextEncoder().encode(JSON.stringify({fixture:{count:'9',enabled:'false'}})));
+    await writeFuseFile(backend,'/work/llm-config/model_options.json',new TextEncoder().encode(JSON.stringify({fixture:{count:'9',enabled:'false'}})));
     const explicitChatOptions = await shell.exec("llm chat -o count 2 <<'EOF'\none\ntwo\nexit\nEOF");
     optionRun = false;
     cancelRun = true;
@@ -1321,7 +1338,7 @@ _pm.register(_Plugin(), name="fixture")
     let preparationCancelled = false;
     try {await shell.exec('llm hello --async --functions toolbox.py -T "Counter(-1)"',{signal:cancellation.signal});}
     catch(error) {preparationCancelled = error === cancellation.signal.reason;}
-    return {utf7Results,iso2022Texts,hzText,missingTemplateAtPrompt,missingTemplateAtEof,invalidChatOptions,snapshotChatOptions,explicitChatOptions,optionCalls,missingChatModel,chatSuggestion,eagerChatHelp,invalidChatEnvironment,wireChat,chatWire,missingChatFragment,initialStdinChatFragment,stdinChatFragment,chatPrompts,chat,freshChat,editedChat,plugins,pluginTools,missingPlugins,listing,serial,concurrent,defaultTool,unknownTool,brokenFunction,toolboxListing,toolboxSerial,toolboxAsync,cancelled,preparationCancelled,retained:(await backend.readdir('/work')).filter(entry=>entry.name.startsWith('.llm-'))};
+    return {utf7Results,iso2022Texts,hzText,missingTemplateAtPrompt,missingTemplateAtEof,invalidChatOptions,snapshotChatOptions,explicitChatOptions,optionCalls,missingChatModel,chatSuggestion,eagerChatHelp,invalidChatEnvironment,wireChat,chatWire,missingChatFragment,initialStdinChatFragment,stdinChatFragment,chatPrompts,chat,freshChat,editedChat,plugins,pluginTools,missingPlugins,listing,serial,concurrent,defaultTool,unknownTool,brokenFunction,toolboxListing,toolboxSerial,toolboxAsync,cancelled,preparationCancelled,retained:(await readFuseDirectory(backend,'/work')).filter(entry=>new TextDecoder().decode(entry.name).startsWith('.llm-'))};
   } finally {await shell.dispose();}
 }
 
@@ -1341,7 +1358,7 @@ async function qualifyAsyncErrors(backend, createExecutor) {
       "raise asyncio.CancelledError('cancelled task')",
     ]) {
       const program = 'import asyncio, llm\nasync def main():\n    await asyncio.sleep(0)\n    ' + body + '\nasyncio.run(main())\n';
-      await backend.writeFile('/work/failure.py',new TextEncoder().encode(program));
+      await writeFuseFile(backend,'/work/failure.py',new TextEncoder().encode(program));
       results.push({body,result:await shell.exec('python failure.py'),recovery:await shell.exec(`python -c 'print("recovered")'`)});
     }
     return {results};
@@ -1416,14 +1433,14 @@ async function qualifyStandardLlm(backend, createExecutor, cancel = false, polic
       return {llm:createPythonLlmCapability(context,service,{attachmentTransport,maxBufferedResponseBytes:262144,maxBufferedEvents:32,maxMetadataBytes:65536,maxBufferedInputBytes:131072})};
     }}));
   const program = policy ? "import os\nos.environ[\"LLM_LOAD_PLUGINS\"] = \"llm\"\nimport asyncio\nimport importlib.util\nfor name in (\"pip\", \"openai\"):\n    assert importlib.util.find_spec(name) is None, name + \" is not part of the calling profile\"\nimport llm\nfor operation in (\n    lambda: llm.plugins.pm.register(object(), \"extra-provider\"),\n    lambda: llm.plugins.pm.load_setuptools_entrypoints(\"llm\"),\n):\n    try:\n        operation()\n    except llm.ModelError as error:\n        assert \"platform-configured providers\" in str(error)\n    else:\n        raise AssertionError(\"Provider registration accepted\")\nassert {model.model_id for model in llm.get_models()} == {\"fixture\"}\nassert llm.get_model().model_id == \"fixture\"\nassert llm.get_async_model().model_id == \"fixture\"\nassert {model.model_id for model in llm.get_async_models()} == {\"fixture\"}\ntry:\n    llm.get_model(\"gpt-4o-mini\")\nexcept llm.UnknownModelError:\n    pass\nelse:\n    raise AssertionError(\"An unconfigured provider became available\")\nfor operation in (\n    lambda: llm.get_model(\"fixture\").prompt(\"unauthorized-key\", key=\"synthetic-caller-key\").text(),\n):\n    try:\n        operation()\n    except llm.ModelError as error:\n        assert \"platform-managed credentials\" in str(error)\n    else:\n        raise AssertionError(\"Caller key accepted\")\nmodel = llm.get_embedding_model(\"fixture-embed\")\nmodel.key = \"synthetic-caller-key\"\ntry:\n    model.embed(\"unauthorized-key\")\nexcept llm.ModelError as error:\n    assert \"platform-managed credentials\" in str(error)\nelse:\n    raise AssertionError(\"Embedding key accepted\")\nasync def check_async():\n    try:\n        await llm.get_async_model(\"fixture\").prompt(\"unauthorized-key\", key=\"synthetic-caller-key\").text()\n    except llm.ModelError as error:\n        assert \"platform-managed credentials\" in str(error)\n    else:\n        raise AssertionError(\"Async caller key accepted\")\nasyncio.run(check_async())\nprint(\"platform-models-only\")\n" : cancel ? 'import llm\nllm.get_model("fixture").prompt("x" * 65536).text()\n' : standardLlmProgram;
-  await backend.writeFile('/work/standard-llm.py',new TextEncoder().encode(program));
+  await writeFuseFile(backend,'/work/standard-llm.py',new TextEncoder().encode(program));
   try {
     let result, failure;
     try { result = await shell.exec('python standard-llm.py',{signal:controller.signal}); }
     catch(error) { if (!cancel) throw error; failure=String(error); }
-    const retainedInputs=(await backend.readdir('/work')).filter(entry=>entry.name.startsWith('.llm-input-')).map(entry=>entry.name);
+    const retainedInputs=(await readFuseDirectory(backend,'/work')).filter(entry=>new TextDecoder().decode(entry.name).startsWith('.llm-input-')).map(entry=>new TextDecoder().decode(entry.name));
     const cliVersion = cancel ? undefined : await shell.exec('python -m llm --version');
-    const configurationFiles = cancel ? [] : (await backend.readdir('/work/llm-config')).map(entry=>entry.name);
+    const configurationFiles = cancel ? [] : (await readFuseDirectory(backend,'/work/llm-config')).map(entry=>new TextDecoder().decode(entry.name));
     return {...result, cliVersion, failure, retainedInputs, configurationFiles, calls, attachmentResponses, attachmentDisposals};
   } finally { await shell.dispose(); }
 }
@@ -1505,18 +1522,18 @@ async function qualifyHostServices(backend, createExecutor) {
     return {model:request.model,vectors:request.inputs.map(() => [1,2]),usage:{input:request.inputs.length},metadata:{id:'embedding-1'}};
   } };
   const service = createLlmService({ providers: [provider], defaultModel: 'fake' });
-  await backend.mkdir('/guest/config/templates',{recursive:true});
-  await backend.writeFile('/guest/note.txt',new TextEncoder().encode('guest-canonical'));
-  await backend.writeFile('/guest/config/default_model.txt',new TextEncoder().encode('guest-alias'));
-  await backend.writeFile('/guest/config/aliases.json',new TextEncoder().encode(JSON.stringify({'guest-alias':'fake'})));
-  await backend.writeFile('/guest/config/model_options.json',new TextEncoder().encode(JSON.stringify({fake:{mode:'guest'}})));
-  await backend.writeFile('/guest/config/templates/review.yaml',new TextEncoder().encode('prompt: "Guest $input"\nsystem: guest\nattachments:\n  - note.txt\n'));
-  await backend.mkdir('/settings/templates',{recursive:true});
-  await backend.writeFile('/settings/default_model.txt',new TextEncoder().encode('saved'));
-  await backend.writeFile('/settings/aliases.json',new TextEncoder().encode(JSON.stringify({saved:'fake'})));
-  await backend.writeFile('/settings/model_options.json',new TextEncoder().encode(JSON.stringify({fake:{mode:'saved'}})));
-  await backend.writeFile('/settings/templates/review.yaml',new TextEncoder().encode('prompt: "Review $topic: $input"\nsystem: "Be $style"\nmodel: fake\ndefaults:\n  style: terse\noptions:\n  enabled: true\nattachments:\n  - /work/shared.txt\n'));
-  await backend.writeFile('/work/host.py', new TextEncoder().encode(String.raw`
+  await mkdirFusePath(backend,'/guest/config/templates',{recursive:true});
+  await writeFuseFile(backend,'/guest/note.txt',new TextEncoder().encode('guest-canonical'));
+  await writeFuseFile(backend,'/guest/config/default_model.txt',new TextEncoder().encode('guest-alias'));
+  await writeFuseFile(backend,'/guest/config/aliases.json',new TextEncoder().encode(JSON.stringify({'guest-alias':'fake'})));
+  await writeFuseFile(backend,'/guest/config/model_options.json',new TextEncoder().encode(JSON.stringify({fake:{mode:'guest'}})));
+  await writeFuseFile(backend,'/guest/config/templates/review.yaml',new TextEncoder().encode('prompt: "Guest $input"\nsystem: guest\nattachments:\n  - note.txt\n'));
+  await mkdirFusePath(backend,'/settings/templates',{recursive:true});
+  await writeFuseFile(backend,'/settings/default_model.txt',new TextEncoder().encode('saved'));
+  await writeFuseFile(backend,'/settings/aliases.json',new TextEncoder().encode(JSON.stringify({saved:'fake'})));
+  await writeFuseFile(backend,'/settings/model_options.json',new TextEncoder().encode(JSON.stringify({fake:{mode:'saved'}})));
+  await writeFuseFile(backend,'/settings/templates/review.yaml',new TextEncoder().encode('prompt: "Review $topic: $input"\nsystem: "Be $style"\nmodel: fake\ndefaults:\n  style: terse\noptions:\n  enabled: true\nattachments:\n  - /work/shared.txt\n'));
+  await writeFuseFile(backend,'/work/host.py',new TextEncoder().encode(String.raw`
 import subprocess
 from safe_host import call, stream, run, check_output, CalledProcessError, HostError
 assert call('identity', {'number': 3, 'enabled': True}) == {'number': 3, 'enabled': True}
@@ -1950,7 +1967,7 @@ print('host-ok')
     host.commands.register({ name: 'probe', async execute(context) {
       if (context.args[0] !== '$(bad);*' || context.env.CHILD !== 'yes' || context.cwd !== '/work') throw new Error('Child state mismatch');
       for await (const bytes of context.stdin) await context.stdout.write(bytes);
-      await context.fs.writeFile('/work/shared.txt', new TextEncoder().encode('changed'));
+      await writeFuseFile(context.fs,'/work/shared.txt',new TextEncoder().encode('changed'));
       await context.stderr.write(new Uint8Array([119]));
       return {exitCode:7};
     } });
@@ -1971,10 +1988,10 @@ print('host-ok')
   try {
     const result = await shell.exec('python host.py');
     const examples = [];
-    await backend.mkdir('/project');
-    await backend.writeFile('/project/task.txt', new TextEncoder().encode('TODO example\n'));
+    await mkdirFusePath(backend,'/project');
+    await writeFuseFile(backend,'/project/task.txt',new TextEncoder().encode('TODO example\n'));
     for (const [name, source] of Object.entries(libraryExamples)) {
-      await backend.writeFile('/work/' + name, new TextEncoder().encode(source));
+      await writeFuseFile(backend,'/work/' + name,new TextEncoder().encode(source));
       const run = await shell.exec('python ' + name);
       examples.push({name, exitCode:run.exitCode, stdout:run.stdout, stderr:run.stderr});
     }
@@ -2013,7 +2030,7 @@ directory_stat = os.stat('/dev')
 assert stat.S_ISDIR(directory_stat.st_mode)
 assert directory_stat.st_mode == 0o040755
 assert directory_stat.st_uid == directory_stat.st_gid == 0
-assert directory_stat.st_size == 0 and directory_stat.st_nlink == 1
+assert directory_stat.st_size == 0 and directory_stat.st_nlink == 2
 assert directory_stat.st_atime_ns == directory_stat.st_mtime_ns == directory_stat.st_ctime_ns == 0
 assert os.lstat('/dev') == directory_stat
 assert os.stat('/dev') == directory_stat
@@ -2121,13 +2138,13 @@ export default {
       return Response.json(unhandledErrors.snapshot());
     }
     const started = performance.now();
-    const backend = new MemoryFileSystem();
-    await backend.mkdir('/work');
-    await backend.writeFile('/work/input.bin', new Uint8Array([0, 255, 42]));
-    await backend.writeFile('/work/data.csv', new TextEncoder().encode('a,b\n1,2\n'));
-    await backend.writeFile('/work/local_module.py', new TextEncoder().encode('answer = 42'));
-    await backend.writeFile('/work/cancel', new Uint8Array([48]));
-    const filesystem = new PythonFileSystem(createDeviceFileSystem(backend), { cwd: '/work' });
+    const backend = createMemoryFuseFileSystem();
+    await mkdirFusePath(backend,'/work');
+    await writeFuseFile(backend,'/work/input.bin',new Uint8Array([0, 255, 42]));
+    await writeFuseFile(backend,'/work/data.csv',new TextEncoder().encode('a,b\n1,2\n'));
+    await writeFuseFile(backend,'/work/local_module.py',new TextEncoder().encode('answer = 42'));
+    await writeFuseFile(backend,'/work/cancel',new Uint8Array([48]));
+    const filesystem = new PythonFileSystem(createDeviceFuseFileSystem(backend), { cwd: '/work' });
     const metadata = new PythonStatTranslator();
     const stdout = [];
     const stderr = [];
@@ -2235,20 +2252,17 @@ _observed_zipfile.ZipInfo.__init__ = _observe_zip_info`);
     } });
     if (mode === '/directory-cursors') {
       let opened=0,closed=0,consumed=0;
+      const cursors=new Set();
       const storage=new Proxy(backend,{get(target,key){
-        if(key==='readdir')return (path,...args)=>{if(path==='/work/scan')throw new Error('Buffered scandir');return target.readdir(path,...args);};
-        if(key==='iterateDirectory')return async function*(path,options){
-          if(path!=='/work/scan'){yield* target.iterateDirectory(path,options);return;}
-          opened++;
-          try{for await(const entry of target.iterateDirectory(path,options)){consumed++;yield entry;}}
-          finally{closed++;}
-        };
+        if(key==='opendir')return async(ino,...args)=>{const handle=await target.opendir(ino,...args);if(new TextDecoder().decode((await target.getpath(ino)).bytes())==='/work/scan'){cursors.add(handle);opened++;}return handle;};
+        if(key==='readdir')return async(ino,dh,offset,maximum,...args)=>{const page=await target.readdir(ino,dh,offset,maximum,...args);if(cursors.has(dh)){if(maximum>128)throw new Error('Unbounded scandir page');consumed+=page.entries.length;}return page;};
+        if(key==='releasedir')return async(ino,dh,...args)=>{try{return await target.releasedir(ino,dh,...args);}finally{if(cursors.delete(dh))closed++;}};
         const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
       }});
       const shell=new Shell({fs:storage,cwd:'/work'}).use(pythonCommands({createExecutor}));
       try{
-        await backend.mkdir('/work/scan');
-        for(let i=0;i<4096;i++)await backend.writeFile('/work/scan/entry-'+i,new Uint8Array());
+        await mkdirFusePath(backend,'/work/scan');
+        for(let i=0;i<4096;i++)await writeFuseFile(backend,'/work/scan/entry-'+i,new Uint8Array());
         const result=await shell.exec(`python - <<'PY'
 import os,gc,json
 with os.scandir("scan") as entries:
@@ -2319,7 +2333,7 @@ PY`);
       finally {clearInterval(timer);await filesystem.close();}
     }
     if (mode === '/publication' || mode === '/publication-recovery') {
-      try { return Response.json({...await qualifyPublication(backend, createExecutor, mode === '/publication-recovery'), failures}); }
+      try { return Response.json({...await qualifyPublication(createExecutor, mode === '/publication-recovery'), failures}); }
       catch (error) { return Response.json({error:String(error), stack:error.stack, failures}, {status:500}); }
       finally { clearInterval(timer); await filesystem.close(); }
     }
@@ -2386,12 +2400,12 @@ PY`);
         catch (error) { failures.push('proxy retirement: ' + String(error)); }
       }
       return Response.json({ exitCode, version, memory, stdout, stderr, requests, failures, callbacks, ticks, maximumRequests,
-        output: Array.from(await backend.readFile('/work/output.bin')),
-        finalized: await backend.readFile('/work/finalized').then(bytes => Array.from(bytes), () => null),
-        buffered: await backend.readFile('/work/buffered').then(bytes => Array.from(bytes), () => null),
-        destructor: await backend.readFile('/work/destructor').then(bytes => Array.from(bytes), () => null),
-        taskFinalized: await backend.readFile('/work/task-finalized').then(bytes => Array.from(bytes), () => null),
-        generatorFinalized: await backend.readFile('/work/generator-finalized').then(bytes => Array.from(bytes), () => null),
+        output: Array.from(await readFuseFile(backend,'/work/output.bin')),
+        finalized: await readFuseFile(backend,'/work/finalized').then(bytes => Array.from(bytes), () => null),
+        buffered: await readFuseFile(backend,'/work/buffered').then(bytes => Array.from(bytes), () => null),
+        destructor: await readFuseFile(backend,'/work/destructor').then(bytes => Array.from(bytes), () => null),
+        taskFinalized: await readFuseFile(backend,'/work/task-finalized').then(bytes => Array.from(bytes), () => null),
+        generatorFinalized: await readFuseFile(backend,'/work/generator-finalized').then(bytes => Array.from(bytes), () => null),
         elapsedMs: performance.now() - started,
         qualification: 'custom native I/O and lifecycle; not managed Python or deployment qualification' });
     } catch (error) {

@@ -23,7 +23,7 @@ const adapters = [
   }), seekable: false, guardedOverlayCreate: false },
   { name: "mount", create: () => createMountFuseFileSystem([
     { path: "/", core: own(createMemoryFuseFileSystem()), readOnly: false },
-  ]), seekable: true, guardedOverlayCreate: false },
+  ]), seekable: true, guardedOverlayCreate: true },
   { name: "overlay", create: () => createOverlayFuseFileSystem({
     lower: own(createMemoryFuseFileSystem()), upper: own(createMemoryFuseFileSystem()),
   }), seekable: true, guardedOverlayCreate: false },

@@ -37,7 +37,7 @@ interface Node {
 interface Handle {
   node: Node; access: 'read' | 'write' | 'readwrite'; metadata: S3HeadOutput; data?: Uint8Array;
   iterator?: AsyncIterator<Uint8Array>; remainder?: Uint8Array; position: bigint; eof: boolean; dirty: boolean;
-  closeRead?: () => void;
+  closeRead?: (reason?: unknown) => void;
   pending: Set<Promise<unknown>>; queue: Promise<void>;
   failure?: { error: unknown };
 }
@@ -261,11 +261,11 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     node.references++;
     return { ino: node.token, attr: stat(node) };
   };
-  const body = async (node: Pick<Node, 'linked' | 'key' | 'metadata'>, controls: FsOptions): Promise<{ source: ByteSource; metadata: S3HeadOutput; signal: AbortSignal; close: () => void }> => {
+  const body = async (node: Pick<Node, 'linked' | 'key' | 'metadata'>, controls: FsOptions): Promise<{ source: ByteSource; metadata: S3HeadOutput; signal: AbortSignal; close: (reason?: unknown) => void }> => {
     if (!node.linked) throw new FsError('ENOENT');
     const controller = new AbortController();
     const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
-    const close = () => { controller.abort(); cancellation?.dispose(); };
+    const close = (reason?: unknown) => { controller.abort(reason); cancellation?.dispose(); };
     const scoped = { ...controls, signal: cancellation?.signal ?? controller.signal };
     try {
       const output = client.capabilities?.streamingRead && client.getObjectStream
@@ -437,7 +437,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
           // readBytes owns cancellation cleanup, including a late return rejection.
           // Do not return the same producer again when the handle is released.
           delete held.iterator;
-          held.closeRead?.();
+          held.closeRead?.(error);
           held.failure = { error };
           throw error;
         }

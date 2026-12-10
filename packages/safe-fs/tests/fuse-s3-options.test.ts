@@ -63,6 +63,42 @@ it("aborts a retained GET on release without aborting its caller", async () => {
   } finally { await fs.destroy(); }
 });
 
+for (const reason of [Object.assign(new Error("downstream closed"), { code: "EPIPE" }), false, 0, ""]) {
+  it(`forwards the pending read cancellation reason to its retained GET: ${String(reason)}`, async () => {
+    const transport = new MockS3Client({ buckets: ["bucket"] });
+    await transport.putObject({ Bucket: "bucket", Key: "file", Body: Uint8Array.of(1) });
+    const get = transport.getObjectStream.bind(transport);
+    let forwarded: AbortSignal | undefined;
+    let entered!: () => void;
+    const reading = new Promise<void>(resolve => { entered = resolve; });
+    let returns = 0;
+    transport.getObjectStream = async (input, options) => {
+      forwarded = options?.abortSignal;
+      return { ...await get(input, options), Body: { [Symbol.asyncIterator]() { return {
+        next() { entered(); return new Promise<IteratorResult<Uint8Array>>(() => {}); },
+        async return() { returns++; return { done: true as const, value: undefined }; },
+      }; } } };
+    };
+    const fs = createS3FuseFileSystem({ transport, bucket: "bucket" });
+    const owner = new AbortController(), reader = new AbortController();
+    try {
+      const entry = await fs.lookup(fs.root, new TextEncoder().encode("file"));
+      const fh = await fs.open(entry.ino, { signal: owner.signal });
+      const pending = fs.read(entry.ino, fh, 0n, 1, { signal: reader.signal });
+      const rejected = expect(pending).rejects.toBe(reason);
+      await reading;
+      reader.abort(reason);
+      await rejected;
+      await fs.release(entry.ino, fh);
+      await fs.forget(entry.ino, 1);
+      expect(forwarded?.reason).toBe(reason);
+      expect(returns).toBe(1);
+      expect(owner.signal.aborted).toBe(false);
+      expect(getEventListeners(owner.signal, "abort")).toEqual([]);
+    } finally { await fs.destroy(); }
+  });
+}
+
 it("releases GET listeners and aborts transport after oversized buffered acquisition", async () => {
   const transport = new MockS3Client({ buckets: ["bucket"] });
   await transport.putObject({ Bucket: "bucket", Key: "file", Body: Uint8Array.of(1, 2) });

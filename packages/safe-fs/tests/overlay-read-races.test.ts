@@ -1,3 +1,4 @@
+import type { FuseInode, FuseOpenOptions } from "../src/contracts/fuse.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
@@ -20,8 +21,9 @@ describe("overlay read admission", () => {
           await mkdirFusePath(lower, "/public");
           await writeFuseFile(lower, "/public/file", encode("public-lower"));
           let swapped = false;
-          const open = lower.open.bind(lower);
-          vi.spyOn(lower, "open").mockImplementation(async (ino, options) => {
+          const acquisition = kind === "retained" ? "open" : "openSnapshot";
+          const open = lower[acquisition]!.bind(lower);
+          vi.spyOn(lower, acquisition).mockImplementation(async (ino: FuseInode, options?: FuseOpenOptions) => {
             if (swapped) return open(ino, options);
             swapped = true;
             const acquired = timing === "after" ? await open(ino, options) : undefined;

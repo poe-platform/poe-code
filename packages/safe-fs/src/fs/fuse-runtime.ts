@@ -471,8 +471,12 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
     let failed = false;
     try {
       if (stopping) {
-        signals = signal === undefined ? undefined : composeAbortSignals([signal, stopping.signal]);
-        signal = signals?.signal ?? stopping.signal;
+        if (signal === undefined) signal = stopping.signal;
+        else if (typeof AbortSignal.any === "function") signal = AbortSignal.any([signal, stopping.signal]);
+        else {
+          signals = composeAbortSignals([signal, stopping.signal]);
+          signal = signals.signal;
+        }
       }
       const controls = signal === undefined ? {} : { signal };
       signal?.throwIfAborted();

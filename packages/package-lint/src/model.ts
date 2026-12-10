@@ -59,6 +59,7 @@ export interface PackageInfo {
   license: string | undefined;
   dependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
   optionalDependencies: Record<string, string>;
   /** Names vendored into this package's published tarball (npm `bundledDependencies`). */
   bundledDependencies: string[];
@@ -273,6 +274,9 @@ async function loadPackage(
     license: typeof pkg.license === "string" ? pkg.license : undefined,
     dependencies: toStringRecord(pkg.dependencies),
     peerDependencies: toStringRecord(pkg.peerDependencies),
+    peerDependenciesMeta: Object.fromEntries(Object.keys(toStringRecord(pkg.peerDependencies)).map(name => [name, {
+      optional: (pkg.peerDependenciesMeta as Record<string, { optional?: unknown }> | undefined)?.[name]?.optional === true
+    }])),
     optionalDependencies: toStringRecord(pkg.optionalDependencies),
     bundledDependencies: toStringArray(pkg.bundledDependencies ?? pkg.bundleDependencies),
     inlinedDependencies: toStringArray(poeCode?.inlinedDependencies),

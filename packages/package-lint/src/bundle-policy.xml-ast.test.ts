@@ -2,35 +2,6 @@ import { expect, it } from "vitest";
 import { collectCanonicalDeclarations, findBundleIssues } from "./bundle-policy.js";
 import { canonicalBundleFixture, memLintFs } from "./fixtures.js";
 
-it.each(["node", "browser"] as const)("keeps the XML AST implementation and types in the %s canonical runtime", profile => {
-  const {manifest, metafile, packed} = canonicalBundleFixture();
-  const graph = profile === "node" ? metafile.canonicalBundle : metafile.browserCanonicalBundle;
-  const chunk = `dist/shared/safe-js/${profile === "browser" ? "browser/" : ""}chunks/fs.js`;
-  graph.metafile.inputs["packages/xml-ast/src/index.ts"] = {};
-  graph.metafile.outputs[chunk]!.inputs["packages/xml-ast/src/index.ts"] = {};
-  metafile.canonicalTypes["dist/types/safe-fs/core.d.ts"]!.push("../xml-ast/index.js");
-  metafile.canonicalTypes["dist/types/xml-ast/index.d.ts"] = [];
-  packed.add("dist/types/xml-ast/index.d.ts");
-  for (const module of ["stream", "errors", "characters", "source", "frames", "attributes"]) {
-    graph.metafile.inputs[`packages/xml-ast/src/${module}.ts`] = {};
-    graph.metafile.outputs[chunk]!.inputs[`packages/xml-ast/src/${module}.ts`] = {};
-    metafile.canonicalTypes["dist/types/xml-ast/index.d.ts"]!.push(`./${module}.js`);
-    metafile.canonicalTypes[`dist/types/xml-ast/${module}.d.ts`] = [];
-    packed.add(`dist/types/xml-ast/${module}.d.ts`);
-  }
-  for (const dependency of ["saxes/saxes.js", "xmlchars/xml/1.0/ed5.js"]) {
-    graph.metafile.outputs[chunk]!.inputs[`node_modules/${dependency}`] = {};
-  }
-  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
-
-  graph.metafile.outputs[chunk]!.inputs["packages/xml-ast/src/unapproved.ts"] = {};
-  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({external: "poe-code/safe-fs", reason: "foreign-canonical-input"});
-  metafile.canonicalTypes["dist/types/xml-ast/index.d.ts"]!.push("./unapproved.js");
-  metafile.canonicalTypes["dist/types/xml-ast/unapproved.d.ts"] = [];
-  packed.add("dist/types/xml-ast/unapproved.d.ts");
-  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({external: "poe-code/safe-fs", reason: "invalid-canonical-types-path"});
-});
-
 it.each(["index", "stream", "errors", "characters", "source", "frames", "attributes"])("refuses independently bundled XML %s code in a consumer", module => {
   const {manifest, metafile, packed} = canonicalBundleFixture();
   metafile.inputs[`packages/xml-ast/src/${module}.ts`] = {};
@@ -50,7 +21,7 @@ it.each((["node", "browser"] as const).flatMap(profile =>
   const directory = `dist/shared/safe-js/${profile === "browser" ? "browser/" : ""}`;
   graph.metafile.inputs[`packages/xml-ast/src/${module}.ts`] = {};
   for (const filename of [`${directory}safe-fs.js`, `${directory}chunks/fs.js`]) graph.metafile.outputs[filename]!.inputs[`packages/xml-ast/src/${module}.ts`] = {};
-  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({external: "poe-code/safe-fs", reason: "duplicate-canonical-singleton"});
+  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({external: "poe-code/safe-fs", reason: "duplicate-canonical-runtime"});
 });
 
 it("collects emitted XML declarations for canonical closure inspection", async () => {
@@ -76,23 +47,6 @@ it("collects emitted XML declarations for canonical closure inspection", async (
     "dist/types/xml-ast/frames.d.ts": ["./index.js"],
     "dist/types/xml-ast/attributes.d.ts": [],
   });
-});
-
-it.each(["node", "browser"] as const)("retains streaming XML and bundled parser code in the %s canonical closure", profile => {
-  const { manifest, metafile, packed } = canonicalBundleFixture();
-  const graph = profile === "node" ? metafile.canonicalBundle : metafile.browserCanonicalBundle;
-  const chunk = `dist/shared/safe-js/${profile === "browser" ? "browser/" : ""}chunks/fs.js`;
-  for (const input of ["packages/xml-ast/src/stream.ts", "node_modules/saxes/saxes.js", "node_modules/xmlchars/xml/1.0/ed5.js"]) {
-    graph.metafile.inputs[input] = {};
-    graph.metafile.outputs[chunk]!.inputs[input] = {};
-  }
-  metafile.canonicalTypes["dist/types/safe-fs/core.d.ts"]!.push("../xml-ast/index.js");
-  metafile.canonicalTypes["dist/types/xml-ast/index.d.ts"] = ["./stream.js"];
-  metafile.canonicalTypes["dist/types/xml-ast/stream.d.ts"] = ["./index.js"];
-  packed.add("dist/types/xml-ast/index.d.ts"); packed.add("dist/types/xml-ast/stream.d.ts");
-  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
-  graph.metafile.outputs[chunk]!.inputs["node_modules/saxes-unapproved/index.js"] = {};
-  expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({ external: "poe-code/safe-fs", reason: "foreign-canonical-input" });
 });
 
 it("collects the streaming declaration cycle without admitting unrelated XML modules", async () => {

@@ -3,6 +3,7 @@ import * as fileSystem from "node:fs/promises";
 import ts from "typescript";
 import { assertSafeOutputDirectory } from "./guard-package-dist.mjs";
 import { createSourceAdmission, validateSourceExclude } from "../packages/package-lint/dist/source-files.js";
+import { canonicalFsRoutes, publicFsSpecifier } from "../packages/package-lint/dist/bundle-policy.js";
 
 // Public declarations belong to the root package; workspace tsc owns its dist.
 export function declarationSource(rootDir, filename) {
@@ -95,6 +96,18 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     if (!output.startsWith(path.join(root, "dist") + path.sep))
       throw new Error(`Public declaration must be owned by root dist: ${output}`);
     await inspect(filename);
+    const commandContract = path.relative(path.join(root, "packages/safe-bash-contracts/dist"), filename);
+    if (!commandContract.startsWith("..") && !path.isAbsolute(commandContract)) {
+      const routes = workspaces.find(workspace => workspace.pkg.name === "safe-bash-contracts")?.pkg.exports ?? {};
+      if (Object.values(routes).some(target => nodeTarget(target) === "./dist/" + commandContract.split(path.sep).join("/")))
+        outputs.set(output, `export * from ${JSON.stringify("@poe-platform/safe-bash/contracts/" + commandContract.slice(0, -5).split(path.sep).join("/"))};\n`);
+      continue;
+    }
+    const forwarding = canonicalFsRoutes.find(route => route.types.node === path.relative(root, output).split(path.sep).join("/"));
+    if (forwarding && !output.endsWith("/node-unavailable.d.ts")) {
+      outputs.set(output, `export * from ${JSON.stringify(publicFsSpecifier(forwarding.specifier))};\n`);
+      continue;
+    }
     const text = await files.readFile(filename, "utf8");
     const source = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, true);
     const literals = [];
@@ -109,6 +122,11 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     const replacements = [];
     for (const literal of literals) {
       const specifier = literal.text;
+      const publicFs = publicFsSpecifier(specifier);
+      if (publicFs) {
+        replacements.push({ start: literal.getStart(source), end: literal.end, value: JSON.stringify(publicFs) });
+        continue;
+      }
       let target;
       if (specifier.startsWith(".")) target = path.resolve(path.dirname(filename), specifier);
       else if (workspaces.some(({ dir }) => specifier.startsWith(`packages/${dir}/dist/`))) target = path.resolve(root, specifier);

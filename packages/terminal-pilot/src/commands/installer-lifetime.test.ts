@@ -1,14 +1,14 @@
 import { createMemoryFs } from "toolcraft/testing";
 import { beforeEach, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath } from "@poe-platform/safe-fs/core";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { RuntimeLogger } from "toolcraft";
 import { install } from "./install.js";
 import { uninstall } from "./uninstall.js";
 
-vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: vi.fn() }));
+vi.mock("@poe-platform/safe-fs/fs/real", () => ({ openRealFuseFileSystem: vi.fn() }));
 beforeEach(() => vi.mocked(openRealFuseFileSystem).mockReset());
 function context(fs?: FuseFileSystem) {
   return {

@@ -13,6 +13,32 @@ import {
   resolveConsumerGraph
 } from "./bundle-graph.mjs";
 
+it("uses the public command-contract owner for independently installed consumers", async () => {
+  const graph = resolveConsumerGraph({ alias: {}, external: [] }, canonicalFs, [{
+    directory: "/repo/packages/safe-bash-contracts", specifier: "@poe-platform/safe-bash/contracts",
+    pkg: { name: "safe-bash-contracts", exports: { "./command": { import: "./dist/command.js" } } },
+  }]);
+  const result = await build({ ...graph, stdin: {
+    contents: 'export { CommandRegistry } from "safe-bash-contracts/command";', resolveDir: process.cwd(),
+  }, bundle: true, write: false, metafile: true, platform: "browser", format: "esm" });
+  expect(Object.values(result.metafile!.outputs)[0]!.imports).toEqual([
+    expect.objectContaining({ path: "@poe-platform/safe-bash/contracts/command", external: true }),
+  ]);
+});
+
+it("keeps prebuilt Poe filesystem imports on the public peer", async () => {
+  const graph = resolveConsumerGraph({ alias: {}, external: [] }, canonicalFs);
+  const result = await build({ ...graph, stdin: {
+    contents: 'export { BytePath } from "poe-code/safe-fs/core";', resolveDir: process.cwd(),
+  }, tsconfigRaw: { compilerOptions: { baseUrl: process.cwd(), paths: {
+    "poe-code/safe-fs/core": ["./packages/safe-fs/src/core.ts"],
+  } } }, bundle: true, write: false, metafile: true, platform: "browser", format: "esm" });
+  expect(Object.keys(result.metafile!.inputs).some(input => input.includes("packages/safe-fs/"))).toBe(false);
+  expect(Object.values(result.metafile!.outputs)[0]!.imports).toEqual([
+    expect.objectContaining({ path: "@poe-platform/safe-fs/core", external: true }),
+  ]);
+});
+
 it.each([undefined, "/repo/dist/shared/safe-bash-contracts"])("shares owned arguments between independently bundled entries (runtime output=%s)", async outdir => {
   const contractRoot = { directory: "/repo/packages/safe-bash-contracts", ...(outdir ? { outdir } : {}), pkg: {
     name: "safe-bash-contracts", exports: { "./command": { import: "./dist/command.js" } }
@@ -29,7 +55,7 @@ it.each([undefined, "/repo/dist/shared/safe-bash-contracts"])("shares owned argu
     const context = createContext({ module, exports: module.exports, TextEncoder, TextDecoder, Uint8Array, Buffer,
       require(specifier: string) {
         if (specifier === (outdir ? "./shared/safe-bash-contracts/command.js" : "../packages/safe-bash-contracts/dist/command.js")) return commandContracts;
-        if (specifier === "poe-code/safe-fs/core") return filesystem;
+        if (specifier === "@poe-platform/safe-fs/core") return filesystem;
         throw new Error(`Unexpected dependency: ${specifier}`);
       } });
     runInContext(output.outputFiles[0]!.text, context);
@@ -72,8 +98,8 @@ it("routes embedded spreadsheet XML imports to the published core entry", () => 
     alias: { "@poe-code/safe-fs/xml": "/repo/packages/safe-fs/src/xml.ts" },
     external: ["node:*"],
   }, canonicalFs);
-  expect(consumer.alias["@poe-code/safe-fs/xml"]).toBe("poe-code/safe-fs/core");
-  expect(consumer.external).toContain("poe-code/safe-fs/core");
+  expect(consumer.alias["@poe-code/safe-fs/xml"]).toBe("@poe-platform/safe-fs/core");
+  expect(consumer.external).toContain("@poe-platform/safe-fs/core");
 });
 
 it("keeps spreadsheet storage constructors available through the public core entry", async () => {
@@ -86,7 +112,7 @@ it("keeps spreadsheet storage constructors available through the public core ent
   const module = { exports: {} as typeof filesystem };
   runInContext(output.outputFiles[0]!.text, createContext({ module, exports: module.exports,
     require(specifier: string) {
-      expect(specifier).toBe("poe-code/safe-fs/core");
+      expect(specifier).toBe("@poe-platform/safe-fs/core");
       return filesystem;
     },
   }));
@@ -105,7 +131,7 @@ it("preserves internal filesystem helpers through the public core entry", async 
   const module = { exports: {} as typeof filesystem };
   runInContext(output.outputFiles[0]!.text, createContext({ module, exports: module.exports,
     require(specifier: string) {
-      expect(specifier).toBe("poe-code/safe-fs/core");
+      expect(specifier).toBe("@poe-platform/safe-fs/core");
       return filesystem;
     },
   }));
@@ -126,7 +152,7 @@ it("preserves XML error identity for a canonical route outside the primary works
   const module = { exports: {} as typeof filesystem };
   runInContext(output.outputFiles[0]!.text, createContext({ module, exports: module.exports,
     require(specifier: string) {
-      if (specifier === "poe-code/safe-fs/core") return filesystem;
+      if (specifier === "@poe-platform/safe-fs/core") return filesystem;
       throw new Error(`Unexpected dependency: ${specifier}`);
     },
   }));
@@ -351,12 +377,12 @@ describe("resolveBundleGraph", () => {
     };
     const consumer = resolveConsumerGraph(graph, {
       workspace: "@poe-code/safe-fs",
-      specifier: "poe-code/safe-fs"
+      specifier: "@poe-platform/safe-fs"
     });
-    expect(consumer.alias["@poe-code/safe-fs/node"]).toBe("poe-code/safe-fs");
-    expect(consumer.alias["@poe-code/safe-fs/fs/memory"]).toBe("poe-code/safe-fs");
+    expect(consumer.alias["@poe-code/safe-fs/node"]).toBe("@poe-platform/safe-fs/node");
+    expect(consumer.alias["@poe-code/safe-fs/fs/memory"]).toBe("@poe-platform/safe-fs/fs/memory");
     expect(consumer.alias["@poe-code/safe-fs-extra"]).toBe(graph.alias["@poe-code/safe-fs-extra"]);
-    expect(consumer.external).toEqual(["node:*", "poe-code/safe-fs"]);
+    expect(consumer.external).toEqual(["node:*", "@poe-platform/safe-fs"]);
     expect(graph.alias["@poe-code/safe-fs"]).toBe("/repo/packages/safe-fs/src/index.ts");
   });
   it("aliases sub-path exports to the source behind the import target", async () => {

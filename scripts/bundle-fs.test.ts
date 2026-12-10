@@ -7,6 +7,17 @@ vi.mock(
   () => import("../packages/package-lint/src/bundle-policy.js")
 );
 
+it("uses the installed SafeFS runtime for every Poe filesystem entrypoint", async () => {
+  const { resolveCanonicalFsBuilds } = await import("./bundle-fs.mjs");
+  for (const options of Object.values(resolveCanonicalFsBuilds(process.cwd(), { alias: {}, external: [] }))) {
+    const result = await build(options);
+    expect(Object.keys(result.metafile!.inputs).some(input => input.includes("packages/safe-fs/src/"))).toBe(false);
+    const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
+    expect(imports.length).toBeGreaterThan(0);
+    expect(imports.every(edge => edge.external && edge.path.startsWith("@poe-platform/safe-fs"))).toBe(true);
+  }
+});
+
 it("ships checksum WASM as a compiled module in the Workerd runtime", async () => {
   const {resolveWorkerdRuntimeBuild} = await import("./bundle-fs.mjs");
   const options = resolveWorkerdRuntimeBuild(process.cwd(), {alias: {}, external: []});
@@ -32,8 +43,8 @@ it("externalizes canonical routes without flattening core, node or bridge", () =
   const result = resolveConsumerGraph(
     {
       alias: {
-        "@poe-code/safe-fs": "/repo/packages/safe-fs/src/index.ts",
-        "@poe-code/safe-fs/core": "/repo/packages/safe-fs/src/core.ts",
+        "@poe-code/safe-fs": "public-safe-fs:@poe-platform/safe-fs",
+        "@poe-code/safe-fs/core": "public-safe-fs:@poe-platform/safe-fs/core",
         "@poe-code/safe-fs/node": "/repo/packages/safe-fs/src/node/index.ts",
         "@poe-code/safe-fs/node/filesystem": "/repo/packages/safe-fs/src/node/index.ts",
         other: "/repo/packages/other/src/index.ts"
@@ -43,20 +54,28 @@ it("externalizes canonical routes without flattening core, node or bridge", () =
     canonicalFs
   );
   expect(result.alias).toEqual({
-    "@poe-code/safe-fs": "poe-code/safe-fs",
-    "@poe-code/safe-fs/core": "poe-code/safe-fs/core",
-    "@poe-code/safe-fs/node": "poe-code/safe-fs/node",
-    "@poe-code/safe-fs/node/filesystem": "poe-code/safe-fs/node/filesystem",
+    "@poe-code/safe-fs": "@poe-platform/safe-fs",
+    "@poe-code/safe-fs/core": "@poe-platform/safe-fs/core",
+    "@poe-code/safe-fs/node": "@poe-platform/safe-fs/node",
+    "@poe-code/safe-fs/node/filesystem": "@poe-platform/safe-fs/node/filesystem",
+    "@poe-code/safe-fs/runtime-core": "@poe-platform/safe-fs/core",
+    "@poe-code/safe-fs/storage": "@poe-platform/safe-fs/core",
+    "@poe-code/safe-fs/xml": "@poe-platform/safe-fs/core",
+    "@poe-code/xml-ast": "@poe-platform/safe-fs/core",
+    "poe-code/safe-fs": "@poe-platform/safe-fs",
+    "poe-code/safe-fs/core": "@poe-platform/safe-fs/core",
+    "poe-code/safe-fs/node": "@poe-platform/safe-fs/node",
+    "poe-code/safe-fs/node/filesystem": "@poe-platform/safe-fs/node/filesystem",
     other: "/repo/packages/other/src/index.ts"
   });
-  expect(result.external).toEqual([
+  expect(result.external).toEqual(expect.arrayContaining([
     "node:*",
     "jose",
-    "poe-code/safe-fs",
-    "poe-code/safe-fs/core",
-    "poe-code/safe-fs/node",
-    "poe-code/safe-fs/node/filesystem"
-  ]);
+    "@poe-platform/safe-fs",
+    "@poe-platform/safe-fs/core",
+    "@poe-platform/safe-fs/node",
+    "@poe-platform/safe-fs/node/filesystem"
+  ]));
 });
 
 it("keeps Node SafeJS and all Node FS roots in one publisher-managed split build", async () => {
@@ -73,9 +92,9 @@ it("keeps Node SafeJS and all Node FS roots in one publisher-managed split build
     target: "node18.18",
     entryPoints: {
       index: "/repo/packages/safe-js/src/index.ts",
-      "safe-fs": "/repo/packages/safe-fs/src/index.ts",
-      "safe-fs-core": "/repo/packages/safe-fs/src/core.ts",
-      "safe-fs-node": "/repo/packages/safe-fs/src/node-host.ts"
+      "safe-fs": "public-safe-fs:@poe-platform/safe-fs",
+      "safe-fs-core": "public-safe-fs:@poe-platform/safe-fs/core",
+      "safe-fs-node": "public-safe-fs:@poe-platform/safe-fs/node"
     }
   });
   expect(builds.browser).toMatchObject({
@@ -83,31 +102,22 @@ it("keeps Node SafeJS and all Node FS roots in one publisher-managed split build
     splitting: true,
     conditions: ["browser"],
     platform: "browser",
-    external: [],
+    external: expect.arrayContaining(["@poe-platform/safe-fs"]),
     outdir: "/repo/dist/shared/safe-js/browser"
   });
   expect(builds.browser.entryPoints).toEqual({
-    "safe-fs": "/repo/packages/safe-fs/src/core.ts",
-    "safe-fs-core": "/repo/packages/safe-fs/src/core.ts"
+    "safe-fs": "public-safe-fs:@poe-platform/safe-fs",
+    "safe-fs-core": "public-safe-fs:@poe-platform/safe-fs/core"
   });
 });
 
-it("externalizes the registered native loader only in the Node canonical profile", async () => {
+it("keeps native loaders and signing dependencies inside public SafeFS", async () => {
   const { resolveCanonicalFsBuilds } = await import("./bundle-fs.mjs");
-  const builds = resolveCanonicalFsBuilds("/repo", { alias: {}, external: ["node:*"] }, {}, {
-    specifier: "#safe-fs-native-seek",
-  });
-  expect(builds.node.external).toEqual(["node:*", "#safe-fs-native-seek"]);
-  expect(builds.browser.external).toEqual([]);
-});
-
-it("bundles portable S3 signing dependencies into the canonical filesystem", async () => {
-  const { resolveCanonicalFsBuilds } = await import("./bundle-fs.mjs");
-  const builds = resolveCanonicalFsBuilds("/repo", {
-    alias: {}, external: ["node:*", "@noble/hashes", "@noble/hashes/hmac.js", "unrelated"]
-  });
-  expect(builds.node.external).toEqual(["node:*", "unrelated"]);
-  expect(builds.browser.external).toEqual([]);
+  const builds = resolveCanonicalFsBuilds("/repo", { alias: {}, external: ["node:*"] });
+  for (const options of Object.values(builds)) {
+    expect(options.external).toContain("@poe-platform/safe-fs");
+    expect(options.external).not.toContain("#safe-fs-native-seek");
+  }
 });
 
 it("keeps public runtime outputs intact when a private workspace rebuild clears its dist", async () => {
@@ -146,7 +156,7 @@ it("publishes separately built runtimes without pruning live canonical filesyste
   });
   const nodeResult = makeResult({
     ...Object.fromEntries(Object.entries(node.entryPoints).map(([name, source]) => [
-      `packages/safe-js/dist/${name}.js`, { entryPoint: source.slice("/repo/".length), imports: [{ path: chunk }] },
+      `packages/safe-js/dist/${name}.js`, { entryPoint: source.startsWith("public-safe-fs:") ? source : source.slice("/repo/".length), imports: [{ path: chunk }] },
     ])),
     [chunk]: {},
   });

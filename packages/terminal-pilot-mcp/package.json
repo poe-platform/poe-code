@@ -43,7 +43,7 @@
     "headless"
   ],
   "dependencies": {
-    "toolcraft": "^0.0.51",
+    "toolcraft": "^1.0.0",
     "@resvg/resvg-js": "^2.6.2",
     "commander": "^13.1.0",
     "jetbrains-mono": "^1.0.6",
@@ -51,5 +51,8 @@
     "node-pty": "^1.1.0",
     "smol-toml": "^1.7.1",
     "terminal-pilot": "*"
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.0"
   }
 }

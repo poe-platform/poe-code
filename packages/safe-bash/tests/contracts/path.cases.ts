@@ -70,6 +70,6 @@ test("Node contracts and the root share canonical portable POSIX identity", asyn
   assert.equal(contracts.normalizePath, normalizePath);
   assert.deepEqual(Object.keys(paths).sort(), [
     "assertPathWithin", "basename", "dirname", "extname", "isAbsolutePath", "isPathWithin",
-    "joinPath", "normalizePath", "posixPath", "relativePath", "resolvePath", "validatePath",
+    "joinPath", "normalizePath", "pathOf", "posixPath", "relativePath", "resolvePath", "validatePath",
   ]);
 });

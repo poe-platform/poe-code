@@ -4,6 +4,8 @@ import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
 import { copyTerminalPngAssets } from "./build-assets.mjs";
+import { resolveConsumerGraph } from "../../../scripts/bundle-graph.mjs";
+import { canonicalFs } from "../../package-lint/dist/bundle-policy.js";
 
 const { cp, mkdir, readdir, readFile, writeFile } = fs;
 
@@ -65,12 +67,7 @@ const allExternalDeps = new Set([...ownDeps, ...workspaceNpmDeps]);
 for (const pkg of workspacePackageNames) {
   allExternalDeps.delete(pkg);
 }
-// Keep the shared filesystem package and its native loader together. Bundling
-// the loader relocates import.meta.url away from its manifest and native assets.
-for (const name of Object.keys(workspaceAliases)) {
-  if (name === "@poe-code/safe-fs" || name.startsWith("@poe-code/safe-fs/")) delete workspaceAliases[name];
-}
-const external = [...allExternalDeps, "node:*", "@poe-code/safe-fs", "@poe-code/safe-fs/*"];
+const graph = resolveConsumerGraph({ alias: workspaceAliases, external: [...allExternalDeps, "node:*"] }, canonicalFs);
 
 async function getEntryPoints(directory, relative = "") {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -106,8 +103,7 @@ await esbuild.build({
   platform: "node",
   target: "node18",
   sourcemap: true,
-  alias: workspaceAliases,
-  external,
+  ...graph,
   loader: { ".md": "text" },
   define: {
     __TERMINAL_PILOT_VERSION__: JSON.stringify(packageJson.version)
@@ -139,7 +135,7 @@ for (const directory of new Set(entryPoints.map(entryPoint => path.dirname(path.
 // Verify every bare import in the bundle is declared in package.json deps.
 // Without this, transitive workspace npm deps (e.g. yaml, jose) get externalized
 // by esbuild but never installed when terminal-pilot is published.
-const ownDepsSet = new Set(ownDeps);
+const ownDepsSet = new Set([...ownDeps, ...Object.keys(packageJson.peerDependencies ?? {})]);
 const importRegex = /(?:^|[\s;])(?:import\s+[^"'`]*?from\s+|export\s+[^"'`]*?from\s+|import\s*)["']([^"'`]+)["']/gm;
 const bundleImports = new Set();
 

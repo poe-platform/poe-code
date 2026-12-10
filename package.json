@@ -753,7 +753,8 @@
     "safe-bash-byte-codec-engine": "*",
     "safe-bash-command-printf": "*",
     "safe-bash-command-mcpfs": "*",
-    "@poe-platform/safe-bash-node-libraries": "*"
+    "@poe-platform/safe-bash-node-libraries": "*",
+    "@poe-platform/safe-fs": "file:packages/safe-fs"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -994,31 +995,9 @@
   ],
   "license": "MIT",
   "imports": {
-    "#safe-fs-platform": {
-      "types": {
-        "workerd": "./dist/types/safe-fs/platform/browser.d.ts",
-        "browser": "./dist/types/safe-fs/platform/browser.d.ts",
-        "default": "./dist/types/safe-fs/platform/node.d.ts"
-      },
-      "default": null
-    },
-    "#safe-fs-native-seek": {
-      "types": "./dist/shared/safe-js/native/fs-seek/loader.d.ts",
-      "workerd": null,
-      "browser": null,
-      "default": "./dist/shared/safe-js/native/fs-seek/loader.mjs"
-    },
     "#git-wasm": {
       "workerd": "./packages/safe-bash-command-git/dist/runtime.workerd.js",
       "default": "./packages/safe-bash-command-git/dist/runtime.js"
-    },
-    "#safe-fs-platform-path": {
-      "types": {
-        "workerd": "./dist/types/safe-fs/platform/browser-path.d.ts",
-        "browser": "./dist/types/safe-fs/platform/browser-path.d.ts",
-        "default": "./dist/types/safe-fs/platform/node-path.d.ts"
-      },
-      "default": null
     },
     "#safe-js-platform": {
       "types": {
@@ -1032,14 +1011,6 @@
       "workerd": "./packages/safe-bash-command-csvkit/dist/python-worker-browser.js",
       "browser": "./packages/safe-bash-command-csvkit/dist/python-worker-browser.js",
       "default": "./packages/safe-bash-command-csvkit/dist/python-worker-node.js"
-    },
-    "#safe-fs-s3-request": {
-      "types": {
-        "workerd": "./dist/types/safe-fs/fs/s3/http/request-fetch.d.ts",
-        "browser": "./dist/types/safe-fs/fs/s3/http/request-fetch.d.ts",
-        "default": "./dist/types/safe-fs/fs/s3/http/request-node.d.ts"
-      },
-      "default": null
     },
     "#document-converter-wasm": {
       "workerd": "./packages/document-converter-rust/dist/module.workerd.js",
@@ -1163,7 +1134,7 @@
     "smol-toml": "^1.7.1",
     "tiktoken": "^1.0.22",
     "tiny-stdio-mcp-server": "^0.1.0",
-    "toolcraft": ">=0.0.51 <0.1.0",
+    "toolcraft": "^1.0.0",
     "ts-morph": "^27.0.2",
     "turndown": "^7.2.4",
     "yaml": "2.9.0",
@@ -1205,5 +1176,9 @@
   "packageManager": "npm@10.9.2",
   "bundleDependencies": [
     "gray-matter"
-  ]
+  ],
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.0",
+    "@poe-platform/safe-bash": "^1.0.0"
+  }
 }

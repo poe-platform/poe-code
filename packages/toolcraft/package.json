@@ -1,6 +1,6 @@
 {
   "name": "toolcraft",
-  "version": "0.0.51",
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
@@ -116,8 +116,8 @@
     "test": "cd ../.. && vitest run packages/toolcraft/src",
     "test:unit": "cd ../.. && vitest run packages/toolcraft/src",
     "lint": "cd ../.. && eslint packages/toolcraft/src --ext ts && tsc -p packages/toolcraft/tsconfig.json --noEmit",
-    "prepack": "\"$npm_node_execpath\" \"$npm_execpath\" --prefix ../.. run build:workspaces -- --workspace=\"$npm_package_name\" >&2 && node ../../scripts/manage-bundled-workspace-deps.mjs prepare . toolcraft-schema toolcraft-design @poe-code/frontmatter @poe-code/agent-mcp-config @poe-code/agent-human-in-loop @poe-code/task-list @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error @poe-code/process-runner mcp-oauth-server tiny-http-mcp-server tiny-mcp-client tiny-stdio-mcp-server auth-store jose fast-string-width fast-wrap-ansi ignore jsonc-parser sisteransi smol-toml yaml @poe-code/safe-fs @poe-code/xml-ast @noble/hashes @poe-code/terminal-text saxes",
-    "postpack": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup . toolcraft-schema toolcraft-design @poe-code/frontmatter @poe-code/agent-mcp-config @poe-code/agent-human-in-loop @poe-code/task-list @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error @poe-code/process-runner mcp-oauth-server tiny-http-mcp-server tiny-mcp-client tiny-stdio-mcp-server auth-store jose fast-string-width fast-wrap-ansi ignore jsonc-parser sisteransi smol-toml yaml @poe-code/safe-fs @poe-code/xml-ast @noble/hashes @poe-code/terminal-text saxes"
+    "prepack": "\"$npm_node_execpath\" \"$npm_execpath\" --prefix ../.. run build:workspaces -- --workspace=\"$npm_package_name\" >&2 && node ../../scripts/manage-bundled-workspace-deps.mjs prepare . toolcraft-schema toolcraft-design @poe-code/frontmatter @poe-code/agent-mcp-config @poe-code/agent-human-in-loop @poe-code/task-list @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error @poe-code/process-runner mcp-oauth-server tiny-http-mcp-server tiny-mcp-client tiny-stdio-mcp-server auth-store jose fast-string-width fast-wrap-ansi ignore jsonc-parser sisteransi smol-toml yaml @noble/hashes @poe-code/terminal-text",
+    "postpack": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup . toolcraft-schema toolcraft-design @poe-code/frontmatter @poe-code/agent-mcp-config @poe-code/agent-human-in-loop @poe-code/task-list @poe-code/agent-defs @poe-code/config-mutations @poe-code/user-error @poe-code/process-runner mcp-oauth-server tiny-http-mcp-server tiny-mcp-client tiny-stdio-mcp-server auth-store jose fast-string-width fast-wrap-ansi ignore jsonc-parser sisteransi smol-toml yaml @noble/hashes @poe-code/terminal-text"
   },
   "dependencies": {
     "commander": "^13.1.0",
@@ -129,8 +129,7 @@
     "sisteransi": "^1.0.5",
     "smol-toml": "^1.7.1",
     "yaml": "^2.8.2",
-    "@noble/hashes": "2.4.0",
-    "saxes": "6.0.0"
+    "@noble/hashes": "2.4.0"
   },
   "files": [
     "LICENSE",
@@ -170,11 +169,8 @@
     "sisteransi",
     "smol-toml",
     "yaml",
-    "@poe-code/safe-fs",
-    "@poe-code/xml-ast",
     "@noble/hashes",
-    "@poe-code/terminal-text",
-    "saxes"
+    "@poe-code/terminal-text"
   ],
   "optionalDependencies": {
     "toolcraft-schema": "*",
@@ -192,8 +188,6 @@
     "tiny-mcp-client": "*",
     "tiny-stdio-mcp-server": "*",
     "auth-store": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/xml-ast": "*",
     "@poe-code/terminal-text": "*"
   },
   "devDependencies": {
@@ -208,5 +202,8 @@
       "worker": "./dist/runtime-platform.workerd.js",
       "default": "./dist/runtime-platform.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.0"
   }
 }

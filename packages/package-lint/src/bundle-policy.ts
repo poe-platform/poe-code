@@ -5,15 +5,11 @@ import { isCanonicalNativeClosure, type NativeClosure } from "./native-assets.js
 export { collectCanonicalNativeAssets } from "./native-assets.js";
 export type { NativeClosure, NativeAssetFiles } from "./native-assets.js";
 
-// Portable signing and XML parsing belong to the self-contained filesystem runtime.
-export const canonicalFsBundledDependencies = ["@noble/hashes", "saxes", "xmlchars"] as const;
-
 export const canonicalFsRoutes = [
   {
     workspace: "@poe-code/safe-fs",
     specifier: "poe-code/safe-fs",
     key: "./safe-fs",
-    source: { node: "packages/safe-fs/src/index.ts", browser: "packages/safe-fs/src/core.ts" },
     runtime: {
       node: "dist/shared/safe-js/safe-fs.js",
       browser: "dist/shared/safe-js/browser/safe-fs.js"
@@ -24,7 +20,6 @@ export const canonicalFsRoutes = [
     workspace: "@poe-code/safe-fs/core",
     specifier: "poe-code/safe-fs/core",
     key: "./safe-fs/core",
-    source: { node: "packages/safe-fs/src/core.ts", browser: "packages/safe-fs/src/core.ts" },
     runtime: {
       node: "dist/shared/safe-js/safe-fs-core.js",
       browser: "dist/shared/safe-js/browser/safe-fs-core.js"
@@ -35,7 +30,6 @@ export const canonicalFsRoutes = [
     workspace: "@poe-code/safe-fs/node",
     specifier: "poe-code/safe-fs/node",
     key: "./safe-fs/node",
-    source: { node: "packages/safe-fs/src/node-host.ts", browser: null },
     runtime: { node: "dist/shared/safe-js/safe-fs-node.js", browser: null },
     types: {
       node: "dist/types/safe-fs/node-host.d.ts",
@@ -46,7 +40,6 @@ export const canonicalFsRoutes = [
     workspace: "@poe-code/safe-fs/node/filesystem",
     specifier: "poe-code/safe-fs/node/filesystem",
     key: "./safe-fs/node/filesystem",
-    source: { node: "packages/safe-fs/src/node/filesystem.ts", browser: null },
     runtime: { node: "dist/shared/safe-js/safe-fs-bridge.js", browser: null },
     types: {
       node: "dist/types/safe-fs/node/filesystem.d.ts",
@@ -57,14 +50,10 @@ export const canonicalFsRoutes = [
 
 export const canonicalFsProfiles = {
   node: {
-    outdir: "dist/shared/safe-js",
-    policy: "packages/safe-fs/src/platform/node.ts",
-    types: "dist/types/safe-fs/platform/node.d.ts"
+    outdir: "dist/shared/safe-js"
   },
   browser: {
-    outdir: "dist/shared/safe-js/browser",
-    policy: "packages/safe-fs/src/platform/browser.ts",
-    types: "dist/types/safe-fs/platform/browser.d.ts"
+    outdir: "dist/shared/safe-js/browser"
   }
 } as const;
 
@@ -103,33 +92,6 @@ const safeJsExports = Object.fromEntries(
   ])
 );
 
-export const canonicalFsTypeImports = {
-  "#safe-fs-platform": {
-    types: {
-      workerd: `./${canonicalFsProfiles.browser.types}`,
-      browser: `./${canonicalFsProfiles.browser.types}`,
-      default: `./${canonicalFsProfiles.node.types}`
-    },
-    default: null
-  },
-  "#safe-fs-platform-path": {
-    types: {
-      workerd: "./dist/types/safe-fs/platform/browser-path.d.ts",
-      browser: "./dist/types/safe-fs/platform/browser-path.d.ts",
-      default: "./dist/types/safe-fs/platform/node-path.d.ts"
-    },
-    default: null
-  },
-  "#safe-fs-s3-request": {
-    types: {
-      workerd: "./dist/types/safe-fs/fs/s3/http/request-fetch.d.ts",
-      browser: "./dist/types/safe-fs/fs/s3/http/request-fetch.d.ts",
-      default: "./dist/types/safe-fs/fs/s3/http/request-node.d.ts"
-    },
-    default: null
-  }
-};
-
 export const canonicalXml = {
   workspace: "@poe-code/xml-ast",
   specifier: "poe-code/safe-fs/core",
@@ -143,18 +105,26 @@ const canonicalXmlTypes = canonicalXml.modules.map(name => `${path.posix.dirname
 
 export const canonicalFs = {
   workspace: "@poe-code/safe-fs",
-  specifier: "poe-code/safe-fs",
-  source: "packages/safe-fs/src/index.ts",
-  runtime: "dist/shared/safe-js/safe-fs.js",
-  types: "dist/types/safe-fs/index.d.ts",
+  specifier: "@poe-platform/safe-fs",
   routes: [
-    ...canonicalFsRoutes,
-    { workspace: "@poe-code/safe-fs/runtime-core", specifier: "poe-code/safe-fs/core" },
-    { workspace: "@poe-code/safe-fs/storage", specifier: "poe-code/safe-fs/core" },
-    { workspace: "@poe-code/safe-fs/xml", specifier: "poe-code/safe-fs/core" },
-    canonicalXml
+    ...canonicalFsRoutes.flatMap(route => [route.workspace, route.specifier].map(workspace => ({
+      workspace, specifier: route.specifier.replace("poe-code/safe-fs", "@poe-platform/safe-fs")
+    }))),
+    { workspace: "@poe-code/safe-fs/runtime-core", specifier: "@poe-platform/safe-fs/core" },
+    { workspace: "@poe-code/safe-fs/storage", specifier: "@poe-platform/safe-fs/core" },
+    { workspace: "@poe-code/safe-fs/xml", specifier: "@poe-platform/safe-fs/core" },
+    { ...canonicalXml, specifier: "@poe-platform/safe-fs/core" }
   ]
 } as const;
+
+export function publicFsSpecifier(specifier: string): string | undefined {
+  if (specifier === canonicalXml.workspace) return "@poe-platform/safe-fs/core";
+  for (const prefix of [canonicalFs.workspace, "poe-code/safe-fs", canonicalFs.specifier]) {
+    if (specifier !== prefix && !specifier.startsWith(prefix + "/")) continue;
+    const suffix = specifier.slice(prefix.length);
+    return canonicalFs.specifier + (suffix === "/runtime-core" ? "/core" : suffix);
+  }
+}
 
 export interface BundleMetafile {
   inputs?: Record<string, unknown>;
@@ -185,6 +155,8 @@ interface PackageManifest {
   imports?: unknown;
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -249,7 +221,8 @@ export function findBundleIssues(
   );
   const runtimeDependencies = new Set([
     ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.optionalDependencies ?? {})
+    ...Object.keys(manifest.optionalDependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}).filter(name => !manifest.peerDependenciesMeta?.[name]?.optional)
   ]);
   for (const specifier of [...imports].sort()) {
     if (publicationNodeBuiltins.has(specifier)) continue;
@@ -310,201 +283,64 @@ export function findBundleIssues(
     ![...imports].some((specifier) => routes.has(specifier))
   )
     return issues;
-  const fail = (reason: string, external: string = canonicalFs.specifier) => {
+  const fail = (reason: string, external: string = "poe-code/safe-fs") => {
     if (!issues.some((issue) => issue.external === external && issue.reason === reason))
       issues.push({ external, reason });
   };
-  if (native && !nativeValid) fail("invalid-canonical-native-assets");
+  if (!runtimeDependencies.has(canonicalFs.specifier)) fail("missing-canonical-dependency");
   for (const route of canonicalFsRoutes) {
-    if (
-      manifest.name !== "poe-code" ||
-      JSON.stringify(exported[route.key]) !== JSON.stringify(canonicalFsExports[route.key])
-    )
+    if (manifest.name !== "poe-code" || JSON.stringify(exported[route.key]) !== JSON.stringify(canonicalFsExports[route.key]))
       fail("invalid-canonical-export", route.specifier);
   }
-  if (exportKeys.some((key) => !canonicalFsRoutes.some((route) => route.key === key)))
-    fail("invalid-canonical-export");
+  if (exportKeys.some(key => !canonicalFsRoutes.some(route => route.key === key))) fail("invalid-canonical-export");
   for (const [key, expected] of Object.entries(safeJsExports)) {
     if (JSON.stringify(exported[key]) !== JSON.stringify(expected))
       fail("invalid-node-only-safejs-export", `poe-code${key.slice(1)}`);
   }
-  if (
-    JSON.stringify(record(manifest.imports)["#safe-fs-platform"]) !==
-    JSON.stringify(canonicalFsTypeImports["#safe-fs-platform"])
-  )
-    fail("invalid-canonical-type-import");
-  const canonicalPaths = canonicalFsRoutes
-    .flatMap((route) => [...Object.values(route.runtime), ...Object.values(route.types)])
-    .filter((filename) => filename !== null);
-  for (const filename of canonicalPaths) {
-    let directory = path.posix.dirname(filename);
-    while (directory !== ".") {
-      if (packedFiles.has(`${directory}/package.json`)) fail("nested-canonical-package-scope");
-      directory = path.posix.dirname(directory);
-    }
-  }
-  if (
-    [...packedFiles].some(
-      (filename) =>
-        (filename.startsWith("packages/safe-fs/dist/") || filename.startsWith("packages/xml-ast/dist/") || filename.startsWith("dist/types/safe-fs/") || filename.startsWith(path.posix.dirname(canonicalXml.types) + "/")) &&
-        [".js", ".mjs", ".cjs"].some((extension) => filename.endsWith(extension))
-    )
-  )
-    fail("duplicate-packed-runtime");
-  if (Object.keys(metafile.inputs ?? {}).some((input) => input.startsWith("packages/safe-fs/src/") || canonicalXmlSources.includes(input)))
+  const allInputs = [metafile.inputs, metafile.canonicalBundle?.metafile.inputs, metafile.browserCanonicalBundle?.metafile.inputs];
+  if (allInputs.some(inputs => Object.keys(inputs ?? {}).some(input => input.startsWith("packages/safe-fs/") || canonicalXmlSources.includes(input))))
     fail("duplicate-canonical-runtime");
+  const declarations = new Map<string, string>();
+  for (const route of canonicalFsRoutes) declarations.set(route.types.node, publicFsSpecifier(route.specifier)!);
   const emptyTypes = "dist/types/safe-fs/node-unavailable.d.ts";
-  if (!metafile.canonicalEmptyTypes?.includes(emptyTypes))
-    fail("nonempty-browser-node-types", "poe-code/safe-fs/node");
-
+  if (!metafile.canonicalEmptyTypes?.includes(emptyTypes)) fail("nonempty-browser-node-types", "poe-code/safe-fs/node");
+  for (const filename of packedFiles) {
+    if (filename.startsWith("packages/safe-fs/dist/") || filename.startsWith("packages/xml-ast/dist/") ||
+        filename.startsWith("dist/types/xml-ast/") || filename.startsWith("dist/shared/safe-js/native/") ||
+        filename.startsWith("dist/types/safe-fs/") && filename !== emptyTypes && !declarations.has(filename))
+      fail("duplicate-packed-runtime");
+  }
+  if (Object.keys(record(manifest.imports)).some(key => key.startsWith("#safe-fs-"))) fail("private-canonical-import");
+  for (const [filename, specifier] of declarations) {
+    if (!packedFiles.has(filename)) fail("unpacked-canonical-types");
+    const edges = metafile.canonicalTypes?.[filename];
+    if (!edges || edges.length !== 1 || edges[0] !== specifier) fail("noncanonical-types");
+  }
   for (const profile of ["node", "browser"] as const) {
-    const settings = canonicalFsProfiles[profile];
-    const canonical =
-      profile === "node" ? metafile.canonicalBundle : metafile.browserCanonicalBundle;
-    if (!canonical || !Array.isArray(canonical.entryPoints)) {
-      fail("missing-canonical-root");
-      continue;
-    }
-    const inputs = canonical.metafile.inputs ?? {};
-    if (
-      !Object.hasOwn(inputs, settings.policy) ||
-      Object.hasOwn(inputs, canonicalFsProfiles[profile === "node" ? "browser" : "node"].policy)
-    )
-      fail("wrong-canonical-policy");
+    const canonical = profile === "node" ? metafile.canonicalBundle : metafile.browserCanonicalBundle;
+    if (!canonical) { fail("missing-canonical-root"); continue; }
     const outputs = canonical.metafile.outputs ?? {};
-    for (const source of [...[
-      "contracts/errors.ts",
-      "bridge/filesystem.ts",
-      "fs/memory/index.ts",
-      "fs/mount/comparison.ts",
-      "fs/s3/registry.ts",
-      "fs/s3/authority.ts",
-      `platform/${profile}.ts`
-    ].map(singleton => `packages/safe-fs/src/${singleton}`), ...canonicalXmlSources]) {
-      if (!Object.hasOwn(inputs, source)) continue;
-      const copies = Object.entries(outputs).filter(
-        ([filename, output]) =>
-          packedFiles.has(filename) && Object.hasOwn(output.inputs ?? {}, source)
-      );
-      if (copies.length > 1) fail("duplicate-canonical-singleton");
+    for (const source of canonical.entryPoints) {
+      if (!Object.values(outputs).some(output => output.entryPoint === source)) fail("missing-declared-root");
     }
-    const pending: string[] = [];
     for (const route of canonicalFsRoutes) {
-      const source = route.source[profile];
       const runtime = route.runtime[profile];
-      if (source === null || runtime === null) continue;
-      if (!canonical.entryPoints.includes(source)) fail("missing-canonical-root", route.specifier);
-      if (!Object.hasOwn(inputs, source)) fail("missing-canonical-source", route.specifier);
-      if (outputs[runtime]?.entryPoint !== source) fail("invalid-canonical-root", route.specifier);
-      pending.push(runtime);
+      if (runtime === null) continue;
+      const specifier = publicFsSpecifier(route.specifier)!;
+      const source = "public-safe-fs:" + specifier;
+      const output = canonical.metafile.outputs?.[runtime];
+      if (!canonical.entryPoints.includes(source) || output?.entryPoint !== source) fail("invalid-canonical-root", route.specifier);
+      if (!Object.hasOwn(canonical.metafile.inputs ?? {}, source)) fail("missing-canonical-source", route.specifier);
+      if (!packedFiles.has(runtime)) fail("unpacked-canonical-output", route.specifier);
+      if (!output || Object.keys(output.inputs ?? {}).some(input => input !== source) ||
+          output.imports?.length !== 1 || output.imports[0]?.external !== true || output.imports[0]?.path !== specifier)
+        fail("noncanonical-runtime", route.specifier);
     }
-    for (const entry of canonical.entryPoints) {
-      if (!Object.values(outputs).some((output) => output.entryPoint === entry))
-        fail("missing-declared-root");
-    }
-    const rootedOutputs = new Set<string>();
-    const rootedPending = Object.entries(outputs)
-      .filter(
-        ([, output]) => output.entryPoint && canonical.entryPoints.includes(output.entryPoint)
-      )
-      .map(([filename]) => filename);
-    while (rootedPending.length) {
-      const filename = rootedPending.pop()!;
-      if (rootedOutputs.has(filename)) continue;
-      rootedOutputs.add(filename);
-      for (const dependency of outputs[filename]?.imports ?? []) {
-        if (!dependency.external && dependency.path) rootedPending.push(dependency.path);
-      }
-    }
-    for (const [filename, output] of Object.entries(outputs)) {
-      if (output.entryPoint && !rootedOutputs.has(filename) && packedFiles.has(filename))
-        fail("undeclared-canonical-root");
-    }
-    const visited = new Set<string>();
-    while (pending.length) {
-      const filename = pending.pop()!;
-      if (visited.has(filename)) continue;
-      visited.add(filename);
-      if (
-        !filename.startsWith(`${settings.outdir}/`) ||
-        path.posix.normalize(filename) !== filename ||
-        (profile === "node" && filename.startsWith(`${canonicalFsProfiles.browser.outdir}/`))
-      ) {
-        fail("invalid-canonical-path");
-        continue;
-      }
-      const output = outputs[filename];
-      if (!output) {
-        fail("missing-canonical-output");
-        continue;
-      }
-      if (!packedFiles.has(filename)) fail("unpacked-canonical-output");
-      if (
-        Object.keys(output.inputs ?? {}).some((input) =>
-          !input.startsWith("packages/safe-fs/src/") && !canonicalXmlSources.includes(input) &&
-          !(path.posix.normalize(input) === input && canonicalFsBundledDependencies.some(dependency =>
-            input.startsWith(`node_modules/${dependency}/`) || input.startsWith(`packages/safe-fs/node_modules/${dependency}/`) ||
-            input.startsWith(`packages/xml-ast/node_modules/${dependency}/`))))
-      )
-        fail("foreign-canonical-input");
-      if (output.cssBundle) pending.push(output.cssBundle);
-      for (const dependency of output.imports ?? []) {
-        if (dependency.external) {
-          if (
-            profile === "browser" ||
-            !dependency.path ||
-            (!publicationNodeBuiltins.has(dependency.path) &&
-              !(nativeValid && dependency.path === native.specifier))
-          )
-            fail("external-canonical-dependency");
-        } else if (dependency.path) pending.push(dependency.path);
-        else fail("missing-canonical-edge");
-      }
-    }
-
-    const typeQueue: string[] = canonicalFsRoutes.map((route) => route.types[profile]);
-    typeQueue.push(settings.types);
-    const seenTypes = new Set<string>();
-    while (typeQueue.length) {
-      const filename = typeQueue.pop()!;
-      if (seenTypes.has(filename)) continue;
-      seenTypes.add(filename);
-      if (
-        (!filename.startsWith("dist/types/safe-fs/") && !canonicalXmlTypes.includes(filename)) ||
-        path.posix.normalize(filename) !== filename ||
-        !filename.endsWith(".d.ts")
-      ) {
-        fail("invalid-canonical-types-path");
-        continue;
-      }
-      if (!packedFiles.has(filename)) fail("unpacked-canonical-types");
-      const edges = metafile.canonicalTypes?.[filename];
-      if (!Array.isArray(edges)) {
-        fail("missing-canonical-types");
-        continue;
-      }
-      for (const edge of edges) {
-        if (Object.hasOwn(canonicalFsTypeImports, edge)) {
-          const expected = canonicalFsTypeImports[edge as keyof typeof canonicalFsTypeImports];
-          if (JSON.stringify(record(manifest.imports)[edge]) !== JSON.stringify(expected))
-            fail("invalid-canonical-type-import");
-          else typeQueue.push(expected.types[profile === "browser" ? "browser" : "default"].slice(2));
-        }
-        else if (nativeValid && edge === native.specifier) {
-          if (profile === "browser") fail("external-canonical-types");
-        }
-        else if (publicationNodeBuiltins.has(edge)) {
-          if (profile === "browser") fail("external-canonical-types");
-        } else if (
-          edge.startsWith(".") &&
-          !["?", "#", "%", "\\", ":"].some((character) => edge.includes(character)) &&
-          (edge.endsWith(".js") || edge.endsWith(".d.ts"))
-        ) {
-          const target = edge.endsWith(".js") ? `${edge.slice(0, -3)}.d.ts` : edge;
-          typeQueue.push(
-            path.posix.normalize(path.posix.join(path.posix.dirname(filename), target))
-          );
-        } else fail("external-canonical-types");
+    for (const filename of Object.keys(canonical.metafile.outputs ?? {})) {
+      let directory = path.posix.dirname(filename);
+      while (directory !== ".") {
+        if (packedFiles.has(`${directory}/package.json`)) fail("nested-canonical-package-scope");
+        directory = path.posix.dirname(directory);
       }
     }
   }

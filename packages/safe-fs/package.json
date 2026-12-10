@@ -1,6 +1,6 @@
 {
   "name": "@poe-code/safe-fs",
-  "version": "0.0.0-dev",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

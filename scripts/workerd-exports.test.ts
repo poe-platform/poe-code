@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import ts from "typescript";
-import { canonicalFsExports, canonicalFsTypeImports } from "../packages/package-lint/src/bundle-policy.js";
+import { canonicalFsExports } from "../packages/package-lint/src/bundle-policy.js";
 
 function manifest(file: string) {
   return JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
@@ -23,8 +23,10 @@ it.each(["./safe-js", "./safe-js/core", "./safejs", "./safejs/core", "./safe-js/
   expect(resolve(root.exports[route], ["workerd", "worker", "import"])).toBe("./packages/safe-js/dist/workerd.js");
   expect(resolve(root.exports[route], ["types", "workerd", "import"])).toBe("./dist/types/safe-js/workerd.d.ts");
 });
-it("selects portable filesystem platform declarations under workerd", () => {
-  expect(resolve(canonicalFsTypeImports["#safe-fs-platform"], ["types", "workerd", "import"])).toBe("./dist/types/safe-fs/platform/browser.d.ts");
+it("delegates filesystem platform selection to its required public peer", () => {
+  expect(root.peerDependencies["@poe-platform/safe-fs"]).toBe("^1.0.0");
+  expect(root.peerDependenciesMeta?.["@poe-platform/safe-fs"]?.optional).not.toBe(true);
+  expect(Object.keys(root.imports).some(key => key.startsWith("#safe-fs-"))).toBe(false);
 });
 it.each(["./contracts", "./contracts/index", "./contracts/path", "./commands/op", "./commands/docx", "./commands/python", "./commands/python/worker", "./commands/playwright", "./playwright"])("keeps portable safe-bash route %s ahead of import", route => {
   const entry = manifest("../packages/safe-bash/package.json").exports[route];

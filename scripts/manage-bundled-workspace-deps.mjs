@@ -14,6 +14,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runNpm } from "./npm-command.mjs";
+import { rewriteModuleSpecifiers } from "./module-specifiers.mjs";
+import { canonicalFs, publicFsSpecifier } from "../packages/package-lint/dist/bundle-policy.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
@@ -393,6 +395,37 @@ export function restoreGeneratedFiles(
   }
 }
 
+export function externalizeBundledFilesystem(directory, version, files = { readdirSync, readFileSync, writeFileSync, rmSync }) {
+  for (const entry of files.readdirSync(directory, { withFileTypes: true })) {
+    const filename = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      const name = inferInstalledPackageName(filename);
+      if (path.basename(path.dirname(directory)) === "node_modules" && publicFsSpecifier(name))
+        files.rmSync(filename, { recursive: true, force: true });
+      else externalizeBundledFilesystem(filename, version, files);
+    }
+    else if (entry.isFile() && entry.name === "package.json") {
+      const manifest = JSON.parse(files.readFileSync(filename, "utf8"));
+      for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+        for (const name of Object.keys(manifest[field] ?? {})) {
+          if (!publicFsSpecifier(name)) continue;
+          delete manifest[field][name];
+          manifest[field][canonicalFs.specifier] = version;
+        }
+      }
+      for (const field of ["bundleDependencies", "bundledDependencies"]) {
+        if (Array.isArray(manifest[field])) manifest[field] = manifest[field].filter(name => !publicFsSpecifier(name));
+      }
+      files.writeFileSync(filename, JSON.stringify(manifest, null, 2) + "\n");
+    } else if (entry.isFile() && [".js", ".mjs", ".cjs", ".ts"].some(extension => filename.endsWith(extension))) {
+      const source = files.readFileSync(filename, "utf8");
+      const rewritten = rewriteModuleSpecifiers(filename, source, (specifier, kind) =>
+        kind === "module" ? publicFsSpecifier(specifier) ?? specifier : specifier);
+      if (rewritten !== source) files.writeFileSync(filename, rewritten);
+    }
+  }
+}
+
 function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   const tempDir = path.join(os.tmpdir(), `poe-code-bundled-workspace-deps-${process.pid}`);
   ensureRemoved(tempDir);
@@ -401,6 +434,7 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
   const bundledDirs = [];
   const bundledWorkspaceDirs = [];
   const bundledDependencyNames = new Set(dependencyNames);
+  const filesystemPeer = readJson(path.join(packageDir, "package.json")).peerDependencies?.[canonicalFs.specifier];
 
   for (const dependencyName of dependencyNames) {
     const workspaceDir = findWorkspacePackageDir(dependencyName);
@@ -430,6 +464,7 @@ function prepare(packageDir, dependencyNames, localSpecifiers = false) {
     execFileSync("tar", ["-xzf", tarballPath, "-C", parentDir], { cwd: repoRoot });
     renameSync(extractedDir, targetDir);
     sanitizeExtractedManifest(packageDir, targetDir, bundledDependencyNames);
+    if (filesystemPeer) externalizeBundledFilesystem(targetDir, filesystemPeer);
     bundledDirs.push(targetDir);
     bundledWorkspaceDirs.push(targetDir);
   }

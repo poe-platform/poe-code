@@ -3,6 +3,8 @@ import path from "node:path";
 import * as fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { copyTerminalPngAssets } from "../../terminal-pilot/scripts/build-assets.mjs";
+import { resolveConsumerGraph } from "../../../scripts/bundle-graph.mjs";
+import { canonicalFs } from "../../package-lint/dist/bundle-policy.js";
 
 const { readdir, readFile, writeFile } = fs;
 
@@ -64,7 +66,7 @@ const allExternalDeps = new Set([...ownDeps, ...workspaceNpmDeps]);
 for (const pkg of workspacePackageNames) {
   allExternalDeps.delete(pkg);
 }
-const external = [...allExternalDeps, "node:*"];
+const graph = resolveConsumerGraph({ alias: workspaceAliases, external: [...allExternalDeps, "node:*"] }, canonicalFs);
 
 async function getEntryPoints(directory, relative = "") {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -100,8 +102,7 @@ await esbuild.build({
   platform: "node",
   target: "node18",
   sourcemap: true,
-  alias: workspaceAliases,
-  external,
+  ...graph,
   loader: { ".md": "text" },
 });
 

@@ -12,6 +12,27 @@ import {
   sanitizeBundledWorkspaceManifest
 } from "./manage-bundled-workspace-deps.mjs";
 
+import { externalizeBundledFilesystem } from "./manage-bundled-workspace-deps.mjs";
+
+it("routes bundled filesystem runtime and declarations to the consumer's public peer", () => {
+  const volume = Volume.fromJSON({
+    "/bundle/package.json": JSON.stringify({ dependencies: { "@poe-code/safe-fs": "*", other: "1.0.0" }, bundleDependencies: ["@poe-code/safe-fs", "other"] }),
+    "/bundle/dist/index.js": 'import { BytePath } from "@poe-code/safe-fs/core"; export { BytePath };',
+    "/bundle/dist/index.d.ts": 'export type FS = import("@poe-code/safe-fs/contracts").FuseFileSystem;',
+    "/bundle/node_modules/@poe-code/safe-fs/dist/core.js": "export class BytePath {}",
+    "/bundle/node_modules/@poe-code/xml-ast/dist/index.js": "export class XmlError {}",
+  });
+  externalizeBundledFilesystem("/bundle", "^1.0.0", createFsFromVolume(volume));
+  expect(JSON.parse(volume.readFileSync("/bundle/package.json", "utf8") as string).dependencies).toEqual({
+    "@poe-platform/safe-fs": "^1.0.0", other: "1.0.0",
+  });
+  expect(volume.readFileSync("/bundle/dist/index.js", "utf8")).toContain('from "@poe-platform/safe-fs/core"');
+  expect(volume.readFileSync("/bundle/dist/index.d.ts", "utf8")).toContain('import("@poe-platform/safe-fs/contracts")');
+  expect(JSON.parse(volume.readFileSync("/bundle/package.json", "utf8") as string).bundleDependencies).toEqual(["other"]);
+  expect(volume.existsSync("/bundle/node_modules/@poe-code/safe-fs")).toBe(false);
+  expect(volume.existsSync("/bundle/node_modules/@poe-code/xml-ast")).toBe(false);
+});
+
 describe("anonymizeBundledWorkspaceManifest", () => {
   it("removes registry identity from private manifests while preserving runtime metadata", () => {
     expect(

@@ -5,7 +5,7 @@ import { selectConditionalTarget } from "./package-export-target.mjs";
 
 export function resolveSharedRuntimeBuilds(workspaceGraph, canonical, sharedWorkspaces) {
   const graph = resolveConsumerGraph(workspaceGraph, canonical);
-  return sharedWorkspaces.map(({ directory, pkg, outdir = path.join(directory, "dist") }) => ({
+  return sharedWorkspaces.filter(workspace => !workspace.specifier).map(({ directory, pkg, outdir = path.join(directory, "dist") }) => ({
     ...graph,
     entryPoints: Object.fromEntries(Object.values(pkg.exports).map(target => {
       const entry = target.import.slice("./dist/".length, -3);
@@ -18,12 +18,13 @@ export function resolveSharedRuntimeBuilds(workspaceGraph, canonical, sharedWork
 
 export function resolveConsumerGraph(graph, canonical, sharedWorkspaces = []) {
   const targets = new Map();
-  for (const { directory, pkg, outdir = path.join(directory, "dist") } of sharedWorkspaces) {
+  for (const { directory, pkg, specifier: publicRoot, outdir = path.join(directory, "dist") } of sharedWorkspaces) {
     for (const [route, target] of Object.entries(pkg.exports)) {
       const specifier = pkg.name + (route === "." ? "" : route.slice(1));
       const entry = path.relative(path.join(directory, "dist"), path.resolve(directory, target.import));
-      const runtime = path.resolve(outdir, entry);
+      const runtime = publicRoot ? publicRoot + "/" + entry.slice(0, -3) : path.resolve(outdir, entry);
       targets.set(specifier, runtime);
+      if (publicRoot) targets.set(runtime, runtime);
       if (graph.alias[specifier]) targets.set(graph.alias[specifier], runtime);
     }
   }
@@ -32,7 +33,7 @@ export function resolveConsumerGraph(graph, canonical, sharedWorkspaces = []) {
       builder.initialOptions.metafile = true;
       builder.onResolve({ filter: /.*/ }, args => {
         const target = targets.get(args.path) ?? targets.get(path.join(args.path, "index.ts"));
-        return target ? { path: args.path, external: true } : undefined;
+        return target ? { path: path.isAbsolute(target) ? args.path : target, external: true } : undefined;
       });
       builder.onEnd(async result => {
         if (result.errors.length) return;
@@ -44,7 +45,7 @@ export function resolveConsumerGraph(graph, canonical, sharedWorkspaces = []) {
           const routes = new Map();
           for (const edge of output.imports) {
             const target = edge.external ? targets.get(edge.path) : undefined;
-            if (!target) continue;
+            if (!target || !path.isAbsolute(target)) continue;
             const relative = path.relative(path.dirname(absolute), target).split(path.sep).join("/");
             routes.set(edge.path, relative.startsWith(".") ? relative : "./" + relative);
             edge.path = routes.get(edge.path);
@@ -60,15 +61,16 @@ export function resolveConsumerGraph(graph, canonical, sharedWorkspaces = []) {
         }
       });
     } }] } : {}),
-    alias: Object.fromEntries(
-      Object.entries(graph.alias).map(([specifier, source]) => [
+    alias: Object.fromEntries([
+      ...Object.entries(graph.alias).map(([specifier, source]) => [
         specifier,
         canonical.routes?.find((route) => route.workspace === specifier)?.specifier ??
           (specifier === canonical.workspace || specifier.startsWith(`${canonical.workspace}/`)
-            ? canonical.specifier
+            ? canonical.specifier + specifier.slice(canonical.workspace.length)
             : source)
-      ])
-    ),
+      ]),
+      ...(canonical.routes?.map(route => [route.workspace, route.specifier]) ?? [])
+    ]),
     external: [
       ...new Set([
         ...graph.external,

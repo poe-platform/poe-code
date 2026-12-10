@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ByteSink, ByteSource, CommandContext, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
-import { readFuseFile, writeFuseFile, statFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFile, writeFuseFile, statFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { cloneDefaultValue, toJsonSchema, validate, type AnySchema, type Static } from "toolcraft-schema";
 import type { Command, CommandNode, Group, HandlerFs } from "./index.js";
 import type { HumanInLoopRuntime } from "./human-in-loop/types.js";

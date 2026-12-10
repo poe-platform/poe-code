@@ -2,73 +2,6 @@ import { describe, expect, it } from "vitest";
 import { findBundleIssues } from "./bundle-policy.js";
 import { canonicalBundleFixture } from "./fixtures.js";
 
-it("accepts bundled portable signing code while rejecting other foreign filesystem inputs", () => {
-  for (const profile of ["canonicalBundle", "browserCanonicalBundle"] as const) {
-    for (const location of ["node_modules/@noble/hashes/sha2.js", "packages/safe-fs/node_modules/@noble/hashes/hmac.js"]) {
-      const { manifest, metafile, packed } = canonicalBundleFixture();
-      const output = Object.values(metafile[profile].metafile.outputs).find(value => Object.keys(value.inputs ?? {}).some(input => input.startsWith("packages/safe-fs/src/")))!;
-      output.inputs[location] = {};
-      expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
-      delete output.inputs[location];
-      output.inputs[location.replace("@noble/hashes/", "@noble/hashes-unrelated/")] = {};
-      expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({ external: "poe-code/safe-fs", reason: "foreign-canonical-input" });
-    }
-  }
-});
-
-describe("version-independent builtins retain released FS profile restrictions", () => {
-  it.each([
-    "node:sqlite",
-    "node:sea",
-    "inspector/promises",
-    "node:inspector/promises",
-    "node:test",
-    "node:test/reporters",
-    "fs",
-    "fs/promises"
-  ])("accepts %s in Node FS runtime and declaration edges", (name) => {
-    const { manifest, metafile, packed, chunk } = canonicalBundleFixture();
-    metafile.canonicalBundle.metafile.outputs[chunk].imports.push({ path: name, external: true });
-    metafile.canonicalTypes["dist/types/safe-fs/platform/node.d.ts"].push(name);
-    expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
-  });
-
-  it.each(["node:sqlite", "node:sea", "node:test", "node:test/reporters", "fs", "fs/promises"])(
-    "still rejects %s in browser FS runtime and declaration edges",
-    (name) => {
-      const { manifest, metafile, packed } = canonicalBundleFixture();
-      metafile.browserCanonicalBundle.metafile.outputs[
-        "dist/shared/safe-js/browser/chunks/fs.js"
-      ].imports.push({ path: name, external: true });
-      metafile.canonicalTypes["dist/types/safe-fs/platform/browser.d.ts"].push(name);
-      expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([
-        { external: "poe-code/safe-fs", reason: "external-canonical-dependency" },
-        { external: "poe-code/safe-fs", reason: "external-canonical-types" }
-      ]);
-    }
-  );
-
-  it.each([
-    ["node:nonexistent", "invalid-external"],
-    ["node:sqlite/extra", "invalid-external"],
-    ["node:node:fs", "invalid-external"],
-    ["sqlite", "undeclared-dependency"],
-    ["fs/unknown", "undeclared-dependency"]
-  ])(
-    "still rejects unknown or nonbuiltin %s in Node FS edges",
-    (name, reason) => {
-      const { manifest, metafile, packed, chunk } = canonicalBundleFixture();
-      metafile.canonicalBundle.metafile.outputs[chunk].imports.push({ path: name, external: true });
-      metafile.canonicalTypes["dist/types/safe-fs/platform/node.d.ts"].push(name);
-      expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([
-        { external: name, reason },
-        { external: "poe-code/safe-fs", reason: "external-canonical-dependency" },
-        { external: "poe-code/safe-fs", reason: "external-canonical-types" }
-      ]);
-    }
-  );
-});
-
 describe("SafeJS browser boundary", () => {
   const routes = [
     "./safe-js", "./safe-js/core", "./safe-js/cli",
@@ -118,44 +51,20 @@ describe("SafeJS browser boundary", () => {
 });
 
 describe("conditional canonical FS publication", () => {
-  it.each(["contracts/errors.ts", "bridge/filesystem.ts"])(
-    "rejects multiple packed copies of %s inside one profile",
-    (filename) => {
-      const { manifest, metafile, packed, entry, chunk } = canonicalBundleFixture();
-      const canonical = metafile.canonicalBundle.metafile;
-      const singleton = `packages/safe-fs/src/${filename}`;
-      canonical.inputs[singleton] = {};
-      canonical.outputs[chunk].inputs[singleton] = {};
-      expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
-      canonical.outputs[entry].inputs[singleton] = {};
-      expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({
-        external: "poe-code/safe-fs",
-        reason: "duplicate-canonical-singleton"
-      });
-    }
-  );
-  it("accepts a reachable dynamic chunk, not an undeclared public root", () => {
+  it.each(["contracts/errors.ts", "bridge/filesystem.ts"])("rejects even one embedded copy of %s", filename => {
     const { manifest, metafile, packed } = canonicalBundleFixture();
-    const output = "dist/shared/safe-js/chunks/lazy.js";
-    const canonical = metafile.canonicalBundle.metafile;
-    canonical.outputs[output] = {
-      entryPoint: "packages/safe-fs/src/lazy.ts",
-      imports: [],
-      inputs: {}
-    };
-    canonical.outputs[`${output}.map`] = { imports: [], inputs: {} };
-    canonical.outputs["dist/shared/safe-js/chunks/fs.js"].imports.push({ path: output });
-    packed.add(output);
-    packed.add(`${output}.map`);
-    expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
-    canonical.outputs["dist/shared/safe-js/chunks/fs.js"].imports.pop();
+    metafile.canonicalBundle.metafile.inputs[`packages/safe-fs/src/${filename}`] = {};
     expect(findBundleIssues(manifest, new Set(), metafile, packed)).toContainEqual({
-      external: "poe-code/safe-fs",
-      reason: "undeclared-canonical-root"
+      external: "poe-code/safe-fs", reason: "duplicate-canonical-runtime"
     });
-    packed.delete(output);
-    packed.delete(`${output}.map`);
-    expect(findBundleIssues(manifest, new Set(), metafile, packed)).toEqual([]);
+  });
+  it.each([false, true])("requires an installed runtime dependency, optional peer=%s", optional => {
+    const { manifest, metafile, packed } = canonicalBundleFixture();
+    const changed = { ...manifest, peerDependencies: optional ? manifest.peerDependencies : {},
+      peerDependenciesMeta: { "@poe-platform/safe-fs": { optional } } };
+    expect(findBundleIssues(changed, new Set(), metafile, packed)).toContainEqual({
+      external: "poe-code/safe-fs", reason: "missing-canonical-dependency"
+    });
   });
   it.each(["poe-code/safe-fs", "poe-code/safe-fs/core", "poe-code/safe-fs/node"])(
     "accepts the exact route %s with both complete profiles",
@@ -193,7 +102,7 @@ describe("conditional canonical FS publication", () => {
   ])("rejects %s without a broad self-import exemption", (defect) => {
     const { manifest, metafile, packed } = canonicalBundleFixture();
     const browser = metafile.browserCanonicalBundle.metafile;
-    const shared = "dist/shared/safe-js/browser/chunks/fs.js";
+    const shared = "dist/shared/safe-js/browser/safe-fs.js";
     if (defect === "nested-package-scope") packed.add("dist/types/safe-fs/package.json");
     if (defect === "nonempty-node-types") metafile.canonicalEmptyTypes = [];
     if (defect === "extra-route")
@@ -216,18 +125,17 @@ describe("conditional canonical FS publication", () => {
       delete metafile.canonicalBundle.metafile.outputs["dist/shared/safe-js/safe-fs-core.js"];
     if (defect === "unpacked-browser-chunk") packed.delete(shared);
     if (defect === "missing-transitive-types")
-      packed.delete("dist/types/safe-fs/contracts/errors.d.ts");
+      packed.delete("dist/types/safe-fs/core.d.ts");
     if (defect === "missing-types-metadata")
-      delete metafile.canonicalTypes["dist/types/safe-fs/contracts/errors.d.ts"];
+      delete metafile.canonicalTypes["dist/types/safe-fs/core.d.ts"];
     if (defect === "node-types-in-browser")
       metafile.canonicalTypes["dist/types/safe-fs/core.d.ts"].push("node:fs");
     if (defect === "type-protocol")
       metafile.canonicalTypes["dist/types/safe-fs/core.d.ts"].push("file:///tmp/types.d.ts");
     if (defect === "bad-private-types")
-      manifest.imports["#safe-fs-platform"].types.browser =
-        "./dist/types/safe-fs/platform/node.d.ts";
+      Object.assign(manifest.imports, { "#safe-fs-platform": { types: "./private.d.ts" } });
     if (defect === "runtime-private-policy")
-      Object.assign(manifest.imports["#safe-fs-platform"], { import: "./policy.js" });
+      Object.assign(manifest.imports, { "#safe-fs-platform": { import: "./policy.js" } });
     if (defect === "node-route-browser-fallback")
       Object.assign(manifest.exports["./safe-fs/node"], {
         browser: "./dist/shared/safe-js/safe-fs-node.js"

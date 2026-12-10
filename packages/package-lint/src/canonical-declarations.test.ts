@@ -106,7 +106,7 @@ it("rejects extracted XML declarations whose canonical path leaves their package
   expect(readFile).not.toHaveBeenCalledWith(target);
 });
 
-it.each(["complete", "unknown-private-type", "private-runtime", "missing-policy-types"])(
+it.each(["complete", "unknown-private-type", "private-runtime", "missing-public-types"])(
   "runs all 19 rules with exact private type edge handling: %s",
   async (defect) => {
     const { manifest, metafile, packed } = canonicalBundleFixture();
@@ -128,8 +128,8 @@ it.each(["complete", "unknown-private-type", "private-runtime", "missing-policy-
     if (defect === "unknown-private-type")
       files["/repo/dist/types/safe-fs/core.d.ts"] +=
         '\nexport type Bad = import("#other").Type;';
-    if (defect === "missing-policy-types")
-      packed.delete("dist/types/safe-fs/platform/browser.d.ts");
+    if (defect === "missing-public-types")
+      packed.delete("dist/types/safe-fs/core.d.ts");
     if (defect === "private-runtime")
       metafile.outputs["dist/index.js"].imports.push({
         path: "#safe-fs-platform",

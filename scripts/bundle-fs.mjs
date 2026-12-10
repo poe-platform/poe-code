@@ -2,8 +2,10 @@ import path from "node:path";
 import {
   canonicalFsProfiles,
   canonicalFsRoutes,
-  canonicalFsBundledDependencies
+  canonicalFs,
+  publicFsSpecifier
 } from "../packages/package-lint/dist/bundle-policy.js";
+import { resolveConsumerGraph } from "./bundle-graph.mjs";
 
 export function mergeRuntimeBundleOutputs(node, workerd) {
   return {
@@ -42,24 +44,26 @@ export function resolveWorkerdRuntimeBuild(rootDir, graph) {
   };
 }
 
-export function resolveCanonicalFsBuilds(rootDir, graph, nodeEntries = {}, nativeAssets) {
+export function resolveCanonicalFsBuilds(rootDir, graph, nodeEntries = {}) {
+  const consumer = resolveConsumerGraph(graph, canonicalFs);
   return Object.fromEntries(
     Object.entries(canonicalFsProfiles).map(([profile, settings]) => {
       const entryPoints = profile === "node" ? { ...nodeEntries } : {};
-      const alias = { ...graph.alias };
       for (const route of canonicalFsRoutes) {
-        const source = route.source[profile];
         const runtime = route.runtime[profile];
-        if (source === null || runtime === null) continue;
-        entryPoints[path.basename(runtime, ".js")] = path.join(rootDir, source);
-        alias[route.workspace] = path.join(rootDir, source);
+        if (runtime === null) continue;
+        entryPoints[path.basename(runtime, ".js")] = "public-safe-fs:" + publicFsSpecifier(route.specifier);
       }
       return [
         profile,
         {
           absWorkingDir: rootDir,
           entryPoints,
-          alias,
+          alias: consumer.alias,
+          plugins: [{ name: "public-safe-fs", setup(build) {
+            build.onResolve({ filter: /^public-safe-fs:/ }, args => ({ path: args.path.slice("public-safe-fs:".length), namespace: "public-safe-fs" }));
+            build.onLoad({ filter: /.*/, namespace: "public-safe-fs" }, args => ({ contents: `export * from ${JSON.stringify(args.path)};`, loader: "js" }));
+          } }],
           bundle: true,
           splitting: true,
           platform: profile,
@@ -68,11 +72,7 @@ export function resolveCanonicalFsBuilds(rootDir, graph, nodeEntries = {}, nativ
           format: "esm",
           outdir: path.join(rootDir, settings.outdir),
           chunkNames: "chunks/[name]-[hash]",
-          external: profile === "node" ? [...new Set([
-            ...graph.external.filter(specifier => !canonicalFsBundledDependencies.some(dependency =>
-              specifier === dependency || specifier.startsWith(`${dependency}/`))),
-            ...(nativeAssets ? [nativeAssets.specifier] : [])
-          ])] : [],
+          external: consumer.external,
           sourcemap: true,
           metafile: true,
           write: false

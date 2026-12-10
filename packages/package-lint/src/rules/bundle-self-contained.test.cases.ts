@@ -110,7 +110,8 @@ describe("bundle-self-contained", () => {
           exports: model.root.exports,
           imports: model.root.imports,
           files: model.root.files,
-          dependencies: model.root.dependencies
+          dependencies: model.root.dependencies,
+          peerDependencies: model.root.peerDependencies
         }),
         "/repo/packages/safe-fs/package.json": pkgJson({ name: "@poe-code/safe-fs", private: true })
       });
@@ -166,12 +167,12 @@ describe("bundle-self-contained", () => {
     if (defect === "undeclared-root") metafile.canonicalBundle.entryPoints = [];
     if (defect === "wrong-source")
       metafile.canonicalBundle.metafile.outputs[entry].entryPoint = "src/not-fs.ts";
-    if (defect === "missing-chunk") delete metafile.canonicalBundle.metafile.outputs[chunk];
-    if (defect === "unpacked-chunk") model.packageFiles.get(".")!.files.delete(chunk);
+    if (defect === "missing-chunk") delete metafile.canonicalBundle.metafile.outputs[entry];
+    if (defect === "unpacked-chunk") model.packageFiles.get(".")!.files.delete(entry);
     if (defect === "unpacked-types") model.packageFiles.get(".")!.files.delete(types);
-    if (defect === "duplicate-runtime") metafile.inputs[source] = {};
+    if (defect === "duplicate-runtime") metafile.inputs["packages/safe-fs/src/index.ts"] = {};
     if (defect === "foreign-canonical-input")
-      metafile.canonicalBundle.metafile.outputs[chunk].inputs["packages/safe-js/src/run.ts"] = {};
+      metafile.canonicalBundle.metafile.outputs[entry].inputs["packages/safe-js/src/run.ts"] = {};
     if (defect === "external-canonical-path")
       metafile.canonicalBundle.metafile.outputs[chunk].imports = [
         { path: "file:///tmp/other.js", external: true }

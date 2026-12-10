@@ -151,7 +151,7 @@ export function pkgJson(fields: Record<string, unknown>): string {
 }
 
 export function canonicalBundleFixture() {
-  const source = "packages/safe-fs/src/index.ts";
+  const source = "public-safe-fs:@poe-platform/safe-fs";
   const entry = "dist/shared/safe-js/safe-fs.js";
   const chunk = "dist/shared/safe-js/chunks/fs.js";
   const types = "dist/types/safe-fs/index.d.ts";
@@ -244,35 +244,23 @@ export function canonicalBundleFixture() {
         import: "./dist/shared/safe-js/safe-fs-bridge.js"
       }
     },
-    imports: {
-      "#safe-fs-platform": {
-        types: {
-          workerd: "./dist/types/safe-fs/platform/browser.d.ts",
-          browser: "./dist/types/safe-fs/platform/browser.d.ts",
-          default: "./dist/types/safe-fs/platform/node.d.ts"
-        },
-        default: null
-      }
-    },
+    imports: {},
+    peerDependencies: { "@poe-platform/safe-fs": "^1.0.0" },
     files: ["dist", "dist/types/safe-js", "dist/types/safe-fs/**/*.d.ts"],
     dependencies: { jose: "*" },
     optionalDependencies: { "optional-sdk": "*" }
   };
   function graph(profile: "node" | "browser") {
     const directory = profile === "node" ? "dist/shared/safe-js" : "dist/shared/safe-js/browser";
-    const sources =
-      profile === "node"
-        ? {
-            "safe-fs": source,
-            "safe-fs-core": "packages/safe-fs/src/core.ts",
-            "safe-fs-node": "packages/safe-fs/src/node-host.ts",
-            "safe-fs-bridge": "packages/safe-fs/src/node/filesystem.ts"
-          }
-        : {
-            "safe-fs": "packages/safe-fs/src/core.ts",
-            "safe-fs-core": "packages/safe-fs/src/core.ts"
-          };
-    const policy = `packages/safe-fs/src/platform/${profile}.ts`;
+    const sources = profile === "node" ? {
+      "safe-fs": "public-safe-fs:@poe-platform/safe-fs",
+      "safe-fs-core": "public-safe-fs:@poe-platform/safe-fs/core",
+      "safe-fs-node": "public-safe-fs:@poe-platform/safe-fs/node",
+      "safe-fs-bridge": "public-safe-fs:@poe-platform/safe-fs/node/filesystem",
+    } : {
+      "safe-fs": "public-safe-fs:@poe-platform/safe-fs",
+      "safe-fs-core": "public-safe-fs:@poe-platform/safe-fs/core",
+    };
     const shared = `${directory}/chunks/fs.js`;
     const outputs: Record<
       string,
@@ -285,20 +273,20 @@ export function canonicalBundleFixture() {
     for (const [name, input] of Object.entries(sources)) {
       outputs[`${directory}/${name}.js`] = {
         entryPoint: input,
-        imports: [{ path: shared }],
-        inputs: {}
+        imports: [{ path: input.slice("public-safe-fs:".length), external: true }],
+        inputs: { [input]: {} }
       };
       outputs[`${directory}/${name}.js.map`] = { imports: [], inputs: {} };
     }
     outputs[shared] = {
       imports: profile === "node" ? [{ path: "node:fs", external: true }] : [],
-      inputs: { [policy]: {} }
+      inputs: {}
     };
     outputs[`${shared}.map`] = { imports: [], inputs: {} };
     return {
       entryPoints: Object.values(sources),
       metafile: {
-        inputs: Object.fromEntries([...Object.values(sources), policy].map((input) => [input, {}])),
+        inputs: Object.fromEntries(Object.values(sources).map((input) => [input, {}])),
         outputs
       }
     };
@@ -314,14 +302,11 @@ export function canonicalBundleFixture() {
     browserCanonicalBundle: graph("browser"),
     canonicalEmptyTypes: ["dist/types/safe-fs/node-unavailable.d.ts"],
     canonicalTypes: {
-      [types]: ["./core.js"],
-      "dist/types/safe-fs/core.d.ts": ["./contracts/errors.js"],
-      "dist/types/safe-fs/node-host.d.ts": ["./index.js"],
-      "dist/types/safe-fs/node/filesystem.d.ts": ["../core.js"],
+      [types]: ["@poe-platform/safe-fs"],
+      "dist/types/safe-fs/core.d.ts": ["@poe-platform/safe-fs/core"],
+      "dist/types/safe-fs/node-host.d.ts": ["@poe-platform/safe-fs/node"],
+      "dist/types/safe-fs/node/filesystem.d.ts": ["@poe-platform/safe-fs/node/filesystem"],
       "dist/types/safe-fs/node-unavailable.d.ts": [],
-      "dist/types/safe-fs/contracts/errors.d.ts": ["#safe-fs-platform"],
-      "dist/types/safe-fs/platform/node.d.ts": ["node:util"],
-      "dist/types/safe-fs/platform/browser.d.ts": []
     } as Record<string, string[]>
   };
   const packed = new Set([

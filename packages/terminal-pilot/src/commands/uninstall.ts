@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defineCommand, S, UserError } from "toolcraft";
-import { resolveFuseParent, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { BytePath } from "@poe-code/safe-fs/contracts";
+import { resolveFuseParent, removeFusePath } from "@poe-platform/safe-fs/core";
+import { BytePath } from "@poe-platform/safe-fs/contracts";
 import { hasOwnErrorCode } from "../errors.js";
 import type { TerminalPilotCommandServices } from "./runtime.js";
 import {

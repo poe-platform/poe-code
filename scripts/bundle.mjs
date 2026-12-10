@@ -1,17 +1,16 @@
 import * as esbuild from "esbuild";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile, lstat, realpath } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { versionGateSnippet } from "./node-version-gate.mjs";
 import { resolveGithubWorkflowAssetCopies } from "./bundle-assets.mjs";
 import { assertSafeBundleOutputs, assertSafeOutputDirectory } from "./guard-package-dist.mjs";
 import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds } from "./bundle-graph.mjs";
 import { publishSafeBashRuntime } from "./safe-bash-runtime.mjs";
 import { publishBundleOutputs } from "./publish-bundle.mjs";
-import { collectPackageFiles, findBundleIssues, canonicalFs, canonicalFsRoutes, collectCanonicalDeclarations, collectCanonicalNativeAssets } from "../packages/package-lint/dist/bundle-policy.js";
+import { collectPackageFiles, findBundleIssues, canonicalFs, canonicalFsRoutes, collectCanonicalDeclarations } from "../packages/package-lint/dist/bundle-policy.js";
 import { publishDeclarations } from "./publish-declarations.mjs";
 import { resolveCanonicalFsBuilds, resolveWorkerdRuntimeBuild } from "./bundle-fs.mjs";
-import { readBuiltNativeAssets, copyNativeAssets } from "../packages/safe-fs/scripts/native-assets.mjs";
 import { resolveBrowserShellBuild, resolvePortableBufferBuild, publishDocumentConverterLicenses } from "./bundle-safe-bash.mjs";
 import { resolveSpreadsheetSdkBuilds } from "./bundle-spreadsheets.mjs";
 import { publishRootImagePackage } from "./bundle-image.mjs";
@@ -40,7 +39,9 @@ for (const dir of workspaceDirs.filter((d) => d.isDirectory())) {
 
 const workspaceGraph = await resolveBundleGraph(rootDir, packageJsons);
 const sharedWorkspaces = packageJsons.filter(({ pkg }) => pkg.poeCode?.bundle?.sharedRuntime === true)
-  .map(({ dir, pkg }) => ({ directory: path.join(packagesDir, dir), outdir: path.join(rootDir, "dist/shared", dir), pkg }));
+  .map(({ dir, pkg }) => ({ directory: path.join(packagesDir, dir), outdir: path.join(rootDir, "dist/shared", dir), pkg,
+    ...(pkg.name === "safe-bash-contracts" ? { specifier: "@poe-platform/safe-bash/contracts" } : {}),
+  }));
 const {
   alias: workspaceAliases,
   external: externalDeps,
@@ -59,6 +60,13 @@ const consumerBuildOptions = {
   plugins: sharedRuntimePlugins
 };
 const consumerBuilds = [];
+for (const workspace of sharedWorkspaces.filter(workspace => workspace.specifier)) {
+  await mkdir(workspace.outdir, { recursive: true });
+  for (const target of Object.values(workspace.pkg.exports)) {
+    const entry = target.import.slice("./dist/".length, -3);
+    await writeFile(path.join(workspace.outdir, entry + ".js"), `export * from ${JSON.stringify(workspace.specifier + "/" + entry)};\n`);
+  }
+}
 for (const options of resolveSharedRuntimeBuilds(workspaceGraph, canonicalFs, sharedWorkspaces)) {
   consumerBuilds.push(await esbuild.build(options));
 }
@@ -66,18 +74,16 @@ for (const options of resolveSharedRuntimeBuilds(workspaceGraph, canonicalFs, sh
 
 // Root package.json is reused below to verify external imports are declared.
 const packageJson = JSON.parse(await readFile(path.join(rootDir, "package.json"), "utf8"));
-const nativeAssets = await readBuiltNativeAssets({ rootDir });
 const canonicalBuilds = {};
 for (const [profile, options] of Object.entries(resolveCanonicalFsBuilds(rootDir, workspaceGraph, {
   index: path.join(rootDir, "packages/safe-js/src/index.ts"),
   core: path.join(rootDir, "packages/safe-js/src/core.ts"),
   cli: path.join(rootDir, "packages/safe-js/src/cli.ts"),
-}, nativeAssets.registry))) {
+}))) {
   const result = await esbuild.build(options);
   await publishBundleOutputs(result, { outdir: options.outdir, entryPoints: Object.values(options.entryPoints), workingDirectory: rootDir });
-  canonicalBuilds[profile] = { entryPoints: Object.values(options.entryPoints).map(filename => path.relative(rootDir, filename).split(path.sep).join("/")), metafile: result.metafile };
+  canonicalBuilds[profile] = { entryPoints: Object.values(result.metafile.outputs).flatMap(output => output.entryPoint ? [output.entryPoint] : []), metafile: result.metafile };
 }
-await copyNativeAssets({ rootDir, outDir: path.join(rootDir, "dist/shared/safe-js") });
 const workerdOptions = resolveWorkerdRuntimeBuild(rootDir, portableConsumerGraph);
 const workerdResult = await esbuild.build(workerdOptions);
 await publishBundleOutputs(workerdResult, {
@@ -165,7 +171,7 @@ consumerBuilds.push(mainBuild);
 const browserShellOptions = resolveBrowserShellBuild(rootDir);
 browserShellOptions.plugins.unshift(...sharedRuntimePlugins);
 browserShellOptions.alias = { ...portableConsumerGraph.alias, ...browserShellOptions.alias };
-browserShellOptions.external = [...new Set([...browserShellOptions.external, ...canonicalFsRoutes.map(route => route.specifier)])];
+browserShellOptions.external = [...new Set([...browserShellOptions.external, ...portableConsumerGraph.external, ...canonicalFsRoutes.map(route => route.specifier)])];
 const browserShellBuild = await esbuild.build(browserShellOptions);
 await publishBundleOutputs(browserShellBuild, {
   outdir: browserShellOptions.outdir, entryPoints: Object.values(browserShellOptions.entryPoints), workingDirectory: rootDir,
@@ -397,7 +403,6 @@ const metafile = {
   canonicalBundle: canonicalBuilds.node,
   browserCanonicalBundle: canonicalBuilds.browser,
   ...await collectCanonicalDeclarations(rootDir, { readdir: directory => readdir(directory, { withFileTypes: true }), readFile: filename => readFile(filename, "utf8") }),
-  ...await collectCanonicalNativeAssets(rootDir, { readdir: directory => readdir(directory, { withFileTypes: true }), readFile: filename => readFile(filename, "utf8"), readBytes: filename => readFile(filename), lstat, realpath }),
 };
 const packedFiles = await collectPackageFiles(rootDir, packageJson.files, {
   readdir: (directory) => readdir(directory, { withFileTypes: true }),

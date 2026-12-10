@@ -2,8 +2,8 @@ import os from "node:os";
 import path from "node:path";
 import * as nodeFs from "node:fs/promises";
 import { UserError } from "toolcraft";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/fs/real";
 import {
   getAgentConfig,
   resolveAgentSupport as resolveSkillAgentSupport,

@@ -21,7 +21,7 @@ Building from an OpenAPI spec? Use [`toolcraft-openapi`](../toolcraft-openapi/) 
 
 ## Use a library inside Safe Bash
 
-Install `toolcraft` and `@poe-platform/safe-bash` in the application that owns the shell.
+Install `toolcraft`, `@poe-platform/safe-bash` and `@poe-platform/safe-fs` in the application that owns the shell. Toolcraft and Poe use the same SafeFS provider and public types.
 
 ```ts
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";

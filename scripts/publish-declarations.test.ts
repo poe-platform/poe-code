@@ -4,6 +4,43 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { publishDeclarations } from "./publish-declarations.mjs";
 vi.mock("../packages/package-lint/dist/source-files.js", () => import("../packages/package-lint/src/source-files.js"));
+vi.mock("../packages/package-lint/dist/bundle-policy.js", () => import("../packages/package-lint/src/bundle-policy.js"));
+
+it("shares the public SafeFS declarations with installed consumers", async () => {
+  const volume = Volume.fromJSON({
+    "/repo/dist/index.d.ts": 'export type { FuseFileSystem } from "@poe-code/safe-fs/contracts";',
+    "/repo/packages/safe-fs/dist/contracts/index.d.ts": 'export interface FuseFileSystem { readonly privateBrand: unique symbol; }',
+    "/repo/packages/safe-fs/dist/core.d.ts": 'export * from "./contracts/index.js";',
+  });
+  await publishDeclarations("/repo", {
+    exports: {
+      ".": { types: "./dist/index.d.ts" },
+      "./safe-fs/core": { types: "./dist/types/safe-fs/core.d.ts" },
+    },
+    peerDependencies: { "@poe-platform/safe-fs": "^1.0.0" },
+  }, [{ dir: "safe-fs", pkg: { name: "@poe-code/safe-fs", exports: {
+    "./contracts": { types: "./dist/contracts/index.d.ts" },
+  } } }], { files: createFsFromVolume(volume).promises });
+  expect(volume.readFileSync("/repo/dist/index.d.ts", "utf8")).toContain('from "@poe-platform/safe-fs/contracts"');
+  expect(volume.readFileSync("/repo/dist/types/safe-fs/core.d.ts", "utf8")).toBe('export * from "@poe-platform/safe-fs/core";\n');
+  expect(volume.existsSync("/repo/dist/types/safe-fs/contracts/index.d.ts")).toBe(false);
+});
+
+it("forwards command contracts to the public owner without copying private brands", async () => {
+  const volume = Volume.fromJSON({
+    "/repo/dist/index.d.ts": 'export { CommandRegistry } from "safe-bash-contracts/command";',
+    "/repo/packages/safe-bash-contracts/dist/command.d.ts": "export declare class CommandRegistry { #private; }",
+    "/repo/packages/safe-bash-contracts/dist/private.d.ts": "export declare const internal: unique symbol;",
+  });
+  await publishDeclarations("/repo", {
+    exports: { ".": { types: "./dist/index.d.ts" }, "./safe-bash/contracts/*": { types: "./dist/types/safe-bash-contracts/*.d.ts" } },
+  }, [{ dir: "safe-bash-contracts", pkg: { name: "safe-bash-contracts", exports: {
+    "./command": { types: "./dist/command.d.ts" },
+  } } }], { files: createFsFromVolume(volume).promises });
+  expect(volume.readFileSync("/repo/dist/types/safe-bash-contracts/command.d.ts", "utf8"))
+    .toBe('export * from "@poe-platform/safe-bash/contracts/command";\n');
+  expect(volume.existsSync("/repo/dist/types/safe-bash-contracts/private.d.ts")).toBe(false);
+});
 
 it("preserves the native loader's authenticated self-contained declaration", async () => {
   const declaration = readFileSync(new URL("../packages/safe-fs/src/native/loader.d.ts", import.meta.url), "utf8");

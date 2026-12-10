@@ -1,7 +1,7 @@
 import { posixPath } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type * as Host from "./platform.js";
-export const nativePath = { ...posixPath, posix: posixPath };
+export const nativePath: typeof posixPath & { posix: typeof posixPath } = { ...posixPath, posix: posixPath };
 export const hostEnvironment = { homedir: () => "/" };
 export const hostProcess = { cwd: () => "/", env: {}, version: "workerd", platform: "workerd",
   kill() { throw new Error("Host processes are unavailable in Workers."); } };

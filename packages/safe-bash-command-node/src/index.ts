@@ -62,6 +62,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let vm: QuickJSAsyncContext | undefined;
     let callbackError: QuickJSHandle | undefined;
     const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
+    const nextTicks: QuickJSHandle[] = [];
     const textDecoders = new Map<number, TextDecoder>();
     const hashes = new Map<number, RustHash>();
     const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; writable: boolean; append: boolean; position: bigint; bytes: number; flushed: boolean }>();
@@ -118,6 +119,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       try {
         for (const timer of timers.values()) timer.callback.dispose();
         timers.clear();
+        for (const callback of nextTicks) callback.dispose();
+        nextTicks.length = 0;
         textDecoders.clear();
         for (const hash of hashes.values()) hash.destroy();
         hashes.clear();
@@ -218,6 +221,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         return contextVm.newNumber(id);
       });
       vm.setProp(vm.global, '__schedule', schedule); schedule.dispose();
+      const nextTick = vm.newFunction('__nextTick', callback => {
+        check(); bound(++operations, limits.operations, 'operations');
+        if (contextVm.typeof(callback) !== 'function') throw new TypeError('Callback must be a function');
+        nextTicks.push(callback.dup());
+      });
+      vm.setProp(vm.global, '__nextTick', nextTick); nextTick.dispose();
       const cancelTimer = vm.newFunction('__cancelTimer', id => {
         const key = contextVm.getNumber(id);
         timers.get(key)?.callback.dispose();
@@ -468,40 +477,59 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       });
       const moduleMode = inputType === 'module' || filename.endsWith('.mjs');
       if (print && moduleMode) throw new Error('--print does not support module input');
+      let turns = 0;
+      // Drain one tick phase followed by microtasks. Ticks added by Promise
+      // jobs wait for the next phase; ESM entry itself is a microtask.
+      const drainTurn = async (jobsFirst: boolean) => {
+        while (true) {
+          check();
+          if (!jobsFirst && nextTicks.length > 0) {
+            const callback = nextTicks.shift()!;
+            try { await callGuestFunction(contextVm, callback); }
+            finally { callback.dispose(); }
+          } else {
+            jobsFirst = true;
+            if (!contextVm.runtime.hasPendingJob()) break;
+            await executePendingJob(contextVm);
+          }
+          if (callbackError) throw contextVm.dump(callbackError);
+          // Keep host cancellation responsive to self-replenishing queues.
+          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+      };
       for (const name of selected.preloads ?? []) {
         const filename = name.startsWith('.') || name.startsWith('/') ? path(name) : name;
         vm.unwrapResult(await vm.evalCodeAsync(`require(${JSON.stringify(filename)})`, '[preload]')).dispose();
       }
+      if (moduleMode) await drainTurn(false);
       const result = await vm.evalCodeAsync(print ? `console.log((${source}\n))` : source, filename,
         moduleMode ? { type: 'module' } : inputType === 'commonjs' ? { type: 'global' } : {});
       const entry = vm.unwrapResult(result);
       try {
-        let jobs = 0;
-        while (vm.runtime.hasPendingJob() || timers.size > 0) {
+        let drainJobs = moduleMode;
+        while (nextTicks.length > 0 || vm.runtime.hasPendingJob() || timers.size > 0) {
           check();
-          if (vm.runtime.hasPendingJob()) {
-            await executePendingJob(vm);
-            // Let the host deliver cancellation even when guest microtasks keep
-            // replenishing the queue without doing any asynchronous I/O.
-            if (++jobs % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-          } else {
-            checkRejections();
-            let next: [number, { callback: QuickJSHandle; at: number }] | undefined;
-            for (const timer of timers) if (!next || timer[1].at < next[1].at) next = timer;
-            const [id, timer] = next!;
-            const delay = timer.at - Date.now();
-            if (delay > 0) await new Promise<void>((resolve, reject) => {
-              const abort = () => { clearTimeout(wait); signal.removeEventListener('abort', abort); reject(signal.reason); };
-              const wait = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, delay);
-              signal.addEventListener('abort', abort, { once: true });
-              if (signal.aborted) abort();
-            });
-            check();
-            timers.delete(id);
-            try { await callGuestFunction(vm, timer.callback); }
-            finally { timer.callback.dispose(); }
-          }
+          await drainTurn(drainJobs);
+          drainJobs = false;
+          if (nextTicks.length > 0) continue;
+          checkRejections();
+          if (timers.size === 0) break;
+          let next: [number, { callback: QuickJSHandle; at: number }] | undefined;
+          for (const timer of timers) if (!next || timer[1].at < next[1].at) next = timer;
+          const [id, timer] = next!;
+          const delay = timer.at - Date.now();
+          if (delay > 0) await new Promise<void>((resolve, reject) => {
+            const abort = () => { clearTimeout(wait); signal.removeEventListener('abort', abort); reject(signal.reason); };
+            const wait = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, delay);
+            signal.addEventListener('abort', abort, { once: true });
+            if (signal.aborted) abort();
+          });
+          check();
+          timers.delete(id);
+          try { await callGuestFunction(vm, timer.callback); }
+          finally { timer.callback.dispose(); }
           if (callbackError) throw vm.dump(callbackError);
+          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
         }
         check();
         if (callbackError) throw vm.dump(callbackError);

@@ -10,9 +10,11 @@ export const bootstrap = String.raw`
 const bridge = globalThis.__host;
 delete globalThis.__host;
 const schedule = globalThis.__schedule;
+const scheduleTick = globalThis.__nextTick;
 const cancelTimer = globalThis.__cancelTimer;
 const reportCallbackError = globalThis.__reportCallbackError;
 delete globalThis.__schedule;
+delete globalThis.__nextTick;
 delete globalThis.__cancelTimer;
 delete globalThis.__reportCallbackError;
 globalThis.global = globalThis;
@@ -149,6 +151,10 @@ const child = {
 function __setup(config, platformSource) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
     chdir(directory) { config.cwd = call('chdir', directory); },
+    nextTick(callback, ...args) {
+      if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+      scheduleTick(() => runCallback(callback, args));
+    },
     release: { name: 'node' },
   };
   globalThis.console = {

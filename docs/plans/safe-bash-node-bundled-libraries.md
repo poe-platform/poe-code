@@ -394,3 +394,18 @@ support from import-only smoke tests or substitute APIs.
   also pass against the actual extracted standalone package artifact. Scoped
   lint/typecheck passed. The initial integration attempt detected the old I/O
   build missing prepareCopyBackup; rebuilding resolved that artifact mismatch.
+- ReactDOM and JSZip streaming also execute in local workerd against the
+  standalone artifact. The expanded selected worker bundle is 2,879,040
+  compressed bytes with five WASM modules. Stream qualification was pushed
+  as `c77187350d`; no package publication claimed.
+- Added an invocation-owned process.nextTick queue and connected readable-stream
+  scheduling to it. Native Node comparisons define CommonJS versus ESM order,
+  nested ticks, ticks created by Promise jobs, preloads and timer callbacks.
+  Preload microtasks run before ESM entry, but their queued ticks wait until its
+  microtask phase ends; entry code may still handle a preload rejection. Tests
+  also cover callback arguments, top-level await, error retirement, parent
+  cancellation, fatal operation limits and retained-argument heap accounting.
+- nextTick qualification passes 141 Node unit tests, 35 library/shell
+  integrations, 14 public boundary cases, scoped lint/typecheck/build and local
+  workerd, including an explicit ESM tick-order assertion. The previous library
+  stream CI run was canceled by newer main activity.

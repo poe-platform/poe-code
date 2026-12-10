@@ -21,9 +21,10 @@ await writeFile(new URL('wasm.workerd.js', directory), `export { default } from 
 const result = await build({
   stdin: {
     contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); require('core-js/actual/atob'); require('core-js/actual/btoa'); Object.assign(globalThis, require('web-streams-polyfill'));
-      const stream = require('readable-stream/lib/stream');
       const streamProcess = require('readable-stream/lib/internal/shims/process');
+      streamProcess.nextTick = globalThis.process.nextTick;
       for (const name of ['stdout','stderr']) Object.defineProperty(streamProcess, name, {get: () => globalThis.process[name]});
+      const stream = require('readable-stream/lib/stream');
       module.exports = { stream, 'stream/promises': stream.promises, events: require('events'), string_decoder: require('string_decoder') };`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },

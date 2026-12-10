@@ -1,4 +1,11 @@
-use super::CommandInput;
+use super::{CommandInput, collect_operand, operand_stat};
+use crate::budget::ExecutionBudget;
+use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem, FuseMutationOptions, FuseRemoveOptions};
+use crate::vfs::fuse_runtime::{
+    FuseMkdirPathOptions, FuseReadDirectoryOptions, ResolvedFusePath, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
+    resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
+};
+use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::path::absolute_operand;
 use crate::vfs::{
@@ -13,7 +20,7 @@ pub fn try_run_fs_command(
     stdin: &str,
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
 ) -> Option<BuiltinOutcome> {
     if let Some(info) = crate::commands::coreutils::gnu_information_sync(
         cmd,
@@ -32,6 +39,7 @@ pub fn try_run_fs_command(
         cwd,
         env,
         fs,
+        &ExecutionBudget::default(),
     )
 }
 
@@ -41,30 +49,53 @@ pub(super) fn try_run_fs_with_input(
     stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     Some(match cmd {
-        "ls" => cmd_ls(args, cwd, fs),
-        "mkdir" => cmd_mkdir(args, cwd, env, fs),
-        "rmdir" => cmd_rmdir(args, cwd, fs),
-        "rm" => cmd_rm(args, stdin, cwd, fs),
-        "trash-put" | "trash-list" | "trash-restore" => match safe_bash_command_trash::run(cmd,args,cwd,|path| fs.trash(path)) {
+        "ls" => cmd_ls(args, cwd, fs, budget),
+        "mkdir" => cmd_mkdir(args, cwd, env, fs, budget),
+        "rmdir" => cmd_rmdir(args, cwd, fs, budget),
+        "rm" => cmd_rm(args, stdin, cwd, fs, budget),
+        "trash-put" | "trash-list" | "trash-restore" => match safe_bash_command_trash::run(
+            cmd, args, cwd,
+            |path| {
+                let options = budget.fuse_path_options(path)?;
+                let mut parent = resolve_fuse_parent(fs, &stream_string_to_bytes(path), &options)?;
+                let result = run_fuse_future(fs.trash_put(parent.path.entry.ino, &parent.name, &options.operation));
+                combine_cleanup(result, parent.path.forget())
+            },
+            |path| {
+                let options = budget.fuse_path_options(path)?;
+                let mut directory = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
+                let result = run_fuse_future(fs.trash_list(directory.entry.ino, &options.operation));
+                Ok(combine_cleanup(result, directory.forget())?.into_iter().map(|item| safe_bash_command_trash::Item {
+                    name: item.item, path: item.path, deletion_date: item.deletion_date,
+                }).collect())
+            },
+            |path, item| {
+                let options = budget.fuse_path_options(path)?;
+                let mut directory = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
+                let result = run_fuse_future(fs.trash_restore(directory.entry.ino, item, &options.operation));
+                combine_cleanup(result, directory.forget())
+            },
+        ) {
             Ok(output) => ok_out(&output),
-            Err(error) => err_out(&format!("{cmd}: {error}\n"),1),
+            Err(error) => err_out(&format!("{cmd}: {error}\n"), 1),
         },
-        "cp" => cmd_cp(args, stdin, cwd, env, fs),
-        "mv" => cmd_mv(args, stdin, cwd, env, fs),
-        "touch" => cmd_touch(args, cwd, env, fs),
-        "ln" => cmd_ln(args, stdin, cwd, env, fs),
-        "readlink" => cmd_readlink(args, cwd, fs),
-        "realpath" => cmd_realpath(args, cwd, fs),
-        "chmod" => cmd_chmod(args, cwd, env, fs),
-        "stat" => cmd_stat(args, cwd, env, fs),
-        "du" => cmd_du(args, cwd, env, fs),
-        "df" => cmd_df(args, cwd, env, fs),
-        "mktemp" => cmd_mktemp(args, cwd, env, fs),
-        "tree" => cmd_tree(args, cwd, env, fs),
-        "file" => cmd_file(args, stdin, cwd, fs),
+        "cp" => cmd_cp(args, stdin, cwd, env, fs, budget),
+        "mv" => cmd_mv(args, stdin, cwd, env, fs, budget),
+        "touch" => cmd_touch(args, cwd, env, fs, budget),
+        "ln" => cmd_ln(args, stdin, cwd, env, fs, budget),
+        "readlink" => cmd_readlink(args, cwd, fs, budget),
+        "realpath" => cmd_realpath(args, cwd, fs, budget),
+        "chmod" => cmd_chmod(args, cwd, env, fs, budget),
+        "stat" => cmd_stat(args, cwd, env, fs, budget),
+        "du" => cmd_du(args, cwd, env, fs, budget),
+        "df" => cmd_df(args, cwd, env, fs, budget),
+        "mktemp" => cmd_mktemp(args, cwd, env, fs, budget),
+        "tree" => cmd_tree(args, cwd, env, fs, budget),
+        "file" => cmd_file(args, stdin, cwd, fs, budget),
         _ => return None,
     })
 }
@@ -93,6 +124,72 @@ pub(super) fn command_operand(cwd: &str, path: &str) -> Result<String, &'static 
         return Err("EINVAL: paths must be strings without NUL bytes, resolve");
     }
     Ok(absolute_operand(cwd, path))
+}
+
+fn resolve_operand<'a>(
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow_final: bool,
+) -> Result<ResolvedFusePath<'a>, String> {
+    let mut resolution = budget.fuse_path_options(path)?;
+    resolution.follow_final = follow_final;
+    resolve_fuse_path(fs, &stream_string_to_bytes(path), &resolution)
+}
+
+/// A listing may print the canonical spelling alongside metadata. The spelling
+/// supplies display and traversal diagnostics, never mutation authority.
+fn display_metadata(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow: bool,
+) -> Result<(String, FileStat), String> {
+    let mut entry = resolve_operand(fs, budget, path, follow)?;
+    let canonical = bytes_to_stream_string(&entry.canonical_path);
+    entry.forget()?;
+    Ok((canonical, entry.entry.stat.metadata))
+}
+
+fn optional_operand_stat(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+    follow: bool,
+) -> Result<Option<crate::vfs::fuse::FuseStat>, String> {
+    match operand_stat(fs, budget, path, follow) {
+        Ok(stat) => Ok(Some(stat)),
+        Err(error) if error.starts_with("ENOENT:") => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_link_operand(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+) -> Result<String, String> {
+    let mut resolution = budget.fuse_path_options(path)?;
+    resolution.follow_final = false;
+    let mut entry = resolve_fuse_path(fs, &stream_string_to_bytes(path), &resolution)?;
+    let link = fs.readlink(entry.entry.ino, &resolution.operation);
+    combine_cleanup(link, entry.forget()).map(|target| bytes_to_stream_string(&target))
+}
+
+fn directory_entries(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+) -> Result<Vec<FuseDirectoryEntry>, String> {
+    read_fuse_directory(
+        fs,
+        &stream_string_to_bytes(path),
+        &FuseReadDirectoryOptions {
+            resolution: budget.fuse_path_options(path)?,
+            max_entries: Some(budget.limits.max_memory_bytes / std::mem::size_of::<FuseDirectoryEntry>()),
+            max_bytes: Some(budget.limits.max_memory_bytes),
+        },
+    )
 }
 
 fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
@@ -180,16 +277,17 @@ pub(super) fn backup_path(
     target: &str,
     mode: BackupMode,
     suffix: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<(String, bool), String> {
     let mut largest = String::new();
     if mode != BackupMode::Simple {
         let parent = crate::vfs::dirname_posix_path(target);
         let prefix = format!("{}.~", basename_posix_path(target));
-        for entry in fs
-            .list_dir(&parent)
+        for entry in directory_entries(fs, budget, &parent)
             .map_err(|e| copy_error(&e, "readdir", &parent))?
         {
+            let entry = bytes_to_stream_string(&entry.name);
             if let Some(n) = entry
                 .strip_prefix(&prefix)
                 .and_then(|rest| rest.strip_suffix('~'))
@@ -252,7 +350,7 @@ pub(super) fn write_display_name(text: &mut String, name: &str, quote_name: bool
     }
 }
 
-fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut show_all = false;
     let mut show_dots = false;
     let mut ignore_backups = false;
@@ -460,7 +558,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
     };
     let inspect = |path: String, name: String, operand: bool| -> Result<Entry, String> {
         let checked = |follow| {
-            fs.inspect_command_entry(&path, follow, "capabilitiesFor")
+            operand_stat(fs, budget, &path, follow).map(|entry| entry.metadata)
                 .map_err(|e| {
                     if e.contains(", capabilitiesFor '")
                         || e.starts_with("EACCES:") && e.contains(", lstat '")
@@ -478,7 +576,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
                     )
                 })
         };
-        let (_, mut st) = checked(follow)?;
+        let mut st = checked(follow)?;
         if operand
             && st.kind == VfsEntryKind::Symlink
             && !dir_only
@@ -486,7 +584,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
             && indicator != "classify"
         {
             match checked(true) {
-                Ok((_, target)) if target.kind == VfsEntryKind::Directory => st = target,
+                Ok(target) if target.kind == VfsEntryKind::Directory => st = target,
                 Err(e) if !missing_target(&e) => return Err(e),
                 _ => {}
             }
@@ -598,12 +696,12 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
         }
         write_display_name(&mut row, &entry.name, quote_name);
         if long && entry.mode & 0o170000 == 0o120000 {
-            let target = fs.readlink(&entry.path)?;
+            let target = read_link_operand(fs, budget, &entry.path)?;
             row.push_str(" -> ");
             write_display_name(&mut row, &target, quote_name);
             if matches!(indicator, "classify" | "file-type") {
-                match fs.inspect_command_entry(&entry.path, true, "stat") {
-                    Ok((_, st)) => row.push_str(suffix(st.mode)),
+                match operand_stat(fs, budget, &entry.path, true) {
+                    Ok(st) => row.push_str(suffix(st.metadata.mode)),
                     Err(e) if missing_target(&e) => {}
                     Err(e) => return Err(e),
                 }
@@ -645,7 +743,9 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
         let mut ancestors = Vec::new();
         let result = (|| -> Result<(), String> {
             while let Some((dir, depth)) = pending.pop() {
-                let physical = fs.access_path(&dir.path, true)?;
+                let mut directory = resolve_operand(fs, budget, &dir.path, true)?;
+                let physical = bytes_to_stream_string(&directory.canonical_path);
+                directory.forget()?;
                 ancestors.truncate(depth);
                 if ancestors.contains(&physical) {
                     return Err(format!(
@@ -660,13 +760,24 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
                     write_display_name(&mut out, &dir.name, quote_name);
                     out.push_str(":\n");
                 }
-                let mut entries = fs.directory_entries(&physical, usize::MAX).map_err(|e| {
+                let entries = directory_entries(fs, budget, &dir.path).map_err(|e| {
                     if e.starts_with("EACCES:") {
                         format!("EACCES: permission denied, readdir '{}'", dir.path)
                     } else {
                         e
                     }
                 })?;
+                let mut entries: Vec<_> = entries.into_iter().map(|entry| {
+                    let mode = match entry.kind {
+                        VfsEntryKind::Directory => 0o040000,
+                        VfsEntryKind::Symlink => 0o120000,
+                        VfsEntryKind::File => 0o100000,
+                        VfsEntryKind::Character => 0o020000,
+                        VfsEntryKind::Fifo => 0o010000,
+                        VfsEntryKind::Socket => 0o140000,
+                    };
+                    (bytes_to_stream_string(&entry.name), mode)
+                }).collect();
                 entries.sort_unstable_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
                 entries.retain(|(n, _)| {
                     (show_all || !n.starts_with('.')) && !(ignore_backups && n.ends_with('~'))
@@ -739,7 +850,8 @@ fn cmd_mkdir(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut stdout = String::new();
     let mut stderr = String::new();
@@ -823,160 +935,73 @@ fn cmd_mkdir(
         None => None,
     };
 
-    let link_free = fs.link_free_memory();
-    let direct = !verbose
-        && explicit_mode.is_none()
-        && umask_val & 0o300 == 0
-        && operands.iter().all(|a| {
-            let p = absolute_operand(cwd, a);
-            p != "/dev" && !p.starts_with("/dev/")
-        })
-        && link_free;
-    let device_view = fs.default_device_view();
-    let try_backing = direct
-        && device_view
-        && operands.len() == 1
-        && !env.contains_key("\0has_finite_fs_quota")
-        && fs.shell_limits().max_filesystem_operations
-            == crate::ShellLimits::default().max_filesystem_operations
-        && absolute_operand(cwd, &operands[0]).len() <= 512
-        && args
-            .iter()
-            .take_while(|a| a.as_str() != "--")
-            .all(|a| !a.starts_with('-') || matches!(a.as_str(), "-" | "-p" | "--parents"));
-    let stat = |path: &str, follow: bool| {
-        if link_free
-            && path != "/"
-            && path != "/dev"
-            && !path.starts_with("/dev/")
-            && fs.indexed_directory_entry(path) == Some(false)
-        {
-            fs.command_descriptor_op()?;
-            return Ok(None);
-        }
-        let op = if follow { "stat" } else { "lstat" };
-        match fs.inspect_command_entry(path, follow, op) {
-            Ok((_, st)) => Ok(Some(st)),
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => Ok(None),
-            Err(e)
-                if follow
-                    && (e.starts_with("ELOOP:") || e.starts_with("ENOTDIR:"))
-                    && fs
-                        .inspect_command_entry(path, false, "lstat")
-                        .is_ok_and(|(_, st)| st.kind == VfsEntryKind::Symlink) =>
-            {
-                Ok(None)
-            }
-            Err(e) if e.starts_with("ENOTDIR: not a directory '") => Err(e),
-            Err(e) if e.starts_with("ELOOP:") && e.contains(", overlay '") => Err(e),
-            Err(e) if !device_view && e.starts_with("ELOOP:") => Err(format!(
-                "ELOOP: too many symbolic links encountered, {op} '{path}'"
-            )),
-            Err(e) => Err(copy_error(&e, op, path)),
-        }
-    };
-    let mkdir = |path: &str, parents, mode| {
-        (if explicit_mode.is_none() && umask_val == 0o022 {
-            fs.mkdir_with_default_mode(path, parents, try_backing)
-        } else {
-            fs.mkdir_with_operation(path, parents, mode, try_backing)
-        })
-        .map_err(|(code, op, path)| {
-            let reason = match code.as_str() {
-                "ENOENT" => "no such file or directory",
-                "EEXIST" => "file already exists",
-                "ENOTDIR" => "not a directory",
-                "EACCES" => "permission denied",
-                "ELOOP" => "too many symbolic links encountered",
-                "EBUSY" => "resource busy or locked",
-                "ENAMETOOLONG" => "name too long",
-                "ENOSPC" => "no space left on device",
-                "ENOTSUP" if op == "overlay" && parents => {
-                    "recursive creation through symlinks cannot be verified before mutation"
-                }
-                "ENOTSUP" => "operation not supported",
-                "EINVAL" => "invalid argument",
-                "EROFS" => "read-only file system",
-                _ => return code,
-            };
-            if op.is_empty() {
-                format!("{code}: {reason} '{path}'")
-            } else {
-                format!("{code}: {reason}, {op} '{path}'")
-            }
-        })
-    };
     let mut create = |operand: &str, preflight: bool| -> Result<(), String> {
         let path = command_operand(cwd, operand)?;
-        if !direct && let Some(st) = stat(&path, recursive)? {
-            if recursive && st.kind == VfsEntryKind::Directory {
-                if device_view || fs.has_path_capabilities() {
-                    fs.command_descriptor_op()?;
-                }
-                return Ok(());
+        let existing = match operand_stat(fs, budget, &path, recursive) {
+            Ok(stat) => Some(stat),
+            Err(error) if error.starts_with("ENOENT:") => None,
+            Err(error) => return Err(copy_error(&error, "mkdir", &path)),
+        };
+        if let Some(stat) = &existing {
+            if !recursive || stat.metadata.kind != VfsEntryKind::Directory {
+                return Err(format!("EEXIST: file already exists, mkdir '{path}'"));
             }
-            return Err(format!("EEXIST: file already exists, mkdir '{path}'"));
+            if !stat.implicit_directory { return Ok(()); }
         }
-        if !direct
-            && (fs.has_path_capabilities()
-                || device_view
-                    && (!link_free
-                        || path == "/dev"
-                        || path.starts_with("/dev/")
-                        || normalize_posix_path(&path) != path))
-        {
-            fs.command_descriptor_op()?;
-        }
-        if preflight {
-            return Ok(());
-        }
+        // The first existing parent owns newly created directories. Keep a
+        // missing mode distinct from an explicit mode, including zero.
+        let parent = path.trim_end_matches('/').rsplit_once('/').map_or("/", |(p, _)| if p.is_empty() { "/" } else { p });
+        let mut ancestor = parent;
+        let permissions = loop {
+            match operand_stat(fs, budget, ancestor, true) {
+                Ok(stat) if stat.metadata.kind == VfsEntryKind::Directory => break stat.permissions,
+                Ok(_) => return Err(format!("ENOTDIR: not a directory, mkdir '{path}'")),
+                Err(error) if recursive && error.starts_with("ENOENT:") && ancestor != "/" => {
+                    ancestor = ancestor.trim_end_matches('/').rsplit_once('/').map_or("/", |(p, _)| if p.is_empty() { "/" } else { p });
+                }
+                Err(error) => return Err(copy_error(&error, "lstat", ancestor)),
+            }
+        };
+        if preflight {return Ok(());}
         let mut created = Vec::new();
-        if verbose {
+        if verbose && existing.is_none() {
             if recursive {
-                let normalized = normalize_posix_path(&path);
                 let mut seen = std::collections::BTreeSet::new();
                 for (index, _) in operand.match_indices('/') {
-                    if index == 0 || operand.as_bytes()[index - 1] == b'/' {
-                        continue;
-                    }
-                    let parent = &operand[..index];
-                    let p = resolve_posix_path(cwd, parent);
-                    if p != normalized && seen.insert(p.clone()) && stat(&p, true)?.is_none() {
-                        created.push(parent);
+                    if index == 0 || operand.as_bytes()[index - 1] == b'/' {continue;}
+                    let display = &operand[..index];
+                    let prefix = absolute_operand(cwd, display);
+                    if prefix != path && seen.insert(prefix.clone()) {
+                        match operand_stat(fs, budget, &prefix, true) {
+                            Err(error) if error.starts_with("ENOENT:") => created.push(display),
+                            Err(error) => return Err(copy_error(&error, "mkdir", &prefix)),
+                            Ok(_) => {}
+                        }
                     }
                 }
             }
             created.push(operand);
         }
-        if recursive && (explicit_mode.is_some() || umask_val & 0o300 != 0) {
-            mkdir(
-                &crate::vfs::dirname_posix_path(&path),
-                true,
-                default_mode | 0o300,
-            )?;
+        let mkdir = |p: &str, parents, mode| {
+            run_fuse_future(mkdir_fuse_path(fs, &stream_string_to_bytes(p), &FuseMkdirPathOptions {
+                resolution: budget.fuse_path_options(p)?,
+                recursive: parents,
+                mode,
+            })).map_err(|error| copy_error(&error, "mkdir", p))
+        };
+        if recursive && existing.is_none() && (explicit_mode.is_some() || umask_val & 0o300 != 0) {
+            mkdir(parent, true, permissions.then_some(default_mode | 0o300))?;
         }
-        if !direct && explicit_mode.is_none() && (device_view || fs.has_path_capabilities()) {
-            fs.check_mkdir_creation_mode(&path, recursive)?;
-        }
-        mkdir(&path, recursive, explicit_mode.unwrap_or(default_mode))?;
-        for d in created {
-            stdout.push_str(&format!(
-                "mkdir: created directory {}\n",
-                display_operand(d)
-            ));
+        mkdir(&path, recursive, explicit_mode.or(permissions.then_some(default_mode)))?;
+        for display in created {
+            stdout.push_str(&format!("mkdir: created directory {}\n", display_operand(display)));
         }
         Ok(())
     };
-    if !direct {
-        for a in &operands {
-            if let Err(e) = create(a, true)
-                && (e.starts_with("ENOTSUP:")
-                    || e.starts_with("EROFS:")
-                    || e.starts_with("Execution aborted:"))
-            {
-                return err_out(&format!("mkdir: {e}\n"), 1);
-            }
-        }
+    for operand in &operands {
+        if let Err(error) = create(operand, true)
+            && (error.starts_with("ENOTSUP:") || error.starts_with("EROFS:") || error.starts_with("Execution aborted:") || error.starts_with("ECANCELED:"))
+        { return err_out(&format!("mkdir: {error}\n"), 1); }
     }
     for a in &operands {
         if let Err(e) = create(a, false) {
@@ -991,7 +1016,12 @@ fn cmd_mkdir(
     }
 }
 
-fn cmd_rmdir(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_rmdir(
+    args: &[String],
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut stdout = String::new();
     let mut stderr = String::new();
     let mut code = 0;
@@ -1042,8 +1072,6 @@ fn cmd_rmdir(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome 
             None => ".".to_owned(),
         }
     };
-    let device_view = fs.default_device_view();
-    let link_free = fs.link_free_memory();
     let mut visit = |operand: &str, preflight: bool| -> Result<(), String> {
         let mut path = command_operand(cwd, operand)?;
         let stop = if operand.starts_with('/') {
@@ -1062,91 +1090,34 @@ fn cmd_rmdir(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome 
             if !preflight && path == "/" {
                 return Err("EBUSY: resource busy or locked '/'".into());
             }
-            let entry = match fs.inspect_command_entry(&path, false, "lstat") {
-                Ok((_, st)) if st.kind != VfsEntryKind::Directory => {
-                    return Err(format!("ENOTDIR: not a directory, rmdir '{path}'"));
-                }
-                Ok((entry, _)) => Some(entry),
-                Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => None,
-                Err(e)
-                    if e.starts_with("ENOTDIR: not a directory '")
-                        || e.starts_with("EACCES: permission denied, lstat '") =>
-                {
-                    return Err(e);
-                }
-                Err(e)
-                    if e.starts_with("ELOOP:")
-                        && !device_view
-                        && !e.starts_with(
-                            "ELOOP: too many symbolic links encountered, overlay '",
-                        ) =>
-                {
-                    return Err(format!(
-                        "ELOOP: too many symbolic links encountered, lstat '{path}'"
-                    ));
-                }
-                Err(e) => return Err(copy_error(&e, "lstat", &path)),
+            let options = budget.fuse_path_options(&path)?;
+            let mut authority = resolve_fuse_parent(fs, &stream_string_to_bytes(&path), &options)
+                .map_err(|error| copy_error(&error, "rmdir", &path))?;
+            let result = if authority.path.entry.stat.snapshot_rmdir {
+                Err(format!("ENOTSUP: operation not supported, rmdir '{path}'"))
+            } else if preflight {
+                Ok(())
+            } else {
+                run_fuse_future(fs.rmdir(
+                    authority.path.entry.ino,
+                    &authority.name,
+                    &FuseRemoveOptions {
+                        mutation: FuseMutationOptions {
+                            operation: options.operation,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                ))
+                .map(|_| ())
             };
-            if fs.has_path_capabilities()
-                || device_view
-                    && (!link_free
-                        || path == "/"
-                        || path == "/dev"
-                        || path.starts_with("/dev/")
-                        || normalize_posix_path(&path) != path)
-            {
-                fs.command_descriptor_op()?;
-            }
-            let mut candidate = path.clone();
-            let mut resolved = entry.as_deref();
-            let support = loop {
-                match fs.rmdir_support(&candidate, resolved) {
-                    Err(e) if e.starts_with("ENOENT:") && candidate != "/" => {
-                        candidate = parent(&candidate);
-                        resolved = None;
-                        fs.command_descriptor_op()?;
-                    }
-                    result => break result?,
+            if let Err(error) = combine_cleanup(result, authority.path.forget()) {
+                if ignore_non_empty && error.starts_with("ENOTEMPTY:") {
+                    return Ok(());
                 }
-            };
-            if support != crate::vfs::RmdirSupport::Available {
-                fs.command_descriptor_op()?;
-                let original = if candidate == path {
-                    support
-                } else {
-                    fs.rmdir_support(&path, entry.as_deref())
-                        .map_err(|e| copy_error(&e, "capabilitiesFor", &path))?
-                };
-                if original == crate::vfs::RmdirSupport::InspectDirectory {
-                    fs.command_descriptor_op()?;
-                    if !fs
-                        .list_dir(&path)
-                        .map_err(|e| copy_error(&e, "readdir", &path))?
-                        .is_empty()
-                    {
-                        if ignore_non_empty {
-                            return Ok(());
-                        }
-                        return Err(format!("ENOTEMPTY: directory not empty, rmdir '{path}'"));
-                    }
-                }
-                return Err(format!("ENOTSUP: operation not supported, rmdir '{path}'"));
+                return Err(copy_error(&error, "rmdir", &path));
             }
             if !preflight {
-                if let Err(e) = fs.remove_one(&path, true) {
-                    if ignore_non_empty && e.starts_with("ENOTEMPTY:") {
-                        return Ok(());
-                    }
-                    if e.starts_with("EBUSY: resource busy or locked '")
-                        || e.starts_with("ENOTDIR: not a directory '")
-                        || e.starts_with("ENOENT: no such file or directory, lstat '")
-                        || e.starts_with("ENOENT: no such file or directory, rmdir '")
-                    {
-                        return Err(e);
-                    }
-                    let reason = e.split_once(", ").map_or(e.as_str(), |(r, _)| r);
-                    return Err(format!("{reason}, rmdir '{path}'"));
-                }
                 if verbose {
                     stdout.push_str(&format!(
                         "rmdir: removing directory, {}\n",
@@ -1245,7 +1216,7 @@ impl<'a> PromptAnswers<'a> {
 mod rm;
 use rm::cmd_rm;
 
-fn unlink_destination(path: &str, fs: &dyn SafeBashFs) -> Result<(), String> {
+fn unlink_destination(path: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Result<(), String> {
     match fs.remove_one(path, false) {
         Ok(()) => Ok(()),
         Err(e) if e.starts_with("ENOENT:") => Ok(()),
@@ -1324,13 +1295,14 @@ fn hard_link_error(error: &str, source: &str, destination: &str) -> String {
 }
 
 fn backup_copy_target(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
     src: &str,
     target: &str,
     mode: BackupMode,
     suffix: &str,
+    budget: &ExecutionBudget,
 ) -> Result<(), String> {
-    let (backup, _) = backup_path(target, mode, suffix, fs)?;
+    let (backup, _) = backup_path(target, mode, suffix, fs, budget)?;
     let from = fs.access_path(src, false)?;
     let referent = |p: &str| match fs.inspect_command_entry(p, true, "realpath") {
         Ok((path, _)) => Ok(Some(path)),
@@ -1427,9 +1399,10 @@ enum CopyPass<'a, 'b> {
 }
 
 fn read_copy_source(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
     source: &str,
     expected: &FileStat,
+    budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     if expected.mode & 0o400 == 0 {
         return Err(format!(
@@ -1486,10 +1459,11 @@ fn copy_entry(
     src: &str,
     dst: &str,
     display: (&str, &str),
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
     settings: &mut CopySettings,
     mut pass: CopyPass<'_, '_>,
     ancestors: &mut std::collections::BTreeSet<String>,
+    budget: &ExecutionBudget,
 ) -> Result<(), String> {
     let source_entry = fs
         .access_path(src, false)
@@ -1717,7 +1691,7 @@ fn copy_entry(
         && previous.is_none()
         && !settings.attributes_only
     {
-        Some(read_copy_source(fs, &source, &st)?)
+        Some(read_copy_source(fs, &source, &st, budget)?)
     } else {
         None
     };
@@ -1725,14 +1699,14 @@ fn copy_entry(
         && target_stat.is_some()
         && let Some((mode, suffix)) = &settings.backup
     {
-        backup_copy_target(fs, src, &entry, *mode, suffix)?;
+        backup_copy_target(fs, src, &entry, *mode, suffix, budget)?;
         target = entry.clone();
         target_stat = None;
     }
     if !directory && (settings.hard_link || previous.is_some()) {
         let from = previous.as_ref().map_or(source.as_str(), |(path, _)| path);
         if target_stat.is_some() {
-            unlink_destination(&entry, fs)?;
+            unlink_destination(&entry, fs, budget)?;
         }
         fs.hard_link(from, &entry)
             .map_err(|e| hard_link_error(&e, from, dst))?;
@@ -1747,7 +1721,7 @@ fn copy_entry(
             fs.readlink(&source)?
         };
         if target_stat.is_some() {
-            unlink_destination(&entry, fs)?;
+            unlink_destination(&entry, fs, budget)?;
         }
         if fs.stat(&crate::vfs::dirname_posix_path(&entry))?.mode & 0o300 != 0o300 {
             return Err(format!("EACCES: permission denied, symlink '{dst}'"));
@@ -1795,7 +1769,7 @@ fn copy_entry(
                     CopyPass::Admit { .. } => CopyPass::Admit { missing_parent: created },
                 };
                 let display = display_names.as_ref().map_or(("", ""), |(s, d)| (s.as_str(), d.as_str()));
-                copy_entry(&child_disp_path(src, &name), &child_disp_path(dst, &name), display, fs, settings, child_pass, ancestors)?;
+                copy_entry(&child_disp_path(src, &name), &child_disp_path(dst, &name), display, fs, settings, child_pass, ancestors, budget)?;
             }
             Ok(())
         });
@@ -1806,7 +1780,7 @@ fn copy_entry(
         copied?;
     } else if settings.attributes_only {
         if replace && target_stat.is_some() {
-            unlink_destination(&entry, fs)?;
+            unlink_destination(&entry, fs, budget)?;
             target_stat = None;
         }
         if target_stat.is_none() {
@@ -1824,7 +1798,7 @@ fn copy_entry(
                     .is_some_and(|t| t.mode & 0o200 == 0 && t.mode & 0o170000 != 0o020000)
         {
             if target_stat.is_some() {
-                unlink_destination(&entry, fs)?;
+                unlink_destination(&entry, fs, budget)?;
             }
             target = entry;
             target_stat = None;
@@ -1881,7 +1855,8 @@ fn cmd_cp(
     stdin: CommandInput,
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut operands: Vec<String> = Vec::new();
     let mut end_opts = false;
@@ -2191,6 +2166,7 @@ fn cmd_cp(
                     missing_parent: false,
                 },
                 &mut Default::default(),
+                budget,
             ) && e.starts_with("ENOTSUP:")
             {
                 return err_out(&format!("cp: {e}\n"), 1);
@@ -2324,6 +2300,7 @@ fn cmd_cp(
             &mut settings,
             CopyPass::Publish(&mut report),
             &mut Default::default(),
+            budget,
         ) {
             report.stderr.push_str(&format!("cp: {e}\n"));
             code = 1;
@@ -2336,7 +2313,7 @@ fn cmd_cp(
     }
 }
 
-fn direct_memory_capabilities(fs: &dyn SafeBashFs, path: &str) -> bool {
+fn direct_memory_capabilities(fs: &dyn FuseFileSystem, path: &str, budget: &ExecutionBudget) -> bool {
     path != "/dev"
         && !path.starts_with("/dev/")
         && normalize_posix_path(path) == path
@@ -2356,7 +2333,8 @@ fn cmd_touch(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut no_create = false;
     let mut follow = true;
@@ -2723,7 +2701,8 @@ fn cmd_ln(
     stdin: CommandInput,
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut force = false;
     let mut interactive = false;
@@ -3001,7 +2980,7 @@ fn cmd_ln(
             continue;
         }
         let relative_target = if relative {
-            let target = match canonicalize_posix_path(&src_full, 'm', false, fs) {
+            let target = match canonicalize_posix_path(&src_full, 'm', false, fs, budget) {
                 Ok(path) => path,
                 Err(e) => {
                     stderr.push_str(&format!("ln: {e}\n"));
@@ -3062,7 +3041,7 @@ fn cmd_ln(
                 }
             }
             if backup_mode != BackupMode::None {
-                let (backup, _) = match backup_path(&link_path, backup_mode, backup_suffix, fs) {
+                let (backup, _) = match backup_path(&link_path, backup_mode, backup_suffix, fs, budget) {
                     Ok(p) => p,
                     Err(e) => {
                         stderr.push_str(&format!("ln: {e}\n"));
@@ -3096,7 +3075,7 @@ fn cmd_ln(
                 if fs.lstat(&link_path).is_err() {
                     moved_backup = Some(backup);
                 }
-            } else if let Err(e) = unlink_destination(&link_path, fs) {
+            } else if let Err(e) = unlink_destination(&link_path, fs, budget) {
                 stderr.push_str(&format!("ln: {e}\n"));
                 code = 1;
                 continue;
@@ -3146,7 +3125,7 @@ fn cmd_ln(
         exit_code: if declined { 1 } else { code },
     }
 }
-fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut mode = 'L';
     let mut no_newline = false;
     let mut zero = false;
@@ -3212,53 +3191,8 @@ fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
         if mode == 'L' {
             let result = (|| {
                 let path = command_operand(cwd, target)?;
-                if fs.needs_readlink_lookup(&path) {
-                    let mut candidate = path.clone();
-                    loop {
-                        match fs.readlink_supported(&candidate) {
-                            Ok(true) => break,
-                            Ok(false) => {
-                                return Err(format!(
-                                    "ENOTSUP: operation not supported, readlink '{path}'"
-                                ));
-                            }
-                            Err(e) => {
-                                let link = (e.starts_with("ENOTDIR:") || e.starts_with("ELOOP:"))
-                                    && fs
-                                        .inspect_command_entry(&candidate, false, "lstat")
-                                        .is_ok_and(|(_, s)| s.kind == VfsEntryKind::Symlink);
-                                if candidate == "/" || !(e.starts_with("ENOENT:") || link) {
-                                    return Err(e);
-                                }
-                                candidate = crate::vfs::dirname_posix_path(&candidate);
-                            }
-                        }
-                    }
-                }
-                let (entry, st) =
-                    fs.inspect_command_entry(&path, false, "readlink")
-                        .map_err(|e| {
-                            if fs.default_device_view()
-                                && (e.starts_with("EINVAL: invalid argument '")
-                                    || e.starts_with("ENOENT: no such file or directory, lstat '"))
-                            {
-                                e
-                            } else if e.starts_with("ELOOP:")
-                                && !fs.default_device_view()
-                                && !e.contains(", overlay '")
-                            {
-                                format!(
-                                    "ELOOP: too many symbolic links encountered, readlink '{path}'"
-                                )
-                            } else {
-                                copy_error(&e, "readlink", &path)
-                            }
-                        })?;
-                if st.kind != VfsEntryKind::Symlink {
-                    return Err(format!("EINVAL: invalid argument, readlink '{path}'"));
-                }
-                fs.readlink(&entry)
-                    .map_err(|e| copy_error(&e, "readlink", &path))
+                read_link_operand(fs, budget, &path)
+                    .map_err(|error| copy_error(&error, "readlink", &path))
             })();
             match result {
                 Ok(t) => {
@@ -3278,7 +3212,7 @@ fn cmd_readlink(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
             } else {
                 format!("{}/{target}", cwd.trim_end_matches('/'))
             };
-            match canonicalize_posix_path(&raw, mode, false, fs) {
+            match canonicalize_posix_path(&raw, mode, false, fs, budget) {
                 Ok(resolved) => {
                     out.push_str(&resolved);
                     out.push_str(term);
@@ -3303,12 +3237,13 @@ pub(super) fn canonicalize_posix_path(
     raw: &str,
     mode: char,
     no_symlinks: bool,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
     if no_symlinks {
         let lexical = normalize_posix_path(raw);
         if mode == 'e' {
-            if !fs.exists(&lexical) {
+            if !optional_operand_stat(fs, budget, &lexical, true)?.is_some() {
                 return Err(format!(
                     "ENOENT: no such file or directory, stat '{lexical}'"
                 ));
@@ -3318,18 +3253,18 @@ pub(super) fn canonicalize_posix_path(
             for seg in segs.iter().take(segs.len().saturating_sub(1)) {
                 prefix.push('/');
                 prefix.push_str(seg);
-                if !fs.is_dir(&prefix) {
+                if !optional_operand_stat(fs, budget, &prefix, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                     return Err(format!("ENOTDIR: not a directory, stat '{lexical}'"));
                 }
             }
         } else if mode != 'm' {
             let parent = crate::vfs::dirname_posix_path(&lexical);
-            if !fs.exists(&parent) {
+            if !optional_operand_stat(fs, budget, &parent, true)?.is_some() {
                 return Err(format!(
                     "ENOENT: no such file or directory, stat '{parent}'"
                 ));
             }
-            if !fs.is_dir(&parent) {
+            if !optional_operand_stat(fs, budget, &parent, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                 return Err(format!("ENOTDIR: not a directory, stat '{parent}'"));
             }
         }
@@ -3357,7 +3292,7 @@ pub(super) fn canonicalize_posix_path(
             }
         };
         if part == "." {
-            if mode != 'm' && (!fs.exists(&cur) || !fs.is_dir(&cur)) {
+            if mode != 'm' && (!optional_operand_stat(fs, budget, &cur, true)?.is_some() || !optional_operand_stat(fs, budget, &cur, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory)) {
                 return Err(format!(
                     "ENOENT: no such file or directory, realpath '{raw}'"
                 ));
@@ -3365,7 +3300,7 @@ pub(super) fn canonicalize_posix_path(
             continue;
         }
         if part == ".." {
-            if mode != 'm' && (!fs.exists(&cur) || !fs.is_dir(&cur)) {
+            if mode != 'm' && (!optional_operand_stat(fs, budget, &cur, true)?.is_some() || !optional_operand_stat(fs, budget, &cur, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory)) {
                 return Err(format!(
                     "ENOENT: no such file or directory, realpath '{raw}'"
                 ));
@@ -3374,12 +3309,12 @@ pub(super) fn canonicalize_posix_path(
             continue;
         }
         if mode != 'm' {
-            if !fs.exists(&cur) {
+            if !optional_operand_stat(fs, budget, &cur, true)?.is_some() {
                 return Err(format!(
                     "ENOENT: no such file or directory, realpath '{raw}'"
                 ));
             }
-            if !fs.is_dir(&cur) {
+            if !optional_operand_stat(fs, budget, &cur, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                 return Err(format!("ENOTDIR: not a directory, realpath '{raw}'"));
             }
         }
@@ -3388,7 +3323,7 @@ pub(super) fn canonicalize_posix_path(
         } else {
             format!("{cur}/{part}")
         };
-        if let Ok(link_t) = fs.readlink(&next) {
+        if let Ok(link_t) = read_link_operand(fs, budget, &next) {
             if mode == 'm' {
                 if !expanding.insert(next.clone()) {
                     cur = next;
@@ -3412,16 +3347,16 @@ pub(super) fn canonicalize_posix_path(
         }
         if !queue.is_empty() {
             if mode != 'm' {
-                if !fs.exists(&next) {
+                if !optional_operand_stat(fs, budget, &next, true)?.is_some() {
                     return Err(format!(
                         "ENOENT: no such file or directory, realpath '{raw}'"
                     ));
                 }
-                if !fs.is_dir(&next) {
+                if !optional_operand_stat(fs, budget, &next, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                     return Err(format!("ENOTDIR: not a directory, realpath '{raw}'"));
                 }
             }
-        } else if mode == 'e' && !fs.exists(&next) {
+        } else if mode == 'e' && !optional_operand_stat(fs, budget, &next, true)?.is_some() {
             return Err(format!(
                 "ENOENT: no such file or directory, realpath '{raw}'"
             ));
@@ -3430,15 +3365,15 @@ pub(super) fn canonicalize_posix_path(
     }
     if raw != "/" && raw.ends_with('/') && mode != 'm' {
         if mode == 'e' {
-            if !fs.exists(&cur) {
+            if !optional_operand_stat(fs, budget, &cur, true)?.is_some() {
                 return Err(format!(
                     "ENOENT: no such file or directory, realpath '{raw}'"
                 ));
             }
-            if !fs.is_dir(&cur) {
+            if !optional_operand_stat(fs, budget, &cur, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                 return Err(format!("ENOTDIR: not a directory, realpath '{raw}'"));
             }
-        } else if fs.exists(&cur) && !fs.is_dir(&cur) {
+        } else if optional_operand_stat(fs, budget, &cur, true)?.is_some() && !optional_operand_stat(fs, budget, &cur, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
             return Err(format!("ENOTDIR: not a directory, realpath '{raw}'"));
         }
     }
@@ -3468,7 +3403,8 @@ fn canonicalize_realpath_operand(
     mode: char,
     no_symlinks: bool,
     logical: bool,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
     if no_symlinks || logical {
         let lexical = normalize_posix_path(raw);
@@ -3481,15 +3417,15 @@ fn canonicalize_realpath_operand(
                 }
                 if comp.is_empty() || *comp == "." || *comp == ".." {
                     if !comp.is_empty() || mode == 'e' {
-                        if !fs.exists(&prefix) {
+                        if !optional_operand_stat(fs, budget, &prefix, true)?.is_some() {
                             return Err(format!(
                                 "ENOENT: no such file or directory, stat '{prefix}'"
                             ));
                         }
-                        if !fs.is_dir(&prefix) {
+                        if !optional_operand_stat(fs, budget, &prefix, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                             return Err(format!("ENOTDIR: not a directory, stat '{prefix}'"));
                         }
-                    } else if fs.exists(&prefix) && !fs.is_dir(&prefix) {
+                    } else if optional_operand_stat(fs, budget, &prefix, true)?.is_some() && !optional_operand_stat(fs, budget, &prefix, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                         return Err(format!("ENOTDIR: not a directory, stat '{prefix}'"));
                     }
                     if comp.is_empty() || *comp == "." {
@@ -3504,17 +3440,17 @@ fn canonicalize_realpath_operand(
                     format!("{prefix}/{comp}")
                 };
                 if mode == 'e' || idx + 1 < comps.len() {
-                    if mode == 'e' && !fs.exists(&prefix) {
+                    if mode == 'e' && !optional_operand_stat(fs, budget, &prefix, true)?.is_some() {
                         return Err(format!(
                             "ENOENT: no such file or directory, stat '{prefix}'"
                         ));
                     }
-                    if idx + 1 < comps.len() && fs.exists(&prefix) && !fs.is_dir(&prefix) {
+                    if idx + 1 < comps.len() && optional_operand_stat(fs, budget, &prefix, true)?.is_some() && !optional_operand_stat(fs, budget, &prefix, true)?.is_some_and(|stat| stat.metadata.kind == VfsEntryKind::Directory) {
                         return Err(format!("ENOTDIR: not a directory, stat '{prefix}'"));
                     }
                 }
             }
-            if mode == 'e' && !fs.exists(&lexical) {
+            if mode == 'e' && !optional_operand_stat(fs, budget, &lexical, true)?.is_some() {
                 return Err(format!(
                     "ENOENT: no such file or directory, stat '{lexical}'"
                 ));
@@ -3528,12 +3464,12 @@ fn canonicalize_realpath_operand(
         } else {
             lexical
         };
-        return canonicalize_posix_path(&next_raw, mode, false, fs);
+        return canonicalize_posix_path(&next_raw, mode, false, fs, budget);
     }
-    canonicalize_posix_path(raw, mode, false, fs)
+    canonicalize_posix_path(raw, mode, false, fs, budget)
 }
 
-fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut rel_to: Option<String> = None;
     let mut rel_base: Option<String> = None;
     let mut mode = 'E';
@@ -3638,7 +3574,7 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
     let base_operand = rel_base.as_deref();
     let to_operand = rel_to.as_deref().or(base_operand);
     let base_resolved = match base_operand {
-        Some(b) => match canonicalize_realpath_operand(&raw_for(b), mode, no_symlinks, logical, fs)
+        Some(b) => match canonicalize_realpath_operand(&raw_for(b), mode, no_symlinks, logical, fs, budget)
         {
             Ok(r) => Some(r),
             Err(msg) => {
@@ -3656,7 +3592,7 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
         None => None,
     };
     let to_resolved = match to_operand {
-        Some(t) => match canonicalize_realpath_operand(&raw_for(t), mode, no_symlinks, logical, fs)
+        Some(t) => match canonicalize_realpath_operand(&raw_for(t), mode, no_symlinks, logical, fs, budget)
         {
             Ok(r) => Some(r),
             Err(msg) => {
@@ -3689,7 +3625,7 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutco
             continue;
         }
         let raw = raw_for(&a);
-        let resolved = match canonicalize_realpath_operand(&raw, mode, no_symlinks, logical, fs) {
+        let resolved = match canonicalize_realpath_operand(&raw, mode, no_symlinks, logical, fs, budget) {
             Ok(r) => r,
             Err(msg) => {
                 if !quiet {
@@ -3900,7 +3836,8 @@ fn cmd_chmod(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut recursive = false;
     let mut preserve_root = true;
@@ -4315,7 +4252,8 @@ fn cmd_stat(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut fmt_spec = None;
     let mut is_printf = false;
@@ -4395,7 +4333,7 @@ fn cmd_stat(
     }
 
     let terse = terse && fmt_spec.is_none();
-    let limits = fs.shell_limits();
+    let limits = &budget.limits;
     let limit = limits
         .max_output_bytes
         .min(limits.max_memory_bytes)
@@ -4409,7 +4347,7 @@ fn cmd_stat(
         let path = absolute_operand(cwd, &t);
         let follow = deref || filesystem;
         let syscall = if follow { "stat" } else { "lstat" };
-        match fs.inspect_command_entry(&path, follow, syscall) {
+        match display_metadata(fs, budget, &path, follow) {
             Ok((p, st)) => {
                 let perm = st.mode & 0o7777;
                 let is_char_dev = (st.mode & 0o170000) == 0o020000;
@@ -4684,7 +4622,7 @@ fn cmd_stat(
                         },
                         "bsdTarget" => {
                             if st.kind == VfsEntryKind::Symlink {
-                                fs.readlink(&p).unwrap_or_default()
+                                read_link_operand(fs, budget, &p).unwrap_or_default()
                             } else {
                                 String::new()
                             }
@@ -4692,7 +4630,7 @@ fn cmd_stat(
                         "n" => t.clone(),
                         "N" => {
                             if st.kind == VfsEntryKind::Symlink
-                                && let Ok(lt) = fs.readlink(&p)
+                                && let Ok(lt) = read_link_operand(fs, budget, &p)
                             {
                                 link_text = Some(quote_stat_name(&lt, quoting_style));
                             }
@@ -4937,7 +4875,8 @@ fn cmd_du(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut apparent = false;
     let mut all = false;
@@ -5141,7 +5080,7 @@ fn cmd_du(
 
     for xf in &exclude_files {
         let p = absolute_operand(cwd, xf);
-        let bytes = match fs.read_file(&p) {
+        let bytes = match collect_operand(fs, budget, &p) {
             Ok(bytes) => bytes,
             Err(e) => {
                 if p.is_empty() {
@@ -5243,7 +5182,7 @@ fn cmd_du(
                     }
                     let depth = dirs.len();
                     let inspect = |follow, syscall| {
-                        fs.inspect_command_entry(&full, follow, syscall)
+                        display_metadata(fs, budget, &full, follow)
                             .map_err(|e| copy_error(&e, syscall, &full))
                     };
                     let stat = inspect(false, "lstat").and_then(|entry| {
@@ -5341,9 +5280,8 @@ fn cmd_du(
                         continue;
                     }
                     if is_dir {
-                        let listing = fs
-                            .command_descriptor_op()
-                            .and_then(|_| fs.list_dir(&resolved))
+                        let listing = directory_entries(fs, budget, &full)
+                            .map(|entries| entries.into_iter().map(|entry| bytes_to_stream_string(&entry.name)).collect::<Vec<_>>())
                             .map_err(|e| copy_error(&e, "readdir", &full))
                             .and_then(|mut names| {
                                 names.sort_unstable_by(|a, b| {
@@ -5508,16 +5446,18 @@ fn format_df_human(bytes: u64, base: u64) -> String {
 fn compute_df_vfs_usage(
     root_path: &str,
     mount_targets: &[&str],
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> (u64, u64) {
     let mut used_bytes: u64 = 4096;
     let mut used_inodes: u64 = 1;
     let mut queue = std::collections::VecDeque::new();
     queue.push_back(root_path.to_string());
     while let Some(cur) = queue.pop_front() {
-        let mut entries = fs.list_dir(&cur).unwrap_or_default();
-        entries.sort();
-        for name in entries {
+        let mut entries = directory_entries(fs, budget, &cur).unwrap_or_default();
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        for entry in entries {
+            let name = bytes_to_stream_string(&entry.name);
             let child = if cur == "/" {
                 format!("/{name}")
             } else {
@@ -5527,7 +5467,8 @@ fn compute_df_vfs_usage(
                 continue;
             }
             used_inodes += 1;
-            if let Ok(st) = fs.lstat(&child) {
+            if let Ok(entry) = operand_stat(fs, budget, &child, false) {
+                let st = entry.metadata;
                 if st.kind == VfsEntryKind::Directory {
                     used_bytes += 4096;
                     queue.push_back(child);
@@ -5544,7 +5485,8 @@ fn cmd_df(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const VALID_FIELDS: &[&str] = &[
         "source", "fstype", "itotal", "iused", "iavail", "ipcent", "size", "used", "avail",
@@ -5856,8 +5798,8 @@ fn cmd_df(
     }
 
     let mount_targets = ["/", "/tmp", "/proc"];
-    let (root_used_b, root_used_i) = compute_df_vfs_usage("/", &mount_targets, fs);
-    let (tmp_used_b, tmp_used_i) = compute_df_vfs_usage("/tmp", &mount_targets, fs);
+    let (root_used_b, root_used_i) = compute_df_vfs_usage("/", &mount_targets, fs, budget);
+    let (tmp_used_b, tmp_used_i) = compute_df_vfs_usage("/tmp", &mount_targets, fs, budget);
     let root_total_b: u64 = 1024 * 1024 * 1024;
     let root_total_i: u64 = 1_048_576;
     let tmp_total_b: u64 = 256 * 1024 * 1024;
@@ -5911,7 +5853,7 @@ fn cmd_df(
             } else if !needs_walk && mounts.iter().any(|m| m.target == resolved) {
                 Ok(resolved)
             } else {
-                fs.inspect_command_entry(&absolute_operand(cwd, op), true, "stat")
+                display_metadata(fs, budget, &absolute_operand(cwd, op), true)
                     .map(|(path, _)| path)
             };
             let resolved = match entry {
@@ -6214,7 +6156,8 @@ fn cmd_mktemp(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut is_dir = false;
     let mut dry_run = false;
@@ -6607,11 +6550,12 @@ fn inspect_tree_entry(
     path: String,
     display: String,
     name: String,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> TreeEntry {
-    let target = fs.readlink(&path).ok();
+    let target = read_link_operand(fs, budget, &path).ok();
     let is_symlink = target.is_some();
-    let is_dir = fs.is_dir(&path);
+    let is_dir = operand_stat(fs, budget, &path, true).is_ok_and(|e| e.metadata.kind == VfsEntryKind::Directory);
     TreeEntry {
         path,
         display,
@@ -6640,12 +6584,13 @@ fn collect_tree_children(
     filelimit: Option<usize>,
     include_pats: &[String],
     exclude_pats: &[String],
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Vec<TreeEntry> {
     if !entry.is_dir || (entry.is_symlink && !follow_links) {
         return Vec::new();
     }
-    let canon = canonicalize_posix_path(&entry.path, 'e', false, fs)
+    let canon = canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
         .unwrap_or_else(|_| normalize_posix_path(&entry.path));
     let check_set: &[String] = if entry.is_symlink {
         observed_dirs.as_slice()
@@ -6664,11 +6609,12 @@ fn collect_tree_children(
     {
         return Vec::new();
     }
-    let Ok(listing) = fs.list_dir(&entry.path) else {
+    let Ok(listing) = directory_entries(fs, budget, &entry.path) else {
         return Vec::new();
     };
     let mut candidates: Vec<String> = listing
         .into_iter()
+        .map(|entry| bytes_to_stream_string(&entry.name))
         .filter(|name| {
             if name == "." || name == ".." {
                 return false;
@@ -6696,7 +6642,7 @@ fn collect_tree_children(
     for item_name in candidates {
         let child_path = resolve_posix_path(&entry.path, &item_name);
         let child_disp = format!("{}/{item_name}", entry.display.trim_end_matches('/'));
-        let child = inspect_tree_entry(child_path, child_disp, item_name.clone(), fs);
+        let child = inspect_tree_entry(child_path, child_disp, item_name.clone(), fs, budget);
         if dirs_only && !child.is_dir {
             continue;
         }
@@ -6749,10 +6695,11 @@ fn visit_tree_entry(
     utf8: bool,
     include_pats: &[String],
     exclude_pats: &[String],
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
     dir_count: &mut usize,
     file_count: &mut usize,
     out: &mut String,
+    budget: &ExecutionBudget,
 ) {
     let children = collect_tree_children(
         &mut entry,
@@ -6770,6 +6717,7 @@ fn visit_tree_entry(
         include_pats,
         exclude_pats,
         fs,
+        budget,
     );
     if entry.is_dir {
         if depth > 0 || !children.is_empty() || entry.limited.is_some() {
@@ -6784,7 +6732,7 @@ fn visit_tree_entry(
     } else {
         &entry.name
     };
-    let canon = canonicalize_posix_path(&entry.path, 'e', false, fs)
+    let canon = canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
         .unwrap_or_else(|_| normalize_posix_path(&entry.path));
     let mut next_ancestors = ancestors.to_vec();
     next_ancestors.push(canon);
@@ -6852,6 +6800,7 @@ fn visit_tree_entry(
                     dir_count,
                     file_count,
                     out,
+                    budget,
                 );
             }
             out.push_str(&format!("{nl}{}]", pad(depth + 1)));
@@ -6923,6 +6872,7 @@ fn visit_tree_entry(
                 dir_count,
                 file_count,
                 out,
+                budget,
             );
         }
     }
@@ -6932,7 +6882,8 @@ fn cmd_tree(
     args: &[String],
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut json_mode = false;
     let mut show_all = false;
@@ -7078,7 +7029,7 @@ fn cmd_tree(
             out.push_str(&format!(",{nl}"));
         }
         let root_path = resolve_posix_path(cwd, op);
-        if !fs.exists(&root_path) && fs.lstat(&root_path).is_err() {
+        if operand_stat(fs, budget, &root_path, false).is_err() {
             let msg = format!("no such file or directory, lstat '{root_path}'");
             if json_mode {
                 out.push_str(&format!(
@@ -7093,7 +7044,7 @@ fn cmd_tree(
             exit_code = 1;
             continue;
         }
-        let entry = inspect_tree_entry(root_path, op.clone(), op.clone(), fs);
+        let entry = inspect_tree_entry(root_path, op.clone(), op.clone(), fs, budget);
         let mut observed_dirs = Vec::new();
         visit_tree_entry(
             entry,
@@ -7120,6 +7071,7 @@ fn cmd_tree(
             &mut dir_count,
             &mut file_count,
             &mut out,
+            budget,
         );
     }
     if report {
@@ -7543,7 +7495,8 @@ fn cmd_file(
     args: &[String],
     stdin: CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut fmt = FileFormatOpts {
         brief: false,
@@ -7622,7 +7575,7 @@ fn cmd_file(
                         }
                     } else {
                         let p = resolve_posix_path(cwd, &val);
-                        match fs.read_file(&p) {
+                        match collect_operand(fs, budget, &p) {
                             Ok(bytes) => bytes,
                             Err(e) => return err_out(&format!("file: {val}: {e}\n"), 1),
                         }
@@ -7700,9 +7653,9 @@ fn cmd_file(
         } else {
             let p = resolve_posix_path(cwd, &name);
             let st_res = if fopts.follow {
-                fs.stat(&p)
+                operand_stat(fs, budget, &p, true).map(|entry| entry.metadata)
             } else {
-                fs.lstat(&p)
+                operand_stat(fs, budget, &p, false).map(|entry| entry.metadata)
             };
             match st_res {
                 Err(_) => format!("cannot open `{name}' (No such file or directory)"),
@@ -7721,7 +7674,7 @@ fn cmd_file(
                             ("directory".to_string(), "inode/directory", "binary")
                         }
                         VfsEntryKind::Symlink => {
-                            let target = fs.readlink(&p).unwrap_or_default();
+                            let target = read_link_operand(fs, budget, &p).unwrap_or_default();
                             let d = if describe && !target.is_empty() {
                                 format!("symbolic link to {target}")
                             } else {
@@ -7737,7 +7690,7 @@ fn cmd_file(
                                     "binary",
                                 )
                             } else {
-                                let bytes = fs.read_file(&p).unwrap_or_default();
+                                let bytes = collect_operand(fs, budget, &p).unwrap_or_default();
                                 classify_file_bytes(&bytes)
                             }
                         }
@@ -7802,9 +7755,10 @@ mod tests {
             "/",
             &BTreeMap::new(),
             &first,
+            &ExecutionBudget::default(),
         );
         assert_eq!(touched.exit_code, 0, "{}", touched.stderr);
-        let listing = |fs: &MemoryVfs, path| cmd_ls(&args(&["-lu", path]), "/", fs).stdout;
+        let listing = |fs: &MemoryVfs, path| cmd_ls(&args(&["-lu", path]), "/", fs, &ExecutionBudget::default()).stdout;
         assert_eq!(
             second.stat("/clock").unwrap().atime_ms,
             second.stat("/clock").unwrap().mtime_ms
@@ -7825,11 +7779,11 @@ mod tests {
         fs.write_file("/\u{10000}", b"").unwrap();
         fs.write_file("/\u{e000}", b"").unwrap();
         assert_eq!(
-            cmd_ls(&args(&["-U"]), "/", &fs).stdout,
+            cmd_ls(&args(&["-U"]), "/", &fs, &ExecutionBudget::default()).stdout,
             "alpha\ndev\n\\360\\220\\200\\200\n\\356\\200\\200\n"
         );
         fs.symlink(".", "/cycle").unwrap();
-        let result = cmd_ls(&args(&["-LR"]), "/", &fs);
+        let result = cmd_ls(&args(&["-LR"]), "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             result.stderr,
             "ls: ELOOP: too many symbolic links encountered '/cycle'\n"
@@ -7845,7 +7799,7 @@ mod tests {
         fs.hard_link("/d/prog", "/d/also").unwrap();
         fs.symlink("prog", "/d/link").unwrap();
         fs.set_mtime("/d/prog", 0).unwrap();
-        let ls = |flags, path| cmd_ls(&args(&[flags, path]), "/", &fs);
+        let ls = |flags, path| cmd_ls(&args(&[flags, path]), "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             ls("-lhFQ", "/d/prog").stdout,
             "-rwsr-xr-x 2 0 0 1.1K 1970-01-01 00:00 \"/d/prog\"*\n"
@@ -7870,18 +7824,18 @@ mod tests {
     fn ls_rejects_unsupported_options_before_listing() {
         let fs = MemoryVfs::new();
         for ch in "sgonCxmkqNbH".chars() {
-            let result = cmd_ls(&[format!("-l{ch}"), "missing".into()], "/", &fs);
+            let result = cmd_ls(&[format!("-l{ch}"), "missing".into()], "/", &fs, &ExecutionBudget::default());
             assert_eq!(
                 (result.exit_code, result.stdout.as_str(), result.stderr),
                 (2, "", format!("ls: invalid option -- '{ch}'\n"))
             );
         }
         assert_eq!(
-            cmd_ls(&args(&["--sort"]), "/", &fs).stderr,
+            cmd_ls(&args(&["--sort"]), "/", &fs, &ExecutionBudget::default()).stderr,
             "ls: --sort requires 'time' or 'size'\n"
         );
         assert_eq!(
-            cmd_ls(&args(&["--indicator-style="]), "/", &fs).stderr,
+            cmd_ls(&args(&["--indicator-style="]), "/", &fs, &ExecutionBudget::default()).stderr,
             "ls: ambiguous argument '' for '--indicator-style'\nValid arguments are:\n  - 'none'\n  - 'slash'\n  - 'file-type'\n  - 'classify'\nTry 'ls --help' for more information.\n"
         );
     }
@@ -9227,7 +9181,7 @@ mod tests {
                 "ENOENT: no such file or directory, stat '/absent'",
             ),
         ] {
-            let r = cmd_chmod(&args(&argv), "/", &BTreeMap::new(), &fs);
+            let r = cmd_chmod(&args(&argv), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
             assert_eq!(
                 (r.exit_code, r.stderr),
                 (1, format!("chmod: {reason}\n")),
@@ -9294,7 +9248,7 @@ mod tests {
         fs.write_file("/w/d/f", b"f").unwrap();
         fs.symlink("d/inner", "/w/link").unwrap();
         let run = |opt: &str, name: &str| {
-            cmd_stat(&args(&[opt, "%F", name]), "/w", &BTreeMap::new(), &fs)
+            cmd_stat(&args(&[opt, "%F", name]), "/w", &BTreeMap::new(), &fs, &ExecutionBudget::default())
         };
         assert_eq!(run("-c", "link/../f").stdout, "regular file\n");
         assert_eq!(run("-c", "link/").stdout, "directory\n");
@@ -9321,6 +9275,7 @@ mod tests {
             "/",
             &BTreeMap::new(),
             &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(got.exit_code, 0);
         assert_eq!(
@@ -9333,7 +9288,7 @@ mod tests {
     fn terse_stat_marks_unknown_fields_and_defers_to_explicit_formats() {
         let fs = MemoryVfs::new();
         fs.set_devices(crate::vfs::memory::Devices::Null);
-        let run = |opts: &[&str]| cmd_stat(&args(opts), "/", &BTreeMap::new(), &fs);
+        let run = |opts: &[&str]| cmd_stat(&args(opts), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         assert_eq!(
             run(&["--terse", "/dev/null"]).stdout,
             "/dev/null 0 0 21b6 0 0 0 1 1 ? ? 0 0 0 0 ?\n"
@@ -9364,7 +9319,7 @@ mod tests {
                 "unrecognized option '--cached=no'",
             ),
         ] {
-            let got = cmd_stat(&args(&options), "/", &BTreeMap::new(), &fs);
+            let got = cmd_stat(&args(&options), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
             assert_eq!(
                 (got.exit_code, got.stdout, got.stderr),
                 (1, String::new(), format!("stat: {reason}\n"))
@@ -9375,6 +9330,7 @@ mod tests {
             "/",
             &BTreeMap::new(),
             &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(got.stdout, "/\n");
     }
@@ -9399,7 +9355,7 @@ mod tests {
             ("-c", "%", "invalid stat format directive"),
             ("-c", "%q", "ENOTSUP: unsupported stat format: %q"),
         ] {
-            let got = cmd_stat(&args(&[opt, fmt, "/"]), "/", &BTreeMap::new(), &fs);
+            let got = cmd_stat(&args(&[opt, fmt, "/"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
             assert_eq!(
                 (got.exit_code, got.stdout, got.stderr),
                 (1, String::new(), format!("stat: {reason}\n"))
@@ -9413,7 +9369,7 @@ mod tests {
         fs.mkdir_all("/w/tree/dir").unwrap();
         fs.write_file("/w/tree/file", b"x").unwrap();
         fs.symlink("tree/dir", "/w/link").unwrap();
-        let run = |p: &str| cmd_df(&args(&["--output=target", p]), "/w", &BTreeMap::new(), &fs);
+        let run = |p: &str| cmd_df(&args(&["--output=target", p]), "/w", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         for (path, reason) in [
             ("/proc/", "No such file or directory"),
             ("tree/file/.", "Not a directory"),
@@ -9775,6 +9731,7 @@ mod tests {
             "/",
             &Default::default(),
             &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert_eq!(result.stdout, "3\t/s/../data\n");
@@ -9794,7 +9751,7 @@ mod tests {
         fs.mkdir_all("/d").unwrap();
         fs.write_file("/d/f", b"abc").unwrap();
         fs.symlink(".", "/d/loop").unwrap();
-        let run = |flags| cmd_du(&args(&[flags, "/d"]), "/", &Default::default(), &fs);
+        let run = |flags| cmd_du(&args(&[flags, "/d"]), "/", &Default::default(), &fs, &ExecutionBudget::default());
         let allocated = run("-ac");
         assert_eq!(allocated.exit_code, 1);
         assert_eq!(allocated.stdout, "");
@@ -9822,7 +9779,7 @@ mod tests {
             .unwrap()
             .blocks()
             * 512;
-        let result = cmd_du(&args(&["-B1", "Cargo.toml"]), "/", &Default::default(), &fs);
+        let result = cmd_du(&args(&["-B1", "Cargo.toml"]), "/", &Default::default(), &fs, &ExecutionBudget::default());
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout, format!("{allocated}\tCargo.toml\n"));
     }
@@ -9831,7 +9788,7 @@ mod tests {
     fn mkdir_verbose_uses_the_memory_directory_index_for_dot_operands() {
         let fs = MemoryVfs::new();
         fs.mkdir_all("/dir").unwrap();
-        let out = cmd_mkdir(&args(&["-pv", "/dir/."]), "/", &BTreeMap::new(), &fs);
+        let out = cmd_mkdir(&args(&["-pv", "/dir/."]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         assert_eq!(out.stdout, "mkdir: created directory '/dir/.'\n");
         assert_eq!(out.exit_code, 0);
     }
@@ -9841,7 +9798,7 @@ mod tests {
         let fs = MemoryVfs::new();
         fs.set_devices(crate::vfs::memory::Devices::Null);
         fs.symlink("/nowhere", "/alias").unwrap();
-        let run = |a: &[&str]| cmd_mkdir(&args(a), "/", &BTreeMap::new(), &fs);
+        let run = |a: &[&str]| cmd_mkdir(&args(a), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         assert_eq!(
             run(&["/missing/child"]).stderr,
             "mkdir: ENOENT: no such file or directory, lstat '/missing'\n"
@@ -9865,7 +9822,7 @@ mod tests {
         let fs = MemoryVfs::new();
         fs.mkdir_all("/dir/child").unwrap();
         fs.symlink("/dir/child", "/alias").unwrap();
-        let run = |a: &[&str]| cmd_mkdir(&args(a), "/", &BTreeMap::new(), &fs);
+        let run = |a: &[&str]| cmd_mkdir(&args(a), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         let r = run(&["/alias/../out"]);
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert!(fs.is_dir("/dir/out"));

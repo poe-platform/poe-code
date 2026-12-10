@@ -1,5 +1,6 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import * as pandoc from "safe-bash-command-pandoc";
 import * as xmllint from "safe-bash-command-xmllint";
 import * as xz from "safe-bash-command-xz";
@@ -15,7 +16,7 @@ it.each([false, true])("registers document and image plugins together (reversed:
   const plugins = [pdfinfoCommands(), pdfimagesCommands(), pdftoppmCommands(),
     sipsCommands(), imagemagick.imagemagickCommands(), mmdcCommands(),
     pandoc.pandocCommands(), xmllint.xmllintCommands(), xz.xzCommands(), fmt.fmtCommands()];
-  const shell = new Shell({ fs: new MemoryFileSystem() });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     for (const plugin of reverse ? plugins.reverse() : plugins) shell.use(plugin);
     expect((await shell.exec("true")).exitCode).toBe(0);
@@ -36,21 +37,21 @@ it("exports the standard singular and plural factories", () => {
 });
 
 it("converts inferred Markdown tables and projects generated HTML heading attributes", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.md", new TextEncoder().encode("# Hello\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.md", new TextEncoder().encode("# Hello\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"));
   const shell = new Shell({ fs }).use(pandoc.pandocCommands());
   try {
     expect((await shell.exec("pandoc /input.md -t html -o /output.html")).exitCode).toBe(0);
-    const html = new TextDecoder().decode(await fs.readFile("/output.html"));
+    const html = new TextDecoder().decode(await readFuseFile(fs, "/output.html"));
     expect(html).toContain('<h1 id="hello">');
     expect(html).toContain("<table>");
     expect((await shell.exec("pandoc -f markdown /input.md -o /output.docx")).exitCode).toBe(0);
     const markdown = await shell.exec("pandoc /output.docx -t markdown");
     expect(markdown.exitCode, markdown.stderr).toBe(0);
     expect(markdown.stdout).toContain("Hello");
-    await fs.writeFile("/heading.md", new TextEncoder().encode("# Hello\n"));
+    await writeFuseFile(fs, "/heading.md", new TextEncoder().encode("# Hello\n"));
     expect((await shell.exec("pandoc /heading.md -t html -o /heading.html")).exitCode).toBe(0);
-    await fs.writeFile("/attributes.html", new TextEncoder().encode('<h1 id="title" class="title">Hello</h1><p class="body">world</p>'));
+    await writeFuseFile(fs, "/attributes.html", new TextEncoder().encode('<h1 id="title" class="title">Hello</h1><p class="body">world</p>'));
     for (const format of ["gfm", "commonmark"]) {
       const result = await shell.exec(`pandoc /heading.html -t ${format}`);
       expect(result.exitCode, result.stderr).toBe(0);

@@ -1,13 +1,13 @@
 import {expect, it} from "vitest";
 import {Shell} from "../../packages/safe-bash/src/shell/index.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {ssconvertCommands, createSsconvertCommand} from "../../packages/safe-bash/src/commands/ssconvert/index.js";
 import {csvkitCommands, createCsvkitCommands} from "../../packages/safe-bash/src/commands/csvkit/index.js";
 import {pandocCommands} from "../../packages/safe-bash/src/commands/pandoc/index.js";
 
 it.each(["plugin", "factory"])("converts CSV to XLSX and back using default %s bindings", async mode => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new TextEncoder().encode("name,score\napple,7\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new TextEncoder().encode("name,score\napple,7\n"));
   const shell = new Shell({fs});
   if (mode === "plugin") shell.use(ssconvertCommands()).use(csvkitCommands());
   else for (const command of [createSsconvertCommand(), ...createCsvkitCommands()]) shell.register(command);
@@ -15,7 +15,7 @@ it.each(["plugin", "factory"])("converts CSV to XLSX and back using default %s b
     const converted = await shell.exec("ssconvert /data.csv /out.xlsx");
     expect(converted.stderr).toBe("");
     expect(converted.exitCode).toBe(0);
-    expect((await fs.readFile("/out.xlsx")).length).toBeGreaterThan(100);
+    expect((await readFuseFile(fs, "/out.xlsx")).length).toBeGreaterThan(100);
     const roundtrip = await shell.exec("in2csv /out.xlsx");
     expect(roundtrip.exitCode, roundtrip.stderr).toBe(0);
     expect(roundtrip.stdout).toBe("name,score\napple,7\n");
@@ -26,9 +26,9 @@ it.each(["plugin", "factory"])("converts CSV to XLSX and back using default %s b
 });
 
 it("uses Markdown defaults and aliases through the shell", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/document", new TextEncoder().encode("~~removed~~\n\n| Name |\n| --- |\n| Apple |\n"));
-  await fs.writeFile("/doc.md", new TextEncoder().encode("# Title\n\n- item\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/document", new TextEncoder().encode("~~removed~~\n\n| Name |\n| --- |\n| Apple |\n"));
+  await writeFuseFile(fs, "/doc.md", new TextEncoder().encode("# Title\n\n- item\n"));
   const shell = new Shell({fs}).use(pandocCommands());
   try {
     for (const command of ["pandoc /document", "pandoc < /document", "pandoc /doc.md -t html"]) {

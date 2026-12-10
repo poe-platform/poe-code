@@ -1,5 +1,6 @@
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import { expect, it, vi } from 'vitest';
-import { CommandRegistry, MemoryFileSystem, Shell, agentCommands, createCommandArguments, type CommandContext } from '@poe-platform/safe-bash';
+import { CommandRegistry, Shell, agentCommands, createCommandArguments, type CommandContext } from '@poe-platform/safe-bash';
 import { mediaCommands } from '@poe-platform/safe-bash/commands/media';
 import { grammarRevision, nativeReference } from 'safe-bash-media-engine';
 import { imageMagickGrammarRevision, imageMagickReference } from 'safe-bash-media-engine';
@@ -7,32 +8,56 @@ import type { MediaEngineRequest } from 'safe-bash-media-engine';
 import type { ImageMagickDiscovery } from 'safe-bash-media-engine';
 
 it('passes invocation cancellation to ImageMagick advisory filesystem operations', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/image.ppm', new TextEncoder().encode('image'));
-  await fs.writeFile('/task.mg', new TextEncoder().encode('image.ppm -write out.ppm'));
-  const stat = vi.spyOn(fs, 'stat');
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/image.ppm', new TextEncoder().encode('image'));
+  await writeFuseFile(fs, '/task.mg', new TextEncoder().encode('image.ppm -write out.ppm'));
+  const image = await fs.lookup(fs.root, new TextEncoder().encode('image.ppm'));
+  const script = await fs.lookup(fs.root, new TextEncoder().encode('task.mg'));
+  const lookup = vi.spyOn(fs, 'lookup');
   const access = vi.spyOn(fs, 'access');
-  const read = vi.spyOn(fs, 'readFile');
-  const stream = vi.spyOn(fs, 'readStream');
-  const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 0 }));
+  const snapshot = vi.spyOn(fs, 'openSnapshot');
+  const read = vi.spyOn(fs, 'read');
+  const controller = new AbortController();
+  const reason = new Error('cancel advisory operations');
+  const execute = vi.fn(async (_request: MediaEngineRequest) => {
+    controller.abort(reason);
+    return { exitCode: 0 };
+  });
   const shell = new Shell({ fs }).use(mediaCommands({ engine: { execute } }));
   try {
-    await shell.exec('magick-script task.mg');
-    const signal = execute.mock.calls[0]![0].signal;
-    expect(stream).toHaveBeenCalledWith('/task.mg', { signal, chunkSize: 65536 });
-    expect(read).not.toHaveBeenCalled();
-    expect(stat).toHaveBeenCalledWith('/image.ppm', { signal });
-    expect(access).toHaveBeenCalledWith('/image.ppm', 0, { signal });
-  } finally { await shell.dispose(); }
+    await expect(shell.exec('magick-script task.mg', { signal: controller.signal })).rejects.toBe(reason);
+    expect(snapshot).toHaveBeenCalledWith(script.ino, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    const readSignal = snapshot.mock.calls[0]![1]?.signal;
+    expect(read).toHaveBeenCalled();
+    const handle = await snapshot.mock.results[0]!.value;
+    for (const [ino, fh, , count, options] of read.mock.calls) {
+      expect(ino).toBe(script.ino);
+      expect(fh).toBe(handle);
+      expect(count).toBeLessThanOrEqual(65536);
+      expect(options?.signal).toBe(readSignal);
+    }
+    expect(readSignal?.aborted).toBe(true);
+    expect(readSignal?.reason).toBe(reason);
+    expect(lookup).toHaveBeenCalledWith(fs.root, new TextEncoder().encode('image.ppm'), expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(access).toHaveBeenCalledWith(image.ino, 0, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    for (const [, , options] of [...lookup.mock.calls, ...access.mock.calls]) {
+      expect(options?.signal?.aborted).toBe(true);
+      expect(options?.signal?.reason).toBe(reason);
+    }
+  } finally {
+    await shell.dispose();
+    await fs.forget(image.ino, 1);
+    await fs.forget(script.ino, 1);
+  }
 });
 
 it('uses the invocation filesystem for ImageMagick engine discovery without changing argv or status', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
-  await fs.mkdir('/work/xc:green');
-  await fs.writeFile('/work/-resize', new TextEncoder().encode('literal image'));
-  await fs.writeFile('/work/text.txt', new TextEncoder().encode('caption'));
-  await fs.writeFile('/work/task.mg', new TextEncoder().encode('caption:@text.txt -write first.ppm -negate +write second.ppm -unknown'));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
+  await mkdirFusePath(fs, '/work/xc:green');
+  await writeFuseFile(fs, '/work/-resize', new TextEncoder().encode('literal image'));
+  await writeFuseFile(fs, '/work/text.txt', new TextEncoder().encode('caption'));
+  await writeFuseFile(fs, '/work/task.mg', new TextEncoder().encode('caption:@text.txt -write first.ppm -negate +write second.ppm -unknown'));
   const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 1 }));
   const shell = new Shell({ fs, cwd: '/work' }).use(mediaCommands({ engine: { execute } }));
   try {
@@ -54,23 +79,37 @@ it('uses the invocation filesystem for ImageMagick engine discovery without chan
 });
 
 it('defers failed and non-UTF-8 ImageMagick filesystem probes to the engine', async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/task.mg', new TextEncoder().encode('image.ppm -write out.ppm'));
+  const script = await fs.lookup(fs.root, new TextEncoder().encode('task.mg'));
   const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 2 }));
   const shell = new Shell({ fs }).use(mediaCommands({ engine: { execute } }));
-  const stat = vi.spyOn(fs, 'stat').mockRejectedValue(Error('advisory stat unavailable'));
-  const read = vi.spyOn(fs, 'readFile').mockRejectedValue(Error('advisory read unavailable'));
-  const stream = vi.spyOn(fs, 'readStream').mockImplementation(() => { throw Error('advisory stream unavailable'); });
+  const originalLookup = fs.lookup.bind(fs);
+  const lookup = vi.spyOn(fs, 'lookup').mockImplementation((parent, name, options) => {
+    if (new TextDecoder().decode(name) === 'task.mg') return originalLookup(parent, name, options);
+    return Promise.reject(Error('advisory stat unavailable'));
+  });
+  const snapshot = vi.spyOn(fs, 'openSnapshot');
+  const read = vi.spyOn(fs, 'read').mockRejectedValue(Error('advisory stream unavailable'));
   try {
     const bytes = Uint8Array.of(255, 58, 120);
     expect((await invoke(shell, 'identify', [bytes, 'xc:red'])).exitCode).toBe(2);
     expect(execute.mock.calls[0]![0].args).toEqual([bytes, new TextEncoder().encode('xc:red')]);
-    expect(stat.mock.calls.every(([path]) => !path.includes('\uFFFD'))).toBe(true);
+    expect(lookup.mock.calls.every(([, name]) => !new TextDecoder().decode(name).includes('\uFFFD'))).toBe(true);
     expect((await invoke(shell, 'magick-script', ['task.mg'])).exitCode).toBe(2);
-    expect(stream.mock.calls.map(([path]) => path)).toEqual(['/task.mg']);
-    expect(stream).toHaveBeenCalledWith('/task.mg', { signal: execute.mock.calls[1]![0].signal, chunkSize: 65536 });
-    expect(read).not.toHaveBeenCalled();
+    expect(snapshot).toHaveBeenCalledWith(script.ino, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    const readSignal = snapshot.mock.calls[0]![1]?.signal;
+    expect(read).toHaveBeenCalledOnce();
+    expect(read.mock.calls[0]![0]).toBe(script.ino);
+    expect(read.mock.calls[0]![1]).toBe(await snapshot.mock.results[0]!.value);
+    expect(read.mock.calls[0]![3]).toBeLessThanOrEqual(65536);
+    expect(read.mock.calls[0]![4]?.signal).toBe(readSignal);
     expect(execute).toHaveBeenCalledTimes(2);
-  } finally { stat.mockRestore(); read.mockRestore(); stream.mockRestore(); await shell.dispose(); }
+  } finally {
+    lookup.mockRestore(); snapshot.mockRestore(); read.mockRestore();
+    await shell.dispose();
+    await fs.forget(script.ino, 1);
+  }
 });
 
 function bindings() {
@@ -133,7 +172,7 @@ it('keeps media opt-in and validates pinned builds even for help', () => {
   const options = bindings();
   expect(() => mediaCommands({ ...options, ffmpeg: { ...options.ffmpeg, build: 'incompatible' } })).toThrow('pinned');
   expect(options.run).not.toHaveBeenCalled();
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
   expect(shell.commands.has('ffmpeg')).toBe(false);
 });
 
@@ -141,11 +180,11 @@ it('preserves invalid UTF-8 argv and caller context through public invocation', 
   const options = bindings();
   const run = options.run.getMockImplementation()!;
   options.run.mockImplementationOnce(async request => {
-    expect((await request.context.fs.stat('/work')).type).toBe('directory');
+    expect((await statFusePath(request.context.fs, '/work')).type).toBe('directory');
     return run(request);
   });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
   const shell = new Shell({ fs, cwd: '/work', env: { TOKEN: 'native-only' } }).use(mediaCommands(options));
   const result = await invoke(shell, 'ffmpeg', [Uint8Array.of(255), '-help', '']);
   expect(result.stdoutBytes).toEqual(Uint8Array.of(0, 255, 10));
@@ -158,7 +197,7 @@ it('preserves invalid UTF-8 argv and caller context through public invocation', 
 
 it('executes a VFS script created with a heredoc equivalently to literal SDK argv', async () => {
   const options = bindings();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, env: {} }).use(agentCommands()).use(mediaCommands({ ...options, replace: true }));
   const direct = await invoke(shell, 'ffprobe', ['-show_entries', 'format=duration', 'a b.mp4']);
   const scripted = await shell.exec("cat > /run.sh <<'EOF'\n#!/bin/sh\nffprobe -show_entries format=duration 'a b.mp4'\nEOF\nchmod +x /run.sh\n/run.sh");
@@ -168,13 +207,13 @@ it('executes a VFS script created with a heredoc equivalently to literal SDK arg
   expect(calls[1]![0].argv).toEqual(calls[0]![0].argv);
   const pipe = await shell.exec('ffmpeg -version | ffprobe -version > /out');
   expect(pipe.exitCode).toBe(0);
-  expect(await fs.readFile('/out')).toEqual(direct.stdoutBytes);
+  expect(await readFuseFile(fs, '/out')).toEqual(direct.stdoutBytes);
   await shell.dispose();
 });
 
 it('binds an explicit portable engine to both media families', async () => {
   const execute = vi.fn(async () => ({ exitCode: 0 }));
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(mediaCommands({ engine: { execute } }));
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(mediaCommands({ engine: { execute } }));
   expect((await shell.exec('ffmpeg -version')).exitCode).toBe(0);
   expect((await shell.exec('identify -version')).exitCode).toBe(0);
   expect(execute.mock.calls).toHaveLength(2);
@@ -185,12 +224,12 @@ it.each(['ffmpeg', 'ffprobe'] as const)('carries %s dependency hints to the engi
   const args = ['-i', '-source.wav', command === 'ffmpeg' ? '-/filter:a:0' : '-/show_entries', 'graph.option',
     ...(command === 'ffmpeg' ? ['out.wav'] : ['-o', 'out.json'])];
   const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 17 }));
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(mediaCommands({ engine: { execute } }));
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(mediaCommands({ engine: { execute } }));
   try {
     expect((await invoke(shell, command, args)).exitCode).toBe(17);
     expect(execute).toHaveBeenCalledOnce();
     const request = execute.mock.calls[0]![0];
-    const discovery = (request as MediaEngineRequest & { discovery: import('./types.js').Discovery }).discovery;
+    const discovery = (request as MediaEngineRequest & { discovery: import('safe-bash-media-engine').Discovery }).discovery;
     expect(discovery.tool).toBe(command);
     expect(discovery.dependencies.map(item => [item.role, item.value])).toEqual([
       ['input', new TextEncoder().encode('-source.wav')],
@@ -211,7 +250,7 @@ it('retains the admitted engine method and receiver for both media families', as
   const engine = { marker: 'admitted', execute };
   const plugin = mediaCommands({ engine });
   engine.execute = vi.fn(async () => ({ exitCode: 99 }));
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(plugin);
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(plugin);
   try {
     expect((await shell.exec('ffmpeg -version')).exitCode).toBe(7);
     expect((await shell.exec('identify -version')).exitCode).toBe(7);
@@ -225,7 +264,7 @@ it.each([
   'identify', 'import', 'magick', 'magick-script', 'mogrify', 'montage', 'stream',
 ])('preserves %s native argv through executable heredocs and literal invocation', async command => {
   const options = bindings();
-  const shell = new Shell({ fs: new MemoryFileSystem(), env: { NATIVE: 'a b' } })
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { NATIVE: 'a b' } })
     .use(agentCommands()).use(mediaCommands({ ...options, replace: true }));
   try {
     const direct = await invoke(shell, command, ['-version', '--media-service', 'a b', '', Uint8Array.of(255)]);
@@ -246,7 +285,7 @@ it('exposes standard media factories without granting implicit host execution', 
   const api = await import('@poe-platform/safe-bash/commands/media');
   expect(api.createMediaCommand().name).toBe('ffmpeg');
   expect(api.createMediaCommands().map(command => command.name)).toContain('ffmpeg');
-  const shell = new Shell({ fs: new MemoryFileSystem() }).use(api.mediaCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(api.mediaCommands());
   const result = await shell.exec('ffmpeg -version');
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr).toContain('Explicit remote media bindings required');

@@ -1045,3 +1045,15 @@ support from import-only smoke tests or substitute APIs.
   and CRC failures; native Sharp checks returned pixels. Combined optional
   payload: 25,506,301 JS bytes, 7,563,489 compressed bytes, five WASM modules.
   Native PNGJS still fails on native zlib internals; Sharp is not running in guest.
+
+- Async random fills and PNG browser workflow documentation are verified on remote
+  main as dbab8c265a and 62690c011e. Endurance smoke testing found that CPU-bound
+  expiry emitted only QuickJS's 'interrupted' error. Canonical invocation failure
+  checks now preserve the exceeded deadline/resource reason after guest failure
+  and bounded exit handlers. Three mocked-clock regressions cover entry code,
+  timer callbacks and exit handlers and verify retained-file cleanup.
+- Verification passes 332 units, 80 integrations, 18 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Actual workerd verifies
+  CPU expiry plus all previous probes: 25,506,712 JS bytes, 7,563,711 compressed
+  bytes, five WASM modules. The 16,384-invocation concurrent endurance audit is
+  running separately against this implementation; its final result is pending.

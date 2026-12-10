@@ -710,6 +710,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (!signal.aborted && !closeRequested && !limitFailure && Date.now() <= deadline) {
         try { await emitExit(true); } catch (exitError) { error = exitError; }
       }
+      try { check(); } catch (failure) { error = failure; }
       const message = error instanceof Error ? error.message : typeof error === 'bigint' ? String(error) : JSON.stringify(error);
       await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
       return { exitCode: error instanceof UsageError ? 2 : 1 };

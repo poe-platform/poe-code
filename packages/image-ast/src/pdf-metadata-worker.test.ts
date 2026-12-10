@@ -27,7 +27,7 @@ it.each([0,8192,32768])("inspects PDF metadata with %i replacement repetitions i
  async release(ino){closed++;if(ino!==input){files.delete(ino.id);removed++;await env.BACKING.fetch('https://backing/'+ino.id,{method:'DELETE'});}}};
  const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('unbounded PDF allocation '+length);return Reflect.construct(target,args);}});
  try{const metadata=await sharp('/input',{filesystem:fs}).metadata();return Response.json({metadata,opened,closed,removed,files:files.size,reads,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}finally{globalThis.Uint8Array=Native;}
- }};`},alias:{"@poe-code/pdf-ast/image":fileURLToPath(new URL("../../pdf-ast/src/image.ts",import.meta.url)),"@poe-code/pdf-ast":fileURLToPath(new URL("../../pdf-ast/src/index.ts",import.meta.url))},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  const backing=new Map<string,Uint8Array>([["/input",bytes]]);
  const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:async(request:Request)=>{

@@ -27,9 +27,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/pdf-ast": "*",
-    "@poe-code/safe-fs": "*",
-    "safe-bash-contracts": "*"
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1"
   },
   "sideEffects": false
 }

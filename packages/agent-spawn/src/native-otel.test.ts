@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { nodeFetch } from "tiny-http-mcp-server/testing";
+import { nodeFetch } from "tiny-oauth-test-server/test-support";
 
 import { startNativeOtelCapture } from "./native-otel.js";
 

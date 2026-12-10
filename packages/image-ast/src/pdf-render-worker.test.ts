@@ -102,7 +102,7 @@ it.each([
  metadata={width:image.width,height:image.height,sum};}
  await env.BACKING.remove('pixels');
  return Response.json({metadata,opened,closed,removed,files:files.size,reads,maxAllocation,maxPulls,maxSet,maxSync,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});}finally{CosRangeLexer.prototype.nextToken=tokenNext;globalThis.Uint8Array=Native;Array.prototype.push=push;generatorPrototype.next=next;Set.prototype.add=add;syncPrototype.next=syncNext;}
- }};`},alias:{"@poe-code/pdf-ast/image":fileURLToPath(new URL("../../pdf-ast/src/image.ts",import.meta.url)),"@poe-code/pdf-ast":fileURLToPath(new URL("../../pdf-ast/src/index.ts",import.meta.url))},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  const runtime=new Miniflare({workers:[{name:"image",compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{BACKING:"backing"}},
  {name:"backing",modules:true,compatibilityDate:"2026-07-01",cf:false,script:`

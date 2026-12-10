@@ -10,7 +10,7 @@ it("rejects HEIF output in Workerd and releases injected scratch", async () => {
       sourcefile: "stream-output-worker.ts",
       contents: `
  import sharp from './packages/image-ast/src/index.ts';
- import {createMemoryFuseFileSystem} from './packages/safe-fs/src/core.ts';
+ import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
  export default {async fetch(request,env){
  const {observeInfo}=await request.json();let handles=0,closed=0,writes=0,maxAllocation=0;
  const native=createMemoryFuseFileSystem(),ids=new Map();

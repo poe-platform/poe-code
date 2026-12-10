@@ -40,14 +40,25 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-defs": "*",
-    "@poe-code/agent-harness-tools": "*",
-    "@poe-code/agent-hook-config": "*",
-    "@poe-code/agent-skill-config": "*",
-    "@poe-code/poe-acp-client": "*",
-    "@poe-code/poe-code-config": "*",
-    "@poe-code/process-runner": "*",
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.1",
+    "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.1",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.1",
+    "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.1",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",
     "shell-quote": "^1.11.0",
-    "toolcraft-design": "*"
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2"
+  },
+  "devDependencies": {
+    "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.0"
+  },
+  "peerDependencies": {
+    "vitest": "4.1.11"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
   }
 }

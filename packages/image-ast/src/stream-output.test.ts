@@ -59,7 +59,7 @@ it("streams a raster larger than its cache in Workerd through external scratch",
  try{for await(const bytes of input){if(bytes.length>16384)throw new Error('large output');if(observeInfo&&info?.size!==531*513*4)throw new Error('late info');for(let i=0;i<bytes.length;i++){const channel=(total+i)%4;if(bytes[i]!==((channel===0||channel===3)?255:0))throw new Error('pixel mismatch');}total+=bytes.length;chunks++;}}
  finally{await input.dispose();globalThis.Uint8Array=Native;}
  return Response.json({total,chunks,handles,closed,writes,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
- }};`},alias:{"@poe-code/pdf-ast/image":fileURLToPath(new URL("../../pdf-ast/src/image.ts",import.meta.url)),"@poe-code/pdf-ast":fileURLToPath(new URL("../../pdf-ast/src/index.ts",import.meta.url))},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
+ }};`},bundle:true,write:false,platform:"browser",conditions:["workerd"],format:"esm",loader:{".wasm":"copy"},outdir:"out/workerd-fixture",metafile:true,logLevel:"silent"});
  expect(Object.values(bundle.metafile!.outputs).flatMap(output=>output.imports.filter(entry=>entry.external||!entry.path.endsWith(".wasm")))).toEqual([]);
  const scratch=new Map<string,Uint8Array>();
  const runtime=new Miniflare({compatibilityDate:"2026-07-01",cf:false,...workerdBundle(bundle, "export default api.default;"),serviceBindings:{SCRATCH:async request=>{

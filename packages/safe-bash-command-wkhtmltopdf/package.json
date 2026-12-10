@@ -27,12 +27,13 @@
   },
   "dependencies": {
     "css-tree": "3.2.1",
-    "parse5": "7.3.0"
+    "parse5": "7.3.0",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "devDependencies": {
-    "@poe-code/pdf-ast": "*",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.1",
     "@types/css-tree": "3.2.0",
-    "safe-bash-contracts": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1"
   },
   "sideEffects": false
 }

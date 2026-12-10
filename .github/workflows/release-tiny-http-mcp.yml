@@ -28,7 +28,7 @@ jobs:
             packages/tiny-mcp-client
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.14.0
+          node-version-file: .nvmrc
       - name: Upgrade npm for trusted publishing
         run: npm install --global npm@^11.5.1
       - name: Install dependencies

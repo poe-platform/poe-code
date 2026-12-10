@@ -51,7 +51,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Verify absent-resource API access without writes or benchmark replay
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

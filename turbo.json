@@ -6,7 +6,8 @@
     "tsconfig.json",
     "tsconfig.build.json",
     "scripts/*.mjs",
-    "packages/mcp-protocol-rust/scripts/{cargo,cargo-target,native-binding,run-native-tests}.mjs"
+    "packages/mcp-protocol-rust/scripts/{cargo,cargo-target,native-binding,run-native-tests}.mjs",
+    ".nvmrc"
   ],
   "tasks": {
     "build": {

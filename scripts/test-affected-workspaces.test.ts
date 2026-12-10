@@ -2,6 +2,7 @@ import { createFsFromVolume, Volume } from "memfs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createWorkspaceTestPlan, parseWorkspaceArguments } from "./build-workspaces.mjs";
+import { packageChecks } from "./ci-packages.mjs";
 
 function fixture() {
   const manifests = {
@@ -21,6 +22,14 @@ function selected(changedFiles: string[]) {
 }
 
 describe("change-based unit scope", () => {
+  it("selects package checks without a per-package Node version policy", () => {
+    const plan = createWorkspaceTestPlan("/repo", fixture());
+    expect(packageChecks(plan, ["packages/safe-bash-docx-engine/src/fields.ts"])).toEqual({
+      packages: [{ workspace: "." }, { workspace: "consumer" }],
+      safe: [{ workspace: "safe-bash-docx-engine" }], bash: false, audit: false
+    });
+  });
+
   it("retains actual Bash DOCX integration consumers for source changes only", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const source = createWorkspaceTestPlan(root, { changedFiles: ["packages/safe-bash-docx-engine/src/fields.ts"] });

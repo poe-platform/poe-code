@@ -5,9 +5,6 @@ on:
       workspace:
         type: string
         required: true
-      node:
-        type: string
-        required: true
       archive-sha256:
         type: string
         required: true
@@ -45,11 +42,11 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: ${{ inputs.node }}
+          node-version-file: .nvmrc
           cache: npm
+        id: node
       - name: Verify WebAssembly Promise Integration
         run: node -e 'const assert = require("node:assert/strict"); assert.equal(typeof WebAssembly.Suspending, "function"); assert.equal(typeof WebAssembly.promising, "function");'
-        if: inputs.node == '24.22.3'
       - run: npm clean-install
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
@@ -94,10 +91,10 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: .turbo/ci-cache/checks-v1
-          key: ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-
-            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ inputs.node }}-
+            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ steps.node.outputs.node-version }}-
       - name: Install Linux FUSE build headers
         run: |
           sudo apt-get update

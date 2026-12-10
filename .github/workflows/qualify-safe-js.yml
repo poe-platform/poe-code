@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   unit:
-    name: Complete SafeJS unit suite (Node22)
+    name: Complete SafeJS unit suite (Node LTS)
     runs-on: ubuntu-24.04
     env:
       VITEST_MAX_WORKERS: "1"
@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - run: npm ci
       - name: Install Linux FUSE build headers
         run: |

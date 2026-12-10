@@ -39,7 +39,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 24.22.3
+          node-version-file: .nvmrc
           cache: npm
       - run: npm clean-install
       - name: Restore workspace build cache
@@ -135,7 +135,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm clean-install
       - name: Restore cached build archive
@@ -186,7 +186,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm clean-install
       - run: npm audit signatures
@@ -242,7 +242,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm clean-install
       - name: Restore cached build archive
@@ -299,7 +299,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Find the last successful CI commit
         if: github.workflow == 'Package CI' && !inputs.cold_cache
         env:
@@ -324,7 +324,6 @@ jobs:
     uses: ./.github/workflows/check-package.yml
     with:
       workspace: ${{ matrix.workspace }}
-      node: ${{ matrix.node }}
       archive-sha256: ${{ needs.build.outputs.archive-sha256 }}
       cold_cache: ${{ inputs.cold_cache }}
   safe-packages:
@@ -339,6 +338,5 @@ jobs:
     uses: ./.github/workflows/check-package.yml
     with:
       workspace: ${{ matrix.workspace }}
-      node: ${{ matrix.node }}
       archive-sha256: ${{ needs.build.outputs.archive-sha256 }}
       cold_cache: ${{ inputs.cold_cache }}

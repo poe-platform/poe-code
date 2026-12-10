@@ -74,7 +74,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.queue-check.outputs.publish == 'true'
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - uses: oven-sh/setup-bun@v2
         if: steps.queue-check.outputs.publish == 'true'
@@ -381,7 +381,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Verify the published versions
         env:
           VERSION: ${{ needs.publish.outputs.version }}

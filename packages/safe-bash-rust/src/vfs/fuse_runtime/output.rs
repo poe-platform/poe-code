@@ -249,7 +249,12 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
         offset: u64,
     ) -> Self {
         file.discard_on_drop = true;
-        Self { file, options, offset, failure: None }
+        Self {
+            file,
+            options,
+            offset,
+            failure: None,
+        }
     }
 
     pub(crate) fn file(&self) -> &OpenedFuseFile<'fs> {

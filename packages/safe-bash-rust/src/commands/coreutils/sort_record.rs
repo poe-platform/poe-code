@@ -12,49 +12,84 @@ pub(super) struct Scratch<'a> {
 
 impl Drop for Scratch<'_> {
     fn drop(&mut self) {
-        let _ = self.fs.release(self.file.entry.ino, self.file.fh, &Default::default());
+        let _ = self
+            .fs
+            .release(self.file.entry.ino, self.file.fh, &Default::default());
         let _ = self.fs.forget(self.file.entry.ino, 1);
     }
 }
 
 impl Scratch<'_> {
     pub(super) fn write(&self, mut offset: u64, mut bytes: &[u8]) -> Result<(), String> {
-        let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
-        let mutation = crate::vfs::fuse::FuseMutationOptions { operation, ..Default::default() };
+        let operation = crate::vfs::fuse::FuseOptions {
+            cancel: Some(&self.budget.cancel_token),
+            ..Default::default()
+        };
+        let mutation = crate::vfs::fuse::FuseMutationOptions {
+            operation,
+            ..Default::default()
+        };
         while !bytes.is_empty() {
             self.budget.tick_fs_op()?;
             let chunk = &bytes[..bytes.len().min(PAGE)];
-            let n = self.fs.write(self.file.entry.ino, self.file.fh, offset, chunk, &mutation)?;
-            if n == 0 || n > chunk.len() { return Err("EIO: invalid sort scratch write count".into()); }
-            offset = offset.checked_add(n as u64).ok_or("EFBIG: sort scratch offset overflow")?;
+            let n = self
+                .fs
+                .write(self.file.entry.ino, self.file.fh, offset, chunk, &mutation)?;
+            if n == 0 || n > chunk.len() {
+                return Err("EIO: invalid sort scratch write count".into());
+            }
+            offset = offset
+                .checked_add(n as u64)
+                .ok_or("EFBIG: sort scratch offset overflow")?;
             bytes = &bytes[n..];
         }
         Ok(())
     }
 
     pub(super) fn read(&self, offset: u64, size: usize) -> Result<Vec<u8>, String> {
-        let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&self.budget.cancel_token), ..Default::default() };
+        let operation = crate::vfs::fuse::FuseOptions {
+            cancel: Some(&self.budget.cancel_token),
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         while bytes.len() < size {
             self.budget.tick_fs_op()?;
             let wanted = (size - bytes.len()).min(PAGE);
-            let pos = offset.checked_add(bytes.len() as u64).ok_or("EFBIG: sort scratch offset overflow")?;
-            let chunk = self.fs.read(self.file.entry.ino, self.file.fh, pos, wanted, &operation)?;
-            if chunk.is_empty() || chunk.len() > wanted { return Err("EIO: incomplete sort scratch read".into()); }
+            let pos = offset
+                .checked_add(bytes.len() as u64)
+                .ok_or("EFBIG: sort scratch offset overflow")?;
+            let chunk = self
+                .fs
+                .read(self.file.entry.ino, self.file.fh, pos, wanted, &operation)?;
+            if chunk.is_empty() || chunk.len() > wanted {
+                return Err("EIO: incomplete sort scratch read".into());
+            }
             bytes.extend_from_slice(&chunk);
         }
         Ok(bytes)
     }
 }
 
-pub(super) fn scratch<'a>(fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, path: &str) -> Result<Rc<Scratch<'a>>, String> {
+pub(super) fn scratch<'a>(
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
+    path: &str,
+) -> Result<Rc<Scratch<'a>>, String> {
     let options = budget.fuse_path_options(path)?;
-    let mut parent = crate::vfs::fuse_runtime::resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)
-        .map_err(|e| stream_file_error(e, "stat", path))?;
+    let mut parent = crate::vfs::fuse_runtime::resolve_fuse_path(
+        fs,
+        &crate::vfs::stream_string_to_bytes(path),
+        &options,
+    )
+    .map_err(|e| stream_file_error(e, "stat", path))?;
     if parent.entry.stat.metadata.kind != VfsEntryKind::Directory {
         return Err(format!("ENOTDIR: not a directory '{path}'"));
     }
-    let file = crate::vfs::fuse_runtime::run_fuse_future(fs.create_anonymous(parent.entry.ino, 0o600, &options.operation))?;
+    let file = crate::vfs::fuse_runtime::run_fuse_future(fs.create_anonymous(
+        parent.entry.ino,
+        0o600,
+        &options.operation,
+    ))?;
     let scratch = Rc::new(Scratch { fs, budget, file });
     parent.forget()?;
     Ok(scratch)

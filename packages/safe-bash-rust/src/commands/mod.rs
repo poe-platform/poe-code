@@ -67,7 +67,9 @@ fn operand_stat(
     let mut options = budget.fuse_path_options(path)?;
     options.follow_final = follow_final;
     let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(
-        fs, &crate::vfs::stream_string_to_bytes(path), &options,
+        fs,
+        &crate::vfs::stream_string_to_bytes(path),
+        &options,
     )?;
     entry.forget()?;
     Ok(entry.entry.stat)
@@ -116,19 +118,38 @@ fn read_observed_file(
 ) -> Result<Vec<u8>, String> {
     use crate::vfs::fuse::{FuseAccess, FuseMutationOptions, FuseOpenOptions};
     use crate::vfs::fuse_runtime::run_fuse_future;
-    let expected = entry.stat.revision.as_ref().ok_or("ENOTSUP: input revision unavailable")?;
+    let expected = entry
+        .stat
+        .revision
+        .as_ref()
+        .ok_or("ENOTSUP: input revision unavailable")?;
     let size = entry.stat.metadata.size as u64;
     let limit = budget.limits.max_input_bytes;
     if size > limit as u64 {
         return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
     }
-    let fh = run_fuse_future(fs.open(entry.ino, &FuseOpenOptions {
-        access: FuseAccess::Read, synchronization: None, special: None, write_operation: None,
-    }, &FuseMutationOptions { operation: operation.clone(), ..Default::default() }))?;
+    let fh = run_fuse_future(fs.open(
+        entry.ino,
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            special: None,
+            write_operation: None,
+        },
+        &FuseMutationOptions {
+            operation: operation.clone(),
+            ..Default::default()
+        },
+    ))?;
     let read = (|| {
         let check = || {
             budget.tick_fs_op()?;
-            if fs.getattr(entry.ino, Some(fh), operation)?.revision.as_ref() != Some(expected) {
+            if fs
+                .getattr(entry.ino, Some(fh), operation)?
+                .revision
+                .as_ref()
+                != Some(expected)
+            {
                 return Err("EAGAIN: input changed".to_owned());
             }
             Ok(())
@@ -142,7 +163,9 @@ fn read_observed_file(
             if chunk.is_empty() || chunk.len() > count {
                 return Err("EAGAIN: input changed".into());
             }
-            bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient memory for input")?;
+            bytes
+                .try_reserve(chunk.len())
+                .map_err(|_| "ENOSPC: insufficient memory for input")?;
             bytes.extend_from_slice(&chunk);
         }
         check()?;
@@ -1229,8 +1252,14 @@ where
     let CommandInput { text: stdin, file } = input;
     if cmd == "stdbuf" {
         return Ok(Some(match stdbuf::command(args) {
-            Ok(words) => exec_sub(words, stdin, cwd, env, ChildIo::Inherit { stderr_before: "" })
-                .unwrap_or_else(std::convert::identity),
+            Ok(words) => exec_sub(
+                words,
+                stdin,
+                cwd,
+                env,
+                ChildIo::Inherit { stderr_before: "" },
+            )
+            .unwrap_or_else(std::convert::identity),
             Err(out) => out,
         }));
     }
@@ -1280,9 +1309,15 @@ where
     )? {
         return Ok(Some(out));
     }
-    if let Some(out) =
-        fs::try_run_fs_with_input(cmd, args, CommandInput { text: stdin, file }, cwd, env, fs, budget)
-    {
+    if let Some(out) = fs::try_run_fs_with_input(
+        cmd,
+        args,
+        CommandInput { text: stdin, file },
+        cwd,
+        env,
+        fs,
+        budget,
+    ) {
         return Ok(Some(out));
     }
     if matches!(cmd, "awk" | "gawk" | "mawk") {
@@ -1477,7 +1512,9 @@ where
     if let Some(res) = text::try_run_text_command(cmd, args, stdin, cwd, env, fs, budget) {
         return Ok(Some(res));
     }
-    if let Some(res) = structured::try_run_structured_command(cmd, args, stdin, cwd, env, fs, budget) {
+    if let Some(res) =
+        structured::try_run_structured_command(cmd, args, stdin, cwd, env, fs, budget)
+    {
         return Ok(Some(res));
     }
     if let Some(res) = archive::try_run_archive_command(cmd, args, stdin, cwd, env, fs, budget) {
@@ -2370,7 +2407,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::shell::fixtures::{seed_file, seed_directory};
+    use crate::shell::fixtures::{seed_directory, seed_file};
 
     use super::*;
 
@@ -2601,7 +2638,8 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &budget,
+            &session,
+            &budget,
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(bad_unset.exit_code, 125);
@@ -2615,7 +2653,8 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &budget,
+            &session,
+            &budget,
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(null_cmd.exit_code, 125);
@@ -2629,7 +2668,8 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &budget,
+            &session,
+            &budget,
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(enotdir.exit_code, 125);
@@ -2651,7 +2691,8 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &session, &budget,
+            &session,
+            &budget,
             |words, _, c, e, prefix| BuiltinOutcome {
                 stdout: format!("{}:{}:{}\n", words.join(" "), c, e.get("FOO").unwrap()),
                 stderr: prefix.into(),

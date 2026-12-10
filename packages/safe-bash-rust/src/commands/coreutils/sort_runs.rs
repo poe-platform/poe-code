@@ -14,7 +14,8 @@ pub(super) struct Run {
 }
 
 pub(super) struct SortRuns<'a, 'dir> {
-    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     directory: &'dir str,
     cache_limit: usize,
     cache: Vec<u8>,
@@ -24,9 +25,15 @@ pub(super) struct SortRuns<'a, 'dir> {
 }
 
 impl<'a, 'dir> SortRuns<'a, 'dir> {
-    pub(super) fn new(fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, directory: &'dir str, cache_limit: usize) -> Self {
+    pub(super) fn new(
+        fs: &'a dyn FuseFileSystem,
+        budget: &'a ExecutionBudget,
+        directory: &'dir str,
+        cache_limit: usize,
+    ) -> Self {
         Self {
-            fs, budget,
+            fs,
+            budget,
             directory,
             cache_limit,
             cache: vec![0; 8],

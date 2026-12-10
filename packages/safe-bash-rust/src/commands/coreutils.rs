@@ -669,8 +669,10 @@ pub(super) fn open_record_input<'a>(
 }
 
 fn record_reader<'a>(
-    mut stream: crate::vfs::fuse_runtime::FuseReadStream<'a>, budget: &'a ExecutionBudget,
-    path: String, stat_first: bool,
+    mut stream: crate::vfs::fuse_runtime::FuseReadStream<'a>,
+    budget: &'a ExecutionBudget,
+    path: String,
+    stat_first: bool,
 ) -> Result<crate::vfs::ChunkReader<'a>, String> {
     if stream.stat().metadata.kind == crate::vfs::VfsEntryKind::Directory {
         let operation = if stat_first { "" } else { ", readStream" };
@@ -1355,7 +1357,10 @@ fn run_head_or_tail(
         let limits = &budget.limits;
         let mut write = |bytes: &[u8]| {
             if out_bytes.len().saturating_add(bytes.len()) > limits.max_output_bytes {
-                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limits.max_output_bytes)));
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    limits.max_output_bytes,
+                )));
             }
             out_bytes.extend_from_slice(bytes);
             Ok(())
@@ -1618,7 +1623,10 @@ fn cmd_wc(
             match super::collect_operand(fs, budget, &p) {
                 Ok(b) => b,
                 Err(error) if error.starts_with("EISDIR:") => {
-                    return err_out(&format!("wc: EISDIR: illegal operation on a directory, readFile '{p}'\n"), 1);
+                    return err_out(
+                        &format!("wc: EISDIR: illegal operation on a directory, readFile '{p}'\n"),
+                        1,
+                    );
                 }
                 Err(_) => {
                     return err_out(
@@ -1799,7 +1807,9 @@ fn cmd_wc(
             true
         })?;
         if exceeded {
-            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
+            return Err(
+                budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit))
+            );
         }
         Ok((lines, words, chars, bytes, max_cols.max(cols)))
     };
@@ -1965,7 +1975,8 @@ fn parse_sort_key(specification: &str) -> Result<SortKey, String> {
 
 struct SortInput<'a, 'dir> {
     file: Option<crate::vfs::ChunkReader<'a>>,
-    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     directory: &'dir str,
     inline_limit: usize,
     chunk: Vec<u8>,
@@ -2007,11 +2018,23 @@ impl<'a> SortInput<'a, '_> {
                 *records = records
                     .checked_sub(1)
                     .ok_or("EFBIG: sort input record limit exceeded")?;
-                record.append(&tail[..index], self.inline_limit, self.fs, self.budget, self.directory)?;
+                record.append(
+                    &tail[..index],
+                    self.inline_limit,
+                    self.fs,
+                    self.budget,
+                    self.directory,
+                )?;
                 self.offset += index + 1;
                 break;
             }
-            record.append(tail, self.inline_limit, self.fs, self.budget, self.directory)?;
+            record.append(
+                tail,
+                self.inline_limit,
+                self.fs,
+                self.budget,
+                self.directory,
+            )?;
             self.offset = self.chunk.len();
         }
         Ok(Some(record))
@@ -2023,7 +2046,8 @@ fn cmd_sort<'fs>(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &'fs dyn FuseFileSystem, budget: &'fs ExecutionBudget,
+    fs: &'fs dyn FuseFileSystem,
+    budget: &'fs ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut flags: BTreeSet<char> = BTreeSet::new();
     let mut raw_sep: Option<String> = None;
@@ -2344,7 +2368,8 @@ fn cmd_sort<'fs>(
         keys: &keys,
         flags: &flags,
         separator,
-        fs, budget,
+        fs,
+        budget,
         directory: &directory,
         record_limit,
     };
@@ -2389,7 +2414,8 @@ fn cmd_sort<'fs>(
         };
         Ok(SortInput {
             file,
-            fs, budget,
+            fs,
+            budget,
             directory: &directory,
             inline_limit: record_limit.max(sort_record::PAGE - 8),
             chunk: Vec::new(),
@@ -2538,8 +2564,14 @@ fn cmd_sort<'fs>(
 
     if let Some(ref of) = out_file {
         let path = absolute_operand(cwd, of);
-        let result = super::write_operand(fs, budget, &path, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write)
-            .map_err(|e| stream_file_error(e, "writeStream", &path));
+        let result = super::write_operand(
+            fs,
+            budget,
+            &path,
+            &out_bytes,
+            crate::vfs::fuse::FuseCreateFlag::Write,
+        )
+        .map_err(|e| stream_file_error(e, "writeStream", &path));
         if let Err(e) = result {
             return err_out(&format!("sort: {e}\n"), 2);
         }
@@ -2553,7 +2585,8 @@ fn cmd_uniq(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut count_flag = false;
     let mut repeated_only = false;
@@ -2711,17 +2744,28 @@ fn cmd_uniq(
     if operands.len() > 2 {
         return err_out(&format!("uniq: extra operand '{}'\n", operands[2]), 2);
     }
-    use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseMutationOptions, FuseSetattrOptions, FuseWriteOperation};
-    use crate::vfs::fuse_runtime::{FuseOutputStream, FuseReadOptions, OpenFuseOutputOptions, open_fuse_output, read_resolved_fuse_file_stream, resolve_fuse_path, run_fuse_future};
+    use crate::vfs::fuse::{
+        FuseAttributes, FuseCreateFlag, FuseCreation, FuseMutationOptions, FuseSetattrOptions,
+        FuseWriteOperation,
+    };
+    use crate::vfs::fuse_runtime::{
+        FuseOutputStream, FuseReadOptions, OpenFuseOutputOptions, open_fuse_output,
+        read_resolved_fuse_file_stream, resolve_fuse_path, run_fuse_future,
+    };
     let in_name = operands.first().map(String::as_str).unwrap_or("-");
-    let named = if in_name == "-" { None } else {
+    let named = if in_name == "-" {
+        None
+    } else {
         let path = absolute_operand(cwd, in_name);
         let open = (|| {
             let resolution = budget.fuse_path_options(&path)?;
             let entry = resolve_fuse_path(fs, &stream_string_to_bytes(&path), &resolution)
                 .map_err(|e| stream_file_error(e, "stat", &path))?;
             let ino = entry.entry.ino;
-            let options = FuseReadOptions { resolution, ..Default::default() };
+            let options = FuseReadOptions {
+                resolution,
+                ..Default::default()
+            };
             let stream = run_fuse_future(read_resolved_fuse_file_stream(fs, entry, &options))?;
             Ok::<_, String>((ino, record_reader(stream, budget, path, false)?))
         })();
@@ -2735,31 +2779,61 @@ fn cmd_uniq(
         let open = (|| {
             let resolution = budget.fuse_path_options(&path)?;
             let mut options = OpenFuseOutputOptions {
-                flag: FuseCreateFlag::Append, write_operation: Some(FuseWriteOperation::Write),
-                resolution, ..Default::default()
+                flag: FuseCreateFlag::Append,
+                write_operation: Some(FuseWriteOperation::Write),
+                resolution,
+                ..Default::default()
             };
-            let file = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &options))?;
+            let file = run_fuse_future(open_fuse_output(
+                fs,
+                &stream_string_to_bytes(&path),
+                &options,
+            ))?;
             let operation = &options.resolution.operation;
-            if file.creation != FuseCreation::Created && let Some((input, _)) = &named {
+            if file.creation != FuseCreation::Created
+                && let Some((input, _)) = &named
+            {
                 match fs.same_inode(*input, file.path.entry.ino, operation)? {
                     Some(false) => {}
                     Some(true) => return Err("input and output must be different files".to_owned()),
-                    None => return Err(format!("ENOTSUP: cannot determine whether input and output are distinct files, uniq '{}' -> '{path}'", absolute_operand(cwd, in_name))),
+                    None => {
+                        return Err(format!(
+                            "ENOTSUP: cannot determine whether input and output are distinct files, uniq '{}' -> '{path}'",
+                            absolute_operand(cwd, in_name)
+                        ));
+                    }
                 }
             }
             if file.path.entry.stat.metadata.mode & 0o170000 == 0o100000 {
-                run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(file.fh),
-                    &FuseSetattrOptions { mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() }))?;
+                run_fuse_future(fs.setattr(
+                    file.path.entry.ino,
+                    &FuseAttributes {
+                        size: Some(0),
+                        ..Default::default()
+                    },
+                    Some(file.fh),
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: operation.clone(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                ))?;
             }
             options.flag = FuseCreateFlag::Write;
             Ok(FuseOutputStream::from_opened(file, options, 0))
         })();
         match open {
             Ok(stream) => Some((stream, path)),
-            Err(e) if e == "input and output must be different files" => return err_out(&format!("uniq: {e}\n"), 2),
+            Err(e) if e == "input and output must be different files" => {
+                return err_out(&format!("uniq: {e}\n"), 2);
+            }
             Err(e) => return err_out(&format!("uniq: {e}\n"), 1),
         }
-    } else { None };
+    } else {
+        None
+    };
     let named_output = destination.is_some();
     let delimiter = if zero_term { 0u8 } else { b'\n' };
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
@@ -2826,7 +2900,9 @@ fn cmd_uniq(
         if let Some((stream, path)) = &mut destination
             && !out.is_empty()
         {
-            let result = budget.add_output_bytes(out.len()).and_then(|()| stream.push(out));
+            let result = budget
+                .add_output_bytes(out.len())
+                .and_then(|()| stream.push(out));
             out.clear();
             result.map_err(|e| stream_file_error(e, "writeStream", path))?;
         }
@@ -2881,15 +2957,24 @@ fn cmd_uniq(
                 Some(read) => read(&mut chunk)?,
                 None => stdin.next_stdin_chunk(&mut chunk)?,
             }
-            if chunk.is_empty() { break; }
+            if chunk.is_empty() {
+                break;
+            }
             let mut status = Ok(());
-            visit_complete_records(&chunk, |b| b == delimiter, &mut pending, |line| {
-                status = emit(line);
-                status.is_ok()
-            });
+            visit_complete_records(
+                &chunk,
+                |b| b == delimiter,
+                &mut pending,
+                |line| {
+                    status = emit(line);
+                    status.is_ok()
+                },
+            );
             status?;
         }
-        if !pending.is_empty() { emit(&pending)?; }
+        if !pending.is_empty() {
+            emit(&pending)?;
+        }
         Ok(())
     })();
 
@@ -4563,7 +4648,10 @@ fn cmd_paste(
     let max_output = budget.remaining_output_bytes();
     let mut write = |bytes: &[u8]| {
         if bytes.len() > max_output - output.len() {
-            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)));
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
         }
         output.extend_from_slice(bytes);
         Ok(())
@@ -4614,8 +4702,13 @@ fn cmd_paste(
             loop {
                 let mut present = false;
                 for (index, record) in &mut columns {
-                    present |=
-                        readers[*index].next(&mut stdin, sep_byte, record, &mut available, budget)?;
+                    present |= readers[*index].next(
+                        &mut stdin,
+                        sep_byte,
+                        record,
+                        &mut available,
+                        budget,
+                    )?;
                 }
                 if !present {
                     break;
@@ -4830,7 +4923,10 @@ fn cmd_comm(
                 .saturating_add(1);
             if size > max_output - out_bytes.len() {
                 return err_out(
-                    &budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)),
+                    &budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxOutputBytes",
+                        budget.limits.max_output_bytes,
+                    )),
                     1,
                 );
             }
@@ -6990,7 +7086,13 @@ fn extract_bc_defines(input: &str, bc: &mut BcEnv) -> String {
     remaining
 }
 
-fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_bc(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut mathlib = false;
     let mut exprs: Vec<String> = Vec::new();
     let mut files = Vec::new();
@@ -8311,8 +8413,12 @@ fn cmd_numfmt(
     let mut operands = Vec::new();
 
     let parse_unit_arg = |spec: &str| -> Result<u64, String> {
-        safe_bash_command_numfmt::unit_size(&stream_string_to_bytes(spec))
-            .ok_or_else(|| format!("numfmt: invalid unit size: {}\n", fmt_quote::quote(spec, false, unicode)))
+        safe_bash_command_numfmt::unit_size(&stream_string_to_bytes(spec)).ok_or_else(|| {
+            format!(
+                "numfmt: invalid unit size: {}\n",
+                fmt_quote::quote(spec, false, unicode)
+            )
+        })
     };
 
     let parse_fields = |spec: &str, out_f: &mut Vec<(u64, u64)>| -> Result<(), String> {
@@ -8321,18 +8427,25 @@ fn cmd_numfmt(
             return Err("numfmt: multiple field specifications\n".to_owned());
         }
         let bytes = stream_string_to_bytes(spec);
-        let ranges = safe_bash_command_numfmt::field_ranges(&bytes, usize::MAX).map_err(|error| {
-            let quote = |text| fmt_quote::quote(&crate::vfs::bytes_to_stream_string(text), false, unicode);
-            let message = match error {
-                FieldError::InvalidRange => "invalid field range".to_owned(),
-                FieldError::NumberedFromOne => "fields are numbered from 1".to_owned(),
-                FieldError::DecreasingRange => "invalid decreasing range".to_owned(),
-                FieldError::TooLarge(text) => format!("field number {} is too large", quote(text)),
-                FieldError::InvalidValue(text) => format!("invalid field value {}", quote(text)),
-                FieldError::Limit => "field range limit exceeded".to_owned(),
-            };
-            format!("numfmt: {message}\nTry 'numfmt --help' for more information.\n")
-        })?;
+        let ranges =
+            safe_bash_command_numfmt::field_ranges(&bytes, usize::MAX).map_err(|error| {
+                let quote = |text| {
+                    fmt_quote::quote(&crate::vfs::bytes_to_stream_string(text), false, unicode)
+                };
+                let message = match error {
+                    FieldError::InvalidRange => "invalid field range".to_owned(),
+                    FieldError::NumberedFromOne => "fields are numbered from 1".to_owned(),
+                    FieldError::DecreasingRange => "invalid decreasing range".to_owned(),
+                    FieldError::TooLarge(text) => {
+                        format!("field number {} is too large", quote(text))
+                    }
+                    FieldError::InvalidValue(text) => {
+                        format!("invalid field value {}", quote(text))
+                    }
+                    FieldError::Limit => "field range limit exceeded".to_owned(),
+                };
+                format!("numfmt: {message}\nTry 'numfmt --help' for more information.\n")
+            })?;
         out_f.extend(ranges);
         Ok(())
     };
@@ -8428,15 +8541,31 @@ fn cmd_numfmt(
                 i += 1;
                 &args[i]
             };
-            let Some(width) = safe_bash_command_numfmt::padding_width(&stream_string_to_bytes(value)) else {
-                return err_out(&format!("numfmt: invalid padding value {}\n", fmt_quote::quote(value, false, unicode)), 1);
+            let Some(width) =
+                safe_bash_command_numfmt::padding_width(&stream_string_to_bytes(value))
+            else {
+                return err_out(
+                    &format!(
+                        "numfmt: invalid padding value {}\n",
+                        fmt_quote::quote(value, false, unicode)
+                    ),
+                    1,
+                );
             };
             padding = Some(width);
         } else if a == "--header" {
             header_lines = 1;
         } else if let Some(value) = a.strip_prefix("--header=") {
-            let Some(count) = safe_bash_command_numfmt::header_count(&stream_string_to_bytes(value)) else {
-                return err_out(&format!("numfmt: invalid header value {}\n", fmt_quote::quote(value, false, unicode)), 1);
+            let Some(count) =
+                safe_bash_command_numfmt::header_count(&stream_string_to_bytes(value))
+            else {
+                return err_out(
+                    &format!(
+                        "numfmt: invalid header value {}\n",
+                        fmt_quote::quote(value, false, unicode)
+                    ),
+                    1,
+                );
             };
             header_lines = count;
         } else if let Some(v) = a.strip_prefix("--field=") {
@@ -8653,7 +8782,10 @@ fn cmd_numfmt(
             let width = pad.unsigned_abs();
             if width > budget.remaining_output_bytes() as u64 {
                 return Err(err_out(
-                    &budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)),
+                    &budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxOutputBytes",
+                        budget.limits.max_output_bytes,
+                    )),
                     1,
                 ));
             }
@@ -11016,7 +11148,12 @@ fn cmd_cal(cmd: &str, args: &[String], env: &BTreeMap<String, String>) -> Builti
     ok_out(&out)
 }
 
-fn cmd_getconf(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_getconf(
+    args: &[String],
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut all_mode = false;
     let mut ended = false;
     let mut pos = Vec::new();
@@ -11462,7 +11599,12 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     }
 }
 
-fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_pathchk(
+    args: &[String],
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut posix_portable = false;
     let mut extra_portability = false;
     let mut ended = false;
@@ -11564,7 +11706,9 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
             for seg in segs.iter().take(segs.len().saturating_sub(1)) {
                 accum.push('/');
                 accum.push_str(seg);
-                if super::operand_stat(fs, budget, &accum, true).is_ok_and(|stat| stat.metadata.kind != crate::vfs::VfsEntryKind::Directory) {
+                if super::operand_stat(fs, budget, &accum, true)
+                    .is_ok_and(|stat| stat.metadata.kind != crate::vfs::VfsEntryKind::Directory)
+                {
                     err_buf.push_str(&format!("pathchk: '{p}': Not a directory\n"));
                     code = 1;
                     break;
@@ -12071,7 +12215,12 @@ fn cmd_uname(
     ok_out(&format!("{}\n", parts.join(" ")))
 }
 
-fn cmd_id(args: &[String], env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_id(
+    args: &[String],
+    env: &BTreeMap<String, String>,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     #[derive(Clone)]
     struct IdAccount {
         uid: u32,
@@ -12588,9 +12737,9 @@ fn cmd_less_more(
     let limit = budget.limits.max_input_bytes;
     let mut remaining = limit;
     let mut admit = |size| {
-        remaining = remaining
-            .checked_sub(size)
-            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
+        remaining = remaining.checked_sub(size).ok_or_else(|| {
+            budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit))
+        })?;
         Ok::<(), String>(())
     };
     for file in &files {
@@ -14007,7 +14156,12 @@ fn cmd_fmt(
                 received = received
                     .checked_add(chunk.len())
                     .filter(|&n| n <= limit)
-                    .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
+                    .ok_or_else(|| {
+                        budget.record_exceeded(crate::ShellLimits::limit_error(
+                            "maxInputBytes",
+                            limit,
+                        ))
+                    })?;
                 Ok(())
             }),
             input: Vec::new(),
@@ -14212,14 +14366,28 @@ impl Drop for SplitPiece<'_> {
 impl SplitPiece<'_> {
     fn remove(&self, budget: &ExecutionBudget) -> Result<(), String> {
         use crate::vfs::fuse::{FuseMutationOptions, FuseOptions, FuseRemoveOptions};
-        let expected = self.entry.stat.revision.clone().ok_or("ENOTSUP: output revision unavailable")?;
-        crate::vfs::fuse_runtime::run_fuse_future(self.fs.unlink(self.target.parent, &self.target.name, &FuseRemoveOptions {
-            expected: Some(expected),
-            mutation: FuseMutationOptions {
-                operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() },
-                ancestors: &self.target.ancestors, ..Default::default()
-            }, ..Default::default()
-        }))?;
+        let expected = self
+            .entry
+            .stat
+            .revision
+            .clone()
+            .ok_or("ENOTSUP: output revision unavailable")?;
+        crate::vfs::fuse_runtime::run_fuse_future(self.fs.unlink(
+            self.target.parent,
+            &self.target.name,
+            &FuseRemoveOptions {
+                expected: Some(expected),
+                mutation: FuseMutationOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&budget.cancel_token),
+                        ..Default::default()
+                    },
+                    ancestors: &self.target.ancestors,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ))?;
         Ok(())
     }
 }
@@ -14251,8 +14419,16 @@ fn publish_split_piece<'a>(
         if entry.stat.metadata.mode & 0o170000 != 0o100000 {
             return Err("output is not a regular file".into());
         }
-        for (other, message) in input.into_iter().filter_map(|s| s.entry.as_ref()).map(|e| (e, "would overwrite input; aborting"))
-            .chain(previous.iter().map(|p| (&p.entry, "output aliases an earlier output; aborting"))) {
+        for (other, message) in input
+            .into_iter()
+            .filter_map(|s| s.entry.as_ref())
+            .map(|e| (e, "would overwrite input; aborting"))
+            .chain(
+                previous
+                    .iter()
+                    .map(|p| (&p.entry, "output aliases an earlier output; aborting")),
+            )
+        {
             match fs.same_inode(entry.ino, other.ino, &resolution.operation)? {
                 Some(false) => {}
                 Some(true) => return Err(message.into()),
@@ -14263,27 +14439,55 @@ fn publish_split_piece<'a>(
     let expected = target.expected_revision()?;
     let guards = input.map(|p| p.entry_binding()).transpose()?;
     let mut ancestors = target.ancestors.clone();
-    if let Some(input) = input { ancestors.extend_from_slice(&input.ancestors); }
+    if let Some(input) = input {
+        ancestors.extend_from_slice(&input.ancestors);
+    }
     let options = FusePublicationOptions {
         mutation: FuseMutationOptions {
-            operation: resolution.operation.clone(), ancestors: &ancestors, entries: guards.as_slice(), ..Default::default()
+            operation: resolution.operation.clone(),
+            ancestors: &ancestors,
+            entries: guards.as_slice(),
+            ..Default::default()
         },
         expected,
-        mode: Some(target.entry.as_ref().map_or(mode, |entry| entry.stat.metadata.mode & 0o7777)),
+        mode: Some(
+            target
+                .entry
+                .as_ref()
+                .map_or(mode, |entry| entry.stat.metadata.mode & 0o7777),
+        ),
         preserve_identity: target.entry.is_some(),
         ..Default::default()
     };
     budget.add_output_bytes(bytes.len())?;
-    let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes)), &options))?;
-    Ok(SplitPiece { fs, target, entry: published.entry })
+    let published = run_fuse_future(fs.publish(
+        target.parent,
+        &target.name,
+        Box::new(super::FuseBytesSource::new(bytes)),
+        &options,
+    ))?;
+    Ok(SplitPiece {
+        fs,
+        target,
+        entry: published.entry,
+    })
 }
 
 fn read_split_input<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
 ) -> Result<(crate::vfs::fuse_runtime::FusePublicationTarget<'a>, Vec<u8>), String> {
     let resolution = budget.fuse_path_options(path)?;
-    let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &stream_string_to_bytes(path), &resolution)?;
-    let entry = target.entry.as_ref().ok_or_else(|| format!("ENOENT: no such file or directory, stat '{path}'"))?;
+    let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(
+        fs,
+        &stream_string_to_bytes(path),
+        &resolution,
+    )?;
+    let entry = target
+        .entry
+        .as_ref()
+        .ok_or_else(|| format!("ENOENT: no such file or directory, stat '{path}'"))?;
     if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
         return Err(format!("EISDIR: illegal operation on a directory '{path}'"));
     }
@@ -14299,7 +14503,8 @@ fn cmd_csplit(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut quiet = false;
     let mut elide = false;
@@ -14623,8 +14828,18 @@ fn cmd_csplit(
         let path = absolute_operand(cwd, input_file);
         match read_split_input(fs, budget, &path) {
             Ok((target, bytes)) => (Some(target), bytes),
-            Err(error) if error.starts_with("EISDIR:") => return err_out("csplit: read error: Is a directory\n", 1),
-            Err(error) => return err_out(&format!("csplit: cannot open '{input_file}' for reading: {}\n", file_error_reason(&error)), 1),
+            Err(error) if error.starts_with("EISDIR:") => {
+                return err_out("csplit: read error: Is a directory\n", 1);
+            }
+            Err(error) => {
+                return err_out(
+                    &format!(
+                        "csplit: cannot open '{input_file}' for reading: {}\n",
+                        file_error_reason(&error)
+                    ),
+                    1,
+                );
+            }
         }
     };
     let lines: Vec<_> = bytes.split_inclusive(|&b| b == b'\n').collect();
@@ -14644,20 +14859,23 @@ fn cmd_csplit(
         *open = false;
         let fname = format!("{prefix}{}", suffix_fn(file_no));
         let full = absolute_operand(cwd, &fname);
-        let publication = publish_split_piece(fs, budget, &full, piece, 0o666, false, input.as_ref(), &[])
-            .map_err(|error| {
-                if error == "would overwrite input; aborting" {
-                    "csplit: output would overwrite the input file\n".to_owned()
-                } else if error == "output is not a regular file" {
-                    format!("csplit: unsafe output file '{fname}'\n")
-                } else if error.starts_with("ENOTSUP:") {
-                    "csplit: atomic output mutations are not supported\n".to_owned()
-                } else {
-                    format!("csplit: {fname}: {error}\n")
-                }
-            })?;
+        let publication =
+            publish_split_piece(fs, budget, &full, piece, 0o666, false, input.as_ref(), &[])
+                .map_err(|error| {
+                    if error == "would overwrite input; aborting" {
+                        "csplit: output would overwrite the input file\n".to_owned()
+                    } else if error == "output is not a regular file" {
+                        format!("csplit: unsafe output file '{fname}'\n")
+                    } else if error.starts_with("ENOTSUP:") {
+                        "csplit: atomic output mutations are not supported\n".to_owned()
+                    } else {
+                        format!("csplit: {fname}: {error}\n")
+                    }
+                })?;
         if elide && piece.is_empty() {
-            return publication.remove(budget).map_err(|error| format!("csplit: {fname}: {error}\n"));
+            return publication
+                .remove(budget)
+                .map_err(|error| format!("csplit: {fname}: {error}\n"));
         }
         file_no += 1;
         created_files.push((full, publication));
@@ -16256,7 +16474,11 @@ fn cmd_pr(
             } else {
                 let path = absolute_operand(cwd, name);
                 let lookup = budget.fuse_path_options(&path).and_then(|options| {
-                    crate::vfs::fuse_runtime::resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options)
+                    crate::vfs::fuse_runtime::resolve_fuse_path(
+                        fs,
+                        &stream_string_to_bytes(&path),
+                        &options,
+                    )
                 });
                 let entry = match lookup {
                     Ok(entry) => entry,
@@ -16283,7 +16505,8 @@ fn cmd_pr(
                 }
                 col_reader_indices.push(io.readers.len());
                 let label = fmt_quote::filename(name, false);
-                let is_directory = entry.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory;
+                let is_directory =
+                    entry.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory;
                 let mut unopened = Some(entry);
                 let mut stream = None;
                 io.readers.push(PrReader::new(Box::new(move |chunk| {
@@ -16297,9 +16520,14 @@ fn cmd_pr(
                             chunk_size: 16384,
                             ..Default::default()
                         };
-                        stream = Some(crate::vfs::fuse_runtime::run_fuse_future(
-                            crate::vfs::fuse_runtime::read_resolved_fuse_file_stream(fs, entry, &options),
-                        ).map_err(detail)?);
+                        stream = Some(
+                            crate::vfs::fuse_runtime::run_fuse_future(
+                                crate::vfs::fuse_runtime::read_resolved_fuse_file_stream(
+                                    fs, entry, &options,
+                                ),
+                            )
+                            .map_err(detail)?,
+                        );
                     }
                     budget.check_cancelled().map_err(detail)?;
                     *chunk = match stream.as_mut().and_then(Iterator::next) {
@@ -16630,37 +16858,46 @@ fn cmd_expand(
     };
     let mut column = 0u64;
     let mut initial = true;
-    read_tab_inputs(files, stdin, cwd, fs, budget, "expand", write, |chunk, _, emit| {
-        for &b in chunk {
-            if b == b'\t' && (!initial_only || initial) {
-                let stop = tabs
-                    .next_stop(column)
-                    .unwrap_or_else(|| column.saturating_add(1));
-                if !emit(b' ', stop - column) {
-                    return false;
-                }
-                column = stop;
-            } else {
-                if !emit(b, 1) {
-                    return false;
-                }
-                if b == b'\n' {
-                    column = 0;
-                    initial = true;
+    read_tab_inputs(
+        files,
+        stdin,
+        cwd,
+        fs,
+        budget,
+        "expand",
+        write,
+        |chunk, _, emit| {
+            for &b in chunk {
+                if b == b'\t' && (!initial_only || initial) {
+                    let stop = tabs
+                        .next_stop(column)
+                        .unwrap_or_else(|| column.saturating_add(1));
+                    if !emit(b' ', stop - column) {
+                        return false;
+                    }
+                    column = stop;
                 } else {
-                    column = if b == 8 {
-                        column.saturating_sub(1)
+                    if !emit(b, 1) {
+                        return false;
+                    }
+                    if b == b'\n' {
+                        column = 0;
+                        initial = true;
                     } else {
-                        column.saturating_add(1)
-                    };
-                    if b != b' ' && b != b'\t' {
-                        initial = false;
+                        column = if b == 8 {
+                            column.saturating_sub(1)
+                        } else {
+                            column.saturating_add(1)
+                        };
+                        if b != b' ' && b != b'\t' {
+                            initial = false;
+                        }
                     }
                 }
             }
-        }
-        true
-    })
+            true
+        },
+    )
 }
 
 fn cmd_unexpand(
@@ -17672,7 +17909,13 @@ fn col_fill_output(rows: &[Vec<ColCell>], opts: &ColOptions) -> String {
     out
 }
 
-fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_column(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut opts = ColOptions {
         table: false,
         json: false,
@@ -18101,11 +18344,11 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             let p = absolute_operand(cwd, file);
             match super::collect_operand(fs, budget, &p) {
                 Err(error) if error.starts_with("EISDIR:") => {
-                stderr.push_str(&format!(
-                    "column: EISDIR: illegal operation on a directory, '{p}'\n"
-                ));
-                exit_code = 1;
-                continue;
+                    stderr.push_str(&format!(
+                        "column: EISDIR: illegal operation on a directory, '{p}'\n"
+                    ));
+                    exit_code = 1;
+                    continue;
                 }
                 Ok(b) => crate::vfs::bytes_to_stream_string(&b),
                 Err(_) => {
@@ -18220,19 +18463,29 @@ fn shuf_file<'a>(
 ) -> Result<(u64, crate::vfs::ChunkReader<'a>), String> {
     use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, run_fuse_future};
     let path = absolute_operand(cwd, name);
-    let options = FuseReadOptions { resolution: budget.fuse_path_options(&path)?, ..Default::default() };
-    let mut stream = run_fuse_future(read_fuse_file_stream(fs, &stream_string_to_bytes(&path), &options))?;
+    let options = FuseReadOptions {
+        resolution: budget.fuse_path_options(&path)?,
+        ..Default::default()
+    };
+    let mut stream = run_fuse_future(read_fuse_file_stream(
+        fs,
+        &stream_string_to_bytes(&path),
+        &options,
+    ))?;
     if stream.stat().metadata.kind == crate::vfs::VfsEntryKind::Directory {
         stream.close()?;
         return Err("EISDIR: is a directory".into());
     }
     let size = stream.stat().metadata.size as u64;
     stream.limit_to_open_size();
-    Ok((size, Box::new(move |chunk| {
-        budget.tick_fs_op()?;
-        *chunk = stream.next().transpose()?.unwrap_or_default();
-        Ok(())
-    })))
+    Ok((
+        size,
+        Box::new(move |chunk| {
+            budget.tick_fs_op()?;
+            *chunk = stream.next().transpose()?.unwrap_or_default();
+            Ok(())
+        }),
+    ))
 }
 
 struct ShufRng<'a> {
@@ -18644,7 +18897,13 @@ fn cmd_shuf<'a>(
             stdin.read_stdin(consume)
         };
         if exceeded {
-            return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
+            return err_out(
+                &budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxInputBytes",
+                    budget.limits.max_input_bytes,
+                )),
+                1,
+            );
         }
         if let Err(e) = read {
             return err_out(&format!("shuf: read error: {}\n", file_error_reason(&e)), 1);
@@ -18704,10 +18963,17 @@ fn cmd_shuf<'a>(
                 .unwrap_or(0o022);
         let path = absolute_operand(cwd, name);
         let opened = budget.fuse_path_options(&path).and_then(|resolution| {
-            crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::FuseOutputStream::open(
-                fs, &stream_string_to_bytes(&path),
-                crate::vfs::fuse_runtime::OpenFuseOutputOptions { mode, resolution, ..Default::default() },
-            ))
+            crate::vfs::fuse_runtime::run_fuse_future(
+                crate::vfs::fuse_runtime::FuseOutputStream::open(
+                    fs,
+                    &stream_string_to_bytes(&path),
+                    crate::vfs::fuse_runtime::OpenFuseOutputOptions {
+                        mode,
+                        resolution,
+                        ..Default::default()
+                    },
+                ),
+            )
         });
         match opened {
             Ok(sink) => Some(sink),
@@ -18732,7 +18998,10 @@ fn cmd_shuf<'a>(
     let limit = budget.limits.max_output_bytes;
     let mut flush = |bytes: &[u8], out: &mut BuiltinOutcome| {
         if let Some(sink) = &mut target {
-            if let Err(e) = budget.add_output_bytes(bytes.len()).and_then(|()| sink.push(bytes)) {
+            if let Err(e) = budget
+                .add_output_bytes(bytes.len())
+                .and_then(|()| sink.push(bytes))
+            {
                 out.exit_code = 1;
                 out.stderr
                     .push_str(&format!("shuf: write error: {}\n", file_error_reason(&e)));
@@ -18745,8 +19014,9 @@ fn cmd_shuf<'a>(
         emitted = emitted.saturating_add(bytes.len());
         if emitted > limit {
             out.exit_code = 1;
-            out.stderr
-                .push_str(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)));
+            out.stderr.push_str(
+                &budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)),
+            );
             return false;
         }
         true
@@ -19250,7 +19520,8 @@ fn cmd_split(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let max_files = env
         .get("\0limit_split_max_files")
@@ -19263,8 +19534,18 @@ fn cmd_split(
         let path = absolute_operand(cwd, &parsed.input);
         match read_split_input(fs, budget, &path) {
             Ok((target, bytes)) => (Some(target), bytes),
-            Err(e) if e.starts_with("ENOENT:") => return err_out(&format!("split: no such file or directory, stat '{path}'\n"), 1),
-            Err(e) => return err_out(&format!("split: {}\n", e.strip_prefix("EISDIR: ").unwrap_or(&e)), 1),
+            Err(e) if e.starts_with("ENOENT:") => {
+                return err_out(
+                    &format!("split: no such file or directory, stat '{path}'\n"),
+                    1,
+                );
+            }
+            Err(e) => {
+                return err_out(
+                    &format!("split: {}\n", e.strip_prefix("EISDIR: ").unwrap_or(&e)),
+                    1,
+                );
+            }
         }
     } else {
         (None, stream_string_to_bytes(stdin))
@@ -19382,7 +19663,16 @@ fn cmd_split(
             Err(msg) => return err_out(&msg, 1),
         };
         let out_path = absolute_operand(cwd, &file_name);
-        match publish_split_piece(fs, budget, &out_path, chunk, mode, true, input.as_ref(), &outputs) {
+        match publish_split_piece(
+            fs,
+            budget,
+            &out_path,
+            chunk,
+            mode,
+            true,
+            input.as_ref(),
+            &outputs,
+        ) {
             Ok(piece) => outputs.push(piece),
             Err(e) => {
                 return BuiltinOutcome {
@@ -19510,83 +19800,175 @@ fn parse_dd_number(text: &str, warnings: &mut Vec<String>) -> Result<u64, String
 type DdFileReader<'a> = Box<dyn FnMut(u64, usize) -> Result<Vec<u8>, String> + 'a>;
 
 fn dd_input<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, cwd: &str, name: &str, nofollow: bool,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
+    cwd: &str,
+    name: &str,
+    nofollow: bool,
 ) -> Result<(Option<u64>, DdFileReader<'a>), String> {
     use crate::vfs::fuse::{FuseAccess, FuseOpenOptions};
     use crate::vfs::fuse_runtime::{open_fuse_file, run_fuse_future};
     let path = absolute_operand(cwd, name);
     let mut resolution = budget.fuse_path_options(&path)?;
     resolution.follow_final = !nofollow;
-    let file = run_fuse_future(open_fuse_file(fs, &stream_string_to_bytes(&path), &FuseOpenOptions {
-        access: FuseAccess::Read, synchronization: None, special: None, write_operation: None,
-    }, &resolution))?;
+    let file = run_fuse_future(open_fuse_file(
+        fs,
+        &stream_string_to_bytes(&path),
+        &FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            special: None,
+            write_operation: None,
+        },
+        &resolution,
+    ))?;
     let stat = &file.path.entry.stat.metadata;
     let size = (stat.mode & 0o170000 == 0o100000).then_some(stat.size as u64);
     let limit = budget.limits.max_input_bytes;
     let mut available = limit;
-    Ok((size, Box::new(move |offset, wanted| {
-        let mut bytes = Vec::new();
-        while bytes.len() < wanted {
-            let pos = offset.checked_add(bytes.len() as u64).ok_or("EFBIG: input offset overflow")?;
-            let count = (wanted - bytes.len()).min(65536).min(available.saturating_add(1));
-            let count = size.map_or(count, |end| (end.saturating_sub(pos)).min(count as u64) as usize);
-            if count == 0 { break; }
-            budget.tick_fs_op()?;
-            let chunk = fs.read(file.path.entry.ino, file.fh, pos, count, &resolution.operation)?;
-            if chunk.len() > count { return Err("EIO: provider exceeded requested read size".into()); }
-            if chunk.len() > available {
-                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
+    Ok((
+        size,
+        Box::new(move |offset, wanted| {
+            let mut bytes = Vec::new();
+            while bytes.len() < wanted {
+                let pos = offset
+                    .checked_add(bytes.len() as u64)
+                    .ok_or("EFBIG: input offset overflow")?;
+                let count = (wanted - bytes.len())
+                    .min(65536)
+                    .min(available.saturating_add(1));
+                let count = size.map_or(count, |end| {
+                    (end.saturating_sub(pos)).min(count as u64) as usize
+                });
+                if count == 0 {
+                    break;
+                }
+                budget.tick_fs_op()?;
+                let chunk = fs.read(
+                    file.path.entry.ino,
+                    file.fh,
+                    pos,
+                    count,
+                    &resolution.operation,
+                )?;
+                if chunk.len() > count {
+                    return Err("EIO: provider exceeded requested read size".into());
+                }
+                if chunk.len() > available {
+                    return Err(budget
+                        .record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
+                }
+                let short = chunk.len() < count;
+                available -= chunk.len();
+                bytes
+                    .try_reserve(chunk.len())
+                    .map_err(|_| "ENOSPC: insufficient memory for input block")?;
+                bytes.extend_from_slice(&chunk);
+                if short {
+                    break;
+                }
             }
-            let short = chunk.len() < count;
-            available -= chunk.len();
-            bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient memory for input block")?;
-            bytes.extend_from_slice(&chunk);
-            if short { break; }
-        }
-        // Keep the opened handle and lookup alive for the reader's lifetime.
-        let _ = &file;
-        Ok(bytes)
-    })))
+            // Keep the opened handle and lookup alive for the reader's lifetime.
+            let _ = &file;
+            Ok(bytes)
+        }),
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
 fn dd_output<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, cwd: &str, name: &str,
-    flags: &[&str], conv: &BTreeSet<String>, start: u64, mode: u32,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
+    cwd: &str,
+    name: &str,
+    flags: &[&str],
+    conv: &BTreeSet<String>,
+    start: u64,
+    mode: u32,
 ) -> Result<crate::vfs::fuse_runtime::FuseOutputStream<'a, 'a>, String> {
-    use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseMutationOptions, FuseOpenOptions, FuseSetattrOptions, FuseSynchronization, FuseWriteOperation};
-    use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, run_fuse_future};
+    use crate::vfs::fuse::{
+        FuseAccess, FuseAttributes, FuseCreateFlag, FuseMutationOptions, FuseOpenOptions,
+        FuseSetattrOptions, FuseSynchronization, FuseWriteOperation,
+    };
+    use crate::vfs::fuse_runtime::{
+        FuseOutputStream, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, run_fuse_future,
+    };
     let failed = |e: String| format!("failed to open '{name}': {}", file_error_reason(&e));
     let append = flags.contains(&"append");
     let exclusive = conv.contains("excl");
-    let sync = flags.contains(&"sync") || flags.contains(&"dsync") || conv.contains("fsync") || conv.contains("fdatasync");
+    let sync = flags.contains(&"sync")
+        || flags.contains(&"dsync")
+        || conv.contains("fsync")
+        || conv.contains("fdatasync");
     let path = absolute_operand(cwd, name);
     let bytes = stream_string_to_bytes(&path);
     let mut resolution = budget.fuse_path_options(&path).map_err(failed)?;
     resolution.follow_final = !flags.contains(&"nofollow") && !exclusive;
-    let write_operation = Some(if append { FuseWriteOperation::Append } else { FuseWriteOperation::Write });
+    let write_operation = Some(if append {
+        FuseWriteOperation::Append
+    } else {
+        FuseWriteOperation::Write
+    });
     let mut options = OpenFuseOutputOptions {
-        write_operation, mode, resolution, sync,
+        write_operation,
+        mode,
+        resolution,
+        sync,
         // Open non-truncating so read/write admission precedes any resize.
-        flag: if exclusive { FuseCreateFlag::AppendExclusive } else { FuseCreateFlag::Append },
+        flag: if exclusive {
+            FuseCreateFlag::AppendExclusive
+        } else {
+            FuseCreateFlag::Append
+        },
         ..Default::default()
     };
     let mut file = if conv.contains("nocreat") {
-        run_fuse_future(open_fuse_file(fs, &bytes, &FuseOpenOptions {
-            access: FuseAccess::Write, write_operation, special: None,
-            synchronization: sync.then_some(if flags.contains(&"sync") || conv.contains("fsync") { FuseSynchronization::All } else { FuseSynchronization::Data }),
-        }, &options.resolution))
+        run_fuse_future(open_fuse_file(
+            fs,
+            &bytes,
+            &FuseOpenOptions {
+                access: FuseAccess::Write,
+                write_operation,
+                special: None,
+                synchronization: sync.then_some(
+                    if flags.contains(&"sync") || conv.contains("fsync") {
+                        FuseSynchronization::All
+                    } else {
+                        FuseSynchronization::Data
+                    },
+                ),
+            },
+            &options.resolution,
+        ))
     } else {
         run_fuse_future(open_fuse_output(fs, &bytes, &options))
-    }.map_err(failed)?;
+    }
+    .map_err(failed)?;
     let operation = &options.resolution.operation;
     let setup = (|| {
-        if start != 0 && !fs.file_info(file.path.entry.ino, file.fh, operation)?.seekable {
+        if start != 0
+            && !fs
+                .file_info(file.path.entry.ino, file.fh, operation)?
+                .seekable
+        {
             return Err("ESPIPE: illegal seek".into());
         }
         if !conv.contains("notrunc") && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000 {
-            run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(start), ..Default::default() }, Some(file.fh),
-                &FuseSetattrOptions { mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() }))?;
+            run_fuse_future(fs.setattr(
+                file.path.entry.ino,
+                &FuseAttributes {
+                    size: Some(start),
+                    ..Default::default()
+                },
+                Some(file.fh),
+                &FuseSetattrOptions {
+                    mutation: FuseMutationOptions {
+                        operation: operation.clone(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ))?;
         }
         Ok::<(), String>(())
     })();
@@ -19597,7 +19979,11 @@ fn dd_output<'a>(
             Err(cleanup) => format!("{error}; file cleanup failed: {cleanup}"),
         });
     }
-    options.flag = if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write };
+    options.flag = if append {
+        FuseCreateFlag::Append
+    } else {
+        FuseCreateFlag::Write
+    };
     // dd requests data-only or full synchronization explicitly at the indicated boundaries.
     options.sync = false;
     Ok(FuseOutputStream::from_opened(file, options, start))
@@ -19814,9 +20200,16 @@ fn cmd_dd(
                 let block_size = if matches!(name, "bs" | "ibs" | "obs" | "cbs") {
                     match usize::try_from(n) {
                         Ok(size) => size,
-                        Err(_) => return err_out(&format!("{}dd: invalid number: '{value}'\n", warnings.concat()), 1),
+                        Err(_) => {
+                            return err_out(
+                                &format!("{}dd: invalid number: '{value}'\n", warnings.concat()),
+                                1,
+                            );
+                        }
                     }
-                } else { 0 };
+                } else {
+                    0
+                };
                 match name {
                     "bs" => bs_opt = Some(block_size),
                     "ibs" => ibs = block_size,
@@ -20051,7 +20444,10 @@ fn cmd_dd(
     let mut output_full = 0usize;
     let mut output_partial = 0usize;
     let sync = conv_set.contains("sync");
-    let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+    let operation = crate::vfs::fuse::FuseOptions {
+        cancel: Some(&budget.cancel_token),
+        ..Default::default()
+    };
     let sync_file = |target: &crate::vfs::fuse_runtime::FuseOutputStream, data_only: bool| {
         let file = target.file();
         fs.flush(file.path.entry.ino, file.fh, &operation)?;
@@ -20063,13 +20459,16 @@ fn cmd_dd(
                 return false;
             }
         } else if let Some(target) = &mut target
-            && let Err(e) = budget.add_output_bytes(record.len()).and_then(|()| target.push(record)).and_then(|()| {
-                if oflags.contains(&"sync") || oflags.contains(&"dsync") {
-                    sync_file(target, !oflags.contains(&"sync"))
-                } else {
-                    Ok(())
-                }
-            })
+            && let Err(e) = budget
+                .add_output_bytes(record.len())
+                .and_then(|()| target.push(record))
+                .and_then(|()| {
+                    if oflags.contains(&"sync") || oflags.contains(&"dsync") {
+                        sync_file(target, !oflags.contains(&"sync"))
+                    } else {
+                        Ok(())
+                    }
+                })
         {
             let stage = if two_buffers && record.len() == obs {
                 "writing to"
@@ -20275,9 +20674,11 @@ fn cmd_dd(
                 .is_some_and(|s| matches!(s.source, super::InputSource::Chunks(_)))
         {
             let records = if skip_bytes { skip / ibs as u64 } else { skip };
-            records
-                .saturating_mul(512)
-                .saturating_add(if skip_bytes { skip % ibs as u64 } else { 0 })
+            records.saturating_mul(512).saturating_add(if skip_bytes {
+                skip % ibs as u64
+            } else {
+                0
+            })
         } else {
             skip_offset
         };
@@ -20326,18 +20727,28 @@ fn cmd_dd(
                             Ok((more, used))
                         })?;
                         maximum -= fetched;
-                        if finished || fetched < request as u64 { break; }
+                        if finished || fetched < request as u64 {
+                            break;
+                        }
                     }
                     Ok(())
                 })
             } else {
                 let bytes = stream_string_to_bytes(stdin.text);
                 if bytes.len() > budget.limits.max_input_bytes {
-                    return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
+                    return err_out(
+                        &budget.record_exceeded(crate::ShellLimits::limit_error(
+                            "maxInputBytes",
+                            budget.limits.max_input_bytes,
+                        )),
+                        1,
+                    );
                 }
-                consume(&bytes[..maximum.min(bytes.len() as u64) as usize], false).map(|(_, used)| {
-                    *stdin.text = crate::vfs::bytes_to_stream_string(&bytes[used..]);
-                })
+                consume(&bytes[..maximum.min(bytes.len() as u64) as usize], false).map(
+                    |(_, used)| {
+                        *stdin.text = crate::vfs::bytes_to_stream_string(&bytes[used..]);
+                    },
+                )
             };
             if let Err(e) = read {
                 result
@@ -20403,15 +20814,17 @@ fn cmd_dd(
     if writable && let Some(target) = target {
         let sync = if conv_set.contains("fsync") || conv_set.contains("fdatasync") {
             sync_file(&target, !conv_set.contains("fsync"))
-        } else { Ok(()) };
+        } else {
+            Ok(())
+        };
         if let Err(e) = crate::vfs::fuse_runtime::run_fuse_future(target.finish(sync)) {
-        result.stderr.push_str(&format!(
-            "dd: closing output file '{}': {}\n",
-            out_file.as_deref().unwrap(),
-            file_error_reason(&e)
-        ));
-        result.exit_code = 1;
-    }
+            result.stderr.push_str(&format!(
+                "dd: closing output file '{}': {}\n",
+                out_file.as_deref().unwrap(),
+                file_error_reason(&e)
+            ));
+            result.exit_code = 1;
+        }
     }
     result.stderr.push_str(&stderr);
     result
@@ -20422,7 +20835,8 @@ fn ensure_install_dirs(
     final_mode: Option<(u32, u32)>,
     verbose: bool,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     out_buf: &mut String,
 ) -> Result<(), String> {
     if display.is_empty() {
@@ -20446,7 +20860,9 @@ fn ensure_install_dirs(
         let operand = absolute_operand(cwd, &current);
         let mode = final_mode.filter(|_| parts.peek().is_none());
         use crate::vfs::fuse::{FuseAttributes, FuseMutationOptions, FuseSetattrOptions};
-        use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, resolve_fuse_path, run_fuse_future};
+        use crate::vfs::fuse_runtime::{
+            FuseMkdirPathOptions, mkdir_fuse_path, resolve_fuse_path, run_fuse_future,
+        };
         let resolution = budget.fuse_path_options(&operand).map_err(fail)?;
         let bytes = stream_string_to_bytes(&operand);
         match resolve_fuse_path(fs, &bytes, &resolution) {
@@ -20458,18 +20874,49 @@ fn ensure_install_dirs(
                     let old = entry.entry.stat.metadata.mode & 0o7777;
                     let wanted = old & !mask | bits;
                     if old != wanted {
-                        let expected = entry.entry.stat.revision.clone().ok_or("ENOTSUP: directory revision unavailable")?;
-                        run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(wanted), ..Default::default() }, None,
-                            &FuseSetattrOptions { expected: Some(expected), mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &entry.ancestors, ..Default::default() } }))
-                            .map_err(|e| format!("cannot change permissions of {label}: {}", file_error_reason(&e)))?;
+                        let expected = entry
+                            .entry
+                            .stat
+                            .revision
+                            .clone()
+                            .ok_or("ENOTSUP: directory revision unavailable")?;
+                        run_fuse_future(fs.setattr(
+                            entry.entry.ino,
+                            &FuseAttributes {
+                                mode: Some(wanted),
+                                ..Default::default()
+                            },
+                            None,
+                            &FuseSetattrOptions {
+                                expected: Some(expected),
+                                mutation: FuseMutationOptions {
+                                    operation: resolution.operation.clone(),
+                                    ancestors: &entry.ancestors,
+                                    ..Default::default()
+                                },
+                            },
+                        ))
+                        .map_err(|e| {
+                            format!(
+                                "cannot change permissions of {label}: {}",
+                                file_error_reason(&e)
+                            )
+                        })?;
                     }
                 }
                 entry.forget().map_err(fail)?;
             }
             Err(e) if file_error_reason(&e) == "No such file or directory" => {
-                run_fuse_future(mkdir_fuse_path(fs, &bytes, &FuseMkdirPathOptions {
-                    resolution, recursive: false, mode: Some(mode.map_or(0o755, |(bits, _)| bits)),
-                })).map_err(fail)?;
+                run_fuse_future(mkdir_fuse_path(
+                    fs,
+                    &bytes,
+                    &FuseMkdirPathOptions {
+                        resolution,
+                        recursive: false,
+                        mode: Some(mode.map_or(0o755, |(bits, _)| bits)),
+                    },
+                ))
+                .map_err(fail)?;
                 if verbose {
                     out_buf.push_str(&format!("install: creating directory {label}\n"));
                 }
@@ -20537,7 +20984,8 @@ fn cmd_install(
     args: &[String],
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut create_dirs = false;
     let mut dir_mode = false;
@@ -20880,7 +21328,8 @@ fn cmd_install(
                 Some((target_mode, mode_mask)),
                 verbose,
                 cwd,
-                fs, budget,
+                fs,
+                budget,
                 &mut out_buf,
             ) {
                 err_buf.push_str(&format!("install: {e}\n"));
@@ -20925,93 +21374,174 @@ fn cmd_install(
                     None,
                     verbose,
                     cwd,
-                    fs, budget,
+                    fs,
+                    budget,
                     &mut out_buf,
                 )?;
             }
-            use crate::vfs::fuse::{FuseMutationOptions, FusePublicationBackup, FusePublicationOptions};
+            use crate::vfs::fuse::{
+                FuseMutationOptions, FusePublicationBackup, FusePublicationOptions,
+            };
             use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
             let src = absolute_operand(cwd, src_arg);
-            let stat_error = |e: String| format!("cannot stat {src_label}: {}", file_error_reason(&e));
+            let stat_error =
+                |e: String| format!("cannot stat {src_label}: {}", file_error_reason(&e));
             let src_options = budget.fuse_path_options(&src).map_err(stat_error)?;
-            let source = resolve_fuse_publication_target(fs, &stream_string_to_bytes(&src), &src_options).map_err(stat_error)?;
-            let src_entry = source.entry.as_ref().ok_or_else(|| stat_error("ENOENT: missing file".into()))?;
-            if src_entry.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("omitting directory {src_label}")); }
-            let directory_error = || format!("cannot overwrite directory {dst_label} with non-directory {src_label}");
-            if display.is_empty() { return Err(directory_error()); }
-            let create_error = |e: String| format!("cannot create regular file {dst_label}: {}", file_error_reason(&e));
+            let source =
+                resolve_fuse_publication_target(fs, &stream_string_to_bytes(&src), &src_options)
+                    .map_err(stat_error)?;
+            let src_entry = source
+                .entry
+                .as_ref()
+                .ok_or_else(|| stat_error("ENOENT: missing file".into()))?;
+            if src_entry.stat.metadata.kind == VfsEntryKind::Directory {
+                return Err(format!("omitting directory {src_label}"));
+            }
+            let directory_error =
+                || format!("cannot overwrite directory {dst_label} with non-directory {src_label}");
+            if display.is_empty() {
+                return Err(directory_error());
+            }
+            let create_error = |e: String| {
+                format!(
+                    "cannot create regular file {dst_label}: {}",
+                    file_error_reason(&e)
+                )
+            };
             let dst = absolute_operand(cwd, &display);
             let mut resolution = budget.fuse_path_options(&dst).map_err(create_error)?;
             resolution.follow_final = false;
-            let target = match resolve_fuse_publication_target(fs, &stream_string_to_bytes(&dst), &resolution) {
+            let target = match resolve_fuse_publication_target(
+                fs,
+                &stream_string_to_bytes(&dst),
+                &resolution,
+            ) {
                 Ok(target) => target,
                 Err(e) => {
-                    if verbose && e.starts_with("ENOENT:") { out_buf.push_str(&format!("{src_label} -> {dst_label}\n")); }
+                    if verbose && e.starts_with("ENOENT:") {
+                        out_buf.push_str(&format!("{src_label} -> {dst_label}\n"));
+                    }
                     return Err(create_error(e));
                 }
             };
             let mut backup = None;
             if let Some(entry) = &target.entry {
-                if backup_mode != BackupMode::Numbered && installed.get(&target.canonical_path).is_some_and(|prior| {
-                    entry.stat.revision.as_ref() == Some(prior)
-                }) {
-                    return Err(format!("will not overwrite just-created {dst_label} with {src_label}"));
+                if backup_mode != BackupMode::Numbered
+                    && installed
+                        .get(&target.canonical_path)
+                        .is_some_and(|prior| entry.stat.revision.as_ref() == Some(prior))
+                {
+                    return Err(format!(
+                        "will not overwrite just-created {dst_label} with {src_label}"
+                    ));
                 }
                 let stat = &entry.stat.metadata;
-                if stat.kind == VfsEntryKind::Directory { return Err(directory_error()); }
+                if stat.kind == VfsEntryKind::Directory {
+                    return Err(directory_error());
+                }
                 if target.canonical_path == source.canonical_path {
                     return Err(format!("{src_label} and {dst_label} are the same file"));
                 }
-                if compare_mode && stat.kind == VfsEntryKind::File && src_entry.stat.metadata.kind == VfsEntryKind::File
+                if compare_mode
+                    && stat.kind == VfsEntryKind::File
+                    && src_entry.stat.metadata.kind == VfsEntryKind::File
                     && (stat.mode | src_entry.stat.metadata.mode | target_mode) & 0o7000 == 0
-                    && stat.size == src_entry.stat.metadata.size && stat.mode & 0o7777 == target_mode {
+                    && stat.size == src_entry.stat.metadata.size
+                    && stat.mode & 0o7777 == target_mode
+                {
                     return Err("cannot compare ownership: Operation not supported (caller or file identity unavailable)".into());
                 }
                 if backup_mode != BackupMode::None {
-                    let backup_error = |e: String| format!("cannot backup {dst_label}: {}", file_error_reason(&e));
-                    let (path, numbered) = super::fs::backup_path(&dst, backup_mode, &suffix, fs, budget).map_err(backup_error)?;
-                    let label = fmt_quote::quote(&format!("{display}{}", &path[dst.len()..]), true, false);
+                    let backup_error =
+                        |e: String| format!("cannot backup {dst_label}: {}", file_error_reason(&e));
+                    let (path, numbered) =
+                        super::fs::backup_path(&dst, backup_mode, &suffix, fs, budget)
+                            .map_err(backup_error)?;
+                    let label =
+                        fmt_quote::quote(&format!("{display}{}", &path[dst.len()..]), true, false);
                     let mut options = budget.fuse_path_options(&path).map_err(backup_error)?;
                     options.follow_final = false;
-                    let backup_target = resolve_fuse_publication_target(fs, &stream_string_to_bytes(&path), &options).map_err(backup_error)?;
+                    let backup_target = resolve_fuse_publication_target(
+                        fs,
+                        &stream_string_to_bytes(&path),
+                        &options,
+                    )
+                    .map_err(backup_error)?;
                     if backup_target.canonical_path == source.canonical_path {
-                        return Err(format!("backing up {dst_label} might destroy source;  {src_label} not copied"));
+                        return Err(format!(
+                            "backing up {dst_label} might destroy source;  {src_label} not copied"
+                        ));
                     }
-                    if numbered && (stat.kind != VfsEntryKind::File || backup_target.entry.is_some()) {
-                        return Err(format!("cannot backup {dst_label}: {}", if backup_target.entry.is_some() { "File exists" } else { "Operation not supported" }));
+                    if numbered
+                        && (stat.kind != VfsEntryKind::File || backup_target.entry.is_some())
+                    {
+                        return Err(format!(
+                            "cannot backup {dst_label}: {}",
+                            if backup_target.entry.is_some() {
+                                "File exists"
+                            } else {
+                                "Operation not supported"
+                            }
+                        ));
                     }
                     backup = Some((backup_target, label));
                 }
             }
-            let bytes = super::read_observed_file(fs, budget, src_entry, &src_options.operation).map_err(create_error)?;
+            let bytes = super::read_observed_file(fs, budget, src_entry, &src_options.operation)
+                .map_err(create_error)?;
             let source_binding = [source.entry_binding().map_err(create_error)?];
             let mut ancestors = target.ancestors.clone();
             ancestors.extend_from_slice(&source.ancestors);
             let backup_options = match &backup {
                 Some((b, _)) => Some(FusePublicationBackup {
-                    mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &b.ancestors, ..Default::default() },
-                    parent: b.parent, name: b.name.clone(), expected: b.expected_revision().map_err(create_error)?,
+                    mutation: FuseMutationOptions {
+                        operation: resolution.operation.clone(),
+                        ancestors: &b.ancestors,
+                        ..Default::default()
+                    },
+                    parent: b.parent,
+                    name: b.name.clone(),
+                    expected: b.expected_revision().map_err(create_error)?,
                 }),
                 None => None,
             };
             let options = FusePublicationOptions {
-                mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &ancestors, entries: &source_binding, ..Default::default() },
-                expected: target.expected_revision().map_err(create_error)?, mode: Some(target_mode),
+                mutation: FuseMutationOptions {
+                    operation: resolution.operation,
+                    ancestors: &ancestors,
+                    entries: &source_binding,
+                    ..Default::default()
+                },
+                expected: target.expected_revision().map_err(create_error)?,
+                mode: Some(target_mode),
                 atime_ns: preserve_ts.then_some(src_entry.stat.atime_ns).flatten(),
                 mtime_ns: preserve_ts.then_some(src_entry.stat.mtime_ns).flatten(),
-                backup: backup_options, ..Default::default()
+                backup: backup_options,
+                ..Default::default()
             };
             budget.add_output_bytes(bytes.len()).map_err(create_error)?;
-            let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options)).map_err(create_error)?;
+            let published = run_fuse_future(fs.publish(
+                target.parent,
+                &target.name,
+                Box::new(super::FuseBytesSource::new(&bytes)),
+                &options,
+            ))
+            .map_err(create_error)?;
             let revision = published.entry.stat.revision.clone();
             fs.forget(published.entry.ino, 1).map_err(create_error)?;
-            if sources.len() > 1 && let Some(revision) = revision {
+            if sources.len() > 1
+                && let Some(revision) = revision
+            {
                 installed.insert(target.canonical_path.clone(), revision);
             }
             if verbose {
-                if target.entry.is_some() && backup.is_none() { out_buf.push_str(&format!("removed {dst_label}\n")); }
+                if target.entry.is_some() && backup.is_none() {
+                    out_buf.push_str(&format!("removed {dst_label}\n"));
+                }
                 out_buf.push_str(&format!("{src_label} -> {dst_label}"));
-                if let Some((_, label)) = &backup { out_buf.push_str(&format!(" (backup: {label})")); }
+                if let Some((_, label)) = &backup {
+                    out_buf.push_str(&format!(" (backup: {label})"));
+                }
                 out_buf.push('\n');
             }
             Ok(())
@@ -21535,7 +22065,10 @@ fn cmd_join(
                 size = size.saturating_add(field.len());
             }
             if size > max_output - out.len() {
-                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)));
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
             }
             for (idx, field) in selected_fields.into_iter().enumerate() {
                 if idx != 0 {
@@ -22259,14 +22792,30 @@ fn cmd_dos2unix(
         budget.add_output_bytes(bytes.len())?;
         let operation = resolution.operation.clone();
         let mut stream = run_fuse_future(FuseOutputStream::open(
-            fs, &stream_string_to_bytes(path), OpenFuseOutputOptions { resolution, ..Default::default() },
+            fs,
+            &stream_string_to_bytes(path),
+            OpenFuseOutputOptions {
+                resolution,
+                ..Default::default()
+            },
         ))?;
         let result = stream.push(bytes).and_then(|()| {
             if mtime_ns.is_some() {
                 let file = stream.file();
                 run_fuse_future(fs.setattr(
-                    file.path.entry.ino, &FuseAttributes { mtime_ns, ..Default::default() }, Some(file.fh),
-                    &FuseSetattrOptions { mutation: FuseMutationOptions { operation, ..Default::default() }, ..Default::default() },
+                    file.path.entry.ino,
+                    &FuseAttributes {
+                        mtime_ns,
+                        ..Default::default()
+                    },
+                    Some(file.fh),
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
                 ))?;
             }
             Ok(())
@@ -22656,7 +23205,9 @@ fn cmd_dos2unix(
             if pair.len() == 2 {
                 let in_p = absolute_operand(cwd, &pair[0]);
                 let out_p = absolute_operand(cwd, &pair[1]);
-                let orig_mtime = super::operand_stat(fs, budget, &in_p, true).ok().and_then(|stat| stat.mtime_ns);
+                let orig_mtime = super::operand_stat(fs, budget, &in_p, true)
+                    .ok()
+                    .and_then(|stat| stat.mtime_ns);
                 if let Ok(bytes) = super::collect_operand(fs, budget, &in_p)
                     && let Some(conv) = convert_bytes(&bytes)
                 {
@@ -23022,9 +23573,9 @@ fn cmd_iconv(
             let p = absolute_operand(cwd, f);
             match super::collect_operand(fs, budget, &p) {
                 Err(error) if error.starts_with("EISDIR:") => {
-                stderr.push_str("iconv: error while reading the input: Is a directory\n");
-                exit_code = 1;
-                break;
+                    stderr.push_str("iconv: error while reading the input: Is a directory\n");
+                    exit_code = 1;
+                    break;
                 }
                 Ok(b) => b,
                 Err(_) => {
@@ -23200,7 +23751,13 @@ fn cmd_iconv(
 
     if let Some(of) = out_file {
         let p = absolute_operand(cwd, &of);
-        let _ = super::write_operand(fs, budget, &p, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write);
+        let _ = super::write_operand(
+            fs,
+            budget,
+            &p,
+            &out_bytes,
+            crate::vfs::fuse::FuseCreateFlag::Write,
+        );
         BuiltinOutcome {
             stdout: String::new(),
             stderr,
@@ -23489,8 +24046,13 @@ fn cmd_truncate(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
-    use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseOpenOptions, FuseSetattrOptions};
-    use crate::vfs::fuse_runtime::{OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
+    use crate::vfs::fuse::{
+        FuseAccess, FuseAttributes, FuseCreateFlag, FuseOpenOptions, FuseSetattrOptions,
+    };
+    use crate::vfs::fuse_runtime::{
+        OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path,
+        run_fuse_future,
+    };
     let mut has_size = false;
     let mut op = '=';
     let mut delta = 0u64;
@@ -23697,29 +24259,52 @@ fn cmd_truncate(
     }
 
     let ref_len = if let Some(rf) = &ref_file {
-        let inspected = super::fs::command_operand(cwd, rf).map_err(str::to_owned).and_then(|path| {
-            let options = budget.fuse_path_options(&path)?;
-            let entry = resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options)?;
-            Ok((entry, options))
-        });
+        let inspected = super::fs::command_operand(cwd, rf)
+            .map_err(str::to_owned)
+            .and_then(|path| {
+                let options = budget.fuse_path_options(&path)?;
+                let entry = resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options)?;
+                Ok((entry, options))
+            });
         match inspected {
-            Ok((entry, options)) if entry.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory => {
+            Ok((entry, options))
+                if entry.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory =>
+            {
                 let size = (|| {
-                    let mut file = run_fuse_future(open_resolved(fs, entry, &FuseOpenOptions {
-                        access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
-                    }, &options.operation))?;
+                    let mut file = run_fuse_future(open_resolved(
+                        fs,
+                        entry,
+                        &FuseOpenOptions {
+                            access: FuseAccess::Read,
+                            synchronization: None,
+                            write_operation: None,
+                            special: None,
+                        },
+                        &options.operation,
+                    ))?;
                     let end = fs.seek_end(file.path.entry.ino, file.fh, &options.operation);
                     let release = file.release(&Default::default());
                     end.and_then(|end| release.map(|()| end))
                 })();
                 match size {
                     Ok(end) => Some(end),
-                    Err(error) => return err_out(&format!("truncate: cannot get the size of {}: {}\n", fmt_quote::quote(rf, true, unicode), file_error_reason(&error)), 1),
+                    Err(error) => {
+                        return err_out(
+                            &format!(
+                                "truncate: cannot get the size of {}: {}\n",
+                                fmt_quote::quote(rf, true, unicode),
+                                file_error_reason(&error)
+                            ),
+                            1,
+                        );
+                    }
                 }
             }
             Ok((mut entry, _)) => {
                 let size = entry.entry.stat.metadata.size as u64;
-                if let Err(error) = entry.forget() { return err_out(&format!("truncate: {error}\n"), 1); }
+                if let Err(error) = entry.forget() {
+                    return err_out(&format!("truncate: {error}\n"), 1);
+                }
                 Some(size)
             }
             Err(e) => {
@@ -23747,36 +24332,61 @@ fn cmd_truncate(
     for f in files {
         let label = fmt_quote::quote(&f, true, unicode);
         let result = (|| -> Result<(), String> {
-            let open = super::fs::command_operand(cwd, &f).map_err(str::to_owned).and_then(|path| {
-                let resolution = budget.fuse_path_options(&path)?;
-                let bytes = stream_string_to_bytes(&path);
-                if !no_create && path.ends_with('/') {
-                    let trimmed = path.trim_end_matches('/');
-                    if !matches!(trimmed.rsplit('/').next(), Some("" | "." | "..")) {
-                        let mut check = resolution.clone();
-                        check.follow_final = false;
-                        let mut target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(
-                            fs, &stream_string_to_bytes(trimmed), &check,
-                        )?;
-                        target.forget()?;
-                        return Err("EISDIR: illegal operation on a directory".into());
+            let open = super::fs::command_operand(cwd, &f)
+                .map_err(str::to_owned)
+                .and_then(|path| {
+                    let resolution = budget.fuse_path_options(&path)?;
+                    let bytes = stream_string_to_bytes(&path);
+                    if !no_create && path.ends_with('/') {
+                        let trimmed = path.trim_end_matches('/');
+                        if !matches!(trimmed.rsplit('/').next(), Some("" | "." | "..")) {
+                            let mut check = resolution.clone();
+                            check.follow_final = false;
+                            let mut target =
+                                crate::vfs::fuse_runtime::resolve_fuse_publication_target(
+                                    fs,
+                                    &stream_string_to_bytes(trimmed),
+                                    &check,
+                                )?;
+                            target.forget()?;
+                            return Err("EISDIR: illegal operation on a directory".into());
+                        }
                     }
-                }
-                let file = if no_create {
-                    run_fuse_future(open_fuse_file(fs, &bytes, &FuseOpenOptions {
-                        access: FuseAccess::Write, synchronization: None, write_operation: None, special: None,
-                    }, &resolution))?
-                } else {
-                    run_fuse_future(open_fuse_output(fs, &bytes, &OpenFuseOutputOptions {
-                        flag: FuseCreateFlag::Append, mode, resolution: resolution.clone(), ..Default::default()
-                    }))?
-                };
-                Ok((file, resolution))
-            });
+                    let file = if no_create {
+                        run_fuse_future(open_fuse_file(
+                            fs,
+                            &bytes,
+                            &FuseOpenOptions {
+                                access: FuseAccess::Write,
+                                synchronization: None,
+                                write_operation: None,
+                                special: None,
+                            },
+                            &resolution,
+                        ))?
+                    } else {
+                        run_fuse_future(open_fuse_output(
+                            fs,
+                            &bytes,
+                            &OpenFuseOutputOptions {
+                                flag: FuseCreateFlag::Append,
+                                mode,
+                                resolution: resolution.clone(),
+                                ..Default::default()
+                            },
+                        ))?
+                    };
+                    Ok((file, resolution))
+                });
             let (mut file, options) = match open {
                 Ok(opened) => opened,
                 Err(e) if no_create && e.starts_with("ENOENT:") => return Ok(()),
-                Err(e) => return Err(format!("cannot open {label} for writing: {}", file_error_reason(&e))),
+                Err(e) => {
+                    return Err(format!(
+                        "cannot open {label} for writing: {}",
+                        file_error_reason(&e)
+                    ));
+                }
             };
             let operation = &options.operation;
             let stat = Some(&file.path.entry.stat.metadata);
@@ -23821,12 +24431,28 @@ fn cmd_truncate(
                 _ => size,
             };
             let resize = run_fuse_future(fs.setattr(
-                file.path.entry.ino, &FuseAttributes { size: Some(target), ..Default::default() }, Some(file.fh),
-                &FuseSetattrOptions { mutation: crate::vfs::fuse::FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() },
-            )).and_then(|_| fs.flush(file.path.entry.ino, file.fh, operation));
-            let release = file.release(&crate::vfs::fuse::FuseReleaseOptions { discard: resize.is_err() });
+                file.path.entry.ino,
+                &FuseAttributes {
+                    size: Some(target),
+                    ..Default::default()
+                },
+                Some(file.fh),
+                &FuseSetattrOptions {
+                    mutation: crate::vfs::fuse::FuseMutationOptions {
+                        operation: operation.clone(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+            ))
+            .and_then(|_| fs.flush(file.path.entry.ino, file.fh, operation));
+            let release = file.release(&crate::vfs::fuse::FuseReleaseOptions {
+                discard: resize.is_err(),
+            });
             let resized = match (resize, release) {
-                (Err(error), Err(cleanup)) => Err(format!("{error}; file cleanup failed: {cleanup}")),
+                (Err(error), Err(cleanup)) => {
+                    Err(format!("{error}; file cleanup failed: {cleanup}"))
+                }
                 (Err(error), _) => Err(error),
                 (Ok(()), release) => release,
             };
@@ -23902,12 +24528,14 @@ fn cmd_sleep(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome 
 
 #[cfg(test)]
 mod tests {
-    use crate::vfs::fuse_runtime::{symlink_fuse_path, remove_fuse_path};
+    use crate::vfs::fuse_runtime::{remove_fuse_path, symlink_fuse_path};
 
     use crate::vfs::fuse::FuseAttributes;
-    use crate::vfs::fuse_runtime::{stat_fuse_path, setattr_fuse_path, run_fuse_future, link_fuse_path};
+    use crate::vfs::fuse_runtime::{
+        link_fuse_path, run_fuse_future, setattr_fuse_path, stat_fuse_path,
+    };
 
-    use crate::shell::fixtures::{seed_file, seed_directory, contents};
+    use crate::shell::fixtures::{contents, seed_directory, seed_file};
 
     use super::*;
     use crate::vfs::MemoryVfs;
@@ -23923,8 +24551,19 @@ mod tests {
         let session = fs.fuse();
         seed_file(&fs, "/w/f", b"source").unwrap();
         seed_file(&fs, "/f", b"keep").unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
-        let before = stat_fuse_path(&session, b"/f", &Default::default()).unwrap().metadata;
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/f",
+            &FuseAttributes {
+                mode: Some(0o640),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        let before = stat_fuse_path(&session, b"/f", &Default::default())
+            .unwrap()
+            .metadata;
         for (operands, diagnostic) in [
             (
                 vec!["f", ""],
@@ -23955,7 +24594,9 @@ mod tests {
         ] {
             let r = cmd_install(&args(&operands), "/w", &BTreeMap::new(), &session, &budget);
             assert_eq!(contents(&fs, "/f").unwrap(), b"keep", "{operands:?}");
-            let after = stat_fuse_path(&session, b"/f", &Default::default()).unwrap().metadata;
+            let after = stat_fuse_path(&session, b"/f", &Default::default())
+                .unwrap()
+                .metadata;
             assert_eq!(
                 (&after.identity, after.mode),
                 (&before.identity, before.mode)
@@ -23973,18 +24614,30 @@ mod tests {
         seed_file(&fs, "/w/f", b"source").unwrap();
         seed_directory(&fs, "/target/deep").unwrap();
         seed_directory(&fs, "/target/dir").unwrap();
-        run_fuse_future(symlink_fuse_path(&session, b"/target/deep", b"/w/jump", &Default::default())).unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &session,
+            b"/target/deep",
+            b"/w/jump",
+            &Default::default(),
+        ))
+        .unwrap();
         for operands in [vec!["f", "jump/../dir"], vec!["-t", "jump/../dir", "f"]] {
             let r = cmd_install(&args(&operands), "/w", &BTreeMap::new(), &session, &budget);
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(contents(&fs, "/target/dir/f").unwrap(), b"source");
-            run_fuse_future(remove_fuse_path(&session, b"/target/dir/f", &Default::default())).unwrap();
+            run_fuse_future(remove_fuse_path(
+                &session,
+                b"/target/dir/f",
+                &Default::default(),
+            ))
+            .unwrap();
         }
         let r = cmd_install(
             &args(&["f", "f", "missing/.."]),
             "/w",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         );
         assert_eq!(
             r.stderr,
@@ -23999,14 +24652,57 @@ mod tests {
         let session = fs.fuse();
         fs.set_max_file_bytes(4);
         seed_file(&fs, "/f", b"ABC").unwrap();
-        run_fuse_future(link_fuse_path(&session, b"/f", b"/alias", false, &Default::default())).unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes { mode: Some(0o200), ..Default::default() }, &Default::default())).unwrap();
-        let r = cmd_truncate(&args(&["-s+1", "f"]), "/", &BTreeMap::new(), &session, &budget);
+        run_fuse_future(link_fuse_path(
+            &session,
+            b"/f",
+            b"/alias",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/f",
+            &FuseAttributes {
+                mode: Some(0o200),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        let r = cmd_truncate(
+            &args(&["-s+1", "f"]),
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/f",
+            &FuseAttributes {
+                mode: Some(0o600),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(contents(&fs, "/alias").unwrap(), b"ABC\0");
-        let r = cmd_truncate(&args(&["-s5", "new", "f"]), "/", &BTreeMap::new(), &session, &budget);
-        assert_eq!(stat_fuse_path(&session, b"/new", &Default::default()).unwrap().metadata.size, 0);
+        let r = cmd_truncate(
+            &args(&["-s5", "new", "f"]),
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        );
+        assert_eq!(
+            stat_fuse_path(&session, b"/new", &Default::default())
+                .unwrap()
+                .metadata
+                .size,
+            0
+        );
         assert_eq!(contents(&fs, "/f").unwrap(), b"ABC\0");
         assert_eq!(
             r.stderr,
@@ -24016,7 +24712,8 @@ mod tests {
             &args(&["-s1", "", "missing/../f"]),
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         );
         assert_eq!(
             r.stderr,
@@ -24081,7 +24778,9 @@ mod tests {
             let r = cmd_truncate(&args(&operands), "/", &env, &session, &budget);
             assert_eq!(r.exit_code, 1);
             assert_eq!(r.stderr, format!("truncate: {diagnostic}\n"));
-            let stat = stat_fuse_path(&session, b"/f", &Default::default()).unwrap().metadata;
+            let stat = stat_fuse_path(&session, b"/f", &Default::default())
+                .unwrap()
+                .metadata;
             assert_eq!((stat.size, stat.mode & 0o777), (0, 0o600));
         }
     }
@@ -24097,7 +24796,8 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_ne!(out.exit_code, 0);
@@ -24112,17 +24812,61 @@ mod tests {
         let bytes = b"\xff\x00\n\x80\nlast";
         seed_file(&fs, "/src", bytes).unwrap();
         seed_file(&fs, "/xx01", b"old").unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/xx01", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["src", "2"]), "", "/", &BTreeMap::new(), &session, &budget);
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/xx01",
+            &FuseAttributes {
+                mode: Some(0o600),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        let r = cmd_csplit(
+            &args(&["src", "2"]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        );
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "3\n6\n"));
         assert_eq!(contents(&fs, "/xx00").unwrap(), &bytes[..3]);
         assert_eq!(contents(&fs, "/xx01").unwrap(), &bytes[3..]);
-        assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
-        assert_eq!(stat_fuse_path(&session, b"/xx01", &Default::default()).unwrap().metadata.mode & 0o777, 0o600);
+        assert_eq!(
+            stat_fuse_path(&session, b"/xx00", &Default::default())
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o666
+        );
+        assert_eq!(
+            stat_fuse_path(&session, b"/xx01", &Default::default())
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o600
+        );
 
         run_fuse_future(remove_fuse_path(&session, b"/xx00", &Default::default())).unwrap();
-        run_fuse_future(link_fuse_path(&session, b"/src", b"/xx00", false, &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["src", "2"]), "", "/", &BTreeMap::new(), &session, &budget);
+        run_fuse_future(link_fuse_path(
+            &session,
+            b"/src",
+            b"/xx00",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        let r = cmd_csplit(
+            &args(&["src", "2"]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        );
         assert_eq!(r.stderr, "csplit: output would overwrite the input file\n");
         assert_eq!(contents(&fs, "/src").unwrap(), bytes);
     }
@@ -24134,10 +24878,33 @@ mod tests {
         let session = fs.fuse();
         seed_file(&fs, "/src", b"one\ntwo\n").unwrap();
         seed_file(&fs, "/xx00", b"old").unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/xx00", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["-z", "src", "1"]), "", "/", &BTreeMap::new(), &session, &budget);
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/xx00",
+            &FuseAttributes {
+                mode: Some(0o600),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        let r = cmd_csplit(
+            &args(&["-z", "src", "1"]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        );
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "8\n"));
-        assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
+        assert_eq!(
+            stat_fuse_path(&session, b"/xx00", &Default::default())
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o666
+        );
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"one\ntwo\n");
     }
 
@@ -24149,7 +24916,13 @@ mod tests {
             let session = fs.fuse();
             seed_file(&fs, "/src", b"abc\ndef\n").unwrap();
             seed_file(&fs, "/other", b"preserve").unwrap();
-            run_fuse_future(symlink_fuse_path(&session, b"other", b"/xx01", &Default::default())).unwrap();
+            run_fuse_future(symlink_fuse_path(
+                &session,
+                b"other",
+                b"/xx01",
+                &Default::default(),
+            ))
+            .unwrap();
             let mut flags = args(&["src", "2"]);
             if keep {
                 flags.insert(0, "-k".into());
@@ -24159,15 +24932,49 @@ mod tests {
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (1, "4\n", "csplit: unsafe output file 'xx01'\n")
             );
-            assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).is_ok(), keep);
+            assert_eq!(
+                stat_fuse_path(&session, b"/xx00", &Default::default()).is_ok(),
+                keep
+            );
             assert_eq!(contents(&fs, "/other").unwrap(), b"preserve");
-            assert_eq!(session.readlink(crate::vfs::fuse_runtime::resolve_fuse_path(&session, b"/xx01", &crate::vfs::fuse_runtime::ResolveFusePathOptions { follow_final: false, ..Default::default() }).unwrap().entry.ino, &Default::default()).unwrap(), b"other");
+            assert_eq!(
+                session
+                    .readlink(
+                        crate::vfs::fuse_runtime::resolve_fuse_path(
+                            &session,
+                            b"/xx01",
+                            &crate::vfs::fuse_runtime::ResolveFusePathOptions {
+                                follow_final: false,
+                                ..Default::default()
+                            }
+                        )
+                        .unwrap()
+                        .entry
+                        .ino,
+                        &Default::default()
+                    )
+                    .unwrap(),
+                b"other"
+            );
         }
         let fs = MemoryVfs::new();
         let session = fs.fuse();
         seed_file(&fs, "/xx00", b"a\nb\n").unwrap();
-        run_fuse_future(symlink_fuse_path(&session, b"xx00", b"/alias", &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["alias", "2"]), "", "/", &BTreeMap::new(), &session, &budget);
+        run_fuse_future(symlink_fuse_path(
+            &session,
+            b"xx00",
+            b"/alias",
+            &Default::default(),
+        ))
+        .unwrap();
+        let r = cmd_csplit(
+            &args(&["alias", "2"]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        );
         assert_eq!(r.stderr, "csplit: output would overwrite the input file\n");
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"a\nb\n");
         let r = cmd_csplit(
@@ -24175,7 +24982,8 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         );
         assert_eq!(r.stderr, "csplit: missing/x00: No such file or directory\n");
         assert!(!stat_fuse_path(&session, b"/missing", &Default::default()).is_ok());
@@ -24261,8 +25069,16 @@ mod tests {
         assert_eq!(expr.exit_code, 0);
         assert_eq!(expr.stdout.trim(), "50");
 
-        let factor =
-            try_run_coreutil("factor", &args(&["360"]), "", "/", &BTreeMap::new(), &session, &budget).unwrap();
+        let factor = try_run_coreutil(
+            "factor",
+            &args(&["360"]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(factor.exit_code, 0);
         assert_eq!(factor.stdout.trim(), "360: 2 2 2 3 3 5");
     }
@@ -24337,13 +25153,22 @@ mod tests {
             "10\n2\n30\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sorted.stdout, "30\n10\n2\n");
 
-        let uniq =
-            try_run_coreutil("uniq", &args(&["-c"]), "a\na\nb\n", "/work", &env, &session, &budget).unwrap();
+        let uniq = try_run_coreutil(
+            "uniq",
+            &args(&["-c"]),
+            "a\na\nb\n",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert!(uniq.stdout.contains("2 a") && uniq.stdout.contains("1 b"));
 
         let cut = try_run_coreutil(
@@ -24352,13 +25177,22 @@ mod tests {
             "u1:alice:admin\nu2:bob:user\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cut.stdout, "alice\nbob\n");
 
-        let tr =
-            try_run_coreutil("tr", &args(&["a-z", "A-Z"]), "hello", "/work", &env, &session, &budget).unwrap();
+        let tr = try_run_coreutil(
+            "tr",
+            &args(&["a-z", "A-Z"]),
+            "hello",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(tr.stdout, "HELLO");
     }
 
@@ -24378,7 +25212,8 @@ mod tests {
             ("POSIX", "A\na\nz\nä\n"),
         ] {
             env.insert("LC_ALL".into(), all.into());
-            let result = try_run_coreutil("sort", &args(&["/x"]), "", "/", &env, &session, &budget).unwrap();
+            let result =
+                try_run_coreutil("sort", &args(&["/x"]), "", "/", &env, &session, &budget).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
                 crate::vfs::stream_string_to_bytes(&result.stdout),
@@ -24388,14 +25223,30 @@ mod tests {
         seed_file(&fs, "/numbers", b"a10\na2\n").unwrap();
         for (locale, expected) in [("en-u-kn", "a2\na10\n"), ("en-u-kn-false-kn", "a10\na2\n")] {
             env.insert("LC_ALL".into(), locale.into());
-            let result =
-                try_run_coreutil("sort", &args(&["/numbers"]), "", "/", &env, &session, &budget).unwrap();
+            let result = try_run_coreutil(
+                "sort",
+                &args(&["/numbers"]),
+                "",
+                "/",
+                &env,
+                &session,
+                &budget,
+            )
+            .unwrap();
             assert_eq!(result.stdout, expected, "{locale}");
         }
         for locale in ["zz-ZZ", "en_US@modifier", "en%%", "en-GB-oed"] {
             env.insert("LC_ALL".into(), locale.into());
-            let result =
-                try_run_coreutil("sort", &args(&["/missing"]), "", "/", &env, &session, &budget).unwrap();
+            let result = try_run_coreutil(
+                "sort",
+                &args(&["/missing"]),
+                "",
+                "/",
+                &env,
+                &session,
+                &budget,
+            )
+            .unwrap();
             assert_eq!(
                 (result.exit_code, result.stderr),
                 (
@@ -24416,7 +25267,8 @@ mod tests {
             input,
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!(
@@ -24430,15 +25282,20 @@ mod tests {
         let budget = crate::ExecutionBudget::new(Default::default(), None);
         let fs = MemoryVfs::new();
         let session = fs.fuse();
-        seed_file(&fs, "/bytes", b"x\x01x\nx\0xx\nxx\0x\n\xe1\x81\0x\nx\xc2\x85x\n")
-            .unwrap();
+        seed_file(
+            &fs,
+            "/bytes",
+            b"x\x01x\nx\0xx\nxx\0x\n\xe1\x81\0x\nx\xc2\x85x\n",
+        )
+        .unwrap();
         let result = try_run_coreutil(
             "fold",
             &args(&["-w2", "/bytes"]),
             "",
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(
@@ -24466,9 +25323,16 @@ mod tests {
                 "fold: invalid number '9007199254740992'\n",
             ),
         ] {
-            let result =
-                try_run_coreutil("fold", &args(&options), "abc", "/", &BTreeMap::new(), &session, &budget)
-                    .unwrap();
+            let result = try_run_coreutil(
+                "fold",
+                &args(&options),
+                "abc",
+                "/",
+                &BTreeMap::new(),
+                &session,
+                &budget,
+            )
+            .unwrap();
             assert_eq!((result.exit_code, result.stderr.as_str()), (1, expected));
         }
         let result = try_run_coreutil(
@@ -24477,7 +25341,8 @@ mod tests {
             "abc",
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!((result.exit_code, result.stdout.as_str()), (0, "abc"));
@@ -24500,7 +25365,8 @@ mod tests {
                 "aaabbb\nzab\nxx123",
                 "/",
                 &BTreeMap::new(),
-                &session, &budget,
+                &session,
+                &budget,
             )
             .unwrap();
             assert_eq!(
@@ -24519,7 +25385,8 @@ mod tests {
             "axaa",
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(grouped.stdout, "aaxa");
@@ -24530,7 +25397,8 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(
@@ -24548,7 +25416,8 @@ mod tests {
                 "",
                 "/",
                 &BTreeMap::new(),
-                &session, &budget,
+                &session,
+                &budget,
             )
             .unwrap();
             assert_eq!(
@@ -24566,16 +25435,36 @@ mod tests {
         let mut env = BTreeMap::new();
         env.insert("APP".into(), "poe".into());
 
-        let tac = try_run_coreutil("tac", &[], "line1\nline2\nline3\n", "/", &env, &session, &budget).unwrap();
+        let tac = try_run_coreutil(
+            "tac",
+            &[],
+            "line1\nline2\nline3\n",
+            "/",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(tac.stdout, "line3\nline2\nline1\n");
 
-        let rev = try_run_coreutil("rev", &[], "abcd\n1234\n", "/", &env, &session, &budget).unwrap();
+        let rev =
+            try_run_coreutil("rev", &[], "abcd\n1234\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(rev.stdout, "dcba\n4321\n");
 
-        let subst = try_run_coreutil("envsubst", &[], "service=$APP\n", "/", &env, &session, &budget).unwrap();
+        let subst = try_run_coreutil(
+            "envsubst",
+            &[],
+            "service=$APP\n",
+            "/",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(subst.stdout, "service=poe\n");
 
-        let tsort = try_run_coreutil("tsort", &[], "a b\nb c\n", "/", &env, &session, &budget).unwrap();
+        let tsort =
+            try_run_coreutil("tsort", &[], "a b\nb c\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(tsort.exit_code, 0);
         assert_eq!(tsort.stdout, "a\nb\nc\n");
 
@@ -24597,7 +25486,8 @@ mod tests {
             "node-a,us-east,12,online\nnode-b,eu-west,140,online\nnode-c,ap-south,8,maintenance\n",
             "/",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(col.exit_code, 0);
@@ -24616,8 +25506,7 @@ mod tests {
         let env = BTreeMap::new();
 
         seed_file(&vfs, "/work/in.bin", b"0123456789abcdef").unwrap();
-        seed_file(&vfs, "/work/out.bin", b"________________")
-            .unwrap();
+        seed_file(&vfs, "/work/out.bin", b"________________").unwrap();
         let dd = try_run_coreutil(
             "dd",
             &args(&[
@@ -24632,11 +25521,15 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(dd.exit_code, 0);
-        assert_eq!(contents(&vfs, "/work/out.bin").unwrap(), b"________456789AB");
+        assert_eq!(
+            contents(&vfs, "/work/out.bin").unwrap(),
+            b"________456789AB"
+        );
 
         let trunc = try_run_coreutil(
             "truncate",
@@ -24644,15 +25537,15 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(trunc.exit_code, 0);
         assert_eq!(contents(&vfs, "/work/out.bin").unwrap().len(), 8);
 
         seed_file(&vfs, "/work/u.csv", b"1,alice\n2,bob\n").unwrap();
-        seed_file(&vfs, "/work/r.csv", b"1,admin\n3,guest\n")
-            .unwrap();
+        seed_file(&vfs, "/work/r.csv", b"1,admin\n3,guest\n").unwrap();
         let jn = try_run_coreutil(
             "join",
             &args(&[
@@ -24669,7 +25562,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(jn.exit_code, 0);
@@ -24683,7 +25577,8 @@ mod tests {
             "first\n\nsecond\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(nl.stdout, "010: first\n     \n015: second\n");
@@ -24694,7 +25589,8 @@ mod tests {
             "soaked\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sp.exit_code, 0);
@@ -24706,11 +25602,19 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(inst.exit_code, 0);
-        assert_eq!(stat_fuse_path(&session, b"/work/opt/bin/sp", &Default::default()).unwrap().metadata.mode & 0o777, 0o755);
+        assert_eq!(
+            stat_fuse_path(&session, b"/work/opt/bin/sp", &Default::default())
+                .unwrap()
+                .metadata
+                .mode
+                & 0o777,
+            0o755
+        );
     }
 
     #[test]
@@ -24720,25 +25624,37 @@ mod tests {
         let session = vfs.fuse();
         let env = BTreeMap::new();
 
-        let ver = try_run_coreutil("dd", &args(&["--version"]), "", "/", &env, &session, &budget).unwrap();
+        let ver = try_run_coreutil(
+            "dd",
+            &args(&["--version"]),
+            "",
+            "/",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(ver.exit_code, 0);
         assert_eq!(ver.stdout, "dd (virtual-bash GNU-compatible profile)\n");
 
-        let bad_long = try_run_coreutil("dd", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_long =
+            try_run_coreutil("dd", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_long.exit_code, 1);
         assert_eq!(
             bad_long.stderr,
             "dd: unrecognized option `--bogus'\nTry 'dd --help' for more information.\n"
         );
 
-        let bad_short = try_run_coreutil("dd", &args(&["-z"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_short =
+            try_run_coreutil("dd", &args(&["-z"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_short.exit_code, 1);
         assert_eq!(
             bad_short.stderr,
             "dd: invalid option -- 'z'\nTry 'dd --help' for more information.\n"
         );
 
-        let bad_op = try_run_coreutil("dd", &args(&["foo=bar"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_op =
+            try_run_coreutil("dd", &args(&["foo=bar"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_op.exit_code, 1);
         assert_eq!(
             bad_op.stderr,
@@ -24753,20 +25669,31 @@ mod tests {
         let session = vfs.fuse();
         let env = BTreeMap::new();
 
-        let bad_short = try_run_coreutil("bc", &args(&["-z"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_short =
+            try_run_coreutil("bc", &args(&["-z"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_short.exit_code, 2);
         assert_eq!(bad_short.stderr, "bc: invalid option -- 'z'\n");
 
-        let bad_long = try_run_coreutil("bc", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_long =
+            try_run_coreutil("bc", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_long.exit_code, 2);
         assert_eq!(bad_long.stderr, "bc: invalid option -- '-'\n");
 
-        let halt_res =
-            try_run_coreutil("bc", &[], "10 + 5\nlast * 2\nhalt\n999\n", "/", &env, &session, &budget).unwrap();
+        let halt_res = try_run_coreutil(
+            "bc",
+            &[],
+            "10 + 5\nlast * 2\nhalt\n999\n",
+            "/",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(halt_res.exit_code, 0);
         assert_eq!(halt_res.stdout, "15\n30\n");
 
-        let div0 = try_run_coreutil("bc", &[], "7\n1 / 0\n99\n", "/", &env, &session, &budget).unwrap();
+        let div0 =
+            try_run_coreutil("bc", &[], "7\n1 / 0\n99\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(div0.exit_code, 1);
         assert_eq!(div0.stdout, "7\n");
         assert_eq!(
@@ -24774,7 +25701,8 @@ mod tests {
             "bc: Runtime error (func=(main), adr=0): Divide by zero\n"
         );
 
-        let neg_sqrt = try_run_coreutil("bc", &[], "sqrt(-4)\n", "/", &env, &session, &budget).unwrap();
+        let neg_sqrt =
+            try_run_coreutil("bc", &[], "sqrt(-4)\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(neg_sqrt.exit_code, 1);
         assert_eq!(
             neg_sqrt.stderr,
@@ -24789,11 +25717,21 @@ mod tests {
         let session = vfs.fuse();
         let mut env = BTreeMap::new();
 
-        let list_out = try_run_coreutil("iconv", &args(&["-l"]), "", "/", &env, &session, &budget).unwrap();
+        let list_out =
+            try_run_coreutil("iconv", &args(&["-l"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(list_out.exit_code, 0);
         assert!(list_out.stdout.starts_with("ANSI_X3.4-1968//\nASCII//\n"));
 
-        let bad_opt = try_run_coreutil("iconv", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_opt = try_run_coreutil(
+            "iconv",
+            &args(&["--bogus"]),
+            "",
+            "/",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(bad_opt.exit_code, 64);
         assert_eq!(bad_opt.stderr, "iconv: unsupported option: --bogus\n");
 
@@ -24803,7 +25741,8 @@ mod tests {
             "",
             "/",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(bad_enc.exit_code, 1);
@@ -24816,7 +25755,8 @@ mod tests {
             "ok",
             "/",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(bad_translit.exit_code, 1);
@@ -24831,7 +25771,8 @@ mod tests {
             &crate::vfs::bytes_to_stream_string(b"AB\xc3"),
             "/",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(incomplete.exit_code, 1);
@@ -24841,7 +25782,16 @@ mod tests {
             "iconv: incomplete character or shift sequence at end of buffer\n"
         );
 
-        let bad_d2u = try_run_coreutil("dos2unix", &args(&["-iZ"]), "", "/", &env, &session, &budget).unwrap();
+        let bad_d2u = try_run_coreutil(
+            "dos2unix",
+            &args(&["-iZ"]),
+            "",
+            "/",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(bad_d2u.exit_code, 1);
         assert_eq!(
             bad_d2u.stderr,
@@ -24892,13 +25842,29 @@ mod tests {
         seed_directory(&vfs, "/work").unwrap();
         let mut env = BTreeMap::new();
 
-        let fmt_ver =
-            try_run_coreutil("fmt", &args(&["--version"]), "", "/work", &env, &session, &budget).unwrap();
+        let fmt_ver = try_run_coreutil(
+            "fmt",
+            &args(&["--version"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(fmt_ver.exit_code, 0);
         assert_eq!(fmt_ver.stdout, "fmt (virtual-bash)\n");
 
-        let fmt_over_w =
-            try_run_coreutil("fmt", &args(&["-w", "3000"]), "", "/work", &env, &session, &budget).unwrap();
+        let fmt_over_w = try_run_coreutil(
+            "fmt",
+            &args(&["-w", "3000"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(fmt_over_w.exit_code, 1);
         assert_eq!(
             fmt_over_w.stderr,
@@ -24911,7 +25877,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(fmt_over_g.exit_code, 1);
@@ -24920,7 +25887,16 @@ mod tests {
             "fmt: invalid width: '80': Value too large for defined data type\n"
         );
 
-        let fmt_dir = try_run_coreutil("fmt", &args(&["/work"]), "", "/work", &env, &session, &budget).unwrap();
+        let fmt_dir = try_run_coreutil(
+            "fmt",
+            &args(&["/work"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(fmt_dir.exit_code, 1);
         assert_eq!(
             fmt_dir.stderr,
@@ -24928,14 +25904,24 @@ mod tests {
         );
 
         seed_file(&vfs, "/work/p.txt", b"hello\n").unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/work/p.txt", &FuseAttributes { mtime_ns: Some(1_742_049_000_000i128 * 1_000_000), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/work/p.txt",
+            &FuseAttributes {
+                mtime_ns: Some(1_742_049_000_000i128 * 1_000_000),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let pr_df = try_run_coreutil(
             "pr",
             &args(&["--date-format=%Y/%m/%d", "-l", "12", "/work/p.txt"]),
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(pr_df.exit_code, 0);
@@ -24947,41 +25933,75 @@ mod tests {
             "1\n2\n3\n4\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(pr_merge_stdin.exit_code, 0);
         assert_eq!(pr_merge_stdin.stdout, "1\t\t\t\t    2\n3\t\t\t\t    4\n");
 
         env.insert("LC_ALL".to_string(), "fr_FR.UTF-8".to_string());
-        let pr_loc = try_run_coreutil("pr", &args(&[]), "", "/work", &env, &session, &budget).unwrap();
+        let pr_loc =
+            try_run_coreutil("pr", &args(&[]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(pr_loc.exit_code, 1);
         assert_eq!(pr_loc.stderr, "pr: unsupported locale 'fr_FR.UTF-8'\n");
         env.remove("LC_ALL");
 
-        let nl_ver =
-            try_run_coreutil("nl", &args(&["--version"]), "", "/work", &env, &session, &budget).unwrap();
+        let nl_ver = try_run_coreutil(
+            "nl",
+            &args(&["--version"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(nl_ver.exit_code, 0);
         assert_eq!(nl_ver.stdout, "nl (safe-bash virtual implementation)\n");
 
-        let col_err =
-            try_run_coreutil("column", &args(&["-N", "a,b"]), "", "/work", &env, &session, &budget).unwrap();
+        let col_err = try_run_coreutil(
+            "column",
+            &args(&["-N", "a,b"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(col_err.exit_code, 1);
         assert_eq!(
             col_err.stderr,
             "column: EINVAL: table options require -t/--table\n"
         );
 
-        let paste_err =
-            try_run_coreutil("paste", &args(&["-d", "a\\"]), "", "/work", &env, &session, &budget).unwrap();
+        let paste_err = try_run_coreutil(
+            "paste",
+            &args(&["-d", "a\\"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(paste_err.exit_code, 1);
         assert_eq!(
             paste_err.stderr,
             "paste: EINVAL: delimiter list ends in an unescaped backslash\n"
         );
 
-        let comm_err =
-            try_run_coreutil("comm", &args(&["/work/p.txt"]), "", "/work", &env, &session, &budget).unwrap();
+        let comm_err = try_run_coreutil(
+            "comm",
+            &args(&["/work/p.txt"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(comm_err.exit_code, 1);
         assert_eq!(
             comm_err.stderr,
@@ -24994,7 +26014,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cut_err.exit_code, 2);
@@ -25017,8 +26038,16 @@ mod tests {
         let args =
             |items: &[&str]| -> Vec<String> { items.iter().map(|s| s.to_string()).collect() };
 
-        let join_missing =
-            try_run_coreutil("join", &args(&["/work/in.txt"]), "", "/work", &env, &session, &budget).unwrap();
+        let join_missing = try_run_coreutil(
+            "join",
+            &args(&["/work/in.txt"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(join_missing.exit_code, 1);
         assert_eq!(
             join_missing.stderr,
@@ -25031,7 +26060,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(join_order.exit_code, 1);
@@ -25040,8 +26070,16 @@ mod tests {
             "join: EINVAL: file 1 is not in sorted order\n"
         );
 
-        let tsort_dir =
-            try_run_coreutil("tsort", &args(&["/work/dir"]), "", "/work", &env, &session, &budget).unwrap();
+        let tsort_dir = try_run_coreutil(
+            "tsort",
+            &args(&["/work/dir"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(tsort_dir.exit_code, 1);
         assert_eq!(
             tsort_dir.stderr,
@@ -25049,8 +26087,16 @@ mod tests {
         );
         assert_eq!(tsort_dir.stdout, "");
 
-        let sponge_dir =
-            try_run_coreutil("sponge", &args(&["/work/dir"]), "hi\n", "/work", &env, &session, &budget).unwrap();
+        let sponge_dir = try_run_coreutil(
+            "sponge",
+            &args(&["/work/dir"]),
+            "hi\n",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(sponge_dir.exit_code, 1);
         assert_eq!(
             sponge_dir.stderr,
@@ -25063,7 +26109,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sort_incompat.exit_code, 2);
@@ -25078,7 +26125,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(uniq_bad.exit_code, 2);
@@ -25090,7 +26138,8 @@ mod tests {
             "x\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(rev_dash.exit_code, 1);
@@ -25116,7 +26165,8 @@ mod tests {
                 "",
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &budget,
+                &MemoryVfs::new().fuse(),
+                &budget,
             )
             .unwrap();
             assert_eq!(
@@ -25149,7 +26199,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(numfmt_to.exit_code, 1);
@@ -25165,7 +26216,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(numfmt_field.exit_code, 1);
@@ -25174,8 +26226,16 @@ mod tests {
             "numfmt: fields are numbered from 1\nTry 'numfmt --help' for more information.\n"
         );
 
-        let factor_opt =
-            try_run_coreutil("factor", &args(&["-1"]), "", "/work", &env, &session, &budget).unwrap();
+        let factor_opt = try_run_coreutil(
+            "factor",
+            &args(&["-1"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(factor_opt.exit_code, 1);
         assert_eq!(
             factor_opt.stderr,
@@ -25188,7 +26248,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(trunc_ref.exit_code, 1);
@@ -25197,24 +26258,48 @@ mod tests {
             "truncate: cannot stat '/nope': No such file or directory\n"
         );
 
-        let csplit_one =
-            try_run_coreutil("csplit", &args(&["/nope"]), "", "/work", &env, &session, &budget).unwrap();
+        let csplit_one = try_run_coreutil(
+            "csplit",
+            &args(&["/nope"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(csplit_one.exit_code, 1);
         assert_eq!(
             csplit_one.stderr,
             "csplit: missing operand after '/nope'\nTry 'csplit --help' for more information.\n"
         );
 
-        let split_dir =
-            try_run_coreutil("split", &args(&["/work/dir"]), "", "/work", &env, &session, &budget).unwrap();
+        let split_dir = try_run_coreutil(
+            "split",
+            &args(&["/work/dir"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(split_dir.exit_code, 1);
         assert_eq!(
             split_dir.stderr,
             "split: illegal operation on a directory '/work/dir'\n"
         );
 
-        let expr_missing =
-            try_run_coreutil("expr", &args(&["1", "+"]), "", "/work", &env, &session, &budget).unwrap();
+        let expr_missing = try_run_coreutil(
+            "expr",
+            &args(&["1", "+"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(expr_missing.exit_code, 2);
         assert_eq!(
             expr_missing.stderr,
@@ -25227,7 +26312,8 @@ mod tests {
             "@0\ninvalid\n@86400\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(date_batch.exit_code, 1);

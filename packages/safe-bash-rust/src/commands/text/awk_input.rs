@@ -218,7 +218,7 @@ impl AwkState<'_> {
                 &mut self.stdin,
                 &mut self.output,
                 self.vfs,
-            self.budget,
+                self.budget,
             ) {
                 Ok(Some(line)) => {
                     self.nr = self.nr.wrapping_add(1);

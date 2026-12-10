@@ -138,7 +138,8 @@ impl<'a> View<'a> {
     fn transform<'fs>(
         &self,
         flags: &BTreeSet<char>,
-        fs: &'fs dyn FuseFileSystem, budget: &'fs ExecutionBudget,
+        fs: &'fs dyn FuseFileSystem,
+        budget: &'fs ExecutionBudget,
         dir: &str,
         inline: usize,
     ) -> Result<Option<Record<'fs>>> {

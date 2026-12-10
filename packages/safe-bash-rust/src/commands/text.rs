@@ -154,7 +154,10 @@ impl SedFile<'_> {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let result = self.budget.add_output_bytes(self.pending.len()).and_then(|()| self.stream.push(&self.pending));
+        let result = self
+            .budget
+            .add_output_bytes(self.pending.len())
+            .and_then(|()| self.stream.push(&self.pending));
         self.pending.clear();
         result
     }
@@ -222,10 +225,19 @@ fn open_sed_files<'a>(
         };
         if !files.contains_key(name) {
             let path = absolute_operand(cwd, name);
-            let stream = budget.fuse_path_options(&path).and_then(|resolution| {
-                run_fuse_future(FuseOutputStream::open(fs, &crate::vfs::stream_string_to_bytes(&path),
-                    OpenFuseOutputOptions { resolution, mode, ..Default::default() }))
-            })
+            let stream = budget
+                .fuse_path_options(&path)
+                .and_then(|resolution| {
+                    run_fuse_future(FuseOutputStream::open(
+                        fs,
+                        &crate::vfs::stream_string_to_bytes(&path),
+                        OpenFuseOutputOptions {
+                            resolution,
+                            mode,
+                            ..Default::default()
+                        },
+                    ))
+                })
                 .map_err(|err| {
                     format!(
                         "sed: couldn't open file {name}: {}\n",
@@ -268,18 +280,30 @@ impl SedQueue<'_> {
                 SedAppend::File(path) => {
                     let limit = self.budget.remaining_output_bytes();
                     let result = (|| {
-                        let mut next = super::coreutils::open_record_input(&path, "/", self.fs, self.budget, false)?;
+                        let mut next = super::coreutils::open_record_input(
+                            &path,
+                            "/",
+                            self.fs,
+                            self.budget,
+                            false,
+                        )?;
                         let mut chunk = Vec::new();
                         loop {
                             next(&mut chunk)?;
-                            if chunk.is_empty() { return Ok::<(), String>(()); }
+                            if chunk.is_empty() {
+                                return Ok::<(), String>(());
+                            }
                             if chunk.len() > limit.saturating_sub(self.file_bytes) {
-                                return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
-                                    "maxOutputBytes", self.budget.limits.max_output_bytes,
-                                )));
+                                return Err(self.budget.record_exceeded(
+                                    crate::ShellLimits::limit_error(
+                                        "maxOutputBytes",
+                                        self.budget.limits.max_output_bytes,
+                                    ),
+                                ));
                             }
                             self.file_bytes += chunk.len();
-                            out.text.push_str(&crate::vfs::bytes_to_stream_string(&chunk));
+                            out.text
+                                .push_str(&crate::vfs::bytes_to_stream_string(&chunk));
                         }
                     })();
                     if let Err(error) = result
@@ -307,12 +331,15 @@ struct SedCmd {
 }
 
 fn sed_target<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+    fs: &'a dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
 ) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
     let mut resolution = budget.fuse_path_options(path)?;
     resolution.follow_final = false;
     let bytes = crate::vfs::stream_string_to_bytes(path);
-    let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &bytes, &resolution)?;
+    let target =
+        crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &bytes, &resolution)?;
     if target.canonical_path != bytes {
         return Err("in-place editing requires directory ancestry".into());
     }
@@ -576,13 +603,22 @@ fn cmd_sed(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    if let Err(msg) = open_sed_files(&parsed_cmds, fs, budget, cwd, mode, unbuffered, &mut write_files) {
+    if let Err(msg) = open_sed_files(
+        &parsed_cmds,
+        fs,
+        budget,
+        cwd,
+        mode,
+        unbuffered,
+        &mut write_files,
+    ) {
         return err_out(&msg, 4);
     }
 
     let result = (|| {
         let mut queue = SedQueue {
-            fs, budget,
+            fs,
+            budget,
             pending: Vec::new(),
             file_bytes: 0,
         };
@@ -602,17 +638,28 @@ fn cmd_sed(
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
                 let Some(source) = target.entry.as_ref() else {
-                    return err_out(&format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"), 1);
+                    return err_out(
+                        &format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"),
+                        1,
+                    );
                 };
                 if source.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
-                    return err_out("sed: in-place editing requires regular files and directory parents\n", 1);
+                    return err_out(
+                        "sed: in-place editing requires regular files and directory parents\n",
+                        1,
+                    );
                 }
-                let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+                let operation = crate::vfs::fuse::FuseOptions {
+                    cancel: Some(&budget.cancel_token),
+                    ..Default::default()
+                };
                 let bytes = match super::read_observed_file(fs, budget, source, &operation) {
                     Ok(bytes) => bytes,
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
-                let backup = if in_place_suffix.is_empty() { None } else {
+                let backup = if in_place_suffix.is_empty() {
+                    None
+                } else {
                     let path = format!("{full}{in_place_suffix}");
                     let backup = match sed_target(fs, budget, &path) {
                         Ok(target) => target,
@@ -620,12 +667,22 @@ fn cmd_sed(
                     };
                     if let Some(entry) = &backup.entry {
                         if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
-                            return err_out(&format!("sed: cannot rename {f}: Is a directory\n"), 4);
+                            return err_out(
+                                &format!("sed: cannot rename {f}: Is a directory\n"),
+                                4,
+                            );
                         }
                         if entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File
                             || entry.stat.revision.is_none()
-                            || !matches!(fs.same_inode(source.ino, entry.ino, &operation), Ok(Some(false))) {
-                            return err_out(&format!("sed: invalid backup destination: {path}\n"), 1);
+                            || !matches!(
+                                fs.same_inode(source.ino, entry.ino, &operation),
+                                Ok(Some(false))
+                            )
+                        {
+                            return err_out(
+                                &format!("sed: invalid backup destination: {path}\n"),
+                                1,
+                            );
                         }
                     }
                     Some(backup)
@@ -647,20 +704,36 @@ fn cmd_sed(
                     Err(e) => return err_out(&e, 2),
                 };
                 let output = crate::vfs::stream_string_to_bytes(&out.text);
-                use crate::vfs::fuse::{FuseMutationOptions, FusePublicationBackup, FusePublicationOptions};
+                use crate::vfs::fuse::{
+                    FuseMutationOptions, FusePublicationBackup, FusePublicationOptions,
+                };
                 let options = FusePublicationOptions {
-                    mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &target.ancestors, ..Default::default() },
+                    mutation: FuseMutationOptions {
+                        operation: operation.clone(),
+                        ancestors: &target.ancestors,
+                        ..Default::default()
+                    },
                     expected: source.stat.revision.clone(),
                     mode: Some(source.stat.metadata.mode & 0o7777),
                     backup: backup.as_ref().map(|b| FusePublicationBackup {
-                        mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &b.ancestors, ..Default::default() },
-                        parent: b.parent, name: b.name.clone(), expected: b.entry.as_ref().and_then(|e| e.stat.revision.clone()),
+                        mutation: FuseMutationOptions {
+                            operation: operation.clone(),
+                            ancestors: &b.ancestors,
+                            ..Default::default()
+                        },
+                        parent: b.parent,
+                        name: b.name.clone(),
+                        expected: b.entry.as_ref().and_then(|e| e.stat.revision.clone()),
                     }),
                     ..Default::default()
                 };
                 let publication = budget.add_output_bytes(output.len()).and_then(|()| {
-                    let published = run_fuse_future(fs.publish(target.parent, &target.name,
-                        Box::new(super::FuseBytesSource::new(&output)), &options))?;
+                    let published = run_fuse_future(fs.publish(
+                        target.parent,
+                        &target.name,
+                        Box::new(super::FuseBytesSource::new(&output)),
+                        &options,
+                    ))?;
                     fs.forget(published.entry.ino, 1)
                 });
                 if let Err(e) = publication {
@@ -2271,7 +2344,7 @@ impl<'a> AwkState<'a> {
         funcs: AwkFuncMap,
         cwd: &str,
         vfs: &'a dyn FuseFileSystem,
-    budget: &'a ExecutionBudget,
+        budget: &'a ExecutionBudget,
         stdin: super::CommandInput<'a>,
         output: AwkOutput<'a>,
         create_mode: u32,
@@ -2355,7 +2428,8 @@ impl<'a> AwkState<'a> {
     fn finish(mut self) -> BuiltinOutcome {
         for (_, stream) in self.redirects {
             if let Err(error) = run_fuse_future(stream.finish(Ok(()))) {
-                self.runtime_err.get_or_insert_with(|| format!("awk: {error}\n"));
+                self.runtime_err
+                    .get_or_insert_with(|| format!("awk: {error}\n"));
                 self.error_status = 1;
             }
         }
@@ -2429,13 +2503,19 @@ impl<'a> AwkState<'a> {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     let options = OpenFuseOutputOptions {
-                        flag: if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write },
+                        flag: if append {
+                            FuseCreateFlag::Append
+                        } else {
+                            FuseCreateFlag::Write
+                        },
                         mode: self.create_mode,
                         resolution: self.budget.fuse_path_options(&full)?,
                         ..Default::default()
                     };
                     entry.insert(run_fuse_future(FuseOutputStream::open(
-                        self.vfs, &crate::vfs::stream_string_to_bytes(&full), options,
+                        self.vfs,
+                        &crate::vfs::stream_string_to_bytes(&full),
+                        options,
                     ))?)
                 }
             };
@@ -2467,7 +2547,8 @@ impl<'a> AwkState<'a> {
         } else if let Some(widths) = &self.field_widths {
             let bytes = crate::vfs::stream_string_to_bytes(line);
             let mut offset = 0;
-            widths.iter()
+            widths
+                .iter()
                 .map_while(|width| width.range(&mut offset, bytes.len()))
                 .map(|range| crate::vfs::bytes_to_stream_string(&bytes[range]))
                 .collect()
@@ -2517,8 +2598,16 @@ impl<'a> AwkState<'a> {
     fn get_var(&self, name: &str) -> Scalar {
         match name {
             "NF" => Scalar::Number(self.fields.len() as f64),
-            "NR" => self.vars.get(name).cloned().unwrap_or(Scalar::Number(self.nr as f64)),
-            "FNR" => self.vars.get(name).cloned().unwrap_or(Scalar::Number(self.fnr as f64)),
+            "NR" => self
+                .vars
+                .get(name)
+                .cloned()
+                .unwrap_or(Scalar::Number(self.nr as f64)),
+            "FNR" => self
+                .vars
+                .get(name)
+                .cloned()
+                .unwrap_or(Scalar::Number(self.fnr as f64)),
             "FS" => Scalar::Text(self.fs.clone()),
             "RS" => Scalar::Text(self.rs.clone()),
             "OFS" => Scalar::Text(self.ofs.clone()),
@@ -2534,8 +2623,16 @@ impl<'a> AwkState<'a> {
             "NR" | "FNR" => {
                 let original = val.number();
                 let coerced = awk_float::counter(original);
-                let value = if original == coerced as f64 { val } else { Scalar::Number(coerced as f64) };
-                if name == "NR" { self.nr = coerced; } else { self.fnr = coerced; }
+                let value = if original == coerced as f64 {
+                    val
+                } else {
+                    Scalar::Number(coerced as f64)
+                };
+                if name == "NR" {
+                    self.nr = coerced;
+                } else {
+                    self.fnr = coerced;
+                }
                 self.vars.insert(name.to_string(), value);
             }
             "FS" => {
@@ -2551,7 +2648,8 @@ impl<'a> AwkState<'a> {
                     match awk_float::fields::scan_width(&bytes, &mut offset) {
                         Ok(Some(width)) => {
                             if widths.try_reserve(1).is_err() {
-                                self.runtime_err = Some("awk: excessive FIELDWIDTHS value\n".into());
+                                self.runtime_err =
+                                    Some("awk: excessive FIELDWIDTHS value\n".into());
                                 return;
                             }
                             widths.push(width);
@@ -4383,7 +4481,10 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             Some(Scalar::Text(updated))
         }
         "strtonum" => {
-            let value = args.first().map(|arg| eval_awk_value(arg, state)).unwrap_or_default();
+            let value = args
+                .first()
+                .map(|arg| eval_awk_value(arg, state))
+                .unwrap_or_default();
             Some(Scalar::Number(match value {
                 Scalar::Text(text) => safe_bash_command_awk::strtonum(&text),
                 other => other.number(),
@@ -4428,15 +4529,20 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             Some(Scalar::Number(n as f64))
         }
         "and" | "or" | "xor" | "compl" | "lshift" | "rshift" => {
-            let operands: Vec<_> = args.iter().map(|arg| eval_awk_value(arg, state).number()).collect();
-            Some(if let Some(value) = awk_float::bitwise(fn_name.as_bytes()[0], &operands) {
-                Scalar::Number(value)
-            } else {
-                if state.runtime_err.is_none() {
-                    state.runtime_err = Some(format!("awk: invalid argument in '{fn_name}'\n"));
-                }
-                Scalar::Unset
-            })
+            let operands: Vec<_> = args
+                .iter()
+                .map(|arg| eval_awk_value(arg, state).number())
+                .collect();
+            Some(
+                if let Some(value) = awk_float::bitwise(fn_name.as_bytes()[0], &operands) {
+                    Scalar::Number(value)
+                } else {
+                    if state.runtime_err.is_none() {
+                        state.runtime_err = Some(format!("awk: invalid argument in '{fn_name}'\n"));
+                    }
+                    Scalar::Unset
+                },
+            )
         }
         "sub" | "gsub" => {
             if args.len() < 2 {
@@ -4950,27 +5056,49 @@ fn format_awk_printf(
     Ok(out)
 }
 
-fn directory_names(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<Vec<String>, String> {
+fn directory_names(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+) -> Result<Vec<String>, String> {
     let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
         resolution: budget.fuse_path_options(path)?,
         max_bytes: Some(budget.limits.max_memory_bytes),
         ..Default::default()
     };
-    crate::vfs::fuse_runtime::iterate_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(path), &options)?
-        .map(|entry| entry.map(|e| crate::vfs::bytes_to_stream_string(&e.name)))
-        .collect()
+    crate::vfs::fuse_runtime::iterate_fuse_directory(
+        fs,
+        &crate::vfs::stream_string_to_bytes(path),
+        &options,
+    )?
+    .map(|entry| entry.map(|e| crate::vfs::bytes_to_stream_string(&e.name)))
+    .collect()
 }
 
-fn read_link_operand(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<Vec<u8>, String> {
+fn read_link_operand(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    path: &str,
+) -> Result<Vec<u8>, String> {
     let mut options = budget.fuse_path_options(path)?;
     options.follow_final = false;
-    let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?;
+    let mut entry = crate::vfs::fuse_runtime::resolve_fuse_path(
+        fs,
+        &crate::vfs::stream_string_to_bytes(path),
+        &options,
+    )?;
     let link = fs.readlink(entry.entry.ino, &options.operation);
     let release = entry.forget();
     link.and_then(|bytes| release.map(|()| bytes))
 }
 
-fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, out: &mut Vec<String>) {
+fn collect_rel_files(
+    root: &str,
+    rel_prefix: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    out: &mut Vec<String>,
+) {
     let mut entries = directory_names(fs, budget, root).unwrap_or_default();
     entries.sort();
     for name in entries {
@@ -4984,7 +5112,9 @@ fn collect_rel_files(root: &str, rel_prefix: &str, fs: &dyn FuseFileSystem, budg
         } else {
             format!("{rel_prefix}/{name}")
         };
-        if super::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+        if super::operand_stat(fs, budget, &full, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        {
             collect_rel_files(&full, &rel, fs, budget, out);
         } else {
             out.push(rel);
@@ -5977,7 +6107,8 @@ fn diff_dirs_recursive(
     full_a: &str,
     full_b: &str,
     opts: &DiffOpts,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     out: &mut String,
     stderr: &mut String,
     any_diff: &mut bool,
@@ -6049,12 +6180,16 @@ fn diff_dirs_recursive(
             }
             continue;
         }
-        let ex_a = left_opt.is_some() && (super::operand_stat(fs, budget, &ca, true).is_ok() || sym_a.is_some());
-        let ex_b = right_opt.is_some() && (super::operand_stat(fs, budget, &cb, true).is_ok() || sym_b.is_some());
+        let ex_a = left_opt.is_some()
+            && (super::operand_stat(fs, budget, &ca, true).is_ok() || sym_a.is_some());
+        let ex_b = right_opt.is_some()
+            && (super::operand_stat(fs, budget, &cb, true).is_ok() || sym_b.is_some());
         if ex_a && !ex_b {
             *any_diff = true;
             if new_file {
-                if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+                if super::operand_stat(fs, budget, &ca, true)
+                    .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+                {
                     let mut rels = Vec::new();
                     collect_rel_files(&ca, "", fs, budget, &mut rels);
                     for r in rels {
@@ -6094,7 +6229,9 @@ fn diff_dirs_recursive(
         } else if !ex_a && ex_b {
             *any_diff = true;
             if new_file || unidir_new_file {
-                if super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+                if super::operand_stat(fs, budget, &cb, true)
+                    .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+                {
                     let mut rels = Vec::new();
                     collect_rel_files(&cb, "", fs, budget, &mut rels);
                     for r in rels {
@@ -6131,12 +6268,21 @@ fn diff_dirs_recursive(
                     disp_b.trim_end_matches('/')
                 ));
             }
-        } else if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) != super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+        } else if super::operand_stat(fs, budget, &ca, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+            != super::operand_stat(fs, budget, &cb, true)
+                .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        {
             *any_diff = true;
             let type_desc = |p: &str| -> &'static str {
-                if super::operand_stat(fs, budget, p, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+                if super::operand_stat(fs, budget, p, true)
+                    .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+                {
                     "directory"
-                } else if super::collect_operand(fs, budget, p).map(|b| b.is_empty()).unwrap_or(false) {
+                } else if super::collect_operand(fs, budget, p)
+                    .map(|b| b.is_empty())
+                    .unwrap_or(false)
+                {
                     "regular empty file"
                 } else {
                     "regular file"
@@ -6147,7 +6293,11 @@ fn diff_dirs_recursive(
                 type_desc(&ca),
                 type_desc(&cb)
             ));
-        } else if super::operand_stat(fs, budget, &ca, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) && super::operand_stat(fs, budget, &cb, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+        } else if super::operand_stat(fs, budget, &ca, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+            && super::operand_stat(fs, budget, &cb, true)
+                .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        {
             if opts.recursive {
                 let mut child_opts = opts.clone();
                 child_opts.starting_file = None;
@@ -6157,7 +6307,8 @@ fn diff_dirs_recursive(
                     &ca,
                     &cb,
                     &child_opts,
-                    fs, budget,
+                    fs,
+                    budget,
                     out,
                     stderr,
                     any_diff,
@@ -6184,7 +6335,13 @@ fn diff_dirs_recursive(
     }
 }
 
-fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_diff(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut opts = DiffOpts {
         width: 130,
         ..Default::default()
@@ -6716,7 +6873,9 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     for exf in exclude_files {
         let full = absolute_operand(cwd, &exf);
-        if super::operand_stat(fs, budget, &full, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+        if super::operand_stat(fs, budget, &full, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+        {
             return err_out(
                 "diff: diff input requires identity-checked retained reads\n",
                 2,
@@ -6804,8 +6963,12 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     let mut full_a = absolute_operand(cwd, &files[0]);
     let mut full_b = absolute_operand(cwd, &files[1]);
-    let is_dir_a = files[0] != "-" && super::operand_stat(fs, budget, &full_a, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
-    let is_dir_b = files[1] != "-" && super::operand_stat(fs, budget, &full_b, true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
+    let is_dir_a = files[0] != "-"
+        && super::operand_stat(fs, budget, &full_a, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
+    let is_dir_b = files[1] != "-"
+        && super::operand_stat(fs, budget, &full_b, true)
+            .is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
     if matches!(opts.format, Some(DiffFormat::Ifdef)) && (is_dir_a || is_dir_b) {
         return err_out("diff: -D option not supported with directories\n", 2);
     }
@@ -6824,7 +6987,8 @@ fn cmd_diff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
                 &full_a,
                 &full_b,
                 &opts,
-                fs, budget,
+                fs,
+                budget,
                 &mut out,
                 &mut stderr,
                 &mut any_diff,
@@ -9387,7 +9551,8 @@ fn cmd_cmp(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut silent = false;
     let mut verbose_list = false;
@@ -9658,7 +9823,13 @@ fn cmd_cmp(
             if error.starts_with("EISDIR:") {
                 (format!("cmp: {f}: Is a directory\n"), false)
             } else {
-                (format!("cmp: {f}: {}\n", super::coreutils::file_error_reason(&error)), true)
+                (
+                    format!(
+                        "cmp: {f}: {}\n",
+                        super::coreutils::file_error_reason(&error)
+                    ),
+                    true,
+                )
             }
         })
     };
@@ -9980,7 +10151,13 @@ impl Diff3Line {
     }
 }
 
-fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_diff3(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut merge = false;
     let mut selector: Option<char> = None;
     let mut write_quit = false;
@@ -10461,7 +10638,13 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         exit_code: if merge && conflict { 1 } else { 0 },
     }
 }
-fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_wdiff(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     if args.len() == 1 && args[0] == "--help" {
         return ok_out(
             "Usage: wdiff OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n",
@@ -10594,9 +10777,11 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
 #[cfg(test)]
 mod tests {
     use crate::vfs::fuse::FuseAttributes;
-    use crate::vfs::fuse_runtime::{stat_fuse_path, setattr_fuse_path, run_fuse_future, link_fuse_path};
+    use crate::vfs::fuse_runtime::{
+        link_fuse_path, run_fuse_future, setattr_fuse_path, stat_fuse_path,
+    };
 
-    use crate::shell::fixtures::{seed_file, seed_directory, contents};
+    use crate::shell::fixtures::{contents, seed_directory, seed_file};
 
     use super::*;
     use crate::vfs::MemoryVfs;
@@ -10651,7 +10836,8 @@ mod tests {
                 input,
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &budget,
+                &MemoryVfs::new().fuse(),
+                &budget,
             )
             .unwrap();
             assert_eq!(
@@ -10682,7 +10868,8 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!(
@@ -10701,16 +10888,32 @@ mod tests {
         let fs = MemoryVfs::new();
         let session = fs.fuse();
         let program = r#"BEGIN { OFS="|"; print ((1, "x" ~ /[(]/, 2)) > "/rows"; printf (("%s:%d", "abc", 3)); print (1+2)*3,(4+5) }"#;
-        let out =
-            try_run_text_command("awk", &args(&[program]), "", "/", &BTreeMap::new(), &session, &budget).unwrap();
+        let out = try_run_text_command(
+            "awk",
+            &args(&[program]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(
             (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
             (0, "abc:39|9\n", "")
         );
         assert_eq!(contents(&fs, "/rows").unwrap(), b"1|0|2\n");
         let bad = r#"BEGIN{print "before"; print ((1,2),3); print "after"}"#;
-        let out =
-            try_run_text_command("awk", &args(&[bad]), "", "/", &BTreeMap::new(), &session, &budget).unwrap();
+        let out = try_run_text_command(
+            "awk",
+            &args(&[bad]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(
             (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
             (
@@ -10732,7 +10935,8 @@ mod tests {
             &stdin,
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!(
@@ -10746,9 +10950,16 @@ mod tests {
         let budget = crate::ExecutionBudget::new(Default::default(), None);
         let env = BTreeMap::from([("TZ".into(), "america/new_york".into())]);
         let program = r#"BEGIN { ENVIRON["TZ"]="UTC"; print strftime("%F %T %z %Z",0); print mktime("2024 03 10 02 30 00"),mktime("2024 11 03 01 30 00"); print mktime("1970 01 01 00 00 60",1),mktime("invalid",1) }"#;
-        let result =
-            try_run_text_command("awk", &args(&[program]), "", "/", &env, &MemoryVfs::new().fuse(), &budget)
-                .unwrap();
+        let result = try_run_text_command(
+            "awk",
+            &args(&[program]),
+            "",
+            "/",
+            &env,
+            &MemoryVfs::new().fuse(),
+            &budget,
+        )
+        .unwrap();
         assert_eq!(
             result.stdout,
             "1969-12-31 19:00:00 -0500 EST\n1710055800 1730611800\n60 -1\n"
@@ -10771,7 +10982,8 @@ mod tests {
             "a b\n",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
@@ -10791,7 +11003,8 @@ mod tests {
             "003 0\n",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!(out.exit_code, 0);
@@ -10836,7 +11049,8 @@ mod tests {
                 "alpha beta\n",
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &budget,
+                &MemoryVfs::new().fuse(),
+                &budget,
             )
             .unwrap();
             assert_eq!(
@@ -10857,7 +11071,8 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
@@ -10876,11 +11091,15 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!((out.exit_code, out.stderr.as_str()), (0, ""));
-        assert_eq!(out.stdout, "-0|0.000125000000000000002602085213965210641617886722087860107421875");
+        assert_eq!(
+            out.stdout,
+            "-0|0.000125000000000000002602085213965210641617886722087860107421875"
+        );
     }
 
     #[test]
@@ -10919,7 +11138,8 @@ mod tests {
                 input,
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &budget,
+                &MemoryVfs::new().fuse(),
+                &budget,
             )
             .unwrap();
             assert_eq!(
@@ -10939,7 +11159,8 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &budget,
+            &MemoryVfs::new().fuse(),
+            &budget,
         )
         .unwrap();
         assert_eq!(
@@ -10962,7 +11183,8 @@ mod tests {
             "foo=12 bar=34\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sed_out.exit_code, 0);
@@ -10974,23 +11196,23 @@ mod tests {
             "a:10\nb:25\nc:7\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(awk_out.exit_code, 0);
         assert_eq!(awk_out.stdout, "42\n");
 
-        seed_file(&vfs, "/work/orig.txt", b"line1\nline2\nline3\n")
-            .unwrap();
-        seed_file(&vfs, "/work/mod.txt", b"line1\nline2_changed\nline3\n")
-            .unwrap();
+        seed_file(&vfs, "/work/orig.txt", b"line1\nline2\nline3\n").unwrap();
+        seed_file(&vfs, "/work/mod.txt", b"line1\nline2_changed\nline3\n").unwrap();
         let diff_out = try_run_text_command(
             "diff",
             &args(&["-u", "/work/orig.txt", "/work/mod.txt"]),
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(diff_out.exit_code, 1);
@@ -11002,7 +11224,8 @@ mod tests {
             &diff_out.stdout,
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(patch_out.exit_code, 0);
@@ -11017,22 +11240,22 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cmp_same.exit_code, 0);
 
-        seed_file(&vfs, "/work/w1.txt", b"the quick brown fox\n")
-            .unwrap();
-        seed_file(&vfs, "/work/w2.txt", b"the fast brown dog\n")
-            .unwrap();
+        seed_file(&vfs, "/work/w1.txt", b"the quick brown fox\n").unwrap();
+        seed_file(&vfs, "/work/w2.txt", b"the fast brown dog\n").unwrap();
         let wdiff_out = try_run_text_command(
             "wdiff",
             &args(&["/work/w1.txt", "/work/w2.txt"]),
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(wdiff_out.exit_code, 1);
@@ -11045,8 +11268,7 @@ mod tests {
         let vfs = MemoryVfs::new();
         let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
-        seed_file(&vfs, "/work/cfg.ini", b"port=8080\nhost=localhost\n")
-            .unwrap();
+        seed_file(&vfs, "/work/cfg.ini", b"port=8080\nhost=localhost\n").unwrap();
         let env = BTreeMap::new();
 
         let sed_i = try_run_text_command(
@@ -11055,7 +11277,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sed_i.exit_code, 0);
@@ -11073,7 +11296,8 @@ mod tests {
             "a,10\nb,20\na,15\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(awk_agg.exit_code, 0);
@@ -11087,10 +11311,8 @@ mod tests {
         let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
-        seed_file(&vfs, "/work/f1.txt", b"hello one world\n")
-            .unwrap();
-        seed_file(&vfs, "/work/f2.txt", b"hello two world\n")
-            .unwrap();
+        seed_file(&vfs, "/work/f1.txt", b"hello one world\n").unwrap();
+        seed_file(&vfs, "/work/f2.txt", b"hello two world\n").unwrap();
 
         let cmp_same = try_run_text_command(
             "cmp",
@@ -11098,7 +11320,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cmp_same.exit_code, 0);
@@ -11109,7 +11332,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cmp_diff.exit_code, 1);
@@ -11120,7 +11344,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(wdiff.exit_code, 1);
@@ -11143,7 +11368,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(ifdef.exit_code, 1);
@@ -11159,7 +11385,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(rcs.exit_code, 1);
@@ -11189,7 +11416,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cmp_l.exit_code, 1);
@@ -11201,7 +11429,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cmp_skip.exit_code, 0);
@@ -11226,7 +11455,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(d3.exit_code, 1);
@@ -11250,7 +11480,8 @@ mod tests {
             "one\ntwo\nthree\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sed_rev.exit_code, 0);
@@ -11262,7 +11493,8 @@ mod tests {
             "00042\n000\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sed_branch.exit_code, 0);
@@ -11286,7 +11518,8 @@ mod tests {
             "a::b::",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(awk_rs_err.exit_code, 2);
@@ -11301,8 +11534,7 @@ mod tests {
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
-        seed_file(&vfs, "/work/p1.txt", b"a=1\nb=2\n\na=3\nb=4\n")
-            .unwrap();
+        seed_file(&vfs, "/work/p1.txt", b"a=1\nb=2\n\na=3\nb=4\n").unwrap();
         seed_file(&vfs, "/work/p2.txt", b"a=5\nb=6\n").unwrap();
         let awk_nf = try_run_text_command(
             "awk",
@@ -11326,7 +11558,8 @@ mod tests {
             "/usr/bin\n/opt/bin\n/var/bin\n/home/bin\n",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sed_w.exit_code, 0);
@@ -11342,32 +11575,96 @@ mod tests {
         let fs = MemoryVfs::new();
         let session = fs.fuse();
         seed_directory(&fs, "/work").unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/work", &FuseAttributes { mode: Some(0o750), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/work",
+            &FuseAttributes {
+                mode: Some(0o750),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let patch = |body: &str| {
             cmd_apply_patch(
                 &[],
                 &format!("*** Begin Patch\n{body}\n*** End Patch"),
                 "/work",
-                &session, &budget,
+                &session,
+                &budget,
             )
         };
         assert_eq!(patch("*** Add File: a/b/new\n+one").exit_code, 0);
         for path in ["/work/a", "/work/a/b"] {
-            assert_eq!(stat_fuse_path(&session, path.as_bytes(), &Default::default()).unwrap().metadata.mode, 0o40777);
+            assert_eq!(
+                stat_fuse_path(&session, path.as_bytes(), &Default::default())
+                    .unwrap()
+                    .metadata
+                    .mode,
+                0o40777
+            );
         }
-        assert_eq!(stat_fuse_path(&session, b"/work", &Default::default()).unwrap().metadata.mode, 0o40750);
-        assert_eq!(stat_fuse_path(&session, b"/work/a/b/new", &Default::default()).unwrap().metadata.mode, 0o100666);
-        run_fuse_future(setattr_fuse_path(&session, b"/work/a/b/new", &FuseAttributes { mode: Some(0o751), ..Default::default() }, &Default::default())).unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/work/a/b/new", &FuseAttributes { mtime_ns: Some(42i128 * 1_000_000), ..Default::default() }, &Default::default())).unwrap();
+        assert_eq!(
+            stat_fuse_path(&session, b"/work", &Default::default())
+                .unwrap()
+                .metadata
+                .mode,
+            0o40750
+        );
+        assert_eq!(
+            stat_fuse_path(&session, b"/work/a/b/new", &Default::default())
+                .unwrap()
+                .metadata
+                .mode,
+            0o100666
+        );
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/work/a/b/new",
+            &FuseAttributes {
+                mode: Some(0o751),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/work/a/b/new",
+            &FuseAttributes {
+                mtime_ns: Some(42i128 * 1_000_000),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(patch("*** Add File: a/b/new\n+one").exit_code, 0);
-        assert_eq!(stat_fuse_path(&session, b"/work/a/b/new", &Default::default()).unwrap().metadata.mtime_ms, 42.0);
+        assert_eq!(
+            stat_fuse_path(&session, b"/work/a/b/new", &Default::default())
+                .unwrap()
+                .metadata
+                .mtime_ms,
+            42.0
+        );
         assert_eq!(patch("*** Add File: a/b/new\n+two").exit_code, 0);
-        assert_eq!(stat_fuse_path(&session, b"/work/a/b/new", &Default::default()).unwrap().metadata.mode, 0o100751);
+        assert_eq!(
+            stat_fuse_path(&session, b"/work/a/b/new", &Default::default())
+                .unwrap()
+                .metadata
+                .mode,
+            0o100751
+        );
         assert_eq!(
             patch("*** Update File: a/b/new\n*** Move to: dest").exit_code,
             0
         );
-        assert_eq!(stat_fuse_path(&session, b"/work/dest", &Default::default()).unwrap().metadata.mode, 0o100666);
+        assert_eq!(
+            stat_fuse_path(&session, b"/work/dest", &Default::default())
+                .unwrap()
+                .metadata
+                .mode,
+            0o100666
+        );
         assert!(!stat_fuse_path(&session, b"/work/a/b/new", &Default::default()).is_ok());
     }
 
@@ -11377,13 +11674,21 @@ mod tests {
         let fs = MemoryVfs::new();
         let session = fs.fuse();
         seed_file(&fs, "/d/file", b"old\n").unwrap();
-        run_fuse_future(link_fuse_path(&session, b"/d/file", b"/alias", false, &Default::default())).unwrap();
+        run_fuse_future(link_fuse_path(
+            &session,
+            b"/d/file",
+            b"/alias",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
         let patch = |body: &str| {
             cmd_apply_patch(
                 &[],
                 &format!("*** Begin Patch\n{body}\n*** End Patch"),
                 "/",
-                &session, &budget,
+                &session,
+                &budget,
             )
         };
         let r = patch("*** Add File: d/file\n+new\n*** Delete File: alias");
@@ -11392,12 +11697,39 @@ mod tests {
             "apply_patch: patch operations refer to the same backing entry\n"
         );
         assert_eq!(contents(&fs, "/alias").unwrap(), b"old\n");
-        run_fuse_future(setattr_fuse_path(&session, b"/d/file", &FuseAttributes { mode: Some(0o460), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/d/file",
+            &FuseAttributes {
+                mode: Some(0o460),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         let r = patch("*** Add File: first\n+one\n*** Add File: d/file\n+two");
         assert_eq!(r.stderr, "apply_patch: permission denied: /d/file\n");
         assert!(!stat_fuse_path(&session, b"/first", &Default::default()).is_ok());
-        run_fuse_future(setattr_fuse_path(&session, b"/d/file", &FuseAttributes { mode: Some(0o644), ..Default::default() }, &Default::default())).unwrap();
-        run_fuse_future(setattr_fuse_path(&session, b"/d", &FuseAttributes { mode: Some(0o555), ..Default::default() }, &Default::default())).unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/d/file",
+            &FuseAttributes {
+                mode: Some(0o644),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &session,
+            b"/d",
+            &FuseAttributes {
+                mode: Some(0o555),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
         assert_eq!(patch("*** Add File: d/file\n+old").exit_code, 0);
         let r = patch("*** Add File: first\n+one\n*** Add File: d/file\n+changed");
         assert_eq!(
@@ -11418,7 +11750,8 @@ mod tests {
         let vfs = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
             max_file_bytes: 4,
             ..Default::default()
-        }).unwrap();
+        })
+        .unwrap();
         let session = vfs.fuse();
         seed_file(&vfs, "/src", b"old\n").unwrap();
         let patch = "*** Begin Patch\n*** Update File: src\n*** Move to: dest\n@@\n-old\n+oversized\n*** End Patch";
@@ -11436,8 +11769,7 @@ mod tests {
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
-        seed_file(&vfs, "/work/bin.dat", &[0xff, 0x00, 0x80])
-            .unwrap();
+        seed_file(&vfs, "/work/bin.dat", &[0xff, 0x00, 0x80]).unwrap();
         let pure_move = try_run_text_command(
             "apply_patch",
             &[],
@@ -11454,8 +11786,7 @@ mod tests {
         );
         assert!(!stat_fuse_path(&session, b"/work/bin.dat", &Default::default()).is_ok());
 
-        seed_file(&vfs, "/work/file.txt", b"first\nsecond\nthird\n")
-            .unwrap();
+        seed_file(&vfs, "/work/file.txt", b"first\nsecond\nthird\n").unwrap();
         let bad_anchor = try_run_text_command(
             "apply_patch",
             &[],
@@ -11496,13 +11827,21 @@ mod tests {
         let env = BTreeMap::new();
 
         let sed_help =
-            try_run_text_command("sed", &args(&["-h"]), "", "/work", &env, &session, &budget).unwrap();
+            try_run_text_command("sed", &args(&["-h"]), "", "/work", &env, &session, &budget)
+                .unwrap();
         assert_eq!(sed_help.exit_code, 2);
         assert_eq!(sed_help.stderr, "sed: unsupported option '-h'\n");
 
-        let sed_ll =
-            try_run_text_command("sed", &args(&["-l", "abc", "p"]), "", "/work", &env, &session, &budget)
-                .unwrap();
+        let sed_ll = try_run_text_command(
+            "sed",
+            &args(&["-l", "abc", "p"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(sed_ll.exit_code, 2);
         assert_eq!(
             sed_ll.stderr,
@@ -11515,7 +11854,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(sed_f_missing.exit_code, 1);
@@ -11524,16 +11864,24 @@ mod tests {
             "sed: ENOENT: no such file or directory, readFile '/work/missing.sed'\n"
         );
 
-        let sed_in_missing =
-            try_run_text_command("sed", &args(&["p", "missing.txt"]), "", "/work", &env, &session, &budget)
-                .unwrap();
+        let sed_in_missing = try_run_text_command(
+            "sed",
+            &args(&["p", "missing.txt"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(sed_in_missing.exit_code, 1);
         assert_eq!(
             sed_in_missing.stderr,
             "sed: ENOENT: no such file or directory, readStream '/work/missing.txt'\n"
         );
 
-        let awk_missing = try_run_text_command("awk", &[], "", "/work", &env, &session, &budget).unwrap();
+        let awk_missing =
+            try_run_text_command("awk", &[], "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(awk_missing.exit_code, 2);
         assert_eq!(awk_missing.stderr, "awk: missing awk program\n");
 
@@ -11543,7 +11891,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(awk_bad_v.exit_code, 2);
@@ -11552,7 +11901,9 @@ mod tests {
             "awk: -v requires a NAME=value assignment\n"
         );
 
-        let awk_dbg = try_run_text_command("awk", &args(&["-D"]), "", "/work", &env, &session, &budget).unwrap();
+        let awk_dbg =
+            try_run_text_command("awk", &args(&["-D"]), "", "/work", &env, &session, &budget)
+                .unwrap();
         assert_eq!(awk_dbg.exit_code, 2);
         assert_eq!(
             awk_dbg.stderr,
@@ -11565,7 +11916,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(diff_color.exit_code, 2);
@@ -11577,7 +11929,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(diff_ifdef_dir.exit_code, 2);
@@ -11586,14 +11939,29 @@ mod tests {
             "diff: -D option not supported with directories\n"
         );
 
-        let patch_merge =
-            try_run_text_command("patch", &args(&["--merge=bad"]), "", "/work", &env, &session, &budget)
-                .unwrap();
+        let patch_merge = try_run_text_command(
+            "patch",
+            &args(&["--merge=bad"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(patch_merge.exit_code, 2);
         assert_eq!(patch_merge.stderr, "patch: invalid merge style: bad\n");
 
-        let cmp_ver =
-            try_run_text_command("cmp", &args(&["--version"]), "", "/work", &env, &session, &budget).unwrap();
+        let cmp_ver = try_run_text_command(
+            "cmp",
+            &args(&["--version"]),
+            "",
+            "/work",
+            &env,
+            &session,
+            &budget,
+        )
+        .unwrap();
         assert_eq!(cmp_ver.exit_code, 0);
         assert_eq!(cmp_ver.stdout, "cmp (virtual-bash)\n");
 
@@ -11603,7 +11971,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(cmp_bad_skip.exit_code, 2);
@@ -11618,7 +11987,8 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &budget,
+            &session,
+            &budget,
         )
         .unwrap();
         assert_eq!(d3_help_err.exit_code, 2);

@@ -668,6 +668,18 @@ static void execute_real(napi_env env, void* data) {
       request->count = (size_t)count;
 #else
       if (fcntl(request->descriptor, F_GETPATH, request->bytes) < 0) { result = -1; break; }
+      /* Darwin can retain a positive link count and cached path after rmdir.
+       * Corroborate the display path against the held vnode without opening it
+       * or replacing the descriptor that authorizes retained operations. */
+      struct stat named;
+      if (lstat((char*)request->bytes, &named) < 0) {
+        result = -1;
+        if (errno == ENOTDIR) errno = ENOENT;
+        break;
+      }
+      if (!S_ISDIR(named.st_mode) || named.st_dev != metadata.st_dev || named.st_ino != metadata.st_ino) {
+        result = -1; errno = ENOENT; break;
+      }
       request->count = strlen((char*)request->bytes);
 #endif
       if (retained_stat(request->descriptor, &metadata) < 0) result = -1;

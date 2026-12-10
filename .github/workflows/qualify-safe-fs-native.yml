@@ -1,0 +1,36 @@
+name: Qualify native SafeFS
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or ref to qualify
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  retained-objects:
+    name: Retained native objects (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - name: Install Linux FUSE build headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse3-dev
+      - run: npm run build:workspaces -- --workspace=@poe-code/safe-fs
+      - name: Verify retained paths, metadata and cleanup
+        run: node --import tsx --test --test-name-pattern='native retained' packages/safe-fs/tests/integration/fuse-real.test.mjs

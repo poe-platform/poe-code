@@ -755,6 +755,7 @@ test("native writes use captured handle authority after rename and unlink", { sk
 
 test("native retained directory paths follow renames without reopening old names", async context => {
   const f = await fixture(context);
+  const initial = (await readdir(fdDirectory)).length;
   await mkdir(join(f.root, 'parent'));
   await mkdir(join(f.root, 'parent', 'child'));
   const core = await f.open();
@@ -763,10 +764,32 @@ test("native retained directory paths follow renames without reopening old names
   const dh = await core.opendir(child.ino);
   await core.forget(child.ino, 1);
   await rename(join(f.root, 'parent'), join(f.root, 'moved'));
+  await mkdir(join(f.root, 'parent', 'child'), { recursive: true });
   assert.deepEqual((await core.getpath(child.ino)).bytes(), bytes('/moved/child'));
   await rm(join(f.root, 'moved', 'child'), { recursive: true });
   await assert.rejects(core.getpath(child.ino), { code: 'ENOENT' });
+  await mkdir(join(f.root, 'moved', 'child'));
+  await assert.rejects(core.getpath(child.ino), { code: 'ENOENT' });
+  const retained = await core.getattr(child.ino);
+  assert.equal(retained.ino, child.attr.ino);
+  assert.equal(retained.dev, child.attr.dev);
   await core.releasedir(child.ino, dh);
+  await assert.rejects(core.getattr(child.ino), { code: 'EBADF' });
+  await core.forget(parent.ino, 1);
+  await core.destroy();
+  assert.equal((await readdir(fdDirectory)).length, initial);
+});
+
+test("native retained root paths reject removed roots and replacement symlinks", async context => {
+  const f = await fixture(context);
+  const core = await f.open();
+  const retained = await core.getattr(core.root);
+  assert.deepEqual((await core.getpath(core.root)).bytes(), bytes('/'));
+  await rm(f.root, { recursive: true });
+  await assert.rejects(core.getpath(core.root), { code: 'ENOENT' });
+  await symlink(process.cwd(), f.root);
+  await assert.rejects(core.getpath(core.root), { code: 'ENOENT' });
+  assert.equal((await core.getattr(core.root)).ino, retained.ino);
 });
 
 test("native retained metadata exposes exact device, inode, block size and birthtime", async context => {

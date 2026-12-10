@@ -69,5 +69,9 @@ export function gate() {
 }
 
 export function wrapped(fs: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
-  return { ...fs, ...overrides };
+  return new Proxy(fs, { get(target, key) {
+    const owner = Object.hasOwn(overrides, key) ? overrides : target;
+    const value: unknown = Reflect.get(owner, key);
+    return typeof value === "function" ? value.bind(owner) : value;
+  } });
 }

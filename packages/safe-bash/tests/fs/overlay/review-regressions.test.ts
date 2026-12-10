@@ -1,9 +1,11 @@
+import { linkFusePath, removeFusePath, renameFusePath, setattrFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, type FileStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource } from "../../../src/contracts/index.js";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { OverlayFileSystem } from "../../../src/fs/overlay/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
 import { decode, encode, errno, immutable, snapshot, wrapped } from "./helpers.js";
 
 // Read receipts are opaque optional capabilities, covered by retained-read tests.
@@ -57,10 +59,10 @@ const shapes: Record<string, (values: MutableStat) => FileStat> = {
 for (const [name, shape] of Object.entries(shapes)) {
   for (const layer of ["upper", "lower"] as const) {
     test(`${layer} ${name}: stat, lstat and listings snapshot every named metadata field`, async () => {
-      const backing = new MemoryFileSystem();
-      const storage = new MemoryFileSystem();
+      const backing = createMemoryFuseFileSystem();
+      const storage = createMemoryFuseFileSystem();
       const selected = layer === "upper" ? storage : backing;
-      await selected.writeFile("/file", encode("value"));
+      await writeFuseFile(selected, "/file", encode("value"));
       const before = await snapshot(backing);
       const { lower: protectedLower, mutations } = immutable(backing);
       const values = { ...metadata };
@@ -69,12 +71,12 @@ for (const [name, shape] of Object.entries(shapes)) {
       const decorated = wrapped(layer === "upper" ? storage : protectedLower, {
         lstat: async (path, options) => path === "/file" ? shaped : selected.lstat(path, options),
       });
-      const overlay = new OverlayFileSystem({
+      const overlay = createOverlayFuseFileSystem({
         upper: layer === "upper" ? decorated : storage,
         lower: layer === "lower" ? decorated : protectedLower,
       });
-      const stat = await overlay.stat("/file");
-      const lstat = await overlay.lstat("/file");
+      const stat = await statFusePath(overlay, "/file");
+      const lstat = await statFusePath(overlay, "/file", { followFinal: false });
       assert.deepEqual(stat, metadata);
       assert.deepEqual(lstat, metadata);
       assert.notEqual(stat, shaped);
@@ -87,7 +89,7 @@ for (const [name, shape] of Object.entries(shapes)) {
           assert.equal(descriptor.value, metadata[field]);
         }
       }
-      const listing = await overlay.readdir("/");
+      const listing = await readFuseDirectory(overlay, "/");
       assert.deepEqual(listing, [{ name: "file", type: "file" }]);
       values.type = "directory";
       values.filesystemType = "changed-fixture";
@@ -106,7 +108,7 @@ for (const [name, shape] of Object.entries(shapes)) {
       assert.deepEqual(stat, metadata);
       assert.deepEqual(lstat, metadata);
       assert.deepEqual(listing, [{ name: "file", type: "file" }]);
-      assert.deepEqual(await overlay.lstat("/file"), values);
+      assert.deepEqual(await statFusePath(overlay, "/file", { followFinal: false }), values);
       Reflect.set(stat, "size", 222);
       Reflect.set(lstat, "uid", 333);
       for (const field of ["ioBlockSize", "rdevMajor", "rdevMinor"] as const) {
@@ -124,40 +126,40 @@ for (const [name, shape] of Object.entries(shapes)) {
   }
 
   test(`${name}: directory traversal and lower copy-up preserve shaped metadata`, async () => {
-    const backing = new MemoryFileSystem();
-    const storage = new MemoryFileSystem();
-    await backing.mkdir("/directory", { mode: 0o750 });
-    await backing.writeFile("/directory/file", encode("value"), { mode: 0o640 });
+    const backing = createMemoryFuseFileSystem();
+    const storage = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/directory", { mode: 0o750 });
+    await writeFuseFile(backing, "/directory/file", encode("value"), { mode: 0o640 });
     const before = await snapshot(backing);
     const { lower, mutations } = immutable(backing);
     const decorated = wrapped(lower, { lstat: async (path, options) => {
-      const stat = await backing.lstat(path, options);
+      const stat = await statFusePath(backing, path, {followFinal:false,...options});
       return shape({ ...metadata, ...stat });
     } });
-    const overlay = new OverlayFileSystem({ upper: storage, lower: decorated });
-    assert.equal(decode(await overlay.readFile("/directory/file")), "value");
-    await overlay.appendFile("/directory/file", encode("!"));
-    assert.equal(decode(await overlay.readFile("/directory/file")), "value!");
-    assert.equal((await overlay.stat("/directory/file")).mode & 0o7777, 0o640);
-    assert.equal((await storage.stat("/directory")).mode & 0o7777, 0o750);
+    const overlay = createOverlayFuseFileSystem({ upper: storage, lower: decorated });
+    assert.equal(decode(await readFuseFile(overlay, "/directory/file")), "value");
+    await writeFuseFile(overlay, "/directory/file", encode("!"), { flag: "a" });
+    assert.equal(decode(await readFuseFile(overlay, "/directory/file")), "value!");
+    assert.equal((await statFusePath(overlay, "/directory/file")).mode & 0o7777, 0o640);
+    assert.equal((await statFusePath(storage, "/directory")).mode & 0o7777, 0o750);
     assert.deepEqual(mutations, []);
     assert.deepEqual(await snapshot(backing), before);
   });
 }
 
 test("stat snapshots omit absent optional fields and backend-specific references", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", encode("value"));
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", encode("value"));
   const required: FileStat = {
     type: "file", size: 5, mode: 0o100644, atimeMs: 1, mtimeMs: 2, ctimeMs: 3,
   };
   const foreign = { mutable: true };
   const lower = wrapped(immutable(backing).lower, { lstat: async (path, options) =>
-    path === "/file" ? { ...required, foreign } : backing.lstat(path, options),
+    path === "/file" ? { ...required, foreign } : statFusePath(backing, path, {followFinal:false,...options}),
   });
-  const overlay = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower });
-  assert.deepEqual(await overlay.stat("/file"), required);
-  assert.deepEqual(await overlay.lstat("/file"), required);
+  const overlay = createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower });
+  assert.deepEqual(await statFusePath(overlay, "/file"), required);
+  assert.deepEqual(await statFusePath(overlay, "/file", { followFinal: false }), required);
   for (const method of ["stat", "lstat"] as const) {
     const stat = await overlay[method]("/file");
     for (const field of ["filesystemType", "ioBlockSize", "rdevMajor", "rdevMinor"] as const) assert.equal(Object.hasOwn(stat, field), false);
@@ -165,7 +167,7 @@ test("stat snapshots omit absent optional fields and backend-specific references
 });
 
 test("capability metadata cannot be reassigned, redefined, or mutated", () => {
-  const overlay = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: new MemoryFileSystem() });
+  const overlay = createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: createMemoryFuseFileSystem() });
   const capabilities = overlay.capabilities;
   assert.equal(Reflect.set(capabilities, "hardlinks", true), false);
   assert.equal(Reflect.set(capabilities, "atomicRename", false), false);
@@ -177,45 +179,45 @@ test("capability metadata cannot be reassigned, redefined, or mutated", () => {
 });
 
 test("a metadata getter failure is not mistaken for backend absence", async () => {
-  const backing = new MemoryFileSystem();
-  const upper = new MemoryFileSystem();
-  await backing.writeFile("/file", encode("value"));
+  const backing = createMemoryFuseFileSystem();
+  const upper = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", encode("value"));
   const failure = new FsError("ENOENT", { message: "metadata getter failed" });
   const lower = wrapped(immutable(backing).lower, { lstat: async (path, options) =>
-    path === "/file" ? { ...metadata, get size(): number { throw failure; } } : backing.lstat(path, options),
+    path === "/file" ? { ...metadata, get size(): number { throw failure; } } : statFusePath(backing, path, {followFinal:false,...options}),
   });
-  const overlay = new OverlayFileSystem({ upper, lower });
-  await assert.rejects(overlay.writeFile("/file", encode("bad"), { flag: "wx" }), (error: unknown) => error === failure);
-  assert.deepEqual(await upper.readdir("/"), []);
-  assert.equal(decode(await backing.readFile("/file")), "value");
+  const overlay = createOverlayFuseFileSystem({ upper, lower });
+  await assert.rejects(writeFuseFile(overlay, "/file", encode("bad"), { flag: "wx" }), (error: unknown) => error === failure);
+  assert.deepEqual(await readFuseDirectory(upper, "/"), []);
+  assert.equal(decode(await readFuseFile(backing, "/file")), "value");
 });
 
-const mutators: Record<string, (overlay: OverlayFileSystem, target: string) => Promise<unknown>> = {
-  writeFile: (overlay, target) => overlay.writeFile(target, encode("bad")),
-  appendFile: (overlay, target) => overlay.appendFile(target, encode("bad")),
-  writeStream: (overlay, target) => overlay.writeStream(target, toByteSource("bad")),
-  mkdir: (overlay, target) => overlay.mkdir(target),
-  recursiveMkdir: (overlay, target) => overlay.mkdir(target, { recursive: true }),
-  rm: (overlay, target) => overlay.rm(target, { recursive: true }),
-  renameDestination: (overlay, target) => overlay.rename("/source", target),
-  renameSource: (overlay, target) => overlay.rename(target, "/destination"),
+const mutators: Record<string, (overlay: createOverlayFuseFileSystem, target: string) => Promise<unknown>> = {
+  writeFile: (overlay, target) => writeFuseFile(overlay, target, encode("bad")),
+  appendFile: (overlay, target) => writeFuseFile(overlay, target, encode("bad"), { flag: "a" }),
+  writeStream: (overlay, target) => writeFuseFile(overlay, target, toByteSource("bad")),
+  mkdir: (overlay, target) => mkdirFusePath(overlay, target),
+  recursiveMkdir: (overlay, target) => mkdirFusePath(overlay, target, { recursive: true }),
+  rm: (overlay, target) => removeFusePath(overlay, target, { recursive: true }),
+  renameDestination: (overlay, target) => renameFusePath(overlay, "/source", target),
+  renameSource: (overlay, target) => renameFusePath(overlay, target, "/destination"),
   copyDestination: (overlay, target) => overlay.copyFile("/source", target),
   copySource: (overlay, target) => overlay.copyFile(target, "/destination"),
-  symlink: (overlay, target) => overlay.symlink("/source", target),
-  linkDestination: (overlay, target) => overlay.link("/source", target),
-  linkSource: (overlay, target) => overlay.link(target, "/destination"),
-  chmod: (overlay, target) => overlay.chmod(target, 0o600),
+  symlink: (overlay, target) => symlinkFusePath(overlay, "/source", target),
+  linkDestination: (overlay, target) => linkFusePath(overlay, "/source", target),
+  linkSource: (overlay, target) => linkFusePath(overlay, target, "/destination"),
+  chmod: (overlay, target) => setattrFusePath(overlay, target, { mode: 0o600 }),
   utimes: (overlay, target) => overlay.utimes(target, 1, 2),
-  truncate: (overlay, target) => overlay.truncate(target),
+  truncate: (overlay, target) => setattrFusePath(overlay, target, { size: BigInt(undefined) }),
 };
 
 for (const [name, mutate] of Object.entries(mutators)) {
   for (const suffix of ["", "/entry/descendant"]) {
     test(`${name} cannot target a recorded private staging ${suffix ? "descendant" : "root"}`, async () => {
-      const storage = new MemoryFileSystem();
-      const backing = new MemoryFileSystem();
-      await storage.writeFile("/source", encode("source"));
-      await backing.writeFile("/source", encode("lower source"));
+      const storage = createMemoryFuseFileSystem();
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(storage, "/source", encode("source"));
+      await writeFuseFile(backing, "/source", encode("lower source"));
       const lowerBefore = await snapshot(backing);
       const { lower, mutations } = immutable(backing);
       let failCleanup = true;
@@ -223,19 +225,19 @@ for (const [name, mutate] of Object.entries(mutators)) {
         if (failCleanup && path.startsWith("/.virtual-bash-overlay-")) throw new FsError("EIO");
         await storage.rm(path, options);
       } });
-      const overlay = new OverlayFileSystem({ upper, lower });
-      await overlay.writeFile("/keeper", encode("keeper"));
-      const privateName = (await storage.readdir("/")).find((entry) => entry.name.startsWith(".virtual-bash-overlay-"))!.name;
+      const overlay = createOverlayFuseFileSystem({ upper, lower });
+      await writeFuseFile(overlay, "/keeper", encode("keeper"));
+      const privateName = (await readFuseDirectory(storage, "/")).find((entry) => entry.name.startsWith(".virtual-bash-overlay-"))!.name;
       const upperBefore = await snapshot(storage);
       await assert.rejects(mutate(overlay, `/${privateName}${suffix}`), (error: unknown) =>
         error instanceof FsError && ["EBUSY", "ENOENT", "ENOTSUP"].includes(error.code));
       assert.deepEqual(await snapshot(storage), upperBefore);
-      assert.equal(decode(await overlay.readFile("/source")), "source");
+      assert.equal(decode(await readFuseFile(overlay, "/source")), "source");
       failCleanup = false;
       await overlay.cleanup();
-      assert.equal(decode(await overlay.readFile("/source")), "source");
-      assert.equal(decode(await storage.readFile("/source")), "source");
-      assert.deepEqual(await overlay.readdir("/"), [{ name: "keeper", type: "file" }, { name: "source", type: "file" }]);
+      assert.equal(decode(await readFuseFile(overlay, "/source")), "source");
+      assert.equal(decode(await readFuseFile(storage, "/source")), "source");
+      assert.deepEqual(await readFuseDirectory(overlay, "/"), [{ name: "keeper", type: "file" }, { name: "source", type: "file" }]);
       assert.deepEqual(mutations, []);
       assert.deepEqual(await snapshot(backing), lowerBefore);
     });
@@ -244,10 +246,10 @@ for (const [name, mutate] of Object.entries(mutators)) {
 
 for (const optional of ["chmod", "utimes", "symlink", "link"] as const) {
   test(`unsupported ${optional} rejects before copy-up or any upper mutation`, async () => {
-    const storage = new MemoryFileSystem();
-    const backing = new MemoryFileSystem();
-    await backing.mkdir("/parent");
-    await backing.writeFile("/parent/file", encode("lower"));
+    const storage = createMemoryFuseFileSystem();
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/parent");
+    await writeFuseFile(backing, "/parent/file", encode("lower"));
     const before = await snapshot(backing);
     const { lower, mutations } = immutable(backing);
     const upperCalls: string[] = [];
@@ -261,11 +263,11 @@ for (const optional of ["chmod", "utimes", "symlink", "link"] as const) {
       }
       return value.bind(target);
     } });
-    const overlay = new OverlayFileSystem({ upper, lower });
-    if (optional === "chmod") await assert.rejects(overlay.chmod("/parent/file", 0o600), errno("ENOTSUP"));
+    const overlay = createOverlayFuseFileSystem({ upper, lower });
+    if (optional === "chmod") await assert.rejects(setattrFusePath(overlay, "/parent/file", { mode: 0o600 }), errno("ENOTSUP"));
     if (optional === "utimes") await assert.rejects(overlay.utimes("/parent/file", 1, 2), errno("ENOTSUP"));
-    if (optional === "symlink") await assert.rejects(overlay.symlink("/parent/file", "/parent/new"), errno("ENOTSUP"));
-    if (optional === "link") await assert.rejects(overlay.link("/parent/file", "/parent/new"), errno("ENOTSUP"));
+    if (optional === "symlink") await assert.rejects(symlinkFusePath(overlay, "/parent/file", "/parent/new"), errno("ENOTSUP"));
+    if (optional === "link") await assert.rejects(linkFusePath(overlay, "/parent/file", "/parent/new"), errno("ENOTSUP"));
     assert.deepEqual(upperCalls, []);
     assert.deepEqual(mutations, []);
     assert.deepEqual(await snapshot(backing), before);

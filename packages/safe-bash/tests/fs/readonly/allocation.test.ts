@@ -1,8 +1,9 @@
+import { symlinkFusePath, type FileStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 import { createFixture } from "./fixture.js";
 
 for (const method of ["stat", "lstat"] as const) {
@@ -29,7 +30,7 @@ for (const method of ["stat", "lstat"] as const) {
         });
         Object.defineProperty(source, "blocks", { value: 91, enumerable: true });
         fixture.state[method] = source;
-        const filesystem = createReadOnlyFileSystem(fixture.filesystem);
+        const filesystem = createReadOnlyFuseFileSystem(fixture.filesystem);
         const options = { signal: new AbortController().signal };
         const result = await filesystem[method]("/file", options);
         assert.equal(result.allocatedBytes, reported);
@@ -56,22 +57,22 @@ for (const method of ["stat", "lstat"] as const) {
     const fixture = createFixture();
     const failure = new Error("allocation metadata unavailable");
     Object.defineProperty(fixture.state[method], "allocatedBytes", { get() { throw failure; } });
-    await assert.rejects(createReadOnlyFileSystem(fixture.filesystem)[method]("/file"), error => error === failure);
+    await assert.rejects(createReadOnlyFuseFileSystem(fixture.filesystem)[method]("/file"), error => error === failure);
   });
 
   test(`${method} forwards a provider-reported directory allocation`, async () => {
     const fixture = createFixture();
     const directory: FileStat = { ...fixture.state[method], type: "directory", size: 0, allocatedBytes: 4096 };
     fixture.state[method] = directory;
-    assert.deepEqual(await createReadOnlyFileSystem(fixture.filesystem)[method]("/directory"), directory);
+    assert.deepEqual(await createReadOnlyFuseFileSystem(fixture.filesystem)[method]("/directory"), directory);
   });
 }
 
 test("read-only memory views leave allocation unknown, including nonempty files", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/file", new Uint8Array(8192));
-  await memory.symlink("/file", "/link");
-  const filesystem = createReadOnlyFileSystem(memory);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new Uint8Array(8192));
+  await symlinkFusePath(memory, "/file", "/link");
+  const filesystem = createReadOnlyFuseFileSystem(memory);
   for (const path of ["/", "/file", "/link"]) {
     for (const method of ["stat", "lstat"] as const) {
       const result = await filesystem[method](path);

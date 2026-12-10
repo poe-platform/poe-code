@@ -1,19 +1,21 @@
+import { readFuseFile, readFuseFileStream, removeFusePath, renameFusePath, rmdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { collectBytes, FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { OverlayFileSystem } from "../../../src/fs/overlay/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 import { deferred, encode, immutable, snapshot, wrapped } from "./helpers.js";
 
 const mutators = new Set(["writeFile", "appendFile", "writeStream", "mkdir", "rm", "rmdir",
   "rename", "copyFile", "symlink", "link", "chmod", "utimes", "truncate"]);
 interface Call { layer: string; method: string; args: unknown[] }
 
-function observed(backend: FileSystem, layer: string, calls: Call[]): FileSystem {
+function observed(backend: FuseFileSystem, layer: string, calls: Call[]): FuseFileSystem {
   return new Proxy(backend, {
     get(target, property) {
       const value: unknown = Reflect.get(target, property);
@@ -31,37 +33,37 @@ function noMutations(calls: Call[]): void {
   assert.deepEqual(calls.filter(call => call.method === "compareEntry"), []);
 }
 
-async function stagingRoots(storage: FileSystem): Promise<string[]> {
-  return (await storage.readdir("/")).map(entry => `/${entry.name}`)
+async function stagingRoots(storage: FuseFileSystem): Promise<string[]> {
+  return (await readFuseDirectory(storage, "/")).map(entry => `/${entry.name}`)
     .filter(path => path.startsWith("/.virtual-bash-overlay-"));
 }
 
 async function pending(context: TestContext) {
-  const storage = new MemoryFileSystem();
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/tree");
-  await backing.writeFile("/tree/file", encode("lower"));
-  await backing.symlink("tree", "/alias");
+  const storage = createMemoryFuseFileSystem();
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/tree");
+  await writeFuseFile(backing, "/tree/file", encode("lower"));
+  await symlinkFusePath(backing, "tree", "/alias");
   const calls: Call[] = [];
   const cleanup: { failure: unknown } = { failure: new FsError("EACCES") };
-  const upperHooks: Partial<FileSystem> = {
+  const upperHooks: Partial<FuseFileSystem> = {
     async rm(path, options) {
       if (cleanup.failure !== undefined) throw cleanup.failure;
       await storage.rm(path, options);
     },
   };
-  const lowerHooks: Partial<FileSystem> = {};
+  const lowerHooks: Partial<FuseFileSystem> = {};
   const { lower: protectedLower, mutations } = immutable(backing);
   const upper = observed(wrapped(storage, upperHooks), "upper", calls);
   const lower = observed(wrapped(protectedLower, lowerHooks), "lower", calls);
-  const overlay = new OverlayFileSystem({ upper, lower });
+  const overlay = createOverlayFuseFileSystem({ upper, lower });
   context.after(async () => {
     cleanup.failure = undefined;
     await overlay.cleanup();
     assert.deepEqual(await stagingRoots(storage), []);
     assert.deepEqual(mutations, []);
   });
-  await overlay.mkdir("/created");
+  await mkdirFusePath(overlay, "/created");
   const roots = await stagingRoots(storage);
   assert.equal(roots.length, 1);
   calls.length = 0;
@@ -72,19 +74,17 @@ for (const view of ["direct", "readonly", "mount", "nested-upper", "nested-lower
   test(`${view}: metadata keeps pending garbage hidden without deleting it or changing identity`, async context => {
     const state = await pending(context);
     const { overlay, storage, backing, roots, calls } = state;
-    let filesystem: FileSystem = overlay;
+    let filesystem: FuseFileSystem = overlay;
     let prefix = "";
-    if (view === "readonly") filesystem = createReadOnlyFileSystem(overlay);
+    if (view === "readonly") filesystem = createReadOnlyFuseFileSystem(overlay);
     if (view === "mount") {
-      filesystem = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": overlay } });
+      filesystem = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:overlay,readOnly:false}]);
       prefix = "/data";
     }
-    if (view === "nested-upper") filesystem = new OverlayFileSystem({ upper: overlay, lower: new MemoryFileSystem() });
-    if (view === "nested-lower") filesystem = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: createReadOnlyFileSystem(overlay) });
+    if (view === "nested-upper") filesystem = createOverlayFuseFileSystem({ upper: overlay, lower: createMemoryFuseFileSystem() });
+    if (view === "nested-lower") filesystem = createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: createReadOnlyFuseFileSystem(overlay) });
     if (view === "composed") {
-      filesystem = createReadOnlyFileSystem(createMountFileSystem({ root: new MemoryFileSystem(), mounts: {
-        "/data": new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: createReadOnlyFileSystem(overlay) }),
-      } }));
+      filesystem = createReadOnlyFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: createReadOnlyFuseFileSystem(overlay) }),readOnly:false}]));
       prefix = "/data";
     }
     const beforeUpper = await snapshot(storage);
@@ -92,17 +92,17 @@ for (const view of ["direct", "readonly", "mount", "nested-upper", "nested-lower
     state.cleanup.failure = undefined;
     calls.length = 0;
     for (let repetition = 0; repetition < 2; repetition++) {
-      const selected = await filesystem.lstat(`${prefix}/tree/file`);
-      assert.deepEqual((await filesystem.readdir(`${prefix}/`)).map(entry => entry.name), ["alias", "created", "tree"]);
+      const selected = await statFusePath(filesystem, `${prefix}/tree/file`, {followFinal:false});
+      assert.deepEqual((await readFuseDirectory(filesystem, `${prefix}/`)).map(entry => entry.name), ["alias", "created", "tree"]);
       for (const path of ["/tree", "/alias", "/tree/../alias/"]) {
-        assert.deepEqual(await filesystem.readdir(`${prefix}${path}`), [{ name: "file", type: "file" }]);
+        assert.deepEqual(await readFuseDirectory(filesystem, `${prefix}${path}`), [{ name: "file", type: "file" }]);
       }
-      assert.deepEqual(await filesystem.stat(`${prefix}/tree/file`), selected);
-      assert.deepEqual(await filesystem.lstat(`${prefix}/tree/file`), selected);
+      assert.deepEqual(await statFusePath(filesystem, `${prefix}/tree/file`), selected);
+      assert.deepEqual(await statFusePath(filesystem, `${prefix}/tree/file`, {followFinal:false}), selected);
       for (const root of roots) {
         for (const path of [root, `${root}/entry`]) {
-          await assert.rejects(filesystem.lstat(`${prefix}${path}`), { code: "ENOENT" });
-          await assert.rejects(filesystem.readdir(`${prefix}${path}`), { code: "ENOENT" });
+          await assert.rejects(statFusePath(filesystem, `${prefix}${path}`, {followFinal:false}), { code: "ENOENT" });
+          await assert.rejects(readFuseDirectory(filesystem, `${prefix}${path}`), { code: "ENOENT" });
         }
       }
       noMutations(calls);
@@ -122,18 +122,18 @@ for (const scenario of ["missing", "not-directory", "permission", "backend-error
     if (scenario === "missing") { path = "/missing"; expected = { code: "ENOENT", path }; }
     if (scenario === "not-directory") { path = "/tree/file"; expected = { code: "ENOTDIR", path }; }
     if (scenario === "permission") {
-      await state.backing.chmod("/tree", 0);
+      await setattrFusePath(state.backing, "/tree", {mode:0});
       expected = { code: "EACCES", path };
     }
     if (scenario === "backend-error") state.lowerHooks.readdir = async () => { throw failure; };
     const before = await snapshot(state.storage);
     state.cleanup.failure = undefined;
-    await assert.rejects(state.overlay.readdir(path), scenario === "backend-error" ? error => error === failure : expected);
+    await assert.rejects(readFuseDirectory(state.overlay, path), scenario === "backend-error" ? error => error === failure : expected);
     noMutations(state.calls);
     assert.deepEqual(await snapshot(state.storage), before);
     if (scenario === "backend-error") {
       delete state.lowerHooks.readdir;
-      assert.deepEqual(await state.overlay.readdir("/tree"), [{ name: "file", type: "file" }]);
+      assert.deepEqual(await readFuseDirectory(state.overlay, "/tree"), [{ name: "file", type: "file" }]);
       noMutations(state.calls);
     }
   });
@@ -161,7 +161,7 @@ test("in-flight readdir abort preserves the reason and leaves pending garbage in
     return entries;
   };
   state.cleanup.failure = undefined;
-  await assert.rejects(state.overlay.readdir("/", { signal: controller.signal }), error => error === reason);
+  await assert.rejects(readFuseDirectory(state.overlay, "/", { signal: controller.signal }), error => error === reason);
   noMutations(state.calls);
   assert.deepEqual(await stagingRoots(state.storage), state.roots);
 });
@@ -175,13 +175,13 @@ test("queued metadata cancellation cannot release an active mutation's turn", as
     await release.promise;
     await state.storage.writeFile(path, bytes, options);
   };
-  const writing = state.overlay.writeFile("/new", encode("published"));
+  const writing = writeFuseFile(state.overlay, "/new", encode("published"));
   await entered.promise;
   const controller = new AbortController();
   const reason = new FsError("EACCES", { message: "cancel queued metadata" });
-  const canceled = state.overlay.readdir("/", { signal: controller.signal });
+  const canceled = readFuseDirectory(state.overlay, "/", { signal: controller.signal });
   let nextFinished = false;
-  const next = state.overlay.lstat("/created").then(result => { nextFinished = true; return result; });
+  const next = statFusePath(state.overlay, "/created", { followFinal: false }).then(result => { nextFinished = true; return result; });
   state.calls.length = 0;
   try {
     controller.abort(reason);
@@ -190,14 +190,14 @@ test("queued metadata cancellation cannot release an active mutation's turn", as
     assert.equal(nextFinished, false);
     assert.deepEqual(state.calls, []);
   } finally { release.resolve(); await writing; await next; }
-  assert.deepEqual(await state.storage.readFile("/new"), encode("published"));
+  assert.deepEqual(await readFuseFile(state.storage, "/new"), encode("published"));
 });
 
 test("active streams remain hidden while metadata preserves pending storage and explicit cleanup drains only garbage", async context => {
   const state = await pending(context);
   const entered = deferred<void>();
   const release = deferred<void>();
-  const writing = state.overlay.writeStream("/stream", (async function* () {
+  const writing = writeFuseFile(state.overlay, "/stream", (async function* () {
     yield encode("first");
     entered.resolve();
     await release.promise;
@@ -209,56 +209,56 @@ test("active streams remain hidden while metadata preserves pending storage and 
   state.cleanup.failure = undefined;
   state.calls.length = 0;
   try {
-    assert.deepEqual((await state.overlay.readdir("/")).map(entry => entry.name), ["alias", "created", "tree"]);
-    for (const root of [...state.roots, ...active]) await assert.rejects(state.overlay.lstat(root), { code: "ENOENT" });
+    assert.deepEqual((await readFuseDirectory(state.overlay, "/")).map(entry => entry.name), ["alias", "created", "tree"]);
+    for (const root of [...state.roots, ...active]) await assert.rejects(statFusePath(state.overlay, root, { followFinal: false }), { code: "ENOENT" });
     noMutations(state.calls);
     assert.deepEqual(await stagingRoots(state.storage), [...state.roots, ...active].sort());
     await state.overlay.cleanup();
     assert.deepEqual(await stagingRoots(state.storage), active);
     assert.ok(state.calls.filter(call => call.method === "rm").every(call => !active.includes(String(call.args[0]))));
   } finally { release.resolve(); await writing; }
-  assert.deepEqual(await state.storage.readFile("/stream"), encode("firstlast"));
+  assert.deepEqual(await readFuseFile(state.storage, "/stream"), encode("firstlast"));
   assert.deepEqual(await stagingRoots(state.storage), []);
 });
 
 test("retained removed bytes remain hidden and metadata cannot undo committed whiteouts", async context => {
   const state = await pending(context);
-  await state.overlay.writeFile("/tree/file", encode("upper retained content"));
-  await state.overlay.rm("/tree/file");
+  await writeFuseFile(state.overlay, "/tree/file", encode("upper retained content"));
+  await removeFusePath(state.overlay, "/tree/file");
   const before = await snapshot(state.storage);
   const lowerBefore = await snapshot(state.backing);
   const roots = await stagingRoots(state.storage);
   let retained = false;
   for (const root of roots) {
-    try { retained ||= Buffer.from(await state.storage.readFile(`${root}/entry`)).toString() === "upper retained content"; }
+    try { retained ||= Buffer.from(await readFuseFile(state.storage, `${root}/entry`)).toString() === "upper retained content"; }
     catch (error) { assert.ok(error instanceof FsError && ["ENOENT", "EISDIR"].includes(error.code)); }
   }
   assert.equal(retained, true);
   state.cleanup.failure = undefined;
   state.calls.length = 0;
-  assert.deepEqual(await state.overlay.readdir("/tree"), []);
-  for (const root of roots) await assert.rejects(state.overlay.readdir(root), { code: "ENOENT" });
-  await assert.rejects(state.overlay.lstat("/tree/file"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseDirectory(state.overlay, "/tree"), []);
+  for (const root of roots) await assert.rejects(readFuseDirectory(state.overlay, root), { code: "ENOENT" });
+  await assert.rejects(statFusePath(state.overlay, "/tree/file", { followFinal: false }), { code: "ENOENT" });
   noMutations(state.calls);
   assert.deepEqual(await snapshot(state.storage), before);
   assert.deepEqual(await snapshot(state.backing), lowerBefore);
   await state.overlay.cleanup();
-  await assert.rejects(state.overlay.lstat("/tree/file"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(state.overlay, "/tree/file", { followFinal: false }), { code: "ENOENT" });
   assert.deepEqual(await snapshot(state.backing), lowerBefore);
 });
 
 test("metadata preserves rename opacity and selected upper identity while garbage waits", async context => {
   const state = await pending(context);
-  await state.backing.mkdir("/destination");
-  await state.overlay.rename("/tree", "/destination");
-  await state.backing.writeFile("/destination/hidden-lower", encode("not visible"));
+  await mkdirFusePath(state.backing, "/destination");
+  await renameFusePath(state.overlay, "/tree", "/destination");
+  await writeFuseFile(state.backing, "/destination/hidden-lower", encode("not visible"));
   const before = await snapshot(state.storage);
-  const selected = await state.overlay.lstat("/destination/file");
+  const selected = await statFusePath(state.overlay, "/destination/file", { followFinal: false });
   state.cleanup.failure = undefined;
   state.calls.length = 0;
-  assert.deepEqual(await state.overlay.readdir("/destination"), [{ name: "file", type: "file" }]);
-  assert.deepEqual(await state.overlay.lstat("/destination/file"), selected);
-  await assert.rejects(state.overlay.readdir("/tree"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseDirectory(state.overlay, "/destination"), [{ name: "file", type: "file" }]);
+  assert.deepEqual(await statFusePath(state.overlay, "/destination/file", { followFinal: false }), selected);
+  await assert.rejects(readFuseDirectory(state.overlay, "/tree"), { code: "ENOENT" });
   noMutations(state.calls);
   assert.deepEqual(await snapshot(state.storage), before);
   assert.equal(await state.overlay.compareEntry("/destination/file", state.upper, "/destination/file"), "same");
@@ -275,7 +275,7 @@ test("explicit cleanup retains failed entries, reports failures, and retries wit
   for (const call of removals) assert.deepEqual(call.args[1], { recursive: true, force: true });
   assert.deepEqual(await stagingRoots(state.storage), state.roots);
   state.calls.length = 0;
-  await state.overlay.readdir("/");
+  await readFuseDirectory(state.overlay, "/");
   noMutations(state.calls);
   state.cleanup.failure = undefined;
   await state.overlay.cleanup({ signal });
@@ -294,17 +294,17 @@ test("existing admitted explicit cleanup may finish after caller cancellation wi
   await state.overlay.cleanup({ signal: controller.signal });
   assert.equal(controller.signal.reason, reason);
   assert.deepEqual(await stagingRoots(state.storage), []);
-  assert.equal((await state.overlay.lstat("/created")).type, "directory");
+  assert.equal((await statFusePath(state.overlay, "/created", { followFinal: false })).type, "directory");
 });
 
 for (const trigger of ["readFile", "readStream", "mkdir", "writeFile", "copyFile"] as const) {
   test(`${trigger} retains its existing cleanup trigger and ordering`, async context => {
     const state = await pending(context);
     state.cleanup.failure = undefined;
-    if (trigger === "readFile") assert.deepEqual(await state.overlay.readFile("/tree/file"), encode("lower"));
-    if (trigger === "readStream") assert.deepEqual(await collectBytes(state.overlay.readStream("/tree/file"), { maxBytes: 16 }), encode("lower"));
-    if (trigger === "mkdir") await state.overlay.mkdir("/next");
-    if (trigger === "writeFile") await state.overlay.writeFile("/next", encode("new"));
+    if (trigger === "readFile") assert.deepEqual(await readFuseFile(state.overlay, "/tree/file"), encode("lower"));
+    if (trigger === "readStream") assert.deepEqual(await collectBytes(readFuseFileStream(state.overlay, "/tree/file"), { maxBytes: 16 }), encode("lower"));
+    if (trigger === "mkdir") await mkdirFusePath(state.overlay, "/next");
+    if (trigger === "writeFile") await writeFuseFile(state.overlay, "/next", encode("new"));
     if (trigger === "copyFile") await state.overlay.copyFile("/tree/file", "/next");
     const mutations = state.calls.filter(call => mutators.has(call.method));
     assert.equal(mutations[0]?.method, "rm");
@@ -323,7 +323,7 @@ test("copy identity rejection and rmdir keep their existing no-housekeeping orde
   noMutations(state.calls);
   assert.deepEqual(await stagingRoots(state.storage), state.roots);
   state.calls.length = 0;
-  await state.overlay.rmdir("/created");
+  await rmdirFusePath(state.overlay, "/created");
   assert.deepEqual(state.calls.filter(call => mutators.has(call.method)).map(call => call.method), ["rmdir"]);
   assert.deepEqual(await stagingRoots(state.storage), state.roots);
 });

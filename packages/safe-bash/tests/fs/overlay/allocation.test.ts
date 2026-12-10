@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, symlinkFusePath, type FileStat, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import * as native from "node:fs/promises";
@@ -5,18 +7,18 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FileStat, FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { OverlayFileSystem } from "../../../src/fs/overlay/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
+import { createRealFuseFileSystem } from "../../../src/fs/real/index.js";
 import { encode, immutable, snapshot, wrapped } from "./helpers.js";
 
 type Representation = "enumerable-own" | "nonenumerable-own" | "prototype-accessor";
 
-function reporting(backend: FileSystem, allocation: (path: string) => number | undefined,
-  representation: Representation = "prototype-accessor"): FileSystem {
+function reporting(backend: FuseFileSystem, allocation: (path: string) => number | undefined,
+  representation: Representation = "prototype-accessor"): FuseFileSystem {
   return wrapped(backend, {
     async lstat(path, options) {
       const source = await backend.lstat(path, options);
@@ -43,18 +45,18 @@ for (const layer of ["upper", "lower"] as const) {
   for (const representation of ["enumerable-own", "nonenumerable-own", "prototype-accessor"] as const) {
     for (const reported of [undefined, 0, 1, 4096, Number.MAX_SAFE_INTEGER]) {
       test(`${layer} ${representation} forwards reported allocation ${reported}`, async () => {
-        const backing = new MemoryFileSystem();
-        const storage = new MemoryFileSystem();
+        const backing = createMemoryFuseFileSystem();
+        const storage = createMemoryFuseFileSystem();
         const selected = layer === "upper" ? storage : backing;
-        await selected.writeFile("/file", encode("value"));
+        await writeFuseFile(selected, "/file", encode("value"));
         const { lower, mutations } = immutable(backing);
         let current = reported;
         const decorated = reporting(layer === "upper" ? storage : lower, () => current, representation);
-        const overlay = new OverlayFileSystem({
+        const overlay = createOverlayFuseFileSystem({
           upper: layer === "upper" ? decorated : storage,
           lower: layer === "lower" ? decorated : lower,
         });
-        const results = [await overlay.stat("/file"), await overlay.lstat("/file")];
+        const results = [await statFusePath(overlay, "/file"), await statFusePath(overlay, "/file", { followFinal: false })];
         for (const result of results) {
           assert.equal(result.allocatedBytes, reported);
           assert.equal(Object.hasOwn(result, "allocatedBytes"), reported !== undefined);
@@ -65,9 +67,9 @@ for (const layer of ["upper", "lower"] as const) {
         }
         current = 8192;
         for (const result of results) assert.equal(result.allocatedBytes, reported);
-        assert.equal((await overlay.stat("/file")).allocatedBytes, 8192);
+        assert.equal((await statFusePath(overlay, "/file")).allocatedBytes, 8192);
         assert.deepEqual(mutations, []);
-        if (layer === "lower") assert.deepEqual(await storage.readdir("/"), []);
+        if (layer === "lower") assert.deepEqual(await readFuseDirectory(storage, "/"), []);
       });
     }
   }
@@ -76,19 +78,19 @@ for (const layer of ["upper", "lower"] as const) {
 for (const operation of ["chmod", "appendFile"] as const) {
   for (const upperAllocation of [undefined, 0, 8192]) {
     test(`${operation} copy-up replaces lower allocation with upper report ${upperAllocation}`, async () => {
-      const backing = new MemoryFileSystem();
-      const storage = new MemoryFileSystem();
-      await backing.writeFile("/file", encode("value"));
+      const backing = createMemoryFuseFileSystem();
+      const storage = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/file", encode("value"));
       const before = await snapshot(backing);
       const { lower, mutations } = immutable(backing);
-      const overlay = new OverlayFileSystem({
+      const overlay = createOverlayFuseFileSystem({
         upper: reporting(storage, () => upperAllocation),
         lower: reporting(lower, () => 4096),
       });
-      assert.equal((await overlay.stat("/file")).allocatedBytes, 4096);
-      if (operation === "chmod") await overlay.chmod("/file", 0o600);
-      else await overlay.appendFile("/file", encode("!"));
-      const expected = await storage.lstat("/file");
+      assert.equal((await statFusePath(overlay, "/file")).allocatedBytes, 4096);
+      if (operation === "chmod") await setattrFusePath(overlay, "/file", { mode: 0o600 });
+      else await writeFuseFile(overlay, "/file", encode("!"), { flag: "a" });
+      const expected = await statFusePath(storage, "/file", { followFinal: false });
       for (const method of ["stat", "lstat"] as const) {
         const result = await overlay[method]("/file");
         assert.deepEqual(result, { ...expected, ...(upperAllocation === undefined ? {} : { allocatedBytes: upperAllocation }) });
@@ -98,34 +100,34 @@ for (const operation of ["chmod", "appendFile"] as const) {
       assert.deepEqual(mutations, []);
       assert.deepEqual(await snapshot(backing), before);
       await overlay.cleanup();
-      assert.deepEqual((await storage.readdir("/")).map(entry => entry.name), ["file"]);
+      assert.deepEqual((await readFuseDirectory(storage, "/")).map(entry => entry.name), ["file"]);
     });
   }
 }
 
 test("overlay allocation composes through mount and read-only views with link semantics", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", encode("value"));
-  await backing.symlink("file", "/link");
-  const overlay = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: reporting(
-    createReadOnlyFileSystem(backing), path => path === "/link" ? 0 : 4096,
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", encode("value"));
+  await symlinkFusePath(backing, "file", "/link");
+  const overlay = createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: reporting(
+    createReadOnlyFuseFileSystem(backing), path => path === "/link" ? 0 : 4096,
   ) });
-  const filesystem = createReadOnlyFileSystem(createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": overlay } }));
-  const link = await filesystem.lstat("/data/link");
-  const target = await filesystem.stat("/data/link");
+  const filesystem = createReadOnlyFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:overlay,readOnly:false}]));
+  const link = await statFusePath(filesystem, "/data/link", {followFinal:false});
+  const target = await statFusePath(filesystem, "/data/link");
   assert.equal(link.type, "symlink");
   assert.equal(link.allocatedBytes, 0);
   assert.equal(target.type, "file");
   assert.equal(target.allocatedBytes, 4096);
-  assert.equal((await filesystem.stat("/data")).allocatedBytes, undefined);
+  assert.equal((await statFusePath(filesystem, "/data")).allocatedBytes, undefined);
 });
 
 test("overlay memory allocation stays unknown before and after copy-up", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", new Uint8Array(8192));
-  const overlay = new OverlayFileSystem({ upper: new MemoryFileSystem(), lower: createReadOnlyFileSystem(backing) });
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", new Uint8Array(8192));
+  const overlay = createOverlayFuseFileSystem({ upper: createMemoryFuseFileSystem(), lower: createReadOnlyFuseFileSystem(backing) });
   for (const phase of ["lower", "upper"] as const) {
-    if (phase === "upper") await overlay.chmod("/file", 0o600);
+    if (phase === "upper") await setattrFusePath(overlay, "/file", { mode: 0o600 });
     for (const method of ["stat", "lstat"] as const) {
       const result = await overlay[method]("/file");
       assert.equal(result.size, 8192);
@@ -138,9 +140,9 @@ test("overlay memory allocation stays unknown before and after copy-up", async (
 
 for (const trigger of ["readFile", "cleanup"] as const) {
   test(`stat/lstat do not clean pending staging or copy up; existing ${trigger} cleanup remains`, async context => {
-    const backing = new MemoryFileSystem();
-    const storage = new MemoryFileSystem();
-    await backing.writeFile("/file", encode("value"));
+    const backing = createMemoryFuseFileSystem();
+    const storage = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", encode("value"));
     const before = await snapshot(backing);
     const { lower, mutations } = immutable(backing);
     let denyCleanup = true;
@@ -164,10 +166,10 @@ for (const trigger of ["readFile", "cleanup"] as const) {
         };
       },
     });
-    const overlay = new OverlayFileSystem({ upper, lower: reporting(lower, () => 4096) });
+    const overlay = createOverlayFuseFileSystem({ upper, lower: reporting(lower, () => 4096) });
     context.after(async () => { denyCleanup = false; await overlay.cleanup(); });
-    await overlay.mkdir("/created");
-    const staged = await storage.readdir("/");
+    await mkdirFusePath(overlay, "/created");
+    const staged = await readFuseDirectory(storage, "/");
     assert.ok(staged.some(entry => entry.name.startsWith(".virtual-bash-overlay-")));
     removals.length = 0;
     mutationCalls.length = 0;
@@ -182,15 +184,15 @@ for (const trigger of ["readFile", "cleanup"] as const) {
     assert.deepEqual(mutations, []);
     assert.deepEqual(await snapshot(backing), before);
     denyCleanup = false;
-    if (trigger === "readFile") assert.deepEqual(await overlay.readFile("/file"), encode("value"));
+    if (trigger === "readFile") assert.deepEqual(await readFuseFile(overlay, "/file"), encode("value"));
     else {
-      assert.deepEqual((await overlay.readdir("/")).map(entry => entry.name), ["created", "file"]);
+      assert.deepEqual((await readFuseDirectory(overlay, "/")).map(entry => entry.name), ["created", "file"]);
       assert.deepEqual(removals, []);
       assert.deepEqual(mutationCalls, []);
       await overlay.cleanup();
     }
     assert.ok(removals.length > 0);
-    assert.deepEqual((await storage.readdir("/")).map(entry => entry.name), ["created"]);
+    assert.deepEqual((await readFuseDirectory(storage, "/")).map(entry => entry.name), ["created"]);
     assert.deepEqual(mutations, []);
     assert.deepEqual(await snapshot(backing), before);
   });
@@ -214,26 +216,24 @@ test("Real allocation survives read-only, mount and overlay views and follows ac
   finally { await sparse.close(); }
   await native.mkdir(join(lowerRoot, "directory"));
   await native.symlink("dense", join(lowerRoot, "link"));
-  const lower = await createRealFileSystem({ root: lowerRoot });
-  const upper = await createRealFileSystem({ root: upperRoot });
+  const lower = await createRealFuseFileSystem({ root: lowerRoot });
+  const upper = await createRealFuseFileSystem({ root: upperRoot });
   let upperSnapshot: FileStat | undefined;
-  const overlay = new OverlayFileSystem({
+  const overlay = createOverlayFuseFileSystem({
     upper: wrapped(upper, {
       async lstat(path, options) {
-        const stat = await upper.lstat(path, options);
+        const stat = await statFusePath(upper, path, {followFinal:false,...options});
         if (path === "/sparse") upperSnapshot = { ...stat };
         return stat;
       },
     }),
-    lower: createReadOnlyFileSystem(lower),
+    lower: createReadOnlyFuseFileSystem(lower),
   });
   const views = [
-    { name: "read-only", filesystem: createReadOnlyFileSystem(lower), prefix: "" },
-    { name: "mount", filesystem: createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": lower } }), prefix: "/data" },
+    { name: "read-only", filesystem: createReadOnlyFuseFileSystem(lower), prefix: "" },
+    { name: "mount", filesystem: createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:lower,readOnly:false}]), prefix: "/data" },
     { name: "overlay", filesystem: overlay, prefix: "" },
-    { name: "read-only/mount/overlay", filesystem: createReadOnlyFileSystem(createMountFileSystem({
-      root: new MemoryFileSystem(), mounts: { "/data": overlay },
-    })), prefix: "/data" },
+    { name: "read-only/mount/overlay", filesystem: createReadOnlyFuseFileSystem(createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:overlay,readOnly:false}])), prefix: "/data" },
   ];
   const observations = [];
   for (const name of ["dense", "sparse", "directory", "link"]) {
@@ -260,7 +260,7 @@ test("Real allocation survives read-only, mount and overlay views and follows ac
   }
   assert.deepEqual(await native.readdir(upperRoot), []);
   const lowerBefore = await native.stat(join(lowerRoot, "sparse"), { bigint: true });
-  await overlay.chmod("/sparse", 0o600);
+  await setattrFusePath(overlay, "/sparse", { mode: 0o600 });
   const upperBefore = await native.stat(join(upperRoot, "sparse"), { bigint: true });
   for (const method of ["stat", "lstat"] as const) {
     for (const view of [views[2]!, views[3]!]) {

@@ -1,6 +1,7 @@
+import { type FileStat, type FileSystemCapabilities, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import type { DirectoryEntry, FsOptions } from "../../../src/contracts/index.js";
-import type { FileStat, FileSystem, FileSystemCapabilities } from "@poe-code/safe-fs/runtime-core";
+
 
 export interface RecordedCall {
   method: string;
@@ -20,7 +21,7 @@ export function createFixture(optional = true, capabilities: FileSystemCapabilit
     failure: undefined as unknown,
     streamClosed: 0,
   };
-  function record(receiver: FileSystem, method: string, args: unknown[], options?: FsOptions): void {
+  function record(receiver: FuseFileSystem, method: string, args: unknown[], options?: FsOptions): void {
     assert.equal(receiver, filesystem, "delegate methods must retain their receiver");
     calls.push({ method, args });
     if (state.failure !== undefined) throw state.failure;
@@ -30,7 +31,7 @@ export function createFixture(optional = true, capabilities: FileSystemCapabilit
     calls.push({ method, args: [] });
     throw new Error(`Delegate mutation reached: ${method}`);
   }
-  const filesystem: FileSystem = {
+  const filesystem: FuseFileSystem = {
     capabilities,
     async readFile(path, options) {
       record(this, "readFile", [path, options], options);

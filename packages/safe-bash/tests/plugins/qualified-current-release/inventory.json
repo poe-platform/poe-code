@@ -369,7 +369,7 @@
     },
     {
       "path": "tests/fs/s3/constructor-comparison/consumer.mts",
-      "sha256": "1c3a43c9c582380f179e0e4c888bcd238076f37beb33810a95accc40442a2383",
+      "sha256": "64ec4011bb976356f3744cefcc834638fa9a06ad2f7b3fdbc55d80c4f70aeea0",
       "classification": "current",
       "group": "s3-constructor",
       "reason": "unchanged public consumer; strict declarations and emitted runtime",
@@ -378,7 +378,7 @@
     },
     {
       "path": "tests/fs/s3/http-independent/public-workflow.mts",
-      "sha256": "1b9c3ca734232921684a5bff00c59f4dd408d73f8d7a363d3b1a10de60e978cf",
+      "sha256": "cd93bf1701f2f8c6f84d36b0beade3265b146ec1ca444e0f9dd49bed8c57617f",
       "classification": "current",
       "group": "s3-http-independent",
       "reason": "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed",
@@ -387,7 +387,7 @@
     },
     {
       "path": "tests/fs/s3/http/author/public-consumer.mts",
-      "sha256": "190253ffc034bfea5a7af208cce2dc91bd0b6fb2be993fdb8623b9e5cbf4b1dd",
+      "sha256": "f21292d60f0795e5cdb19c316562d8d18bec785cce3b3adcf52eb8cebe3f04e7",
       "classification": "current",
       "group": "s3-http-author",
       "reason": "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed",
@@ -396,7 +396,7 @@
     },
     {
       "path": "tests/fs/s3/rmdir-independent/public-consumer.mts",
-      "sha256": "d409e32b638f8055d99692f709daf93a3e8a806efbdb658e10e79400be8550ea",
+      "sha256": "1ed9af1b3e95b7e113bcee070fbe772f2d70735c2f8d71877e4b17d596a468ce",
       "classification": "current",
       "group": "s3-rmdir",
       "reason": "strict public types and constructor smoke only; not independent rmdir or MinIO acceptance",
@@ -405,7 +405,7 @@
     },
     {
       "path": "tests/fs/webdav/atomic-extension-independent/consumer.mts",
-      "sha256": "097fb4af66360dde04e79a9520bfd06a00e8213bc9f686d88c5a7ed52310dc46",
+      "sha256": "ebce91568768055f73c8ab3acd5d341c741f9006cacb492c68d00a41b842f17e",
       "classification": "current",
       "group": "webdav-atomic-independent",
       "reason": "self-contained injected-fetch consumer; requires no service or certificate; strict current declarations and emitted execution with its own package identity",
@@ -414,7 +414,7 @@
     },
     {
       "path": "tests/fs/webdav/atomic-extension/consumer.mts",
-      "sha256": "2a975eda5ba8035eb4ac3b9932a990b2cd2e0038349b99c5aa4575e8e323e4fd",
+      "sha256": "1e39e06cb5e94c9c39516bab790c22b47a18271ca060b18b456ddc7e746d8a78",
       "classification": "current",
       "group": "webdav-atomic",
       "reason": "strict current public declarations only; runtime requires explicit TLS service and backing authority; no deployed-provider pass",
@@ -702,7 +702,7 @@
     },
     {
       "path": "tests/fs/webdav/atomic-extension/example.mts",
-      "sha256": "0a477635fa96ed8a68c200b279ed1f78889296fc9cea1ed414df722416d6ec04",
+      "sha256": "0ae2931d00c6044f11a869d7679c3549f2e188f1ccd222736c905f51fc972575",
       "classification": "current",
       "group": "webdav-atomic",
       "reason": "strict current public declarations only; runtime requires explicit TLS service and backing authority; no deployed-provider pass",
@@ -711,7 +711,7 @@
     },
     {
       "path": "tests/fs/webdav/atomic-extension/https.mts",
-      "sha256": "c5ebf142974da0d5bef812b911d3124f74c12f2688f82e7dcf298f535246383d",
+      "sha256": "199b9a53ed1f3b60cc1ef2102fa6aef1e2f44e1a8a7900897ea2b103e37aed6d",
       "classification": "current",
       "group": "webdav-atomic",
       "reason": "strict current public declarations only; runtime requires explicit TLS service and backing authority; no deployed-provider pass",
@@ -720,7 +720,7 @@
     },
     {
       "path": "tests/fs/webdav/consumer/consumer.test.mts",
-      "sha256": "b69e78c54d5afb844cef7f59c4d530e1ddad6634394a32e56e455b7a7bce752a",
+      "sha256": "4ae412f3d547eb81fe54f6a0bf06551b23caac7938ad30a5b0143656f2a9f7ca",
       "classification": "current",
       "group": "webdav-loopback",
       "reason": "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof",
@@ -729,7 +729,7 @@
     },
     {
       "path": "tests/fs/webdav/consumer/example.mts",
-      "sha256": "7a51aed0e78cc30d54dfa1b616c9e659710bed4f0a4cd7e42e28258a974f7b15",
+      "sha256": "a375dc3fe22800060ce2f06cfc1d052a88f7b445018f16f64a12d5b3d56425f0",
       "classification": "current",
       "group": "webdav-loopback",
       "reason": "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof",
@@ -738,7 +738,7 @@
     },
     {
       "path": "tests/fs/webdav/consumer/provider.mts",
-      "sha256": "288d17dca5b6950fababb945cf21c15594dfbf37897d1cdcaab2aba1088a6b9b",
+      "sha256": "fbfdc701e03b4d4aac6de050b7ff8aa40979d32f8ad5e10a2cbad29bea678ed9",
       "classification": "current",
       "group": "webdav-loopback",
       "reason": "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof",
@@ -747,7 +747,7 @@
     },
     {
       "path": "tests/fs/webdav/consumer/types.mts",
-      "sha256": "90ad547d0b4ff13cb0b5fc4f79b26b8b59ceac144adea8de4f511b421663d028",
+      "sha256": "40da8d7fc3ff8af278e6e2289c0681804dcea082362ed9ae4c68e63b7b046243",
       "classification": "current",
       "group": "webdav-loopback",
       "reason": "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof",
@@ -796,7 +796,7 @@
     },
     {
       "path": "tests/fs/webdav/real-service-independent/independent.mts",
-      "sha256": "41c2fe53195bc78d7c695836897f6ff1001164b897e68775bf02ce51166d2923",
+      "sha256": "66ed1aeca8570deb99e2dc28e9aa58bc7e3c535785089f94c5f56570ae3ef135",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -1093,7 +1093,7 @@
     },
     {
       "path": "tests/fs/webdav/real-service-independent/scope-neighbors.mts",
-      "sha256": "8468487d6e4766f33496719b8a88068adc28925e28f897c758c48eb08bbf4cd2",
+      "sha256": "6af531f1cdc1e0245850640790a64ad28e1f169ce7cdd9921ed92eb3867bc3ae",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -1102,7 +1102,7 @@
     },
     {
       "path": "tests/fs/webdav/real-service/consumer.mts",
-      "sha256": "1419b9951d07fe884a2dc0ec21e2d13685e25c2dd8bd3ebc649a20ca38e7b79f",
+      "sha256": "0e775fb977dce52982ff84100fae867386af042ad4a91bdedd0ae0c9430159f0",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -1655,7 +1655,7 @@
     },
     {
       "path": "tests/fs/webdav/real-service/example.mts",
-      "sha256": "912cfa9aa3fb70e3e8ab72b6bee8432123e28ab2856be4ec32ed9d1465a8b45b",
+      "sha256": "ee5c0532ef018010b313b339c821542a083d2774f3306e0a60fffe49f13eee37",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -1664,7 +1664,7 @@
     },
     {
       "path": "tests/fs/webdav/real-service/https.mts",
-      "sha256": "c5ebf142974da0d5bef812b911d3124f74c12f2688f82e7dcf298f535246383d",
+      "sha256": "199b9a53ed1f3b60cc1ef2102fa6aef1e2f44e1a8a7900897ea2b103e37aed6d",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -1673,7 +1673,7 @@
     },
     {
       "path": "tests/fs/webdav/real-service/phase2-consumer.mts",
-      "sha256": "67ce2110494c65a27d07375dd639dc88867cd510079de0ae99dde9238c40cbd7",
+      "sha256": "207d182aa1a4838012d855206153bf6214713695b72de0f1a6afdeff071028bb",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -1682,7 +1682,7 @@
     },
     {
       "path": "tests/fs/webdav/release-timestamp-independent/independent.test.mts",
-      "sha256": "9df9eb1914e8a8a7cf98e40e29dac567488f16aba7e0fdabe42793eff5f2f358",
+      "sha256": "a958ab3b419980c18e84a716e6a75c7218ccde50627e3e89cea61aa639a4d598",
       "classification": "current",
       "group": "webdav-timestamp-independent",
       "reason": "current loopback runtime:20 controls plus3 mutant kills, not23 provider successes",
@@ -1851,7 +1851,7 @@
     },
     {
       "path": "tests/fs/webdav/rmdir-real-service/feasibility.mts",
-      "sha256": "295130247672732248290f5a6934100e134b228fe9bc07138a1d159958fe30ca",
+      "sha256": "14d4ca72cba1a2578dc0968f3d8a620f8b46e6760656db2a7321018bbef7c475",
       "classification": "current",
       "group": "webdav-services",
       "reason": "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
@@ -2074,7 +2074,7 @@
       "classification": "current",
       "reason": "Reusable current public root/subpath declarations with four expected-error directives. Keep body unchanged and register explicit strict type-only route; its top-level access promises are not a runtime probe.",
       "existingCoverage": "tests/fs/webdav/directory-access-author-20260828/validate.mjs",
-      "sha256": "eff02e930b327d55ae4cb28d45396ec07c88a0067b40670d7a74a7cb20268b05",
+      "sha256": "66c079721249b9250a0b869e3112eb6b309577d8e700933314321ed463fd1f69",
       "qualifiedCoverage": "strict current installed-candidate declarations; no runtime execution"
     },
     {

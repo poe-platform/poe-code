@@ -220,7 +220,7 @@ export function readTypecheckInventories(root, boundaries, fileSystem = fs) {
   const inventories = [
     ["captured-types.json", "70fcd5c2b8d8baec26c2c69cc3fb9110de75366757bf36416b52d7838f4b961f"],
     ["staged-types.json", "74c0e75d5ae06a28db0647545387a2827ca3d51394aae19c4656dcb6bf9a1e43"],
-    ["inventory.json", "7ad37358df3d247e77fa565c665b45ba70b73a68d3c1cd17200fb495066d08df"],
+    ["inventory.json", "2afe729f7dd45d9444f2b0e51f12a7627bc9943b32c6bb49142c4085a29a0f22"],
   ].map(([name, expected]) => {
     const bytes = readRegularInput(root, `${directory}/${name}`, 300000, fileSystem, boundaries);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), expected, `unapproved type/lint inventory: ${name}`);

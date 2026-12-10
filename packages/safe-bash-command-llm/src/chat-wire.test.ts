@@ -42,6 +42,7 @@ for (const cancel of [false, true]) test(`system comparison handles partial reta
   const widths=new Map<import('@poe-code/safe-fs').FuseFileHandle,number>();
   const fs={...core,
     async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);widths.set(fh,++opened%2?7:11);return fh;},
+    async openSnapshot(...args:Parameters<NonNullable<typeof core.openSnapshot>>){const fh=await core.openSnapshot!(...args);widths.set(fh,++opened%2?7:11);return fh;},
     async createAnonymous(...args:Parameters<NonNullable<typeof core.createAnonymous>>){const entry=await core.createAnonymous!(...args);widths.set(entry.fh,++opened%2?7:11);return entry;},
     async release(...args:Parameters<typeof core.release>){closed++;widths.delete(args[1]);await core.release(...args);},
     async read(...args:Parameters<typeof core.read>){

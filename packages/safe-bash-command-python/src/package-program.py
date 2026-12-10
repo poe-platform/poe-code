@@ -638,14 +638,19 @@ async def _safe_resolve(_safe_roots, upgrade=False, force=False, constraints=(),
  _safe_previous_pending = _SafeResolutions()
  _safe_versions = None
  def dependencies(versions=None):
+  from importlib.metadata import Distribution, PathDistribution
+  from types import SimpleNamespace
   for distribution in _safe_metadata.distributions():
-   with _safe_distribution_metadata(distribution) as headers:name = headers['Name']
-   if not name or _safe_name(name) not in _safe_managed:
-    del distribution
-    continue
-   name = _safe_name(name)
-   if versions is not None:
-    versions.put(name, _safe_distribution_version(distribution))
+   with _safe_distribution_metadata(distribution) as headers:
+    name = headers['Name']
+    if not name or _safe_name(name) not in _safe_managed:
+     del distribution, headers
+     continue
+    name = _safe_name(name)
+    if versions is not None:
+     version = Distribution.version.fget(SimpleNamespace(metadata=headers)) if type(distribution) is PathDistribution and 'read_text' not in vars(distribution) else _safe_distribution_version(distribution)
+     versions.put(name, version)
+   del headers
    contexts = {''} | set(_safe_extras.get(name, ()))
    from contextlib import closing
    with closing(_safe_distribution_requires(distribution)) as declared:

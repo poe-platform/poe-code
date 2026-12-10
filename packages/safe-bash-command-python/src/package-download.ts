@@ -53,5 +53,10 @@ export async function stagePythonPackage(
    }finally{await destination.forget();}
   }
   return artifact;
- }catch(error){try{await close();}catch(cleanup){throw new AggregateError([error,cleanup],'Python package download cleanup failed');}throw error;}
+ }catch(error){
+  try{await close();}catch(cleanup){
+   if(cleanup!==error&&!(error instanceof AggregateError&&error.errors.includes(cleanup)))throw new AggregateError([error,cleanup],'Python package download cleanup failed');
+  }
+  throw error;
+ }
 }

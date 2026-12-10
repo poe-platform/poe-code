@@ -58,3 +58,63 @@ test('artifact admission retains both read and retirement failures',async()=>{
  }});
  await assert.rejects(openPythonPackageFile({...context(memory),fs},'/wheel',10),(error:unknown)=>error instanceof AggregateError&&error.errors[0]===readFailure&&error.errors[1]===closeFailure);
 });
+
+test('staged authentication reports each read and retirement failure once',async()=>{
+ const memory=createMemoryFuseFileSystem(),readFailure=new Error('staged read failed'),closeFailure=new Error('staged release failed');
+ let releases=0;
+ const fs=new Proxy(memory,{get(target,key){
+  if(key==='read')return async()=>{throw readFailure;};
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{await target.release(...args);releases++;throw closeFailure;};
+  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+ }});
+ await assert.rejects(stagePythonPackage({...context(memory),fs},'/',toByteSource('wheel'),10),(error:unknown)=>{
+  assert.ok(error instanceof AggregateError);
+  assert.deepEqual(error.errors,[readFailure,closeFailure]);
+  return true;
+ });
+ assert.equal(releases,1);
+});
+
+for(const failure of ['none','read','release','both','staged-release','abort','abort-release'] as const)test(`non-seekable package staging retires owned handles and preserves failures: ${failure}`,async()=>{
+ const {openPythonPackageFile}=await import('./package-file.js');
+ const memory=createMemoryFuseFileSystem();await writeFuseFile(memory,'/wheel',new TextEncoder().encode('wheel'));
+ const readFailure=new Error('source read failed'),closeFailure=new Error('source release failed'),stagedFailure=new Error('staged release failed');
+ const abortReason=new Error('package cancelled');
+ const controller=new AbortController();
+ const handles=new Set<unknown>();
+ let source:unknown,staged:Parameters<typeof memory.getattr>[0]|undefined;
+ const fs=new Proxy(memory,{get(target,key){
+  if(key==='fileInfo')return async()=>({seekable:false});
+  if(key==='open')return async(...args:Parameters<typeof target.open>)=>{source=await target.open(...args);handles.add(source);return source;};
+  if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);staged=entry.ino;handles.add(entry.fh);return entry;};
+  if(key==='read')return async(...args:Parameters<typeof target.read>)=>{
+   if(args[1]===source){
+    if(failure==='read'||failure==='both')throw readFailure;
+    if(failure==='abort'||failure==='abort-release')controller.abort(abortReason);
+   }
+   return target.read(...args);
+  };
+  if(key==='release')return async(...args:Parameters<typeof target.release>)=>{
+   await target.release(...args);handles.delete(args[1]);
+   if(failure==='staged-release')throw args[1]===source?closeFailure:stagedFailure;
+   if(args[1]===source&&(failure==='release'||failure==='both'||failure==='abort-release'))throw closeFailure;
+  };
+  const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
+ }});
+ const pending=openPythonPackageFile({...context(memory),fs,signal:controller.signal},'/wheel',10);
+ if(failure==='none'){
+  const artifact=await pending;
+  assert.equal(handles.size,1);
+  assert.equal(new TextDecoder().decode(await artifact.read(0,10)),'wheel');
+  await artifact.close();
+ }else await assert.rejects(pending,(error:unknown)=>{
+  if(failure==='both')return error instanceof AggregateError&&error.errors[0]===readFailure&&error.errors[1]===closeFailure;
+  if(failure==='staged-release')return error instanceof AggregateError&&error.errors[0]===closeFailure&&error.errors[1]===stagedFailure;
+  if(failure==='abort-release')return error instanceof AggregateError&&error.errors[0]===abortReason&&error.errors[1]===closeFailure;
+  return error===(failure==='read'?readFailure:failure==='abort'?abortReason:closeFailure);
+ });
+ assert.equal(handles.size,0);
+ assert.notEqual(staged,undefined);
+ await assert.rejects(memory.getattr(staged!),{code:'EBADF'});
+ assert.equal(new TextDecoder().decode(await readFuseFile(memory,'/wheel')),'wheel');
+});

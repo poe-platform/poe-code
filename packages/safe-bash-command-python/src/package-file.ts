@@ -41,6 +41,7 @@ export async function readPythonPackageFile(fs:FuseFileSystem,file:{ino:FuseInod
 export async function openPythonPackageFile(context:PythonPackageContext,path:string,maxBytes:number,expected?:FuseStat):Promise<Awaited<ReturnType<typeof readPythonPackageFile>>> {
  const {fs,signal}=context;
  const file=await openFuseFile(fs,path,{flag:'r',signal});
+ let staged:Awaited<ReturnType<typeof stagePythonPackage>>|undefined;
  try{
   if((await fs.fileInfo?.(file.ino,file.fh,{signal}))?.seekable===false){
    const before=await fs.getattr(file.ino,file.fh,expected?.revision===undefined?{signal}:{signal,expected:expected.revision}).catch(error=>{signal.throwIfAborted();if(expected?.revision!==undefined&&error instanceof FsError&&error.code==='EAGAIN')throw new Error('Canonical Python wheel changed');throw error;});
@@ -52,8 +53,16 @@ export async function openPythonPackageFile(context:PythonPackageContext,path:st
     const after=await fs.getattr(file.ino,file.fh,revision===undefined?{signal}:{signal,expected:revision}).catch(error=>{signal.throwIfAborted();if(revision!==undefined&&error instanceof FsError&&error.code==='EAGAIN')throw new Error('Canonical Python wheel changed');throw error;});
     if((revision===undefined)!==(after.revision===undefined)||before.size!==after.size)throw new Error('Canonical Python wheel changed');
    })();
-   try{return await stagePythonPackage(context,context.cwd,body,maxBytes);}finally{try{await body.return(undefined);}finally{await file.release();}}
+   try{staged=await stagePythonPackage(context,context.cwd,body,maxBytes);}finally{await body.return(undefined);}
+   await file.release();
+   return staged;
   }
- }catch(error){try{await file.release();}catch(cleanup){if(cleanup!==error)throw new AggregateError([error,cleanup],'Python artifact admission cleanup failed');}throw error;}
+ }catch(error){
+  const errors=[error];
+  try{await file.release();}catch(cleanup){if(cleanup!==error)errors.push(cleanup);}
+  try{await staged?.close();}catch(cleanup){if(!errors.includes(cleanup))errors.push(cleanup);}
+  if(errors.length>1)throw new AggregateError(errors,'Python artifact admission cleanup failed');
+  throw error;
+ }
  return readPythonPackageFile(fs,file,signal,maxBytes,expected);
 }

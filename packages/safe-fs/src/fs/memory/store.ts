@@ -1827,10 +1827,7 @@ private terminalDot(path: string): boolean {
   }
 mutationTick = 0;
 private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position: number, syscall: string, path: string, now: bigint): void {
-    if (dataLen === 0) {
-      this.changed(node, now);
-      return;
-    }
+    if (dataLen === 0) return;
     const end = position + dataLen;
     this.ledger.fileSize(end, syscall, path);
     const curLen = node.byteLength;

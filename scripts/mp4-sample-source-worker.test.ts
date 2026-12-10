@@ -9,11 +9,11 @@ table('stsz',[0,count,...Array.from({length:count},(_,i)=>3+i%4)]);
 table('stts',[2,count/2,2,count/2,3]);table('ctts',[1,count,1]);table('stsc',[1,1,count,1]);table('stco',[1,1000000]);table('stss',[count/2,...Array.from({length:count/2},(_,i)=>2*i+1)]);
 let runtime:Miniflare;
 beforeAll(async()=>{
-  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {scanMp4SampleTable} from '@poe-code/mp4-ast';export {MemoryFileSystem} from '@poe-code/safe-fs/core';export {PagedStorage,IntegerTable} from '@poe-code/safe-fs/storage';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'out/workerd-fixture',write:false,metafile:true,logLevel:'silent'});
+  const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`export {scanMp4SampleTable} from '@poe-code/mp4-ast';export {createMemoryFuseFileSystem, mkdirFusePath} from '@poe-code/safe-fs/core';export {PagedStorage,IntegerTable} from '@poe-code/safe-fs/storage';export {createR2PagedFixture} from './scripts/pandoc-r2-storage.fixture.mjs';`},bundle:true,platform:'browser',conditions:['workerd'],format:'esm',loader:{'.wasm':'copy'},outdir:'out/workerd-fixture',write:false,metafile:true,logLevel:'silent'});
   for(const output of Object.values(bundle.metafile!.outputs))expect(output.imports.filter(entry=>entry.external||!entry.path.endsWith('.wasm'))).toEqual([]);expect(Object.keys(bundle.metafile!.inputs).some(path=>path.startsWith('node:'))).toBe(false);
   runtime=new Miniflare({compatibilityDate:'2026-07-01',cf:false,r2Buckets:['PAGES'],...workerdBundle(bundle,`
     export default {async fetch(request,env){
-      const mode=new URL(request.url).pathname.slice(1),namespace=new api.MemoryFileSystem();await namespace.mkdir('/spill');
+      const mode=new URL(request.url).pathname.slice(1),namespace=api.createMemoryFuseFileSystem();await api.mkdirFusePath(namespace,'/spill');
       const backing=api.createR2PagedFixture(namespace,env.PAGES),controller=new AbortController();
       let count=0,offset=1000000,dts=0,largestRead=0,largestAllocation=0,cached=-1,page,error;
       const source={size:1090000,async read(at,length){largestRead=Math.max(largestRead,length);if(length>16384||at+length>${used})throw new Error('Payload or unbounded read');if(count&&mode==='source')throw new Error('source failure');if(count&&mode==='cancel')controller.abort(new Error('cancelled replay'));

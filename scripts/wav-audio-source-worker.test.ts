@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 it("automatically probes a large WAV with the strict audio schema in a Node-free Worker", async () => {
   const bundle = await build({
-    stdin: { resolveDir: process.cwd(), contents: `export {probeWavSource} from '@poe-code/audio-ast'; export {createFfprobeCommand} from 'safe-bash-command-ffprobe'; export {createCommandArguments} from 'safe-bash-contracts/command'; export {MemoryFileSystem} from '@poe-code/safe-fs/core';` },
+    stdin: { resolveDir: process.cwd(), contents: `export {probeWavSource} from '@poe-code/audio-ast'; export {createFfprobeCommand} from 'safe-bash-command-ffprobe'; export {createCommandArguments} from 'safe-bash-contracts/command'; export {createMemoryFuseFileSystem, writeFuseFile} from '@poe-code/safe-fs/core';` },
     bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true
   });
   for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
@@ -22,9 +22,9 @@ it("automatically probes a large WAV with the strict audio schema in a Node-free
         if(offset+length>44)throw new Error('Payload read');
         return bytes.slice(offset,offset+length);
       }});
-      const base=new api.MemoryFileSystem(); await base.writeFile('/input.wav',bytes);
+      const base=api.createMemoryFuseFileSystem(); await api.writeFuseFile(base,'/input.wav',bytes);
       let closes=0, commandReads=0, output='', diagnostic='';
-      const fs=new Proxy(base.fuse,{get(target,key){
+      const fs=new Proxy(base,{get(target,key){
         if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(size)}};};
         if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(size)}:stat;};
         if(key==='read')return async(_ino,_fh,position,length)=>{const offset=Number(position);commandReads++;if(length>16||offset+length>44)throw new Error('Payload read');return bytes.slice(offset,offset+length);};

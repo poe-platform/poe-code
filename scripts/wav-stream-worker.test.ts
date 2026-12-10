@@ -8,7 +8,7 @@ beforeAll(async () => {
   const bundle = await build({ stdin: { resolveDir: process.cwd(), contents: `
     export {createFfprobeCommand} from 'safe-bash-command-ffprobe';
     export {createCommandArguments} from 'safe-bash-contracts/command';
-    export {MemoryFileSystem} from '@poe-code/safe-fs/core';
+    export {createMemoryFuseFileSystem, writeFuseFile} from '@poe-code/safe-fs/core';
   ` }, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: {".wasm": "copy"}, outdir: "out/workerd-fixture", write: false, metafile: true });
   for (const output of Object.values(bundle.metafile!.outputs)) expect(output.imports.filter(entry => entry.external || !entry.path.endsWith(".wasm"))).toEqual([]);
   expect(Object.keys(bundle.metafile!.inputs).some(path => path.startsWith("node:"))).toBe(false);
@@ -20,7 +20,7 @@ beforeAll(async () => {
       view.setUint32(4,payload+36,true);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,2,true);
       view.setUint32(24,8000,true);view.setUint32(28,32000,true);view.setUint16(32,4,true);view.setUint16(34,16,true);view.setUint32(40,payload,true);
       if(mode==='read-failure')head.fill(0,0,4);
-      const base=new api.MemoryFileSystem(), controller=new AbortController();
+      const base=api.createMemoryFuseFileSystem(), controller=new AbortController();
       let closed=false, reads=0, output='', diagnostic='', admitted=0;
       async function* source(){try{
         reads++;yield head;
@@ -30,9 +30,9 @@ beforeAll(async () => {
           reads++;yield zero;
         }
       }finally{closed=true;}}
-      await base.writeFile('/input.wav',head);
+      await api.writeFuseFile(base,'/input.wav',head);
       let input;
-      const fs=new Proxy(base.fuse,{get(target,key){
+      const fs=new Proxy(base,{get(target,key){
         if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(payload+44)}};};
         if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(payload+44)}:stat;};
         if(key==='open')return async(...args)=>{const fh=await target.open(...args);input=source();return fh;};

@@ -119,7 +119,7 @@ pub(crate) fn dispatch<'source>(
     resources: &Mutex<Resources>,
     frame: &[u8],
     cancel: &CancellationToken,
-    source: impl FnOnce(u32) -> Box<dyn FuseByteSource + 'source>,
+    source: impl FnMut(u32) -> Box<dyn FuseByteSource + 'source>,
 ) -> Result<Vec<u8>, String> {
     let mut r = Input(frame);
     let op = r.text()?;

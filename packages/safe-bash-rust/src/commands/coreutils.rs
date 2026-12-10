@@ -23750,6 +23750,18 @@ fn cmd_truncate(
             let open = super::fs::command_operand(cwd, &f).map_err(str::to_owned).and_then(|path| {
                 let resolution = budget.fuse_path_options(&path)?;
                 let bytes = stream_string_to_bytes(&path);
+                if !no_create && path.ends_with('/') {
+                    let trimmed = path.trim_end_matches('/');
+                    if !matches!(trimmed.rsplit('/').next(), Some("" | "." | "..")) {
+                        let mut check = resolution.clone();
+                        check.follow_final = false;
+                        let mut target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(
+                            fs, &stream_string_to_bytes(trimmed), &check,
+                        )?;
+                        target.forget()?;
+                        return Err("EISDIR: illegal operation on a directory".into());
+                    }
+                }
                 let file = if no_create {
                     run_fuse_future(open_fuse_file(fs, &bytes, &FuseOpenOptions {
                         access: FuseAccess::Write, synchronization: None, write_operation: None, special: None,
@@ -23906,7 +23918,9 @@ mod tests {
 
     #[test]
     fn install_empty_operands_never_redirect_a_copy_to_root() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/w/f", b"source").unwrap();
         seed_file(&fs, "/f", b"keep").unwrap();
         run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes { mode: Some(0o640), ..Default::default() }, &Default::default())).unwrap();
@@ -23939,7 +23953,7 @@ mod tests {
             ),
             (vec!["", "/f"], "cannot stat '': No such file or directory"),
         ] {
-            let r = cmd_install(&args(&operands), "/w", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+            let r = cmd_install(&args(&operands), "/w", &BTreeMap::new(), &session, &budget);
             assert_eq!(contents(&fs, "/f").unwrap(), b"keep", "{operands:?}");
             let after = stat_fuse_path(&session, b"/f", &Default::default()).unwrap().metadata;
             assert_eq!(
@@ -23953,13 +23967,15 @@ mod tests {
 
     #[test]
     fn install_classifies_target_directories_after_traversing_links_and_parents() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/w/f", b"source").unwrap();
         seed_directory(&fs, "/target/deep").unwrap();
         seed_directory(&fs, "/target/dir").unwrap();
         run_fuse_future(symlink_fuse_path(&session, b"/target/deep", b"/w/jump", &Default::default())).unwrap();
         for operands in [vec!["f", "jump/../dir"], vec!["-t", "jump/../dir", "f"]] {
-            let r = cmd_install(&args(&operands), "/w", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+            let r = cmd_install(&args(&operands), "/w", &BTreeMap::new(), &session, &budget);
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(contents(&fs, "/target/dir/f").unwrap(), b"source");
             run_fuse_future(remove_fuse_path(&session, b"/target/dir/f", &Default::default())).unwrap();
@@ -23968,7 +23984,7 @@ mod tests {
             &args(&["f", "f", "missing/.."]),
             "/w",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         );
         assert_eq!(
             r.stderr,
@@ -23978,16 +23994,18 @@ mod tests {
 
     #[test]
     fn truncate_retains_write_only_bytes_and_applies_limits_after_opening() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         fs.set_max_file_bytes(4);
         seed_file(&fs, "/f", b"ABC").unwrap();
         run_fuse_future(link_fuse_path(&session, b"/f", b"/alias", false, &Default::default())).unwrap();
         run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes { mode: Some(0o200), ..Default::default() }, &Default::default())).unwrap();
-        let r = cmd_truncate(&args(&["-s+1", "f"]), "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let r = cmd_truncate(&args(&["-s+1", "f"]), "/", &BTreeMap::new(), &session, &budget);
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         assert_eq!(contents(&fs, "/alias").unwrap(), b"ABC\0");
-        let r = cmd_truncate(&args(&["-s5", "new", "f"]), "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let r = cmd_truncate(&args(&["-s5", "new", "f"]), "/", &BTreeMap::new(), &session, &budget);
         assert_eq!(stat_fuse_path(&session, b"/new", &Default::default()).unwrap().metadata.size, 0);
         assert_eq!(contents(&fs, "/f").unwrap(), b"ABC\0");
         assert_eq!(
@@ -23998,7 +24016,7 @@ mod tests {
             &args(&["-s1", "", "missing/../f"]),
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         );
         assert_eq!(
             r.stderr,
@@ -24009,7 +24027,9 @@ mod tests {
 
     #[test]
     fn truncate_creation_rejects_directory_spellings_before_creating_an_inode() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/f", b"keep").unwrap();
         for (operands, reason) in [
             (vec!["-s0", "/dev"], "Is a directory"),
@@ -24019,7 +24039,7 @@ mod tests {
             (vec!["-s0", "missing/../f/"], "No such file or directory"),
             (vec!["-s0", "f/child/"], "Not a directory"),
         ] {
-            let r = cmd_truncate(&args(&operands), "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+            let r = cmd_truncate(&args(&operands), "/", &BTreeMap::new(), &session, &budget);
             assert_eq!(r.exit_code, 1, "{operands:?}");
             assert_eq!(
                 r.stderr,
@@ -24035,7 +24055,9 @@ mod tests {
 
     #[test]
     fn truncate_uses_descriptor_block_size_and_checks_large_offsets_before_resize() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         fs.set_max_file_bytes(4);
         let env = BTreeMap::from([("\0umask".into(), "077".into())]);
         for (operands, diagnostic) in [
@@ -24056,7 +24078,7 @@ mod tests {
                 "Invalid number: '1Q': Value too large for defined data type",
             ),
         ] {
-            let r = cmd_truncate(&args(&operands), "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None));
+            let r = cmd_truncate(&args(&operands), "/", &env, &session, &budget);
             assert_eq!(r.exit_code, 1);
             assert_eq!(r.stderr, format!("truncate: {diagnostic}\n"));
             let stat = stat_fuse_path(&session, b"/f", &Default::default()).unwrap().metadata;
@@ -24066,14 +24088,16 @@ mod tests {
 
     #[test]
     fn standalone_head_rejects_unterminated_device_input_at_the_input_limit() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         let out = try_run_coreutil(
             "head",
             &args(&["-n1", "/dev/zero"]),
             "",
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_ne!(out.exit_code, 0);
@@ -24082,12 +24106,14 @@ mod tests {
 
     #[test]
     fn csplit_publishes_binary_pieces_without_overwriting_input_aliases() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         let bytes = b"\xff\x00\n\x80\nlast";
         seed_file(&fs, "/src", bytes).unwrap();
         seed_file(&fs, "/xx01", b"old").unwrap();
         run_fuse_future(setattr_fuse_path(&session, b"/xx01", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["src", "2"]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let r = cmd_csplit(&args(&["src", "2"]), "", "/", &BTreeMap::new(), &session, &budget);
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "3\n6\n"));
         assert_eq!(contents(&fs, "/xx00").unwrap(), &bytes[..3]);
         assert_eq!(contents(&fs, "/xx01").unwrap(), &bytes[3..]);
@@ -24096,18 +24122,20 @@ mod tests {
 
         run_fuse_future(remove_fuse_path(&session, b"/xx00", &Default::default())).unwrap();
         run_fuse_future(link_fuse_path(&session, b"/src", b"/xx00", false, &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["src", "2"]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let r = cmd_csplit(&args(&["src", "2"]), "", "/", &BTreeMap::new(), &session, &budget);
         assert_eq!(r.stderr, "csplit: output would overwrite the input file\n");
         assert_eq!(contents(&fs, "/src").unwrap(), bytes);
     }
 
     #[test]
     fn csplit_elides_existing_empty_piece_before_reusing_its_name() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/src", b"one\ntwo\n").unwrap();
         seed_file(&fs, "/xx00", b"old").unwrap();
         run_fuse_future(setattr_fuse_path(&session, b"/xx00", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["-z", "src", "1"]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let r = cmd_csplit(&args(&["-z", "src", "1"]), "", "/", &BTreeMap::new(), &session, &budget);
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "8\n"));
         assert_eq!(stat_fuse_path(&session, b"/xx00", &Default::default()).unwrap().metadata.mode & 0o777, 0o666);
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"one\ntwo\n");
@@ -24115,8 +24143,10 @@ mod tests {
 
     #[test]
     fn csplit_preserves_unsafe_outputs_and_rolls_back_completed_pieces() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         for keep in [false, true] {
-            let fs = MemoryVfs::new();            let session = fs.fuse();
+            let fs = MemoryVfs::new();
+            let session = fs.fuse();
             seed_file(&fs, "/src", b"abc\ndef\n").unwrap();
             seed_file(&fs, "/other", b"preserve").unwrap();
             run_fuse_future(symlink_fuse_path(&session, b"other", b"/xx01", &Default::default())).unwrap();
@@ -24124,7 +24154,7 @@ mod tests {
             if keep {
                 flags.insert(0, "-k".into());
             }
-            let r = cmd_csplit(&flags, "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+            let r = cmd_csplit(&flags, "", "/", &BTreeMap::new(), &session, &budget);
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (1, "4\n", "csplit: unsafe output file 'xx01'\n")
@@ -24133,10 +24163,11 @@ mod tests {
             assert_eq!(contents(&fs, "/other").unwrap(), b"preserve");
             assert_eq!(session.readlink(crate::vfs::fuse_runtime::resolve_fuse_path(&session, b"/xx01", &crate::vfs::fuse_runtime::ResolveFusePathOptions { follow_final: false, ..Default::default() }).unwrap().entry.ino, &Default::default()).unwrap(), b"other");
         }
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/xx00", b"a\nb\n").unwrap();
         run_fuse_future(symlink_fuse_path(&session, b"xx00", b"/alias", &Default::default())).unwrap();
-        let r = cmd_csplit(&args(&["alias", "2"]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let r = cmd_csplit(&args(&["alias", "2"]), "", "/", &BTreeMap::new(), &session, &budget);
         assert_eq!(r.stderr, "csplit: output would overwrite the input file\n");
         assert_eq!(contents(&fs, "/xx00").unwrap(), b"a\nb\n");
         let r = cmd_csplit(
@@ -24144,7 +24175,7 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         );
         assert_eq!(r.stderr, "csplit: missing/x00: No such file or directory\n");
         assert!(!stat_fuse_path(&session, b"/missing", &Default::default()).is_ok());
@@ -24219,8 +24250,10 @@ mod tests {
 
     #[test]
     fn bc_expr_factor_seq_and_numfmt_calculations() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
-        let bc = cmd_bc(&args(&["-l"]), "2^10 + 24\n", "/", &session, &crate::ExecutionBudget::new(Default::default(), None));
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
+        let bc = cmd_bc(&args(&["-l"]), "2^10 + 24\n", "/", &session, &budget);
         assert_eq!(bc.exit_code, 0);
         assert_eq!(bc.stdout.trim(), "1048");
 
@@ -24229,7 +24262,7 @@ mod tests {
         assert_eq!(expr.stdout.trim(), "50");
 
         let factor =
-            try_run_coreutil("factor", &args(&["360"]), "", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("factor", &args(&["360"]), "", "/", &BTreeMap::new(), &session, &budget).unwrap();
         assert_eq!(factor.exit_code, 0);
         assert_eq!(factor.stdout.trim(), "360: 2 2 2 3 3 5");
     }
@@ -24284,6 +24317,7 @@ mod tests {
 
     #[test]
     fn unit_sort_uniq_cut_tr_paste_comm_and_head_tail_wc() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         assert_eq!(
             head_tail_count("8PiB"),
             Err("invalid number '8PiB'".to_string())
@@ -24292,7 +24326,8 @@ mod tests {
             head_tail_count("9007199254740991"),
             Ok(9_007_199_254_740_991)
         );
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
@@ -24302,13 +24337,13 @@ mod tests {
             "10\n2\n30\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sorted.stdout, "30\n10\n2\n");
 
         let uniq =
-            try_run_coreutil("uniq", &args(&["-c"]), "a\na\nb\n", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("uniq", &args(&["-c"]), "a\na\nb\n", "/work", &env, &session, &budget).unwrap();
         assert!(uniq.stdout.contains("2 a") && uniq.stdout.contains("1 b"));
 
         let cut = try_run_coreutil(
@@ -24317,20 +24352,21 @@ mod tests {
             "u1:alice:admin\nu2:bob:user\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cut.stdout, "alice\nbob\n");
 
         let tr =
-            try_run_coreutil("tr", &args(&["a-z", "A-Z"]), "hello", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("tr", &args(&["a-z", "A-Z"]), "hello", "/work", &env, &session, &budget).unwrap();
         assert_eq!(tr.stdout, "HELLO");
     }
 
     #[test]
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn sort_honors_locale_precedence_case_order_and_invalid_utf8() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/x", b"z\n\xc3\xa4\nA\na\n\xff\n").unwrap();
         let mut env = BTreeMap::from([
             ("LANG".into(), "sv_SE.UTF-8".into()),
@@ -24342,7 +24378,7 @@ mod tests {
             ("POSIX", "A\na\nz\nä\n"),
         ] {
             env.insert("LC_ALL".into(), all.into());
-            let result = try_run_coreutil("sort", &args(&["/x"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            let result = try_run_coreutil("sort", &args(&["/x"]), "", "/", &env, &session, &budget).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
                 crate::vfs::stream_string_to_bytes(&result.stdout),
@@ -24353,13 +24389,13 @@ mod tests {
         for (locale, expected) in [("en-u-kn", "a2\na10\n"), ("en-u-kn-false-kn", "a10\na2\n")] {
             env.insert("LC_ALL".into(), locale.into());
             let result =
-                try_run_coreutil("sort", &args(&["/numbers"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+                try_run_coreutil("sort", &args(&["/numbers"]), "", "/", &env, &session, &budget).unwrap();
             assert_eq!(result.stdout, expected, "{locale}");
         }
         for locale in ["zz-ZZ", "en_US@modifier", "en%%", "en-GB-oed"] {
             env.insert("LC_ALL".into(), locale.into());
             let result =
-                try_run_coreutil("sort", &args(&["/missing"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+                try_run_coreutil("sort", &args(&["/missing"]), "", "/", &env, &session, &budget).unwrap();
             assert_eq!(
                 (result.exit_code, result.stderr),
                 (
@@ -24372,6 +24408,7 @@ mod tests {
 
     #[test]
     fn fold_uses_the_portable_width_profile_for_marks_and_wide_glyphs() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         let input = "x\u{ad}x\nx\u{5b0}x\nx\u{231a}x\nx\u{1f321}x\nx\u{1fae8}x\nx\u{1ae0}x";
         let output = try_run_coreutil(
             "fold",
@@ -24379,7 +24416,7 @@ mod tests {
             input,
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+            &MemoryVfs::new().fuse(), &budget,
         )
         .unwrap();
         assert_eq!(
@@ -24390,7 +24427,9 @@ mod tests {
 
     #[test]
     fn fold_counts_controls_and_keeps_decoder_buffered_nuls_with_their_record() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         seed_file(&fs, "/bytes", b"x\x01x\nx\0xx\nxx\0x\n\xe1\x81\0x\nx\xc2\x85x\n")
             .unwrap();
         let result = try_run_coreutil(
@@ -24399,7 +24438,7 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(
@@ -24410,7 +24449,9 @@ mod tests {
 
     #[test]
     fn fold_checks_widths_after_parsing_options_and_accepts_safe_integers() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         for (options, expected) in [
             (vec!["--wi=2"], "fold: unrecognized option '--wi=2'\n"),
             (
@@ -24426,7 +24467,7 @@ mod tests {
             ),
         ] {
             let result =
-                try_run_coreutil("fold", &args(&options), "abc", "/", &BTreeMap::new(), &session, &crate::ExecutionBudget::new(Default::default(), None))
+                try_run_coreutil("fold", &args(&options), "abc", "/", &BTreeMap::new(), &session, &budget)
                     .unwrap();
             assert_eq!((result.exit_code, result.stderr.as_str()), (1, expected));
         }
@@ -24436,7 +24477,7 @@ mod tests {
             "abc",
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!((result.exit_code, result.stdout.as_str()), (0, "abc"));
@@ -24444,7 +24485,9 @@ mod tests {
 
     #[test]
     fn tac_regex_uses_rightmost_byte_matches_and_full_subject_anchors() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         for (pattern, expected) in [
             ("^a", "aabbb\nzab\nxx123a"),
             ("$", "\nxx123\nzabaaabbb"),
@@ -24457,7 +24500,7 @@ mod tests {
                 "aaabbb\nzab\nxx123",
                 "/",
                 &BTreeMap::new(),
-                &session, &crate::ExecutionBudget::new(Default::default(), None),
+                &session, &budget,
             )
             .unwrap();
             assert_eq!(
@@ -24476,7 +24519,7 @@ mod tests {
             "axaa",
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(grouped.stdout, "aaxa");
@@ -24487,7 +24530,7 @@ mod tests {
             "",
             "/",
             &BTreeMap::new(),
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(
@@ -24505,7 +24548,7 @@ mod tests {
                 "",
                 "/",
                 &BTreeMap::new(),
-                &session, &crate::ExecutionBudget::new(Default::default(), None),
+                &session, &budget,
             )
             .unwrap();
             assert_eq!(
@@ -24517,20 +24560,22 @@ mod tests {
 
     #[test]
     fn unit_nl_tac_rev_join_comm_tsort_and_envsubst() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         let mut env = BTreeMap::new();
         env.insert("APP".into(), "poe".into());
 
-        let tac = try_run_coreutil("tac", &[], "line1\nline2\nline3\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let tac = try_run_coreutil("tac", &[], "line1\nline2\nline3\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(tac.stdout, "line3\nline2\nline1\n");
 
-        let rev = try_run_coreutil("rev", &[], "abcd\n1234\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let rev = try_run_coreutil("rev", &[], "abcd\n1234\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(rev.stdout, "dcba\n4321\n");
 
-        let subst = try_run_coreutil("envsubst", &[], "service=$APP\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let subst = try_run_coreutil("envsubst", &[], "service=$APP\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(subst.stdout, "service=poe\n");
 
-        let tsort = try_run_coreutil("tsort", &[], "a b\nb c\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let tsort = try_run_coreutil("tsort", &[], "a b\nb c\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(tsort.exit_code, 0);
         assert_eq!(tsort.stdout, "a\nb\nc\n");
 
@@ -24552,7 +24597,7 @@ mod tests {
             "node-a,us-east,12,online\nnode-b,eu-west,140,online\nnode-c,ap-south,8,maintenance\n",
             "/",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(col.exit_code, 0);
@@ -24564,7 +24609,9 @@ mod tests {
 
     #[test]
     fn unit_dd_truncate_split_csplit_join_cut_nl_expand_fold_and_sponge() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let env = BTreeMap::new();
 
@@ -24585,7 +24632,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(dd.exit_code, 0);
@@ -24597,7 +24644,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(trunc.exit_code, 0);
@@ -24622,7 +24669,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(jn.exit_code, 0);
@@ -24636,7 +24683,7 @@ mod tests {
             "first\n\nsecond\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(nl.stdout, "010: first\n     \n015: second\n");
@@ -24647,7 +24694,7 @@ mod tests {
             "soaked\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sp.exit_code, 0);
@@ -24659,7 +24706,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(inst.exit_code, 0);
@@ -24668,28 +24715,30 @@ mod tests {
 
     #[test]
     fn dd_version_and_option_operand_diagnostics_match_typescript() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         let env = BTreeMap::new();
 
-        let ver = try_run_coreutil("dd", &args(&["--version"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let ver = try_run_coreutil("dd", &args(&["--version"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(ver.exit_code, 0);
         assert_eq!(ver.stdout, "dd (virtual-bash GNU-compatible profile)\n");
 
-        let bad_long = try_run_coreutil("dd", &args(&["--bogus"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_long = try_run_coreutil("dd", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_long.exit_code, 1);
         assert_eq!(
             bad_long.stderr,
             "dd: unrecognized option `--bogus'\nTry 'dd --help' for more information.\n"
         );
 
-        let bad_short = try_run_coreutil("dd", &args(&["-z"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_short = try_run_coreutil("dd", &args(&["-z"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_short.exit_code, 1);
         assert_eq!(
             bad_short.stderr,
             "dd: invalid option -- 'z'\nTry 'dd --help' for more information.\n"
         );
 
-        let bad_op = try_run_coreutil("dd", &args(&["foo=bar"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_op = try_run_coreutil("dd", &args(&["foo=bar"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_op.exit_code, 1);
         assert_eq!(
             bad_op.stderr,
@@ -24699,23 +24748,25 @@ mod tests {
 
     #[test]
     fn bc_option_diagnostics_halt_last_and_runtime_errors_match_typescript() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         let env = BTreeMap::new();
 
-        let bad_short = try_run_coreutil("bc", &args(&["-z"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_short = try_run_coreutil("bc", &args(&["-z"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_short.exit_code, 2);
         assert_eq!(bad_short.stderr, "bc: invalid option -- 'z'\n");
 
-        let bad_long = try_run_coreutil("bc", &args(&["--bogus"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_long = try_run_coreutil("bc", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_long.exit_code, 2);
         assert_eq!(bad_long.stderr, "bc: invalid option -- '-'\n");
 
         let halt_res =
-            try_run_coreutil("bc", &[], "10 + 5\nlast * 2\nhalt\n999\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("bc", &[], "10 + 5\nlast * 2\nhalt\n999\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(halt_res.exit_code, 0);
         assert_eq!(halt_res.stdout, "15\n30\n");
 
-        let div0 = try_run_coreutil("bc", &[], "7\n1 / 0\n99\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let div0 = try_run_coreutil("bc", &[], "7\n1 / 0\n99\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(div0.exit_code, 1);
         assert_eq!(div0.stdout, "7\n");
         assert_eq!(
@@ -24723,7 +24774,7 @@ mod tests {
             "bc: Runtime error (func=(main), adr=0): Divide by zero\n"
         );
 
-        let neg_sqrt = try_run_coreutil("bc", &[], "sqrt(-4)\n", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let neg_sqrt = try_run_coreutil("bc", &[], "sqrt(-4)\n", "/", &env, &session, &budget).unwrap();
         assert_eq!(neg_sqrt.exit_code, 1);
         assert_eq!(
             neg_sqrt.stderr,
@@ -24733,14 +24784,16 @@ mod tests {
 
     #[test]
     fn iconv_and_dos2unix_options_locales_and_diagnostics_match_typescript() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         let mut env = BTreeMap::new();
 
-        let list_out = try_run_coreutil("iconv", &args(&["-l"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let list_out = try_run_coreutil("iconv", &args(&["-l"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(list_out.exit_code, 0);
         assert!(list_out.stdout.starts_with("ANSI_X3.4-1968//\nASCII//\n"));
 
-        let bad_opt = try_run_coreutil("iconv", &args(&["--bogus"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_opt = try_run_coreutil("iconv", &args(&["--bogus"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_opt.exit_code, 64);
         assert_eq!(bad_opt.stderr, "iconv: unsupported option: --bogus\n");
 
@@ -24750,7 +24803,7 @@ mod tests {
             "",
             "/",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(bad_enc.exit_code, 1);
@@ -24763,7 +24816,7 @@ mod tests {
             "ok",
             "/",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(bad_translit.exit_code, 1);
@@ -24778,7 +24831,7 @@ mod tests {
             &crate::vfs::bytes_to_stream_string(b"AB\xc3"),
             "/",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(incomplete.exit_code, 1);
@@ -24788,7 +24841,7 @@ mod tests {
             "iconv: incomplete character or shift sequence at end of buffer\n"
         );
 
-        let bad_d2u = try_run_coreutil("dos2unix", &args(&["-iZ"]), "", "/", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let bad_d2u = try_run_coreutil("dos2unix", &args(&["-iZ"]), "", "/", &env, &session, &budget).unwrap();
         assert_eq!(bad_d2u.exit_code, 1);
         assert_eq!(
             bad_d2u.stderr,
@@ -24798,10 +24851,12 @@ mod tests {
 
     #[test]
     fn fmt_selects_the_diagnostic_profile_before_options_and_quotes_original_bytes() {
-        let fs = MemoryVfs::new();        let session = fs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
         let mut env = BTreeMap::from([("LANG".into(), "de_DE.UTF-8".into())]);
         let run = |argv: &[&str], env: &BTreeMap<String, String>| {
-            let r = try_run_coreutil("fmt", &args(argv), "", "/", env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            let r = try_run_coreutil("fmt", &args(argv), "", "/", env, &session, &budget).unwrap();
             assert_eq!(r.exit_code, 1);
             crate::vfs::stream_string_to_bytes(&r.stderr)
         };
@@ -24831,17 +24886,19 @@ mod tests {
 
     #[test]
     fn fmt_pr_column_nl_and_gnu_information_match_typescript() {
-        let vfs = MemoryVfs::new();        let session = vfs.fuse();
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
+        let vfs = MemoryVfs::new();
+        let session = vfs.fuse();
         seed_directory(&vfs, "/work").unwrap();
         let mut env = BTreeMap::new();
 
         let fmt_ver =
-            try_run_coreutil("fmt", &args(&["--version"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("fmt", &args(&["--version"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(fmt_ver.exit_code, 0);
         assert_eq!(fmt_ver.stdout, "fmt (virtual-bash)\n");
 
         let fmt_over_w =
-            try_run_coreutil("fmt", &args(&["-w", "3000"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("fmt", &args(&["-w", "3000"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(fmt_over_w.exit_code, 1);
         assert_eq!(
             fmt_over_w.stderr,
@@ -24854,7 +24911,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(fmt_over_g.exit_code, 1);
@@ -24863,7 +24920,7 @@ mod tests {
             "fmt: invalid width: '80': Value too large for defined data type\n"
         );
 
-        let fmt_dir = try_run_coreutil("fmt", &args(&["/work"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let fmt_dir = try_run_coreutil("fmt", &args(&["/work"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(fmt_dir.exit_code, 1);
         assert_eq!(
             fmt_dir.stderr,
@@ -24878,7 +24935,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(pr_df.exit_code, 0);
@@ -24890,25 +24947,25 @@ mod tests {
             "1\n2\n3\n4\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(pr_merge_stdin.exit_code, 0);
         assert_eq!(pr_merge_stdin.stdout, "1\t\t\t\t    2\n3\t\t\t\t    4\n");
 
         env.insert("LC_ALL".to_string(), "fr_FR.UTF-8".to_string());
-        let pr_loc = try_run_coreutil("pr", &args(&[]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+        let pr_loc = try_run_coreutil("pr", &args(&[]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(pr_loc.exit_code, 1);
         assert_eq!(pr_loc.stderr, "pr: unsupported locale 'fr_FR.UTF-8'\n");
         env.remove("LC_ALL");
 
         let nl_ver =
-            try_run_coreutil("nl", &args(&["--version"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("nl", &args(&["--version"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(nl_ver.exit_code, 0);
         assert_eq!(nl_ver.stdout, "nl (safe-bash virtual implementation)\n");
 
         let col_err =
-            try_run_coreutil("column", &args(&["-N", "a,b"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("column", &args(&["-N", "a,b"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(col_err.exit_code, 1);
         assert_eq!(
             col_err.stderr,
@@ -24916,7 +24973,7 @@ mod tests {
         );
 
         let paste_err =
-            try_run_coreutil("paste", &args(&["-d", "a\\"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("paste", &args(&["-d", "a\\"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(paste_err.exit_code, 1);
         assert_eq!(
             paste_err.stderr,
@@ -24924,7 +24981,7 @@ mod tests {
         );
 
         let comm_err =
-            try_run_coreutil("comm", &args(&["/work/p.txt"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("comm", &args(&["/work/p.txt"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(comm_err.exit_code, 1);
         assert_eq!(
             comm_err.stderr,
@@ -24937,7 +24994,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(cut_err.exit_code, 2);
@@ -24949,6 +25006,7 @@ mod tests {
 
     #[test]
     fn join_tsort_sponge_envsubst_tac_rev_sort_uniq_and_streams_match_typescript() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         use crate::vfs::MemoryVfs;
 
         let vfs = MemoryVfs::new();
@@ -24960,7 +25018,7 @@ mod tests {
             |items: &[&str]| -> Vec<String> { items.iter().map(|s| s.to_string()).collect() };
 
         let join_missing =
-            try_run_coreutil("join", &args(&["/work/in.txt"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("join", &args(&["/work/in.txt"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(join_missing.exit_code, 1);
         assert_eq!(
             join_missing.stderr,
@@ -24973,7 +25031,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(join_order.exit_code, 1);
@@ -24983,7 +25041,7 @@ mod tests {
         );
 
         let tsort_dir =
-            try_run_coreutil("tsort", &args(&["/work/dir"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("tsort", &args(&["/work/dir"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(tsort_dir.exit_code, 1);
         assert_eq!(
             tsort_dir.stderr,
@@ -24992,7 +25050,7 @@ mod tests {
         assert_eq!(tsort_dir.stdout, "");
 
         let sponge_dir =
-            try_run_coreutil("sponge", &args(&["/work/dir"]), "hi\n", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("sponge", &args(&["/work/dir"]), "hi\n", "/work", &env, &session, &budget).unwrap();
         assert_eq!(sponge_dir.exit_code, 1);
         assert_eq!(
             sponge_dir.stderr,
@@ -25005,7 +25063,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(sort_incompat.exit_code, 2);
@@ -25020,7 +25078,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(uniq_bad.exit_code, 2);
@@ -25032,7 +25090,7 @@ mod tests {
             "x\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(rev_dash.exit_code, 1);
@@ -25045,6 +25103,7 @@ mod tests {
 
     #[test]
     fn numfmt_preserves_extended_precision_and_directed_rounding() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         for (operands, expected) in [
             (vec!["9007199254740993"], "9007199254740993\n"),
             (vec!["--round=up", "--format=%.0f", "1.0000000001"], "2\n"),
@@ -25057,7 +25116,7 @@ mod tests {
                 "",
                 "/",
                 &BTreeMap::new(),
-                &MemoryVfs::new().fuse(), &crate::ExecutionBudget::new(Default::default(), None),
+                &MemoryVfs::new().fuse(), &budget,
             )
             .unwrap();
             assert_eq!(
@@ -25074,6 +25133,7 @@ mod tests {
 
     #[test]
     fn numfmt_factor_truncate_csplit_split_expr_date_and_sysinfo_match_typescript() {
+        let budget = crate::ExecutionBudget::new(Default::default(), None);
         use crate::vfs::MemoryVfs;
 
         let vfs = MemoryVfs::new();
@@ -25089,7 +25149,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(numfmt_to.exit_code, 1);
@@ -25105,7 +25165,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(numfmt_field.exit_code, 1);
@@ -25115,7 +25175,7 @@ mod tests {
         );
 
         let factor_opt =
-            try_run_coreutil("factor", &args(&["-1"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("factor", &args(&["-1"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(factor_opt.exit_code, 1);
         assert_eq!(
             factor_opt.stderr,
@@ -25128,7 +25188,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(trunc_ref.exit_code, 1);
@@ -25138,7 +25198,7 @@ mod tests {
         );
 
         let csplit_one =
-            try_run_coreutil("csplit", &args(&["/nope"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("csplit", &args(&["/nope"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(csplit_one.exit_code, 1);
         assert_eq!(
             csplit_one.stderr,
@@ -25146,7 +25206,7 @@ mod tests {
         );
 
         let split_dir =
-            try_run_coreutil("split", &args(&["/work/dir"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("split", &args(&["/work/dir"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(split_dir.exit_code, 1);
         assert_eq!(
             split_dir.stderr,
@@ -25154,7 +25214,7 @@ mod tests {
         );
 
         let expr_missing =
-            try_run_coreutil("expr", &args(&["1", "+"]), "", "/work", &env, &session, &crate::ExecutionBudget::new(Default::default(), None)).unwrap();
+            try_run_coreutil("expr", &args(&["1", "+"]), "", "/work", &env, &session, &budget).unwrap();
         assert_eq!(expr_missing.exit_code, 2);
         assert_eq!(
             expr_missing.stderr,
@@ -25167,7 +25227,7 @@ mod tests {
             "@0\ninvalid\n@86400\n",
             "/work",
             &env,
-            &session, &crate::ExecutionBudget::new(Default::default(), None),
+            &session, &budget,
         )
         .unwrap();
         assert_eq!(date_batch.exit_code, 1);

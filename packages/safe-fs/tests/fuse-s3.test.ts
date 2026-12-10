@@ -344,3 +344,27 @@ for (const [service, status, expected] of [
     try { await assert.rejects(fs.lookup(fs.root, bytes('file')), { code: expected, cause: failure }); }
     finally { await fs.destroy(); }
 });
+
+for (const operation of ['getattr', 'setattr'] as const) test(`S3 reconstructs prefixed-root metadata before ${operation}`, async () => {
+    const { fs, client } = fixture({ prefix: 'scope' });
+    await fs.setattr!(fs.root, { atimeNs: -123500000n, mtimeNs: 456250000n });
+    await fs.destroy();
+    const reopened = createS3FuseFileSystem({ transport: client, bucket: 'bucket', prefix: 'scope' });
+    try {
+        if (operation === 'setattr') await reopened.setattr!(reopened.root, { mtimeNs: 789500000n });
+        const attr = await reopened.getattr(reopened.root);
+        assert.equal(attr.atimeNs, -123500000n);
+        assert.equal(attr.mtimeNs, operation === 'setattr' ? 789500000n : 456250000n);
+    } finally { await reopened.destroy(); }
+});
+
+for (const operation of ['getattr', 'setattr'] as const) test(`S3 rejects a nonempty prefixed-root marker before ${operation}`, async () => {
+    const { fs, client } = fixture({ prefix: 'scope' });
+    await client.putObject({ Bucket: 'bucket', Key: 'scope/', Body: bytes('retained marker content') });
+    const start = client.requests.length;
+    try {
+        await assert.rejects(operation === 'getattr' ? fs.getattr(fs.root) : fs.setattr!(fs.root, { mtimeNs: 123000000n }), { code: 'ENOTSUP' });
+        assert.equal(client.requests.slice(start).some(request => request.operation === 'putObject'), false);
+        assert.deepEqual((await client.getObject({ Bucket: 'bucket', Key: 'scope/' })).Body, bytes('retained marker content'));
+    } finally { await fs.destroy(); }
+});

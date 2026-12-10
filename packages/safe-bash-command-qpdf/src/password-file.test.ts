@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -14,13 +15,13 @@ for (const text of ["reader\nignored", "reader\r\nignored", "reader", "wrong\nre
     if (text !== undefined) files.set("pw.txt", new TextEncoder().encode(text));
     let result;
     if (path === "shell" || path === "stdin") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/scratch");
-      for (const [name, bytes] of files) await fs.writeFile(`/work/${name}`, bytes);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/scratch");
+      for (const [name, bytes] of files) await writeFuseFile(fs, `/work/${name}`, bytes);
       const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const status = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/work", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      const status = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/work", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () { if (path === "stdin") yield new TextEncoder().encode(text); })(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else result = await (path === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
     const valid = text?.startsWith("reader");
     assert.equal(result.exitCode, valid ? 0 : 2, result.stderr);
@@ -30,15 +31,15 @@ for (const text of ["reader\nignored", "reader\r\nignored", "reader", "wrong\nre
 }
 
 for (const mode of ["limit", "cancel", "precedence"]) it(`preserves password file ${mode}`, async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  await fs.writeFile("/in.pdf", input); await fs.writeFile("/pw", new TextEncoder().encode("reader\n"));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/pw", new TextEncoder().encode("reader\n"));
   const controller = new AbortController();
   const carrier = createCommandArguments(["--password-file=pw", ...(mode === "precedence" ? ["--password=reader"] : []), "--show-npages", "in.pdf"]);
-  if (mode === "precedence") await fs.rm("/pw");
+  if (mode === "precedence") await removeFusePath(fs, "/pw");
   if (mode === "cancel") controller.abort(new Error("cancel password read"));
-  const run = async () => createQpdfCommand({ limits: mode === "limit" ? { maxInputBytes: 6 } : {} }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: controller.signal,
+  const run = async () => createQpdfCommand({ limits: mode === "limit" ? { maxInputBytes: 6 } : {} }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: controller.signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   if (mode === "precedence") assert.equal((await run()).exitCode, 0);
   else await assert.rejects(run, mode === "limit" ? /Input byte limit exceeded/ : /cancel password read/);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet, PdfDocument, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -32,26 +33,26 @@ for (const layout of [["--set-page-labels", "1:r/2/前", "3://Appendix", "--"], 
     await assert.rejects(runQpdfCli(args, files), /Cannot linearize a PDF with no pages/);
     expected = { exitCode: 2, stdout: "", stderr: "qpdf: Cannot linearize a PDF with no pages\n" };
   } else expected = await runQpdfCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file linearization I/O forbidden"); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
+  const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.buffer.byteLength <= 65536); stdout.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   if (expected.exitCode === 2 && mode === "empty") {
     await assert.rejects(async () => execution, /Cannot linearize a PDF with no pages/);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     return;
   }
   const result = await execution;
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
   for (const [name, bytes] of files) {
     if (name === "in.pdf" && mode !== "replace") continue;
-    const actualBytes = name === "-" ? new Uint8Array(Buffer.concat(stdout)) : await fs.readFile("/" + name);
+    const actualBytes = name === "-" ? new Uint8Array(Buffer.concat(stdout)) : await readFuseFile(fs, "/" + name);
     if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
     else assert.deepEqual(actualBytes, bytes, name);
   }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

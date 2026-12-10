@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { PdfDocument, renderDisplayListToBitmap, renderDisplayListToSvg, parseTrueTypeFont, embedTrueTypeFontInCos, cosArray, cosName, cosNumber, cosStream, cosDict, dictGet, dictSet, type PdfCosNode } from "../index.js";
@@ -270,16 +271,16 @@ it("rejects compact declarations of giant TrueType point arrays before decoding"
 
 
 it("renders a distant CID through caller-backed map ranges without materializing the map",async()=>{
- const {createMemoryFileSystem}=await import("@poe-code/safe-fs"),{PagedStorage}=await import("@poe-code/safe-fs/storage");
+ const {createMemoryFuseFileSystem}=await import("@poe-code/safe-fs"),{PagedStorage}=await import("@poe-code/safe-fs/storage");
  const {PdfFileSource}=await import("../source.js"),{PdfRetainedDocument}=await import("../retained-document.js"),{renderOperationStreamWindow}=await import("../render/raster.js");
  const mapping=new Uint8Array(131073);mapping[80001]=1;mapping[131072]=1;let input!:Uint8Array;
  const expected=evaluate(40000,cosStream(mapping),{onDocument(doc){input=doc.save();}}),bitmap=renderDisplayListToBitmap(expected,{scale:0.5});
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",input);
- const storage={fs:fs.fuse!,directory:"/scratch"},source=await PdfFileSource.open(fs.fuse!,"/input"),doc=await PdfRetainedDocument.open(source,storage),page=(await doc.pages().next()).value!,backing=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",input);
+ const storage={fs:fs,directory:"/scratch"},source=await PdfFileSource.open(fs,"/input"),doc=await PdfRetainedDocument.open(source,storage),page=(await doc.pages().next()).value!,backing=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{
   const operations=async function*(){for await(const event of page.evaluateSteps(storage,{imageStorage:backing,onAllocation(bytes){if(bytes>65536)throw Error("whole CID map allocation "+bytes);}}))if(!event.captured)yield event.operation;};
   expect(await renderOperationStreamWindow(expected,operations,{x:0,y:0,width:bitmap.width,height:bitmap.height},{scale:0.5})).toEqual(bitmap);
- }finally{await backing.close();await doc.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}
+ }finally{await backing.close();await doc.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}
 });
 
 // U+0020 maps to empty glyph 2; glyph 32 contains a triangle. Treating an
@@ -316,7 +317,7 @@ function emptyMappedGlyphPdf(text: string, blankLetter = false) {
 }
 
 it.each([false, true])("keeps empty mapped TrueType glyphs blank (retained=%s)", async retained => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { PdfFileSource } = await import("../source.js");
   const { PdfRetainedDocument } = await import("../retained-document.js");
@@ -327,10 +328,10 @@ it.each([false, true])("keeps empty mapped TrueType glyphs blank (retained=%s)",
     let bitmap;
     if (!retained) bitmap = renderDisplayListToBitmap(display, { scale: 1, transparent: true });
     else {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-      const resources = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+      const resources = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
       const doc = await PdfRetainedDocument.open(source, resources);
-      const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+      const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
       try {
         const page = (await doc.pages().next()).value!;
         bitmap = await renderOperationStreamWindow(display, async function* () {
@@ -357,7 +358,7 @@ it.each([false, true])("keeps empty mapped TrueType glyphs blank (retained=%s)",
 
 for (const format of [0, 6]) for (const encoding of ["subset", "MacRomanEncoding", "WinAnsiEncoding", "Differences"]) {
   it(`renders Macintosh format ${format} simple fonts (${encoding}) in memory and from storage`, async () => {
-    const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const { PagedStorage } = await import("@poe-code/safe-fs/storage");
     const { PdfFileSource } = await import("../source.js");
     const { PdfRetainedDocument } = await import("../retained-document.js");
@@ -389,10 +390,10 @@ for (const format of [0, 6]) for (const encoding of ["subset", "MacRomanEncoding
     expect(display.glyphs[1]!.outline!.segments.filter(segment => segment.kind === "line")).toHaveLength(2);
     expect(display.glyphs[1]!.advanceWidth).toBeCloseTo(28);
     const bitmap = renderDisplayListToBitmap(display, { scale: 1 });
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+    const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
     const retained = await PdfRetainedDocument.open(source, storage);
-    const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+    const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
     try {
       const retainedPage = (await retained.pages().next()).value!;
       const operations = async function* () {
@@ -400,6 +401,6 @@ for (const format of [0, 6]) for (const encoding of ["subset", "MacRomanEncoding
       };
       expect(await renderOperationStreamWindow(display, operations, { x: 0, y: 0, width: bitmap.width, height: bitmap.height }, { scale: 1 })).toEqual(bitmap);
     } finally { await backing.close(); await retained.close(); await source.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }

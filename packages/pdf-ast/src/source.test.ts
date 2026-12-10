@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { FsError, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseStat } from "@poe-code/safe-fs/contracts";
 import { PdfFileSource } from "./source.js";
@@ -223,10 +224,10 @@ describe("retained PDF ranges", () => {
 });
 
 it("spools through anonymous core storage without namespace entries", async () => {
- const {createMemoryFileSystem}=await import("@poe-code/safe-fs");
- const memory=createMemoryFileSystem();await memory.mkdir("/scratch");
- const source=await PdfFileSource.fromStream(memory.fuse!,"/scratch",[Uint8Array.of(1,2,3)]);
- try { expect(await source.read(0,3)).toEqual(Uint8Array.of(1,2,3)); expect(await memory.readdir("/scratch")).toEqual([]); }
+ const {createMemoryFuseFileSystem}=await import("@poe-code/safe-fs");
+ const memory=createMemoryFuseFileSystem();await mkdirFusePath(memory, "/scratch");
+ const source=await PdfFileSource.fromStream(memory,"/scratch",[Uint8Array.of(1,2,3)]);
+ try { expect(await source.read(0,3)).toEqual(Uint8Array.of(1,2,3)); expect(await readFuseDirectory(memory, "/scratch")).toEqual([]); }
  finally { await source.close(); }
 });
 

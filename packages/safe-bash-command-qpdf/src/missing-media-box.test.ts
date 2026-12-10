@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, dictGet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -21,15 +22,15 @@ for (const backend of ["sync", "async", "command"] as const) {
           const files = new Map<string, Uint8Array>([["in.pdf", input]]);
           let result, output: Uint8Array | undefined;
           if (backend === "command") {
-            const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+            const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-            const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+            const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
               signal: new AbortController().signal, stdin: (async function* () {})(),
               stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
             result = { exitCode: status.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-            if (["copy", "linearize"].includes(operation)) output = await fs.readFile("/out.pdf");
-            assert.deepEqual(await fs.readdir("/scratch"), []);
-            assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), input);
+            if (["copy", "linearize"].includes(operation)) output = await readFuseFile(fs, "/out.pdf");
+            assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+            assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.pdf")), input);
           } else {
             result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
             output = files.get("out.pdf");
@@ -62,17 +63,17 @@ for (const operation of ["json=1", "json=2", "linearize"]) {
   it(`preserves input encryption when repairing MediaBox for ${operation}`, async () => {
     const files = new Map<string, Uint8Array>([["in.pdf", readFileSync(new URL("./fixtures/missing-box.pdf", import.meta.url))]]);
     assert.equal(runQpdfCliSync(["in.pdf", "encrypted.pdf", "--encrypt", "reader", "owner", "256", "--"], files).exitCode, 0);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", files.get("encrypted.pdf")!);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", files.get("encrypted.pdf")!);
     const stdout: Uint8Array[] = [];
     const result = await createQpdfCommand().execute({ command: "qpdf", args: ["--password=reader", `--${operation}`, "in.pdf", ...(operation === "linearize" ? ["out.pdf"] : [])],
-      cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+      cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 3);
     if (operation === "linearize") {
-      const output = await fs.readFile("/out.pdf");
+      const output = await readFuseFile(fs, "/out.pdf");
       assert.throws(() => PdfDocument.load(output));
       assert.deepEqual(PdfDocument.load(output, { password: "reader" }).getPage(0).getMediaBox(), [0, 0, 612, 792]);
     } else assert.equal(JSON.parse(Buffer.concat(stdout).toString()).encrypt.encrypted, true);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, dictSet, type PdfPaintOperation } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -11,11 +12,11 @@ const fixture = new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-simpletyp
 
 async function evaluate(bytes: Uint8Array, retained: boolean) {
   if (!retained) return PdfDocument.load(bytes).getPage(0).evaluateDisplayList().operations!;
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs: fs.fuse!, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs.fuse!, "/input.pdf", { chunkBytes: 32 });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input.pdf", bytes);
+  const storage = { fs: fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs, "/input.pdf", { chunkBytes: 32 });
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     const page = (await document.pages().next()).value!;
@@ -27,7 +28,7 @@ async function evaluate(bytes: Uint8Array, retained: boolean) {
   } finally {
     await document.close();
     await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 }
 

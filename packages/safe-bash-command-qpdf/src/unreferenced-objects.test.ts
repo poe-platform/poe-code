@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodeStreamObject, dictGet, dictSet, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -35,14 +36,14 @@ for (const api of ["command", "async", "sync"] as const) for (const objectStream
     const args = ["in.pdf", "out.pdf", ...flags];
     let result;
     if (api === "command") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const errors: Uint8Array[] = [];
-      result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
       assert.equal(Buffer.concat(errors).toString(), "");
-      files.set("out.pdf", await fs.readFile("/out.pdf"));
-      assert.deepEqual(await fs.readFile("/in.pdf"), original);
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      files.set("out.pdf", await readFuseFile(fs, "/out.pdf"));
+      assert.deepEqual(await readFuseFile(fs, "/in.pdf"), original);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else result = await (api === "async" ? runQpdfCli(args, files) : runQpdfCliSync(args, files));
     assert.equal(result.exitCode, 0);
     assert.deepEqual(input, original);

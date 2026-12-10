@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -53,11 +54,11 @@ it.each([
     mcid: glyph.mcid,
     color: glyph.color
   });
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input", original.save());
-  const index = { fs: fs.fuse!, directory: "/scratch" },
-    source = await PdfFileSource.open(fs.fuse!, "/input"),
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", original.save());
+  const index = { fs: fs, directory: "/scratch" },
+    source = await PdfFileSource.open(fs, "/input"),
     document = await PdfRetainedDocument.open(source, index);
   const bytes = new Uint8Array(2 ** 20);
   let end = 0;
@@ -93,7 +94,7 @@ it.each([
   } finally {
     await document.close();
     await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 

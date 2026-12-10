@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -33,8 +34,8 @@ for (const retained of [false, true]) {
     let output: PdfDocument;
     const update = mode === "fill" ? "5" : mode === "clear" ? "" : mode === "unmatched" ? "absent" : undefined;
     if (retained) {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input);
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(document, storage, update === undefined ? { generateAppearances: true } : { formUpdates: [{ name: "list", value: update }] });
         try {
@@ -42,7 +43,7 @@ for (const retained of [false, true]) {
           output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
         } finally { await edited.close(); }
       } finally { await document.close(); await source.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else {
       output = PdfDocument.load(input);
       if (update === undefined) generateDocumentFormAppearances(output.cos); else setDocumentFormField(output.cos, "list", update);

@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosHexString, dictGet, dictSet } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { PdfDocument } from "../document.js";
@@ -32,14 +33,14 @@ async function fixture() {
     }))]),
   });
   dictSet(page.pageDict, "Resources", cosDict({ ColorSpace: backed ? original.cos.allocateObject(colors) : colors }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs: fs.fuse!, directory: "/scratch" };
-  const backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs: fs, directory: "/scratch" };
+  const backing = new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal});
   const doc = await PdfRetainedDocument.open(source, storage, { chunkBytes: 32, cacheBytes: 64, ...(backed ? {valueArrays:{dictionaryStorage:backing,storedDictionaryPaths:[["Resources","*"]]}} : {}) });
   const retained = (await doc.pages().next()).value!;
   return { doc, resources: (await retained.attributes()).resources, storage, palette, unused, sampled,
-    async close() { await doc.close(); await backing.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+    async close() { await doc.close(); await backing.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 it("resolves only the requested resource color and decoded palette", async () => {
   const f = await fixture(); const decode = vi.spyOn(f.doc.objects, "decodeStream");

@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -21,20 +22,20 @@ for (const option of ["--linearise", "--bogus", "--bogus=value", "-x"]) {
           assert.deepEqual(await run(args, files), expected);
           assert.deepEqual(files, before);
         }
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.pdf", input);
-        await fs.writeFile("/existing.pdf", original);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pdf", input);
+        await writeFuseFile(fs, "/existing.pdf", original);
         const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }
         });
         assert.deepEqual({ exitCode: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() }, expected);
-        assert.deepEqual(await fs.readFile("/in.pdf"), input);
-        assert.deepEqual(await fs.readFile("/existing.pdf"), original);
-        assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["existing.pdf", "in.pdf"]);
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+        assert.deepEqual(await readFuseFile(fs, "/existing.pdf"), original);
+        assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["existing.pdf", "in.pdf"]);
       }
     });
   }

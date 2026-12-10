@@ -1,9 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { constants, deflateSync, inflateSync } from "node:zlib";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 const valid = readFileSync(new URL("./fixtures/linearized.pdf", import.meta.url));
@@ -55,16 +56,16 @@ for (const retained of [false, true]) for (const flag of ["--check", "--check-li
       const args = [...(noWarn ? ["--no-warn"] : []), flag, "in.pdf", ...(warningExit0 ? ["--warning-exit-0"] : [])];
       const results = [];
       if (retained) {
-        const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const guarded = new Proxy(fs, { get(target, key) {
           if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
           const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
         } });
-        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         results.push({ ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() });
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else results.push(await runQpdfCli(args, new Map([["in.pdf", input]])), runQpdfCliSync(args, new Map([["in.pdf", input]])));
       for (const result of results) {
         assert.equal(result.exitCode, warning && !warningExit0 ? 3 : 0, result.stderr);

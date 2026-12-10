@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosStream, decodeStreamObject, dictGet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -20,13 +21,13 @@ for (const encoded of [false, true]) for (const path of ["buffered", "sync", "re
     const files = new Map<string, Uint8Array>([["in.pdf", source]]);
     const args = ["in.pdf", "out.pdf", ...(mode === "default" ? [] : [`--stream-data=${mode}`]), ...(split ? ["--split-pages=5"] : [])];
     if (path === "retained") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", source);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", source);
       const carrier = createCommandArguments(args);
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { assert.fail("stdout"); } }, stderr: { async write() { assert.fail("stderr"); } } });
       assert.equal(result.exitCode, 0);
-      for (const name of split ? ["out-01-05.pdf", "out-06-10.pdf"] : ["out.pdf"]) files.set(name, await fs.readFile(`/${name}`));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      for (const name of split ? ["out-01-05.pdf", "out-06-10.pdf"] : ["out.pdf"]) files.set(name, await readFuseFile(fs, `/${name}`));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else assert.equal((await (path === "sync" ? runQpdfCliSync : runQpdfCli)(args, files)).exitCode, 0);
     let pageIndex = 0;
     for (const name of split ? ["out-01-05.pdf", "out-06-10.pdf"] : ["out.pdf"]) {

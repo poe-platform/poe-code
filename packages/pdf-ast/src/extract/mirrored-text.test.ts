@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { PdfDocument } from '../document.js';
 import { PdfRawTextIndex } from './raw-text-index.js';
 import { streamRawTextChunks } from './raw-text-stream.js';
@@ -33,8 +34,8 @@ for (const matrix of ['-1 0 0 1', '1 0 0 1', '-1 0 0 -1']) {
           expect(boxes[1]!.bbox[2]).toBe(50);
         }
       } else expect(formatExtractedPageText(extracted, options).trim()).toBe(expected);
-      const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-      const storage = { fs: fs.fuse!, directory: '/scratch' };
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/scratch');
+      const storage = { fs: fs, directory: '/scratch' };
       const index = await PdfRawTextIndex.create(display.glyphs, storage, options);
       try {
         if (mode === 'bbox') {
@@ -51,7 +52,7 @@ for (const matrix of ['-1 0 0 1', '1 0 0 1', '-1 0 0 -1']) {
           expect(output.trim()).toBe(expected);
         }
       } finally { await index.close(); }
-      expect(await fs.readdir('/scratch')).toEqual([]);
+      expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
     });
   }
 }

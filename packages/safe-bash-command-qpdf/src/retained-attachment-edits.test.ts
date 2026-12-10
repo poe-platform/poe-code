@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -23,12 +24,12 @@ for (const mode of ["new", "remove", "replace", "duplicate", "missing", "direct"
     ...(mode === "multi" ? ["--add-attachment", "payload.bin", "--key=new", "--replace", "--"] : []),
     ...(mode === "generate" ? ["--object-streams=generate"] : []), ...(mode === "linearize" ? ["--linearize"] : []), ...(mode === "split" ? ["--split-pages"] : []), ...(mode === "selection" ? ["--pages", ".", "2,1", "--"] : [])];
   const files = new Map([[inputName, input], ["payload.bin", payload]]), expected = await runQpdfCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/payload.bin", payload);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/payload.bin", payload);
   let outstanding = 0, peak = 0, largestWrite = 0;
-  const guarded = new Proxy(fs.fuse!, { get(target, key) {
+  const guarded = new Proxy(fs, { get(target, key) {
     if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
           const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding); largestWrite = Math.max(largestWrite, size);
-          try { if (mode === "large") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.fuse!.write!(...nativeArgs); }
+          try { if (mode === "large") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.write!(...nativeArgs); }
           finally { outstanding -= size; }
         };
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole attachment-edit I/O"); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
@@ -37,10 +38,10 @@ for (const mode of ["new", "remove", "replace", "duplicate", "missing", "direct"
     stdin: (async function* () { for (let at = 0; at < input.length; at += 4096) yield input.subarray(at, at + 4096); })(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
   for (const [name, bytes] of files) if (bytes !== input && bytes !== payload) {
-    const actualBytes = await fs.readFile(`/${name}`);
+    const actualBytes = await readFuseFile(fs, `/${name}`);
     if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
     else assert.deepEqual(actualBytes, bytes);
   }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   assert.equal(outstanding, 0); assert.ok(largestWrite <= 65536); assert.ok(peak <= 131072);
 });

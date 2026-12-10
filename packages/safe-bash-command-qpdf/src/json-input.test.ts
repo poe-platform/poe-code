@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource, QpdfJsonDocument } from "@poe-code/pdf-ast";
 import { applyJsonInput } from "./json-input.js";
 
@@ -13,10 +14,10 @@ for (let at = 0; at < sample.length; at++) {
 }
 for (const input of [...invalid, ...[0, 9, 10, 11, 19, 20, 21, 100, 70000].flatMap(size => [" ".repeat(size) + "x", " ".repeat(size) + "x" + " ".repeat(40), '["' + "a".repeat(size) + '",x]'])]) it(`matches native JSON diagnostics ${JSON.stringify(input.slice(0, 45))} (${input.length})`, async () => {
   let expected = ""; try { JSON.parse(input); assert.fail("invalid fixture"); } catch (error) { expected = (error as Error).message; }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", new TextEncoder().encode(input));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file diagnostic I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
-  const source = await PdfFileSource.open(guarded.fuse!, "/input"), owner = new QpdfJsonDocument({ fs: guarded.fuse!, directory: "/scratch" });
+  const source = await PdfFileSource.open(guarded, "/input"), owner = new QpdfJsonDocument({ fs: guarded, directory: "/scratch" });
   try { await assert.rejects(applyJsonInput(owner, source, {}, new AbortController().signal), error => { assert.equal((error as Error).message, expected); return true; }); }
   finally { await owner.close(); await source.close(); }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

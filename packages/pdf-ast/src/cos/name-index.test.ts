@@ -1,29 +1,30 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
 import { describe, expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfNameIndex } from "./name-index.js";
 
 describe("caller-backed exact string membership", () => {
   it("preserves empty keys, prefixes, Unicode, and isolated code units across spills", async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const live = trackAnonymousFiles(fs.fuse!);
-    const set = new PdfNameIndex({ fs:fs.fuse!, directory: "/scratch" });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    const live = trackAnonymousFiles(fs);
+    const set = new PdfNameIndex({ fs:fs, directory: "/scratch" });
     const keys = ["", "a", "aa", "é", "e\u0301", "\ud800", "\ud801", "\ufffd", "😀", ...Array.from({ length: 70 }, (_, i) => `file-${i}`)];
     for (const key of keys) expect((await set.intern(key)).added).toBe(true);
     for (const key of [...keys].reverse()) expect((await set.intern(key)).added).toBe(false);
     expect(live.size).toBeGreaterThan(0);
-    await set.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
+    await set.close(); expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     await expect(set.intern("later")).rejects.toThrow("closed");
   });
 
   it("cleans retained runs after admission failure or cancellation", async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const set = new PdfNameIndex({ fs: fs.fuse!, directory: "/scratch" }, 4096);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    const set = new PdfNameIndex({ fs: fs, directory: "/scratch" }, 4096);
     await expect(async () => { for (let i = 0; i < 100; i++) await set.intern(`name${i}`); }).rejects.toThrow("limit");
-    await set.close(); expect(await fs.readdir("/scratch")).toEqual([]);
-    const controller = new AbortController(); const cancelled = new PdfNameIndex({ fs: fs.fuse!, directory: "/scratch" }, Infinity, controller.signal);
+    await set.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    const controller = new AbortController(); const cancelled = new PdfNameIndex({ fs: fs, directory: "/scratch" }, Infinity, controller.signal);
     await cancelled.intern("a".repeat(40)); controller.abort(new Error("cancel names"));
-    await expect(cancelled.intern("b")).rejects.toThrow("cancel names"); await cancelled.close(); expect(await fs.readdir("/scratch")).toEqual([]);
+    await expect(cancelled.intern("b")).rejects.toThrow("cancel names"); await cancelled.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 });
 
@@ -82,21 +83,21 @@ describe("name membership on generated external storage", () => {
 });
 
 it("interns streamed UTF-16 units without retaining an entire token", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const names = new PdfNameIndex({ fs: fs.fuse!, directory: "/scratch" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const names = new PdfNameIndex({ fs: fs, directory: "/scratch" });
   try {
     const expected = await names.intern("name\ud800");
     expect(await names.intern((async function* () { for (const unit of [110, 97, 109, 101, 0xd800]) yield unit; })())).toEqual({ index: expected.index, added: false });
     const long = await names.intern((async function* () { for (let i = 0; i < 256; i++) yield 65; })());
     expect(await names.intern("A".repeat(256))).toEqual({ index: long.index, added: false });
   } finally { await names.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const mode of ["invalid", "cancel", "source-error"]) it(`closes a streamed name iterator after ${mode}`, async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const controller = new AbortController(), reason = new Error("streamed name failure");
-  const names = new PdfNameIndex({ fs: fs.fuse!, directory: "/scratch" }, Infinity, controller.signal);
+  const names = new PdfNameIndex({ fs: fs, directory: "/scratch" }, Infinity, controller.signal);
   let closed = false;
   async function* units() {
     try {
@@ -108,5 +109,5 @@ for (const mode of ["invalid", "cancel", "source-error"]) it(`closes a streamed 
   }
   try { await expect(names.intern(units())).rejects.toThrow(mode === "invalid" ? "Invalid PDF name code unit" : reason.message); }
   finally { await names.close(); }
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

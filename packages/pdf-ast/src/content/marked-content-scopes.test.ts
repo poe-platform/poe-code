@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { evaluateContentStreamToDisplayList } from "./evaluator.js";
@@ -31,13 +32,13 @@ test("buffered serialization preserves crossed graphics and tagging scopes", () 
 });
 
 test("streamed serialization preserves Q and EMC at their original boundaries", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
   const chunks: Uint8Array[] = [];
-  for await (const chunk of serializeContentEventChunks(parseContentEvents(content), { fs: fs.fuse!, directory: "/scratch" })) chunks.push(chunk);
+  for await (const chunk of serializeContentEventChunks(parseContentEvents(content), { fs: fs, directory: "/scratch" })) chunks.push(chunk);
   const operators = (bytes: Uint8Array) => [...parseContentOperators(bytes)].map(({ operator }) => operator);
   expect(operators(Buffer.concat(chunks))).toEqual(operators(content));
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 test("graphics scopes opened in hidden tags restore state after the tag ends", () => {

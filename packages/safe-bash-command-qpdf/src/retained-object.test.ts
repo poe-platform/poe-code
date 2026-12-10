@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosBool, cosDict, cosHexString, cosName, cosNull, cosNumber, cosRef, cosStream, dictGet, dictSet, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -14,10 +15,10 @@ for (const flag of [undefined, "--raw-stream-data", "--filtered-stream-data"]) i
   if (stream?.kind !== "stream") assert.fail("expected fixture stream");
   const expected = flag === "--raw-stream-data" ? stream.rawBytes : flag === "--filtered-stream-data" ? document.cos.decodeStream(stream) : new TextEncoder().encode("Object is stream.  Dictionary:\n<< /Filter /FlateDecode /Length 59 >>\n");
   const args = ["--show-object=2", ...(flag ? [flag] : []), "/in.pdf"];
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.pdf", input);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
-  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(new Uint8Array(Buffer.concat(stdout)), expected);
@@ -50,29 +51,29 @@ for (const mode of ["plain", "encrypted", "compressed", "missing", "invalid", "g
     if (mode === "missing") number = 999;
     if (mode === "invalid") number = NaN;
     const args = [`--show-object=${number},${mode === "generation" ? 7 : 0}`, ...(flag ? [flag] : []), ...(mode === "encrypted" ? ["--password=reader"] : []), "in.pdf"], expected = await runQpdfCli(args, new Map([["in.pdf", input]]));
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-    const guarded = new Proxy(fs.fuse!, { get(_target, key) {
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+    const guarded = new Proxy(fs, { get(_target, key) {
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
+      const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
     const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.buffer.byteLength <= 65536); stdout.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
-    assert.equal(result.exitCode, expected.exitCode); assert.deepEqual(new Uint8Array(Buffer.concat(stdout)), expected.stdoutBytes ?? new TextEncoder().encode(expected.stdout)); assert.equal(Buffer.concat(stderr).toString(), expected.stderr); assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.equal(result.exitCode, expected.exitCode); assert.deepEqual(new Uint8Array(Buffer.concat(stdout)), expected.stdoutBytes ?? new TextEncoder().encode(expected.stdout)); assert.equal(Buffer.concat(stderr).toString(), expected.stderr); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
 for (const mode of ["budget", "staging", "stdout", "cancel"]) it(`releases object-output backing after ${mode} failure`, async () => {
   const doc = PdfDocument.create(); doc.addPage(); const object = doc.cos.allocateObject(cosStream(new Uint8Array(131072).fill(65), { compress: true }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
   const reason = new Error("injected object-output failure"), controller = new AbortController(); let writes = 0;
-  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
+  const guarded = new Proxy(fs, { get(_target, key) {
     if(key === "write" && mode === "staging")return async()=>{ throw reason; };
-    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
+    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
   const carrier = createCommandArguments([`--show-object=${object.objectNumber}`, "--filtered-stream-data", "in.pdf"]);
   const context = { command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() { writes++; if (mode === "stdout") throw reason; if (mode === "cancel") controller.abort(reason); } }, stderr: { async write() {} } };
   await assert.rejects(async () => createQpdfCommand({ limits: mode === "budget" ? { maxOutputBytes: 1 } : {} }).execute(context), error => mode === "budget" ? error instanceof Error && error.message.toLowerCase().includes("limit") : error === reason);
-  assert.equal(writes, mode === "budget" || mode === "staging" ? 0 : 1); assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.equal(writes, mode === "budget" || mode === "staging" ? 0 : 1); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

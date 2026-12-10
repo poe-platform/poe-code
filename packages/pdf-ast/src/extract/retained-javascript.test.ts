@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -12,9 +13,9 @@ async function fixture(count = 1, password = "", stream = true) {
   const tree=original.cos.allocateObject(cosDict({Names:cosArray(names)}));dictSet(original.cos.resolveDict(tree)!,"Kids",cosArray([tree]));dictSet(root,"Names",cosDict({JavaScript:tree}));
   dictSet(page.pageDict,"AA",cosDict({O:action("page()")}));
   const field=original.cos.allocateObject(cosDict({Subtype:cosName("Widget"),T:cosString("field"),A:action("field()"),AA:cosDict({K:action("key()")})}));dictSet(page.pageDict,"Annots",cosArray([field]));dictSet(root,"AcroForm",cosDict({Fields:cosArray([field])}));
-  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save(password?{encrypt:{revision:3,userPassword:password}}:undefined));
-  const source=await PdfFileSource.open(fs.fuse!,"/input",{chunkBytes:64,cacheBytes:128});const document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:"/scratch"},{chunkBytes:64,cacheBytes:128,password});
-  return {fs,source,document,async close(){await document.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
+  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",original.save(password?{encrypt:{revision:3,userPassword:password}}:undefined));
+  const source=await PdfFileSource.open(fs,"/input",{chunkBytes:64,cacheBytes:128});const document=await PdfRetainedDocument.open(source,{fs:fs,directory:"/scratch"},{chunkBytes:64,cacheBytes:128,password});
+  return {fs,source,document,async close(){await document.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}};
 }
 it.each(["","secret"])("streams ordered JavaScript actions, deduplicates cycles and decrypts (%s)",async password=>{
   const f=await fixture(1,password);const decode=vi.spyOn(f.document.objects,"decodeStream");const found=[];
@@ -36,7 +37,7 @@ it("chunks direct Unicode script strings without splitting surrogate pairs",asyn
 });
 it("cancels an active script payload when the document closes",async()=>{
   const f=await fixture();const scripts=f.document.javaScripts();await scripts.next();await scripts.next();const payload=(await scripts.next()).value!.contents();expect((await payload.next()).done).toBe(false);
-  await f.document.close();await expect(payload.next()).rejects.toThrow("closed");await f.source.close();expect(await f.fs.readdir("/scratch")).toEqual([]);
+  await f.document.close();await expect(payload.next()).rejects.toThrow("closed");await f.source.close();expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
 });
 it.each([32,4096])("keeps %i generated script chunks under consumer backpressure",async chunks=>{
   const f=await fixture();let pulls=0,closed=false;

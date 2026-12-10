@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { cosDict, cosName, cosRef, cosStream, dictGet } from "../ast.js";
 import { parseCosDocument } from "./parser.js";
@@ -18,10 +19,10 @@ describe("streamed PDF document output", () => {
   ])("preserves exact output and readable documents for %j", async mode => {
     const options = { ...fixture(), ...mode };
     const expected = serializeCosDocument(options);
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
     const chunks: Uint8Array[] = [];
-    await serializeCosDocumentTo({ ...options, chunkBytes: 7 }, { write: async chunk => { chunks.push(chunk); } }, { fs: fs.fuse!, directory: "/scratch" });
+    await serializeCosDocumentTo({ ...options, chunkBytes: 7 }, { write: async chunk => { chunks.push(chunk); } }, { fs: fs, directory: "/scratch" });
     expect(chunks.every(chunk => chunk.length <= 7 && chunk.buffer.byteLength <= 7)).toBe(true);
     const actual = concatByteArrays(chunks);
     expect(actual).toEqual(expected);
@@ -35,7 +36,7 @@ describe("streamed PDF document output", () => {
     const kind = mode.linearize ? "linearized" : mode.normalizeContent ? "normalized" : mode.objectStreams ? "generated" : "standard";
     expect(createHash("sha256").update(actual).digest("hex")).toBe(hashes[kind]);
     expect(PdfDocument.load(actual).extractText()).toContain("Streamed PDF bytes");
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     if (mode.linearize) {
       const parsed = parseCosDocument(actual);
       const linearized = [...parsed.objects.values()].find(object => object.value.kind === "dict" && dictGet(object.value, "Linearized"));
@@ -127,11 +128,11 @@ describe("streamed PDF document output", () => {
   });
 
   it("preserves sink failures and cleans up linearized staging", async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
     const failure = new Error("slow sink failed");
-    await expect(serializeCosDocumentTo({ ...fixture(), linearize: true }, { write: async () => { throw failure; } }, { fs: fs.fuse!, directory: "/scratch" })).rejects.toBe(failure);
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    await expect(serializeCosDocumentTo({ ...fixture(), linearize: true }, { write: async () => { throw failure; } }, { fs: fs, directory: "/scratch" })).rejects.toBe(failure);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 
   it("observes cancellation between chunks", async () => {

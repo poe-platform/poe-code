@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { Jbig2Image } from "../vendor/pdfjs-image-decoders.mjs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedJbig2 } from "./retained-jbig2.js";
 
@@ -19,9 +20,9 @@ it.each([1, 5, 6, 10, 20, 29])("rejects a segment cut at byte %i in buffered and
       }
     }).toThrow("truncated segment");
   }
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", fixture.subarray(0, end));
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", fixture.subarray(0, end));
+  const source = await PdfFileSource.open(fs, "/input");
   try {
     await expect(PdfRetainedJbig2.open(source, 64, 32)).rejects.toThrow(end < 11 ? "Invalid JBIG2 stream" : "truncated segment");
   } finally { await source.close(); }
@@ -47,8 +48,8 @@ it.each([false, true])("validates random-access payload ranges (truncated=%s)", 
   const bytes = randomAccess(truncated);
   if (truncated) expect(() => new Jbig2Image().parse(bytes)).toThrow("truncated segment payload");
   else expect(new Jbig2Image().parse(bytes)).toHaveLength(64 * 32);
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input");
   try {
     if (truncated) await expect(PdfRetainedJbig2.open(source, 64, 32)).rejects.toThrow("truncated segment payload");
     else { const image = await PdfRetainedJbig2.open(source, 64, 32); image.close(); }

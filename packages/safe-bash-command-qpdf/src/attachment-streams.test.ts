@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createQpdfCommand, runQpdfCli, runQpdfCliSync} from "./index.js";
 
@@ -19,29 +20,29 @@ for (const route of ["sync", "async", "command"]) for (const key of ["alpha", "m
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], expected);
       return;
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", input);
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = await createQpdfCommand().execute({command: "qpdf", args: argumentValues.args, argumentValues,
-      cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.deepEqual([result.exitCode, stdout, stderr], expected);
-    assert.deepEqual(await fs.readFile("/in.pdf"), new Uint8Array(input));
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), new Uint8Array(input));
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
 test("qpdf bounds the attachment listing before writing stderr", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.pdf", input);
   const argumentValues = createCommandArguments(["in.pdf", "--list-attachments", "--show-attachment=alpha"]);
   let stdout = "", stderr = "";
   await assert.rejects(async () => createQpdfCommand({limits: {maxOutputBytes: listing.length - 1}}).execute({command: "qpdf", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+    cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs, stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}},
     stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}}), /Output byte limit exceeded/);
   assert.deepEqual([stdout, stderr], ["", ""]);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

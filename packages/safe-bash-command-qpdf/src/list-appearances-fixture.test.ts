@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosNumber, decodePdfString, dictGet, dictSet, tokenizeCos, decodeWinAnsiByte } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -22,20 +23,20 @@ for (const backend of ["sync", "async", "retained"]) for (const mode of ["origin
     const args = ["in.pdf", "out.pdf", "--generate-appearances"];
     let bytes: Uint8Array;
     if (backend === "retained") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-      const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } } });
       if (mode === "original") {
         assert.equal((await execution).exitCode, 2);
         assert.equal(Buffer.concat(errors).toString(), 'qpdf: in.pdf: Form font cannot encode "π"\n');
-        await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        await assert.rejects(statFusePath(fs, "/out.pdf"), { code: "ENOENT" });
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
         return;
       }
       const result = await execution;
       assert.equal(result.exitCode, 0); assert.equal(Buffer.concat(errors).toString(), "");
-      bytes = await fs.readFile("/out.pdf"); assert.equal(Buffer.compare(await fs.readFile("/in.pdf"), preserved), 0); assert.deepEqual(await fs.readdir("/scratch"), []);
+      bytes = await readFuseFile(fs, "/out.pdf"); assert.equal(Buffer.compare(await readFuseFile(fs, "/in.pdf"), preserved), 0); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else {
       const files = new Map([["in.pdf", input]]);
       if (mode === "original") {

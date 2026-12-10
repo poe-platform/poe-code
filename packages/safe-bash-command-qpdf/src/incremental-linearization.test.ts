@@ -1,9 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 // Apache PDFBox (Apache-2.0), commit 289a0b2c5bb15f5657ec8caa12da34532bf72cb9:
@@ -35,8 +36,8 @@ for (const mode of ["sync", "async", "command"] as const) {
     it(`${flag} recognizes ${name} (${mode})`, async () => {
       const before = Buffer.from(input), args = [flag, "in.pdf"];
       const files = new Map<string, Uint8Array>([["in.pdf", input]]);
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       let result;
       if (mode === "sync") result = runQpdfCliSync(args, files);
       else if (mode === "async") result = await runQpdfCli(args, files);
@@ -46,7 +47,7 @@ for (const mode of ["sync", "async", "command"] as const) {
           if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
           const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
         } });
-        const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!,
+        const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         result = { ...execution, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
@@ -60,8 +61,8 @@ for (const mode of ["sync", "async", "command"] as const) {
       else if (!linearized) assert.equal(result.stdout, "in.pdf is not linearized\n");
       else if (flag === "--check-linearization" && !warnings) assert.equal(result.stdout, "in.pdf: no linearization errors\n");
       assert.ok(before.equals(input));
-      assert.ok(before.equals(await fs.readFile("/in.pdf")));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.ok(before.equals(await readFuseFile(fs, "/in.pdf")));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     });
   }
 }

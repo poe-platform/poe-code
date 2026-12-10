@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, parseQpdfPageRange, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -76,13 +77,13 @@ describe("safe-bash-command-qpdf", () => {
             assert.deepEqual(files, before);
           }
         }
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.pdf", pdf);
-        await fs.writeFile("/out.pdf", pdf);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pdf", pdf);
+        await writeFuseFile(fs, "/out.pdf", pdf);
         const carrier = createCommandArguments(["in.pdf", "out.pdf", ...args]);
         const errors: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
           stdout: { async write() { assert.fail("unexpected stdout"); } },
@@ -90,8 +91,8 @@ describe("safe-bash-command-qpdf", () => {
         });
         assert.equal(result.exitCode, 2);
         assert.equal(Buffer.concat(errors).toString(), `qpdf: ${option} is not supported\n`);
-        assert.deepEqual(await fs.readFile("/in.pdf"), pdf);
-        assert.deepEqual(await fs.readFile("/out.pdf"), pdf);
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), pdf);
+        assert.deepEqual(await readFuseFile(fs, "/out.pdf"), pdf);
       });
     }
   }
@@ -176,9 +177,9 @@ describe("safe-bash-command-qpdf", () => {
     const doc = PdfDocument.create();
     doc.cos.setObject(42, cosNumber(123), 7);
     doc.cos.setObject(44, cosStream(new TextEncoder().encode("payload")), 7);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/compressed.pdf", fixture);
-    await fs.writeFile("/nonzero.pdf", doc.save());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/compressed.pdf", fixture);
+    await writeFuseFile(fs, "/nonzero.pdf", doc.save());
     for (const [file, selector, expected] of [
       ["/compressed.pdf", "1,99", "null\n"],
       ["/compressed.pdf", "1,0", "<< /Count 3 /Kids [ 4 0 R 5 0 R 6 0 R ] /Type /Pages >>\n"],
@@ -193,13 +194,13 @@ describe("safe-bash-command-qpdf", () => {
         const stderr: Uint8Array[] = [];
         const carrier = createCommandArguments([`--show-object=${selector}`, ...flags, file]);
         for (const run of [runQpdfCli, runQpdfCliSync]) {
-          const result = await run(carrier.args, new Map([[file, await fs.readFile(file)]]));
+          const result = await run(carrier.args, new Map([[file, await readFuseFile(fs, file)]]));
           assert.equal(result.exitCode, 0);
           assert.equal(result.stderr, "");
           assert.equal(result.stdout, expected, `${file}: ${selector}`);
         }
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } },

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
@@ -31,12 +32,12 @@ for (const retained of [false, true]) {
         const display: PdfDisplayList = { pageIndex: 0, width: 612, height: 792, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
         output = formatExtractedPageText(extractPageFromDisplayList(display, { mode: "logical" }));
       } else {
-        const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-        const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "logical", pageWidth: 612 });
+        const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+        const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode: "logical", pageWidth: 612 });
         output = "";
         try { for await (const chunk of streamLogicalTextChunks(index)) output += new TextDecoder().decode(chunk); }
         finally { await index.close(); }
-        expect(await fs.readdir("/scratch")).toEqual([]);
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       }
       expect(output.split("\n").filter(Boolean)).toEqual(expected);
     });

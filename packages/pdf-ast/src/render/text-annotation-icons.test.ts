@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -47,7 +48,7 @@ it.each(names)("preserves %s color, visibility and explicit appearance", name =>
 });
 
 it("renders all named icons through retained storage without changing the source", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { PdfFileSource } = await import("../source.js");
   const { PdfRetainedDocument } = await import("../retained-document.js");
@@ -56,12 +57,12 @@ it("renders all named icons through retained storage without changing the source
   for (const name of names) {
     const { doc, page } = fixture(name, true);
     const bytes = serializeCosDocument({ rootRef: doc.cos.rootRef, objects: [...doc.cos.objects.values()] });
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input.pdf", bytes);
-    const storage = { fs: fs.fuse!, directory: "/scratch" };
-    const source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
-    const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input.pdf", bytes);
+    const storage = { fs: fs, directory: "/scratch" };
+    const source = await PdfFileSource.open(fs, "/input.pdf");
+    const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
     const retained = await PdfRetainedDocument.open(source, storage, {
       valueArrays: { arrayStorage: backing, storedArrayKeys: ["Annots", "Rect"] }
     });
@@ -72,12 +73,12 @@ it("renders all named icons through retained storage without changing the source
         for await (const chunk of rendered.pixels) chunks.push(chunk);
         expect(Buffer.concat(chunks), name).toEqual(Buffer.from(page.renderToBitmap({ scale: 1 }).data));
       }
-      expect(await fs.readFile("/input.pdf")).toEqual(bytes);
+      expect(await readFuseFile(fs, "/input.pdf")).toEqual(bytes);
     } finally {
       await retained.close();
       await source.close();
       await backing.close();
     }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosNumber, cosRef, dictSet, type PdfPixelStorage } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -54,8 +55,8 @@ it.each([
   dictSet(page.pageDict, "Resources", cosDict({ ExtGState: cosDict({ Dashes: cosDict({ D: ext === "indirect" ? original.cos.allocateObject(dashNode) : dashNode }) }) }));
   page.setRawContentStream(`0.3 w 1 J ${ext ? "/Dashes gs" : `[${pattern}] ${phase} d`} q 2 0 0 0.5 0 0 cm 1 4 m 10 4 l S Q 1 10 m 22 10 l S [] 0 d 1 14 m 22 14 l S`);
   const expected = page.renderToBitmap({ scale: 1 }).data;
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" };
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input"), storage = { fs: fs, directory: "/scratch" };
   const f = backing();
   const document = await PdfRetainedDocument.open(source, storage, { valueArrays: { arrayStorage: f.storage, storedArrayKeys: ["D"] } });
   try {
@@ -65,5 +66,5 @@ it.each([
     for await (const chunk of image.pixels) { actual.set(chunk, offset); offset += chunk.length; }
     expect(actual).toEqual(expected);
     expect(f.peakRead).toBeLessThanOrEqual(4096); expect(f.peakWrite).toBeLessThanOrEqual(4096);
-  } finally { await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); }
+  } finally { await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); }
 });

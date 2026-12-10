@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { it, expect } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { dictGet } from "../ast.js";
 import { PdfFileSource } from "../source.js";
@@ -21,13 +22,13 @@ for (const revision of [2, 3, 6] as const) it.each([false, true])(`writes readab
     : { revision, userPassword: "reader", ownerPassword: "owner" };
   let bytes: Uint8Array;
   if (retained) {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input);
+    const source = await PdfFileSource.open(fs, "/input");
     try {
       const chunks = [];
-      for await (const chunk of encryptRetainedPdfChunks(source, { fs: fs.fuse!, directory: "/scratch" }, options)) chunks.push(chunk);
+      for await (const chunk of encryptRetainedPdfChunks(source, { fs: fs, directory: "/scratch" }, options)) chunks.push(chunk);
       bytes = new Uint8Array(Buffer.concat(chunks));
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } finally { await source.close(); }
   } else bytes = encryptCosDocument(parseCosDocument(input), options);
   for (const password of ["reader", "owner"]) {

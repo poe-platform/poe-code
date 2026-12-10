@@ -1,9 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, cosArray, cosDict, cosName, cosNull, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 // qpdf 12.4.2 expectations. Original: veraPDF corpus bb75f4f0073d9350dfd058c0162a367e6fadf25e,
@@ -36,14 +37,14 @@ for (const fixture of ["input", "clean", "uncompressed", "inherited", ...Object.
   const args = ["--json", "in.pdf"];
   let stdout = "", stderr = "", exitCode: number;
   if (route === "command") {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     exitCode = result.exitCode;
-    assert.deepEqual(await fs.readdir("/scratch"), []);
-    assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), Buffer.from(input));
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.pdf")), Buffer.from(input));
   } else {
     const files = new Map([["in.pdf", input]]);
     ({ stdout, stderr, exitCode } = route === "sync" ? runQpdfCliSync(args, files) : await runQpdfCli(args, files));

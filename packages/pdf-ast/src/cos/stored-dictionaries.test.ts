@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { cosDict, cosName, cosString, dictGet, type PdfCosDict } from "../ast.js";
 import { readPdfDictionaryEntries, readPdfDictionaryValue } from "../content/stored-dictionary.js";
@@ -91,24 +92,24 @@ it("preserves dictionary backing failures and cancellation through repair", asyn
 });
 
 it("merges appearance resources with stable insertion order, last destination values and first source values", async () => {
-  const {createMemoryFileSystem} = await import("@poe-code/safe-fs");
+  const {createMemoryFuseFileSystem} = await import("@poe-code/safe-fs");
   const {mergePdfResourceDictionaries} = await import("../content/stored-dictionary.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const storage = backing();
   const options = {dictionaryStorage: storage, storeRootDictionary: true};
   const destination = (await parseCosRangeValue(source("<< /A 1 /B 2 /A 3 >>"), 0, options)).value as PdfCosDict;
   const appearance = (await parseCosRangeValue(source("<< /A 9 /C 4 /C 5 >>"), 0, options)).value as PdfCosDict;
-  const merged = await mergePdfResourceDictionaries(destination, appearance, {fs:fs.fuse!, directory: "/scratch"});
+  const merged = await mergePdfResourceDictionaries(destination, appearance, {fs:fs, directory: "/scratch"});
   const values = [];
   for await (const entry of readPdfDictionaryEntries(merged)) values.push([entry.key.decoded, entry.value.kind === "number" ? entry.value.value : null]);
   expect(values).toEqual([["A", 3], ["B", 2], ["C", 4]]);
   expect(destination.storedEntries?.length).toBe(3);
   expect(await readPdfDictionaryValue(appearance, "C")).toMatchObject({value: 5});
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   const failure = new PdfError("E_PARSE", "merge backing unavailable");
   const broken = {...destination, storedEntries: {...destination.storedEntries!, storage: {...storage, async write() {throw failure;}}}};
-  await expect(mergePdfResourceDictionaries(broken, undefined, {fs:fs.fuse!, directory: "/scratch"})).rejects.toBe(failure);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  await expect(mergePdfResourceDictionaries(broken, undefined, {fs:fs, directory: "/scratch"})).rejects.toBe(failure);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 

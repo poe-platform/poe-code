@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {trackAnonymousFiles} from '../../testing/fuse.js';
 import {anonymousFileSystem} from '../../testing/fuse.js';
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { readStoredItems } from "./stored-record.js";
 import type { PdfCosNode } from "../ast.js";
@@ -12,12 +13,12 @@ import { parseContentRangeOperators } from "./range-operator-parser.js";
 async function fixture(text: string) {
   const bytes = new TextEncoder().encode(text);
   const reads = vi.fn(async (at: number, count: number) => bytes.slice(at, at + count));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const input = rangeFileSystem(()=>(bytes.length),reads,async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 16, cacheBytes: 32 });
-  const live = trackAnonymousFiles(fs.fuse!);
-  return { bytes, source, reads, live, storage: { fs: fs.fuse!, directory: "/scratch" }, async close() {
-    expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
+  const live = trackAnonymousFiles(fs);
+  return { bytes, source, reads, live, storage: { fs: fs, directory: "/scratch" }, async close() {
+    expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close();
   } };
 }
 

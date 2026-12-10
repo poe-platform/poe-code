@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -26,8 +27,8 @@ for (const retained of [false, true]) for (const mode of ["existing", "identity"
     let output = doc;
     if (!retained) generateDocumentFormAppearances(doc.cos);
     else {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(document, storage, { generateAppearances: true });
@@ -36,7 +37,7 @@ for (const retained of [false, true]) for (const mode of ["existing", "identity"
           output = PdfDocument.load(Buffer.concat(chunks));
         } finally { await edited.close(); }
       } finally { await document.close(); await source.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
     const target = output.cos.resolveDict(output.cos.resolveArray(dictGet(output.getPage(0).dict, "Annots"))!.items[0])!;
     const ap = output.cos.resolveDict(dictGet(target, "AP"))!, stream = output.cos.resolve(dictGet(ap, "N"))!;

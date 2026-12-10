@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -24,16 +25,16 @@ for (const mode of ["--show-encryption", "--check"]) for (const fixture of fixtu
       assert.equal(result.stdout, expected);
       assert.equal(result.stderr, "");
     }
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
     assert.equal(Buffer.concat(output).toString(), expected);
     assert.equal(Buffer.concat(errors).toString(), "");
-    assert.deepEqual(await fs.readFile("/in.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
@@ -51,17 +52,17 @@ for (const operation of ["--check", "--decrypt"]) for (const password of [undefi
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, expectedError);
     }
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 2);
     assert.equal(Buffer.concat(output).toString(), "");
     assert.equal(Buffer.concat(errors).toString(), expectedError);
-    await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
-    assert.deepEqual(await fs.readFile("/in.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    await assert.rejects(statFusePath(fs, "/out.pdf"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
@@ -90,32 +91,32 @@ for (const name of ["issue19484_1", "issue19484_2"]) for (const password of [und
       }
     }
     for (const operation of [[], ["--check"], ["--decrypt"]]) {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const args = [...options, ...operation, "/in.pdf", ...(operation.includes("--check") ? [] : ["/out.pdf"])];
       const carrier = createCommandArguments(args), output: Uint8Array[] = [], errors: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
       assert.equal(result.exitCode, 2);
       assert.equal(Buffer.concat(output).toString(), "");
       assert.equal(Buffer.concat(errors).toString(), "qpdf: /in.pdf: invalid password\n");
-      await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
-      assert.deepEqual(await fs.readFile("/in.pdf"), input);
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      await assert.rejects(statFusePath(fs, "/out.pdf"), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     }
   });
 }
 
 it("matches the native qpdf encryption report for an unsigned permission mask", async () => {
   const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pypdf-r5-saslprep.pdf", import.meta.url));
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/in.pdf", input);
   const carrier = createCommandArguments(["--show-encryption", "/in.pdf"]);
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   const result = await createQpdfCommand().execute({
     command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/",
-    env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+    env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { output.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } },

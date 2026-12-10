@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { it, expect } from "vitest";
 import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, dictGet, dictSet } from "../ast.js";
@@ -137,18 +138,18 @@ it.each(["B", "I"])("rejects invalid %s border geometry before producing a bitma
 });
 
 it("retained relief rendering matches buffered pages and preserves source bytes", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { PdfFileSource } = await import("../source.js");
   const { PdfRetainedDocument } = await import("../retained-document.js");
   const { renderRetainedPagePixels } = await import("./retained-page-pixels.js");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input.pdf", bytes);
-  const storage = { fs: fs.fuse!, directory: "/scratch" },
-    source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input.pdf", bytes);
+  const storage = { fs: fs, directory: "/scratch" },
+    source = await PdfFileSource.open(fs, "/input.pdf");
   const backing = new PagedStorage(
-    { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+    { fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
     1
   );
   const doc = await PdfRetainedDocument.open(source, storage, {
@@ -174,13 +175,13 @@ it("retained relief rendering matches buffered pages and preserves source bytes"
       expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected.data));
     }
     expect(i).toBe(15);
-    expect(Buffer.from(await fs.readFile("/input.pdf"))).toEqual(bytes);
+    expect(Buffer.from(await readFuseFile(fs, "/input.pdf"))).toEqual(bytes);
   } finally {
     await doc.close();
     await source.close();
     await backing.close();
   }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["S", "D", "U"])("preserves the %s border control", (style) => {

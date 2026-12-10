@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { JpxImage } from "../vendor/pdfjs-image-decoders.mjs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedJpx } from "./retained-jpx.js";
@@ -15,7 +16,7 @@ it.each(
   "backs JPEG 2000 planes with caller storage: $name, quantization delta $delta",
   async ({ name, delta }) => {
     const bytes = new Uint8Array(readFileSync(new URL("../fixtures/" + name, import.meta.url))),
-      fs = createMemoryFileSystem();
+      fs = createMemoryFuseFileSystem();
     if (delta)
       for (let i = 0; i < bytes.length - 4; i++)
         if (bytes[i] === 255 && bytes[i + 1] === 92) {
@@ -25,11 +26,11 @@ it.each(
             bytes[j] = (Math.max(0, Math.min(31, (bytes[j]! >> 3) + delta)) << 3) | (bytes[j]! & 7);
           break;
         }
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs.fuse!, "/input"),
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input"),
       backing = new PagedStorage(
-        { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+        { fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
         2
       );
     let allocated = 0;
@@ -55,16 +56,16 @@ it.each(
     } finally {
       await backing.close();
       await source.close();
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
   }
 );
 
 it("preserves plane backing failures and cancellation without taking ownership", async () => {
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/rgb-tiled.jp2", import.meta.url))),
-    fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input"),
+    fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input"),
     failure = { reason: "plane backend failed" };
   try {
     await expect(
@@ -122,12 +123,12 @@ it("cancels a suspended caller-backed row when closed", async () => {
   const bytes = new Uint8Array(
       readFileSync(new URL("../fixtures/gray-lossless.jp2", import.meta.url))
     ),
-    fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input"),
+    fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input"),
     backing = new PagedStorage(
-      { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+      { fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
       2
     );
   let release: (() => void) | undefined,
@@ -162,7 +163,7 @@ it("cancels a suspended caller-backed row when closed", async () => {
   } finally {
     await backing.close();
     await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 
@@ -182,11 +183,11 @@ it("keeps small codeblock and wavelet working sets out of scalar backing-store r
     } finally { program.return(); }
   });
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/rgb-lossless.j2k", import.meta.url))),
-    fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input"),
-    storage = new PagedStorage({fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
+    fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input"),
+    storage = new PagedStorage({fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
   try {
     const image = await PdfRetainedJpx.open(source, {coefficientStorage: storage});
     try {
@@ -201,5 +202,5 @@ it("keeps small codeblock and wavelet working sets out of scalar backing-store r
   } finally {
     parse.mockRestore(); await source.close(); await storage.close();
   }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

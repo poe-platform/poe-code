@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { serializeCosDocument } from "../cos/writer.js";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -56,17 +57,17 @@ async function fixture(options: { nameTreeDepth?: number; backedAnnots?: "inline
     dictSet(first.pageDict,"Annots",original.cos.allocateObject(annots));
   }
   const expected = options.cycle ? undefined : extractPageAnnotations(original.cos, first.pageDict);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); 
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const bytes = serializeCosDocument({ rootRef: original.cos.rootRef, objects: [...original.cos.objects.values()] });
   const readFile = vi.fn(async () => { throw new Error("whole reads forbidden"); });
   const input = rangeFileSystem(()=>(bytes.length),async (position: number, length: number) => bytes.slice(position, position + length),async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const backing = (options.backedKids||options.backedAnnots) ? new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:options.signal ?? new AbortController().signal},2) : undefined;
-  const live=trackAnonymousFiles(fs.fuse!);
-  const document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { ...(options.nameTreeDepth ? {maxPageTreeDepth:Infinity} : {}), ...(backing ? {valueArrays:{arrayStorage:backing,storedArrayKeys:[...(options.backedKids?["Kids"]:[]),...(options.backedAnnots?["Annots"]:[])]}} : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.maxTraversalStagingBytes !== undefined ? { maxTraversalStagingBytes: options.maxTraversalStagingBytes } : {}) });
+  const backing = (options.backedKids||options.backedAnnots) ? new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:options.signal ?? new AbortController().signal},2) : undefined;
+  const live=trackAnonymousFiles(fs);
+  const document = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { ...(options.nameTreeDepth ? {maxPageTreeDepth:Infinity} : {}), ...(backing ? {valueArrays:{arrayStorage:backing,storedArrayKeys:[...(options.backedKids?["Kids"]:[]),...(options.backedAnnots?["Annots"]:[])]}} : {}), ...(options.signal ? { signal: options.signal } : {}), ...(options.maxTraversalStagingBytes !== undefined ? { maxTraversalStagingBytes: options.maxTraversalStagingBytes } : {}) });
   const page = (await document.pages().next()).value!;
   return { document, page, expected, fs, live, readFile, second, backing, namedRoot:dictGet(original.cos.resolveDict(dictGet(catalog,"Names"))!,"Dests"), async close() {
-    await document.close(); await source.close(); await backing?.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
+    await document.close(); await source.close(); await backing?.close(); expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   } };
 }
 it("streams annotations with external, direct, named and legacy destinations", async () => {

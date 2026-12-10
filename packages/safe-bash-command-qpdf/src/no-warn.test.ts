@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -24,19 +25,19 @@ for (const mode of ["sync", "async", "retained"]) for (const warningExit0 of [fa
     let result: { exitCode: number; stdout: string; stderr: string };
     let output: Uint8Array | undefined;
     if (mode === "retained") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const guarded = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
         const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
       } });
-      const execution = await createQpdfCommand().execute({ command: "qpdf", args: argv, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!,
+      const execution = await createQpdfCommand().execute({ command: "qpdf", args: argv, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       result = { ...execution, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-      if (name === "rewrite") output = await fs.readFile("/out.pdf");
-      if (status === 2) assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["in.pdf", "scratch"]);
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      if (name === "rewrite") output = await readFuseFile(fs, "/out.pdf");
+      if (status === 2) assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["in.pdf", "scratch"]);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else {
       const files = new Map<string, Uint8Array>([["in.pdf", input]]);
       result = await (mode === "sync" ? runQpdfCliSync : runQpdfCli)(argv, files);

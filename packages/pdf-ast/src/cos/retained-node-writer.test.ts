@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosArray, cosDict, cosName, cosNumber, cosString, type PdfCosNode } from "../ast.js";
 import { appendStoredRecord } from "../content/stored-record.js";
@@ -8,8 +9,8 @@ import { serializeRetainedCosNodeChunks } from "./retained-node-writer.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
 
 it.each(["literal", "hex"] as const)("serializes backed containers and %s strings with byte parity", async format => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 4), store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 4), store = new PdfMutableObjectStore({ fs: fs, directory: "/scratch" });
   const bytes = Uint8Array.from({ length: 32768 }, (_, i) => i % 256), position = backing.allocate(bytes.length); await backing.write(position, bytes);
   const string: PdfCosNode = { kind: "string", format, bytes: new Uint8Array(), storedBytes: { storage: backing, position, byteLength: bytes.length } };
   const arrayPosition = await appendStoredRecord(backing, string, -1);
@@ -25,7 +26,7 @@ it.each(["literal", "hex"] as const)("serializes backed containers and %s string
     const output = []; for await (const object of store.outputObjects()) { for await (const chunk of object.body.chunks) output.push(chunk); }
     expect(Buffer.concat(output)).toEqual(Buffer.from(serializeCosNodeBytes({ kind: "stream", dict: cosDict({ Value: cosArray([{ kind: "string", format, bytes }]), Length: cosNumber(2) }), rawBytes: Uint8Array.of(1, 2) })));
   } finally { await store.close(); await backing.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("rejects limits before reading backing and preserves cancellation", async () => {
@@ -40,7 +41,7 @@ it("rejects limits before reading backing and preserves cancellation", async () 
 });
 
 it("keeps the old mutable value when a borrowed backing read fails", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const store = new PdfMutableObjectStore({ fs: fs.fuse!, directory: "/scratch" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const store = new PdfMutableObjectStore({ fs: fs, directory: "/scratch" });
   const reason = new Error("backing read failed");
   const storage = { allocate: () => 0, write: async () => {}, read: async () => { throw reason; } };
   try {
@@ -48,7 +49,7 @@ it("keeps the old mutable value when a borrowed backing read fails", async () =>
     await expect(store.set({ objectNumber: ref.objectNumber, generationNumber: 0, value: { kind: "string", bytes: new Uint8Array(), storedBytes: { storage, position: 0, byteLength: 4096 } } })).rejects.toBe(reason);
     expect((await store.get(ref.objectNumber))!.value).toMatchObject({ kind: "number", value: 7 });
   } finally { await store.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([262144, 524288])("streams %i generated borrowed bytes with bounded reads and owned output", async length => {

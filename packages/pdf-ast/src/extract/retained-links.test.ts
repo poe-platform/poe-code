@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -12,8 +13,8 @@ async function fixture(count = 3, maxTraversalStagingBytes = Infinity, uriBytes 
   const tree=original.cos.allocateObject(cosDict({Names:cosArray(pairs)}));dictSet(original.cos.resolveDict(tree)!,"Kids",cosArray([tree]));dictSet(root,"Names",cosDict({Dests:tree}));
   const uri=original.cos.allocateObject(cosDict({URI:cosString(uriBytes)}));const next=original.cos.allocateObject(cosDict({URI:cosString("https://example.test/b")}));dictSet(original.cos.resolveDict(uri)!,"Next",cosArray([next,uri]));dictSet(pages[0]!.pageDict,"Annots",cosArray([cosDict({A:uri}),cosDict({A:uri})]));
   dictSet(pages[1]!.pageDict,"Annots",cosArray([cosDict({A:next})]));
-  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());const source=await PdfFileSource.open(fs.fuse!,"/input");const document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:"/scratch"},{maxTraversalStagingBytes});
-  return {document,fs,source,async close(){await document.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
+  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",original.save());const source=await PdfFileSource.open(fs,"/input");const document=await PdfRetainedDocument.open(source,{fs:fs,directory:"/scratch"},{maxTraversalStagingBytes});
+  return {document,fs,source,async close(){await document.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}};
 }
 it("streams legacy and name-tree destinations with backed page-reference lookup",async()=>{
   const f=await fixture();const rows=[];for await(const row of f.document.destinations())rows.push(row);
@@ -29,10 +30,10 @@ it("deduplicates URL action cycles per annotation and selects pages",async()=>{
 });
 
 it("cleans destination indexes after traversal-budget rejection",async()=>{
-  const f=await fixture(150,0);const baseline=await f.fs.readdir("/scratch");await expect(f.document.destinations().next()).rejects.toThrow("limit");expect(await f.fs.readdir("/scratch")).toEqual(baseline);await f.close();
+  const f=await fixture(150,0);const baseline=await readFuseDirectory(f.fs, "/scratch");await expect(f.document.destinations().next()).rejects.toThrow("limit");expect(await readFuseDirectory(f.fs, "/scratch")).toEqual(baseline);await f.close();
 });
 it("validates URL page ranges before acquiring traversal storage",async()=>{
-  const f=await fixture();const baseline=await f.fs.readdir("/scratch");for(const selection of [{firstPage:0},{firstPage:2,lastPage:1},{lastPage:NaN}])await expect(f.document.urls(selection).next()).rejects.toThrow("page range");expect(await f.fs.readdir("/scratch")).toEqual(baseline);await f.close();
+  const f=await fixture();const baseline=await readFuseDirectory(f.fs, "/scratch");for(const selection of [{firstPage:0},{firstPage:2,lastPage:1},{lastPage:NaN}])await expect(f.document.urls(selection).next()).rejects.toThrow("page range");expect(await readFuseDirectory(f.fs, "/scratch")).toEqual(baseline);await f.close();
 });
 it("closes suspended URL action walks with the document",async()=>{
   const f=await fixture();const rows=f.document.urls();expect((await rows.next()).value?.url).toBe("https://example.test/a");await f.close();expect((await rows.next()).done).toBe(true);

@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 for (const mode of ["active", "incremental", "malformed"] as const) for (const flag of ["--check", "--check-linearization"]) for (const api of ["sync", "async", "command"]) {
@@ -21,13 +22,13 @@ for (const mode of ["active", "incremental", "malformed"] as const) for (const f
     const args = [flag, "in.pdf"];
     let result;
     if (api === "command") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
       result = { exitCode: execution.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-      assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), Buffer.from(input));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.pdf")), Buffer.from(input));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else result = await (api === "sync" ? runQpdfCliSync : runQpdfCli)(args, new Map([["in.pdf", input]]));
     assert.equal(result.exitCode, mode === "malformed" ? 3 : 0, result.stderr);
     if (mode === "malformed") assert.ok(result.stderr.includes("first_page_end out of range"));

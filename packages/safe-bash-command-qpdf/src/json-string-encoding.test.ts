@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosHexString, dictSet, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -29,9 +30,9 @@ for (const route of ["sync", "buffered", "streaming"]) for (const version of [1,
     const args = [`--json=${version}`, "in.pdf"];
     let stdout: string;
     if (route === "streaming") {
-      const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", input);
       const chunks: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs.fuse!,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });

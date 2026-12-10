@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -13,21 +14,21 @@ for (const path of ["buffered", "sync", "retained"]) {
       const input = document.save(), args = [option, "in.pdf", target];
       const files = new Map([["in.pdf", input]]);
       if (path === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input);
         const carrier = createCommandArguments(args);
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() { assert.fail("Unexpected stdout"); } },
           stderr: { async write() { assert.fail("Unexpected stderr"); } }
         });
         assert.equal(result.exitCode, 0);
-        for (const entry of await fs.readdir("/")) {
-          if (entry.name !== "scratch") files.set(entry.name, await fs.readFile(`/${entry.name}`));
+        for (const entry of await readFuseDirectory(fs, "/")) {
+          if (new TextDecoder().decode(entry.name) !== "scratch") files.set(new TextDecoder().decode(entry.name), await readFuseFile(fs, `/${new TextDecoder().decode(entry.name)}`));
         }
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const result = await (path === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
         assert.equal(result.exitCode, 0, result.stderr);

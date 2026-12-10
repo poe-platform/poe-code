@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -9,13 +10,13 @@ import { saveRetainedDocumentChunks } from "./retained-save.js";
 import { dictGet } from "../ast.js";
 
 it.each(["success", "producer", "write", "cancel"])("appends reused payload chunks with bounded writes and %s cleanup", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const original = PdfDocument.create(); original.addPage(); await fs.writeFile("/in", original.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const original = PdfDocument.create(); original.addPage(); await writeFuseFile(fs, "/in", original.save());
   const controller = new AbortController(), reason = new Error("append failed"); let peak = 0, outstanding = 0, closed = false, injecting = false;
-  const guarded = {...fs.fuse!, async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) {
+  const guarded = {...fs, async write(...args: Parameters<NonNullable<FuseFileSystem["write"]>>) {
     const bytes = args[3];
     if (mode === "write" && injecting) throw reason;
     expect(outstanding).toBe(0); outstanding += bytes.length; peak = Math.max(peak, bytes.buffer.byteLength);
-    try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= bytes.length; }
+    try { await Promise.resolve(); return await fs.write!(...args); } finally { outstanding -= bytes.length; }
   }};
   const storage = { fs:guarded, directory: "/scratch" }, source = await PdfFileSource.open(guarded, "/in"), document = await PdfRetainedDocument.open(source, storage);
   let edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
@@ -43,5 +44,5 @@ it.each(["success", "producer", "write", "cancel"])("appends reused payload chun
       expect(peak).toBeLessThanOrEqual(16384); expect(peak).toBeGreaterThan(0);
     }
   } finally { await edited?.close(); await document.close(); await source.close(); }
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

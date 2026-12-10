@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -8,9 +9,9 @@ import { PdfRawTextIndex, type PdfRawTextGlyph } from "./raw-text-index.js";
 import { streamHtmlPageText } from "./html-text-stream.js";
 
 it.each([false, true])("preserves tagged TOC column geometry (XML=%s)", async xml => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  await fs.writeFile("/input.pdf", new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-tagged-toc.pdf", import.meta.url))));
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input.pdf", new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-tagged-toc.pdf", import.meta.url))));
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
@@ -35,13 +36,13 @@ it.each([false, true])("preserves tagged TOC column geometry (XML=%s)", async xm
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const mode of ["raw", "logical"] as const) for (const xml of [false, true]) it(`preserves style boundaries inside words and across lines (${mode}, XML=${xml})`, async () => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   const glyph = (unicode: string, x: number, fontName: string, fontSize = 12, red = 0): PdfRawTextGlyph => ({
     unicode, fontName, fontSize, charCode: 65, bbox: [x, 100, x + 6, 100 + fontSize], baselineY: 100,
@@ -85,5 +86,5 @@ for (const mode of ["raw", "logical"] as const) for (const xml of [false, true])
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

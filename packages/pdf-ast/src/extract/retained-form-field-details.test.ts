@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { trackAnonymousFiles } from "../../testing/fuse.js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -17,8 +18,8 @@ for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "wi
   if (mode === "inherited") { const parent = original.cos.allocateObject(cosDict({ T: cosString("parent"), FT: cosName("Ch"), Ff: cosNumber(12), Q: cosNumber(1), MaxLen: cosNumber(90), V: cosString("parent value"), TU: cosString("parent alt"), DV: cosString("parent default"), Opt: cosArray([cosString("parent opt")]), Kids: cosArray([ref]) })); const child = original.cos.resolveDict(ref)!; child.entries.splice(0, child.entries.length, { key: cosName("T"), value: cosString("child") }, { key: cosName("Parent"), value: parent }); root = parent; }
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray(mode === "empty" ? [] : mode === "duplicate" ? [root, root] : [root]) }));
   const bytes = original.save(), expected = PdfDocument.load(bytes).getFormFields();
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const live = trackAnonymousFiles(fs.fuse!); await fs.writeFile("/in", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/in"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const live = trackAnonymousFiles(fs); await writeFuseFile(fs, "/in", bytes);
+  const source = await PdfFileSource.open(fs, "/in"), doc = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" });
   try {
     let index = 0;
     for await (const field of doc.formFieldDetails()) {
@@ -32,7 +33,7 @@ for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "wi
     }
     expect(index).toBe(expected.length);
   } finally { await doc.close(); await source.close(); }
-  expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const release of ["advance", "return", "close", "abort"] as const) it(`releases borrowed field readers on ${release}`, async () => {
@@ -41,9 +42,9 @@ for (const release of ["advance", "return", "close", "abort"] as const) it(`rele
     V: cosArray([cosString("a"), cosString("b")]),
     Opt: cosArray(Array.from({ length: 80 }, (_, i) => cosString(`option-${i}-long-name`))) }));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field, field]) }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const live = trackAnonymousFiles(fs.fuse!); await fs.writeFile("/in", original.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const live = trackAnonymousFiles(fs); await writeFuseFile(fs, "/in", original.save());
   const signal = new AbortController();
-  const source = await PdfFileSource.open(fs.fuse!, "/in"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { signal: signal.signal });
+  const source = await PdfFileSource.open(fs, "/in"), doc = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { signal: signal.signal });
   try {
     const fields = doc.formFieldDetails(), first = (await fields.next()).value!;
     const before = live.size;
@@ -64,5 +65,5 @@ for (const release of ["advance", "return", "close", "abort"] as const) it(`rele
     await expect(unopened.next()).rejects.toThrow(release === "abort" ? "cancel fields" : release === "close" ? "document is closed" : "no longer active");
     await fields.return();
   } finally { await doc.close(); await source.close(); }
-  expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

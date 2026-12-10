@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -26,16 +27,16 @@ it.each([
     const bitmap = renderDisplayListToBitmap(page.evaluateDisplayList(), options);
     expect([bitmap.width, bitmap.height]).toEqual(expected);
 
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/in.pdf", doc.save());
-    const source = await PdfFileSource.open(fs.fuse!, "/in.pdf"), storage = { fs: fs.fuse!, directory: "/scratch" };
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/in.pdf", doc.save());
+    const source = await PdfFileSource.open(fs, "/in.pdf"), storage = { fs: fs, directory: "/scratch" };
     const retained = await PdfRetainedDocument.open(source, storage);
     try {
       const retainedPage = (await retained.pages().next()).value!;
       const pixels = await renderRetainedPagePixels(retainedPage, storage, options);
       expect([pixels.width, pixels.height]).toEqual(expected);
     } finally { await retained.close(); await source.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 );

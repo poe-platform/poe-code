@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { parseTrueTypeFont } from "./truetype.js";
 import { parseStoredTrueTypeFont } from "./stored-truetype.js";
@@ -210,7 +211,7 @@ it.each([
 ])(
   "renders retained TrueType text and clip pixels exactly in mode $mode with $mapping mapping",
   async ({ mode, mapping }) => {
-    const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const { PagedStorage } = await import("@poe-code/safe-fs/storage");
     const { PdfDocument } = await import("../document.js");
     const { PdfRetainedDocument } = await import("../retained-document.js");
@@ -277,14 +278,14 @@ it.each([
     );
     const display = page.evaluateDisplayList(),
       expected = renderDisplayListToBitmap(display, { scale: 1, transparent: true });
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input", document.save());
-    const resources = { fs: fs.fuse!, directory: "/scratch" },
-      source = await PdfFileSource.open(fs.fuse!, "/input"),
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", document.save());
+    const resources = { fs: fs, directory: "/scratch" },
+      source = await PdfFileSource.open(fs, "/input"),
       doc = await PdfRetainedDocument.open(source, resources),
       storage = new PagedStorage(
-        { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+        { fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
         2
       );
     try {
@@ -308,7 +309,7 @@ it.each([
       await storage.close();
       await doc.close();
       await source.close();
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
   }
 );

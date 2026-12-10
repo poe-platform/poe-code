@@ -1,9 +1,10 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { JpxImage } from "../vendor/pdfjs-image-decoders.mjs";
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { PdfFileSource } from "../source.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 
 function packetFixture(side: number) {
@@ -50,9 +51,9 @@ it.each([17, 33])("backs queued packet descriptors for a square precinct with %s
   const { bytes, sod, headerEnd } = packetFixture(side);
   const reference = new JpxImage(); reference.failOnCorruptedImage = true; reference.parse(bytes);
   expect(reference.width).toBe(side * 4);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input");
+  const storage = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
   const checkpoint = { reason: "end of packet header" };
   let parsingHeader = false, admitted = 0;
   const original = JpxImage.prototype.parseSteps;
@@ -83,10 +84,10 @@ it("replays queued payload offsets with exact pixels and owned cleanup", async (
   const { decodeJpxToRgba } = await import("./images.js");
   const { bytes } = packetFixture(5);
   const expected = decodeJpxToRgba(bytes);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
-  const native = fs.fuse!, opened = vi.spyOn(native, "createAnonymous");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input");
+  const storage = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const native = fs, opened = vi.spyOn(native, "createAnonymous");
   try {
     const image = await PdfRetainedJpx.open(source, { coefficientStorage: storage });
     try {
@@ -100,6 +101,6 @@ it("replays queued payload offsets with exact pixels and owned cleanup", async (
     for (const result of opened.mock.results) if (result.type === "return") {
       const handle = await result.value; await expect(native.getattr(handle.ino,handle.fh)).rejects.toMatchObject({ code: "EBADF" });
     }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });

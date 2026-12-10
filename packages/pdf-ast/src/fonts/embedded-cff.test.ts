@@ -1,3 +1,4 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet, renderDisplayListToBitmap, renderDisplayListToSvg } from "../index.js";
@@ -112,7 +113,7 @@ it("omits orphan close segments for width-only CFF space glyphs in outlines and 
 });
 
 it.each([false, true])("keeps printable empty CFF glyphs blank (retained=%s)", async retained => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { PdfFileSource } = await import("../source.js");
   const { PdfRetainedDocument } = await import("../retained-document.js");
@@ -134,10 +135,10 @@ it.each([false, true])("keeps printable empty CFF glyphs blank (retained=%s)", a
   const expected = renderDisplayListToBitmap(display, { scale: 1, transparent: true });
   let bitmap = expected;
   if (retained) {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const resources = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+    const resources = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
     const retainedDoc = await PdfRetainedDocument.open(source, resources);
-    const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+    const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
     try {
       const retainedPage = (await retainedDoc.pages().next()).value!;
       bitmap = await renderOperationStreamWindow(display, async function* () {

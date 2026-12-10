@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { PdfDocument } from "./document.js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, type PdfCosNode } from "./ast.js";
 import { serializeCosDocument } from "./cos/writer.js";
 import { PdfFileSource } from "./source.js";
@@ -20,9 +21,9 @@ for (const [label, selected, expected] of [
     ] } },
     { objectNumber: 4, generationNumber: 0, value: cosString("Indirect title") }
   ] });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 4096, cacheBytes: 4096 });
-  const doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 4096, cacheBytes: 4096 });
+  const doc = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" });
   try {
     let actual: string | undefined;
     for await (const part of doc.streamInfoValue("Title")) { expect(part.length).toBeLessThanOrEqual(4096); actual = (actual ?? "") + part; }
@@ -31,25 +32,25 @@ for (const [label, selected, expected] of [
     expect(missing).toBe(false);
     const value = doc.streamInfoValue("Title"); await value.next(); await value.return();
   } finally { await doc.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("streams encrypted metadata and releases suspended field readers on document close", async () => {
   const original = PdfDocument.create(); original.addPage(); const title = "Encrypted café😀".repeat(1024); original.setMetadata({ title });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  await fs.writeFile("/input", original.save({ encrypt: { userPassword: "reader", ownerPassword: "owner" } }));
-  const source = await PdfFileSource.open(fs.fuse!, "/input"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "reader" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", original.save({ encrypt: { userPassword: "reader", ownerPassword: "owner" } }));
+  const source = await PdfFileSource.open(fs, "/input"), doc = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { password: "reader" });
   try {
     let text = ""; for await (const part of doc.streamInfoValue("Title")) text += part; expect(text).toBe(title);
     const field = doc.streamInfoValue("Title"); await field.next(); await doc.close(); expect((await field.next()).done).toBe(true);
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   } finally { await doc.close(); await source.close(); }
 });
 it("cleans selected metadata backing after storage admission fails", async () => {
   const original = PdfDocument.create(); original.addPage(); original.setMetadata({ title: "A".repeat(131072) });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs.fuse!, "/input"), doc = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { maxTraversalStagingBytes: 16384 });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input"), doc = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { maxTraversalStagingBytes: 16384 });
   try { await expect((async () => { for await (const ignored of doc.streamInfoValue("Title")) void ignored; })()).rejects.toMatchObject({ code: "E_LIMIT" }); }
   finally { await doc.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

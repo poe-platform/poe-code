@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -35,9 +36,9 @@ for (const name of fixtures) for (const check of [false, true]) for (const warni
         assert.equal(repaired.stderr, "");
       }
     }
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     const stderr: Uint8Array[] = [], stdout: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
     assert.equal(result.exitCode, warningExit0 ? 0 : 3, Buffer.concat(stderr).toString());
     if (noWarn) assert.equal(Buffer.concat(stderr).toString(), "");
@@ -46,7 +47,7 @@ for (const name of fixtures) for (const check of [false, true]) for (const warni
       assert.ok(Buffer.concat(stderr).toString().endsWith("qpdf: operation succeeded with warnings\n"));
     }
     assert.ok(!Buffer.concat(stdout).toString().includes("No syntax or stream encoding errors"));
-    if (!check) assert.ok(PdfDocument.load(await fs.readFile("/out.pdf")).getPageCount() > 0);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    if (!check) assert.ok(PdfDocument.load(await readFuseFile(fs, "/out.pdf")).getPageCount() > 0);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

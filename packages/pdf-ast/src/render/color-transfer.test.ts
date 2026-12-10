@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -65,14 +66,14 @@ it.each(["TR", "TR2"])(
     const encoded = svg.split("data:image/png;base64,")[1]!.split('"')[0]!;
     expect(decodePng(new Uint8Array(Buffer.from(encoded, "base64")))).toEqual(image);
 
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input.pdf", doc.save());
-    const sourceFile = await PdfFileSource.open(fs.fuse!, "/input.pdf"),
-      storage = { fs: fs.fuse!, directory: "/scratch" };
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input.pdf", doc.save());
+    const sourceFile = await PdfFileSource.open(fs, "/input.pdf"),
+      storage = { fs: fs, directory: "/scratch" };
     const retained = await PdfRetainedDocument.open(sourceFile, storage);
     const pixels = new PagedStorage({
-      fs:fs.fuse!,
+      fs:fs,
       cwd: "/scratch",
       env: {},
       signal: new AbortController().signal

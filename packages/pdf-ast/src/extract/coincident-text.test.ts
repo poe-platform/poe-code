@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { extractPageFromDisplayList } from "./text.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
@@ -17,15 +18,15 @@ for (const mode of ["logical", "layout", "raw"] as const) it(`keeps distinct geo
   const display: PdfDisplayList = { pageIndex: 0, width: 800, height: 200, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
   const buffered = extractPageFromDisplayList(display, { mode }).blocks.flatMap(b => b.lines.flatMap(l => l.words.flatMap(w => w.glyphs)));
   expect(buffered).toHaveLength(unique.length * (mode === "raw" ? 2 : 1));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 409600 : mode === "layout" ? 327680 : 81920 });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 409600 : mode === "layout" ? 327680 : 81920 });
   try {
     let text = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
     expect(text.length).toBe(buffered.length);
     expect(text.split("B").length - 1).toBe(mode === "raw" ? 2 : 1);
   } finally { await index.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("compares full stored Unicode, preserving distinct suffixes and ActualText", async () => {
@@ -37,12 +38,12 @@ it("compares full stored Unicode, preserving distinct suffixes and ActualText", 
     allocate() { throw new Error("read only"); }, async write() { throw new Error("read only"); },
     async read(at, length) { expect(length).toBeLessThanOrEqual(4096); return bytes.slice(at, at + length); },
   } } };
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const index = await PdfRawTextIndex.create([stored, glyph(other), { ...glyph("encoded"), actualText: text }], { fs: fs.fuse!, directory: "/scratch" }, { mode: "layout" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const index = await PdfRawTextIndex.create([stored, glyph(other), { ...glyph("encoded"), actualText: text }], { fs: fs, directory: "/scratch" }, { mode: "layout" });
   try {
     let output = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) output += part;
     expect([text + other, other + text]).toContain(output);
   } finally { await index.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

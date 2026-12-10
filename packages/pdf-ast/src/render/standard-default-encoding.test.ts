@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -17,10 +18,10 @@ it.each(["Helvetica", "Times-Roman", "Courier"])("uses built-in StandardEncoding
   expect(implicit.glyphs[2]!.matrix[4]).toBeCloseTo(10 + 40 * (fontName === "Courier" ? 0.6 : 0.333));
   expect(page.extractText().trim()).toBe("`´A");
   const pixels = page.renderToBitmap({ scale: 1 });
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
-  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal });
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const retainedPage = (await retained.pages().next()).value!;
@@ -34,7 +35,7 @@ it.each(["Helvetica", "Times-Roman", "Courier"])("uses built-in StandardEncoding
   } finally {
     await retained.close(); await backing.close(); await source.close();
   }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   dictSet(font, "Encoding", cosName("StandardEncoding"));
   expect(page.evaluateDisplayList().glyphs).toEqual(implicit.glyphs);
   expect(page.renderToBitmap({ scale: 1 }).data).toEqual(pixels.data);

@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createCommandArguments} from "safe-bash-contracts";
 import {createQpdfCommand, runQpdfCli} from "./index.js";
 
@@ -19,21 +20,21 @@ for (const fixture of fixtures.cases) it(`preserves both JavaScript page-label r
   const files = new Map<string, Uint8Array>([["in.pdf", bytes], ["out.pdf", Buffer.from("KEEP")]]);
   const buffered = await runQpdfCli(fixture.args, files);
   assert.deepEqual([buffered.exitCode, buffered.stdout, buffered.stderr], [fixture.status, fixture.stdout, fixture.stderr]);
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/in.pdf", bytes);
-  await fs.writeFile("/out.pdf", Buffer.from("KEEP"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/in.pdf", bytes);
+  await writeFuseFile(fs, "/out.pdf", Buffer.from("KEEP"));
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(fixture.args);
   const result = await createQpdfCommand().execute({
-    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!,
+    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs,
     signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: {async write(bytes) {stdout.push(bytes.slice());}},
     stderr: {async write(bytes) {stderr.push(bytes.slice());}}
   });
   assert.deepEqual([result.exitCode, Buffer.concat(stdout).toString(), Buffer.concat(stderr).toString()],
     [fixture.status, fixture.stdout, fixture.stderr]);
-  const streamed = new Map(await Promise.all((await fs.readdir("/")).filter(entry => entry.name !== "scratch")
-    .map(async entry => [entry.name, await fs.readFile("/" + entry.name)] as const)));
+  const streamed = new Map(await Promise.all((await readFuseDirectory(fs, "/")).filter(entry => new TextDecoder().decode(entry.name) !== "scratch")
+    .map(async entry => [new TextDecoder().decode(entry.name), await readFuseFile(fs, "/" + new TextDecoder().decode(entry.name))] as const)));
   for (const output of [files, streamed]) {
     assert.deepEqual([...output.keys()].sort(), [...new Set(["in.pdf", "out.pdf", ...Object.keys(fixture.outputs)])].sort());
     if (fixture.status !== 0 || !fixture.args.includes("--replace-input")) assert.deepEqual(Buffer.from(output.get("in.pdf")!), bytes);
@@ -45,5 +46,5 @@ for (const fixture of fixtures.cases) it(`preserves both JavaScript page-label r
       assert.deepEqual(JSON.parse(report.stdout).pagelabels, expected.labels);
     }
   }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -9,8 +10,8 @@ import { streamHtmlPageText } from "./html-text-stream.js";
 
 it.each([false, true])("streams styled page markup in XML=%s without collecting line text", async xml => {
   const original = PdfDocument.create(); original.addPage([200, 200]).drawText("Hello & bye", { x: 10, y: 100, size: 12 });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
@@ -28,7 +29,7 @@ it.each([false, true])("streams styled page markup in XML=%s without collecting 
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([false, true])("preserves font styles, zoom, first overlapping link and image order (XML=%s)", async xml => {
@@ -36,8 +37,8 @@ it.each([false, true])("preserves font styles, zoom, first overlapping link and 
   p.drawText("Styled", { x: 10, y: 100, size: 12, font: "Helvetica-BoldOblique" });
   const annotation = (uri: string) => cosDict({ Type: cosName("Annot"), Subtype: cosName("Link"), Rect: cosArray([0, 90, 180, 120].map(value => cosNumber(value))), A: cosDict({ S: cosName("URI"), URI: cosString(uri) }) });
   dictSet(p.dict, "Annots", cosArray([annotation("https://example.test/?a=1&b=2"), annotation("ignored")]));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
       const index = await page.indexText(storage, { mode: "layout", retainFontNames: true });
@@ -58,19 +59,19 @@ it.each([false, true])("preserves font styles, zoom, first overlapping link and 
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([false, true])("bounds long font and line chunks and closes its font index after interrupted output (XML=%s)", async xml => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
       const index = await PdfRawTextIndex.create([{ unicode: "&".repeat(65536), fontName: "BoldItalic".repeat(xml ? 8 : 256), fontSize: 12, charCode: 65,
         bbox: [0, 0, 100, 12], baselineY: 0, advanceWidth: 100, matrix: [1, 0, 0, 1, 0, 0], color: { r: 0, g: 0, b: 0 } }], storage, { retainFontNames: true });
       try {
-        const before = (await fs.readdir("/scratch")).sort();
+        const before = (await readFuseDirectory(fs, "/scratch")).sort();
         let count = 0, escaped = 0;
         for await (const part of streamHtmlPageText(document, page, index, storage, { xml, height: 200 })) {
           expect(part.length).toBeLessThanOrEqual(16384); count += part.length;
@@ -78,24 +79,24 @@ it.each([false, true])("bounds long font and line chunks and closes its font ind
           await Promise.resolve();
         }
         expect(count).toBeGreaterThan(300000); expect(escaped).toBe(65536);
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
         const output = streamHtmlPageText(document, page, index, storage, { xml, height: 200 });
         await output.next(); await output.return();
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
         const failure = new Error("image failed");
         const failing = streamHtmlPageText(document, page, index, storage, { xml, height: 200, images: async function* () { yield "image started"; throw failure; } });
         await expect((async () => { for await (const ignored of failing) void ignored; })()).rejects.toBe(failure);
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([false, true])("preserves spaces across stored text chunks (XML=%s)", async xml => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   const text = "x".repeat(2047) + "     & end";
   try {
@@ -109,13 +110,13 @@ it.each([false, true])("preserves spaces across stored text chunks (XML=%s)", as
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("escapes font names in positioned CSS and scales retained coloured text", async () => {
   const original = PdfDocument.create(); original.addPage([200, 200]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf"), document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
       const index = await PdfRawTextIndex.create([{ unicode: "Coloured", fontName: 'Odd"\\\n</style><script>bad</script>', fontSize: 12, charCode: 65,
@@ -132,7 +133,7 @@ it("escapes font names in positioned CSS and scales retained coloured text", asy
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([0, 1, 80])("enumerates %s page links once for many text fragments and cleans up on abort", async count => {
@@ -142,8 +143,8 @@ it.each([0, 1, 80])("enumerates %s page links once for many text fragments and c
     Subtype: cosName("Link"), Rect: cosArray([0, 90, 200, 120].map(value => cosNumber(value))),
     A: cosDict({ S: cosName("URI"), URI: cosString(`https://example.test/${i}${i ? "x".repeat(300) : ""}`) })
   }))));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
@@ -151,15 +152,15 @@ it.each([0, 1, 80])("enumerates %s page links once for many text fragments and c
       const annotations = vi.spyOn(page, "annotations");
       const index = await page.indexText(storage, { retainFontNames: true });
       try {
-        const before = (await fs.readdir("/scratch")).sort();
+        const before = (await readFuseDirectory(fs, "/scratch")).sort();
         let result = "";
         for await (const part of streamHtmlPageText(document, page, index, storage, { xml: true, height: 200 })) result += part;
         expect(result.includes('<a href="https://example.test/0">')).toBe(count > 0);
         expect(annotations).toHaveBeenCalledTimes(1);
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
         const stopped = streamHtmlPageText(document, page, index, storage, { xml: true, height: 200 });
         for await (const part of stopped) if (part.startsWith("    <text")) break;
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
         const controller = new AbortController(), reason = new Error("stop links");
         const output = streamHtmlPageText(document, page, index, storage, { xml: true, height: 200, signal: controller.signal });
         for await (const part of output) {
@@ -169,7 +170,7 @@ it.each([0, 1, 80])("enumerates %s page links once for many text fragments and c
             break;
           }
         }
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
         const building = new AbortController();
         annotations.mockImplementation(async function* () {
           yield* originalAnnotations();
@@ -177,11 +178,11 @@ it.each([0, 1, 80])("enumerates %s page links once for many text fragments and c
         });
         const interrupted = streamHtmlPageText(document, page, index, storage, { xml: true, height: 200, signal: building.signal });
         await expect((async () => { for await (const ignored of interrupted) void ignored; })()).rejects.toBe(reason);
-        expect((await fs.readdir("/scratch")).sort()).toEqual(before);
+        expect((await readFuseDirectory(fs, "/scratch")).sort()).toEqual(before);
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([false, true])("preserves direct and named internal link destinations (named=%s)", async named => {
@@ -193,8 +194,8 @@ it.each([false, true])("preserves direct and named internal link destinations (n
     Rect: cosArray([0, 90, 100, 120].map(value => cosNumber(value))),
     ...(named ? { A: cosDict({ S: cosName("GoTo"), D: cosString("target") }) } : { Dest: destination })
   })]));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input.pdf", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
   const document = await PdfRetainedDocument.open(source, storage);
   try {
     for await (const page of document.pages()) {
@@ -207,5 +208,5 @@ it.each([false, true])("preserves direct and named internal link destinations (n
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

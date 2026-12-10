@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {expect,it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {PdfFileSource} from "../source.js";
 import {PdfRetainedJpx} from "./retained-jpx.js";
@@ -19,9 +20,9 @@ function image(components:number,order:number,overrides=false){
 it.each([false,true].flatMap(overrides=>(overrides?[64,512]:[64,256]).flatMap(components=>[0,4].map(order=>({components,order,overrides})))))("backs $components JPEG 2000 components in progression order $order with overrides=$overrides",async ({components,order,overrides})=>{
  const bytes=image(components,order,overrides),native=new JpxImage();native.parse(bytes);
  expect(native.tiles[0]!.items).toEqual(new Uint8ClampedArray(components).fill(128));
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",bytes);
+ const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{const decoded=await PdfRetainedJpx.open(source,{coefficientStorage:storage,maxWorkingBytes:131072,color:{colorSpace:"gray",components}});
   try{const rows=[];for await(const row of decoded.rows())rows.push([...row]);expect(rows).toEqual([[128,128,128,255]]);}finally{decoded.close();}
- }finally{await source.close();await storage.close();expect(await fs.readdir("/scratch")).toEqual([]);}
+ }finally{await source.close();await storage.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}
 });

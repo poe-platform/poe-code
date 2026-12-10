@@ -1,12 +1,13 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem} from '../testing/fuse.js';
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfStagedOutputs } from "./staged-outputs.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 async function* chunks(value: string) { yield bytes(value); }
-async function fixture() { const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); return { fs: fs.fuse!, directory: "/scratch" }; }
+async function fixture() { const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); return { fs: fs, directory: "/scratch" }; }
 
 describe("retained named PDF outputs", () => {
   it("keeps first filename order and last payload without a payload map", async () => {

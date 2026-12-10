@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { decodeJpegToRgba } from "./images.js";
 import { PdfRetainedJpeg } from "./retained-jpeg.js";
 import { JpegImage } from "../vendor/pdfjs-image-decoders.mjs";
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/${name}.jpg`, import.meta.url)));
-async function source(bytes: Uint8Array) { const fs = createMemoryFileSystem(); await fs.writeFile("/jpeg", bytes); return PdfFileSource.open(fs.fuse!, "/jpeg", { chunkBytes: 31, cacheBytes: 62 }); }
+async function source(bytes: Uint8Array) { const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/jpeg", bytes); return PdfFileSource.open(fs, "/jpeg", { chunkBytes: 31, cacheBytes: 62 }); }
 
 it.each(["jpeg-L-0-0-17", "jpeg-L-1-0-17", "jpeg-RGB-0-0-17", "jpeg-RGB-1-0-17", "jpeg-CMYK-0-0-17", "jpeg-CMYK-1-0-17", "jpeg-rgb-direct"])("decodes owned rows matching buffered %s", async name => {
   const bytes = fixture(name); const input = await source(bytes); const expected = decodeJpegToRgba(bytes);

@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {trackAnonymousFiles} from '../../testing/fuse.js';
 import {rangeFileSystem,anonymousFileSystem} from '../../testing/fuse.js';
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { parseContentEvents } from "./parser.js";
@@ -10,12 +11,12 @@ import { parseContentRangeEvents } from "./range-events.js";
 async function fixture(text: string) {
   const bytes = new TextEncoder().encode(text);
   const reads = vi.fn(async (at: number, count: number) => bytes.slice(at, at + count));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const input = rangeFileSystem(()=>(bytes.length),reads,async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 16, cacheBytes: 32 });
-  const live = trackAnonymousFiles(fs.fuse!);
-  return { bytes, source, reads, live, storage: { fs:fs.fuse!, directory: "/scratch" }, async close() {
-    expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
+  const live = trackAnonymousFiles(fs);
+  return { bytes, source, reads, live, storage: { fs:fs, directory: "/scratch" }, async close() {
+    expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close();
   } };
 }
 
@@ -92,8 +93,8 @@ it("forwards borrowed inline-image ranges to the evaluator without another read"
 
 it.each([false, true])("owns decoded-content staging through borrowed image consumption, cancellation %s", async cancel => {
   const { parseContentStreamEvents } = await import("./range-events.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const live = trackAnonymousFiles(fs.fuse!);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const live = trackAnonymousFiles(fs);
   const controller = new AbortController();
   let closed = false;
   async function* chunks() {
@@ -102,8 +103,8 @@ it.each([false, true])("owns decoded-content staging through borrowed image cons
         yield new TextEncoder().encode(part);
     } finally { closed = true; }
   }
-  const events = parseContentStreamEvents(chunks(), { fs:fs.fuse!, directory: "/scratch" }, { chunkBytes: 32, signal: controller.signal });
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  const events = parseContentStreamEvents(chunks(), { fs:fs, directory: "/scratch" }, { chunkBytes: 32, signal: controller.signal });
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   let image;
   try {
     for await (const event of events) {
@@ -120,35 +121,35 @@ it.each([false, true])("owns decoded-content staging through borrowed image cons
     expect(image).toBeDefined();
     await expect(image!.source.read(image!.start, 1)).rejects.toThrow();
     expect(closed).toBe(true); expect(live.size).toBe(0);
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   } finally { await events.return(); }
 });
 
 it("cleans partially decoded content and preserves producer errors", async () => {
   const { parseContentStreamEvents } = await import("./range-events.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const failure = new Error("decoder failed");
   async function* chunks() { yield new Uint8Array(128); throw failure; }
-  const events = parseContentStreamEvents(chunks(), { fs:fs.fuse!, directory: "/scratch" }, { chunkBytes: 32 });
+  const events = parseContentStreamEvents(chunks(), { fs:fs, directory: "/scratch" }, { chunkBytes: 32 });
   await expect(events.next()).rejects.toBe(failure);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("admits decoded content and simultaneous operand spill against one cursor budget", async () => {
   const { parseContentStreamEvents } = await import("./range-events.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const bytes = new TextEncoder().encode("/F q ".repeat(100));
   const maximum = bytes.length + 100; let live = 0;
-  const core=fs.fuse!,write=core.write!.bind(core),release=core.release.bind(core);
+  const core=fs,write=core.write!.bind(core),release=core.release.bind(core);
   const sizes=new Map<unknown,number>();
   vi.spyOn(core,"write").mockImplementation(async(ino,fh,offset,chunk,options)=>{
     expect(live+chunk.length).toBeLessThanOrEqual(maximum);
     const count=await write(ino,fh,offset,chunk,options);sizes.set(fh,(sizes.get(fh)??0)+count);live+=count;return count;
   });
   vi.spyOn(core,"release").mockImplementation(async(ino,fh)=>{await release(ino,fh);live-=sizes.get(fh)??0;sizes.delete(fh);});
-  const events = parseContentStreamEvents([bytes], { fs:fs.fuse!, directory: "/scratch" }, { chunkBytes: 32, maxStagingBytes: maximum });
+  const events = parseContentStreamEvents([bytes], { fs:fs, directory: "/scratch" }, { chunkBytes: 32, maxStagingBytes: maximum });
   await expect(async () => { for await (const ignored of events) void ignored; }).rejects.toThrow("limit");
-  expect(live).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(live).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([8192, 131072])("stages %i decoded image bytes with reusable chunks and scalar external storage", async length => {

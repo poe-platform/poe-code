@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import corruptFlate from "./fixtures/invalid-flate-distance.json" with { type: "json" };
 import { deflateSync, inflateSync } from "node:zlib";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, PdfRetainedDocument, cosName, cosStream, cosDict, dictSet, dictGet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -21,14 +22,14 @@ for (const api of ["command", "async", "sync"] as const) {
       const files = new Map([["in.pdf", input]]);
       let result;
       if (api === "command") {
-        const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+        const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-        assert.deepEqual(await fs.readFile("/in.pdf"), original);
-        if (!check) files.set("out.pdf", await fs.readFile("/out.pdf"));
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), original);
+        if (!check) files.set("out.pdf", await readFuseFile(fs, "/out.pdf"));
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else result = await (api === "async" ? runQpdfCli(args, files) : runQpdfCliSync(args, files));
       assert.equal(result.exitCode, valid ? 0 : check ? 2 : warningExit0 ? 0 : 3, result.stderr);
       assert.deepEqual(input, original);
@@ -62,11 +63,11 @@ for (const api of ["command", "async", "sync"] as const) for (const check of [fa
     if (api === "command") {
       const open = PdfRetainedDocument.open;
       t.mock.method(PdfRetainedDocument, "open", (...[source, storage, options]: Parameters<typeof open>) => open.call(PdfRetainedDocument, source, storage, { ...options, maxDecodedBytes: 8 }));
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-      await assert.rejects(async () => createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+      await assert.rejects(async () => createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() { assert.fail("resource limit reported as a diagnostic"); } } }), { code: "E_LIMIT" });
-      await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      await assert.rejects(statFusePath(fs, "/out.pdf"), { code: "ENOENT" });
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else {
       const load = PdfDocument.loadSteps;
       t.mock.method(PdfDocument, "loadSteps", (...[bytes, options]: Parameters<typeof load>) => load.call(PdfDocument, bytes, { ...options, maxDecompressedBytes: 8 }));
@@ -103,16 +104,16 @@ for (const api of ["command", "async", "sync"] as const) for (const valid of [fa
     const args = [...(warningExit0 ? ["--warning-exit-0"] : []), ...flags, "in.pdf", ...(check ? [] : ["out.pdf"])];
     let result;
     if (api === "command") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", existing);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/out.pdf", existing);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      const status = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       result = { ...status, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
-      assert.deepEqual(await fs.readFile("/in.pdf"), original);
-      files.set("out.pdf", await fs.readFile("/out.pdf"));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
-      if (reject) assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["in.pdf", "out.pdf", "scratch"]);
+      assert.deepEqual(await readFuseFile(fs, "/in.pdf"), original);
+      files.set("out.pdf", await readFuseFile(fs, "/out.pdf"));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+      if (reject) assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["in.pdf", "out.pdf", "scratch"]);
     } else result = await (api === "async" ? runQpdfCli(args, files) : runQpdfCliSync(args, files));
     assert.equal(result.exitCode, reject ? 2 : 0, result.stderr);
     assert.deepEqual(input, original);

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
@@ -19,25 +20,25 @@ const cases = [
 for (const { visual, lr, logical } of cases) {
   it(`orders mixed runs with page direction ${lr ? "LTR" : "RTL"}: ${visual}`, async () => {
     expect(formatBidiText(visual, lr)).toBe(logical);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
     // Every UTF-8 byte arrives separately, including supplementary characters.
     async function* input() { for (const byte of new TextEncoder().encode(visual)) yield new Uint8Array([byte]); }
     const output: Uint8Array[] = [];
-    for await (const bytes of streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, lr, false, { chunkBytes: 8 })) {
+    for await (const bytes of streamBidiText(input(), { fs: fs, directory: "/scratch" }, lr, false, { chunkBytes: 8 })) {
       expect(bytes.length).toBeLessThanOrEqual(8); output.push(bytes.slice());
     }
     expect(Buffer.concat(output).toString()).toBe(logical);
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
 it("excludes digits and neutral characters from the primary direction vote", () => {
   expect(textDirectionBalance("12345 ١٢٣٤٥ () اب A")).toBe(-1);
 });
 it.each(["return", "abort", "budget"])("retires RTL scratch after %s", async outcome => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const controller = new AbortController(); let closed = false;
   async function* input() { try { yield new TextEncoder().encode("اب".repeat(5000)); } finally { closed = true; } }
-  const stream = streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, false, false,
+  const stream = streamBidiText(input(), { fs: fs, directory: "/scratch" }, false, false,
     { signal: controller.signal, ...(outcome === "budget" ? { maxWorkingBytes: 0 } : {}) });
   if (outcome === "budget") await expect(stream.next()).rejects.toMatchObject({ code: "E_LIMIT" });
   else {
@@ -45,18 +46,18 @@ it.each(["return", "abort", "budget"])("retires RTL scratch after %s", async out
     if (outcome === "abort") { const reason = new Error("stop"); controller.abort(reason); await expect(stream.next()).rejects.toBe(reason); }
     else await stream.return();
   }
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 it("streams a long RTL run across backing pages without splitting code points", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const visual = "اب𞤀".repeat(1200);
   async function* input() { yield new TextEncoder().encode(visual); }
   const output: Uint8Array[] = [];
-  for await (const bytes of streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
+  for await (const bytes of streamBidiText(input(), { fs: fs, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
     expect(bytes.length).toBeLessThanOrEqual(32); output.push(bytes.slice());
   }
   expect(Buffer.concat(output).toString()).toBe("\u202b" + Array.from(visual).reverse().join("") + "\u202c");
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("rejoins Latin hyphens before embedding lines on an RTL page", () => {
@@ -71,7 +72,7 @@ it("rejoins Latin hyphens before embedding lines on an RTL page", () => {
 });
 
 it.each([1, 7, 2048])("keeps explicit layout padding outside split bidi segments (chunk %s)", async size => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const segments = ["ﺔﻴﺑﺮﻌﻟا  123 ﺔﻴﺑﺮﻌﻟا", "اب𞤀".repeat(1200)];
   async function* input() {
     for (const segment of segments) {
@@ -81,9 +82,9 @@ it.each([1, 7, 2048])("keeps explicit layout padding outside split bidi segments
     }
   }
   const output: Uint8Array[] = [];
-  for await (const bytes of streamBidiText(input(), { fs: fs.fuse!, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
+  for await (const bytes of streamBidiText(input(), { fs: fs, directory: "/scratch" }, false, false, { chunkBytes: 32 })) {
     expect(bytes.length).toBeLessThanOrEqual(32); output.push(bytes.slice());
   }
   expect(Buffer.concat(output).toString()).toBe(segments.map(text => "   " + formatBidiText(text, false)).join(""));
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

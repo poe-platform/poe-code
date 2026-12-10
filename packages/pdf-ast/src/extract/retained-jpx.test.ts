@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfError } from "../errors.js";
 import { PdfFileSource } from "../source.js";
 import { JpxImage } from "../vendor/pdfjs-image-decoders.mjs";
@@ -22,7 +23,7 @@ it("admits a cropped image's entire tile grid before constructing it", () => {
 
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { decodeJpxToRgba } from "./images.js";
-async function source(bytes: Uint8Array) { const fs = createMemoryFileSystem(); await fs.writeFile("/jpx", bytes); return PdfFileSource.open(fs.fuse!, "/jpx", { chunkBytes: 31, cacheBytes: 62 }); }
+async function source(bytes: Uint8Array) { const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/jpx", bytes); return PdfFileSource.open(fs, "/jpx", { chunkBytes: 31, cacheBytes: 62 }); }
 it.each(["rgb-lossless.j2k", "rgb-lossless.jp2", "rgb-tiled.jp2", "gray-lossless.jp2"])("decodes owned rows with buffered parity for %s", async name => {
   const bytes = fixture(name); const input = await source(bytes); const expected = decodeJpxToRgba(bytes);
   const image = await PdfRetainedJpx.open(input); await input.close(); const actual: number[] = [];
@@ -138,9 +139,9 @@ it("replays interleaved tile parts and lends no descriptor buffers across row re
   bytes.set([255,217], bytes.length - 2);
   const expected = decodeJpxToRgba(bytes);
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const input = await PdfFileSource.open(fs.fuse!, "/input"),
-    storage = new PagedStorage({fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2),
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const input = await PdfFileSource.open(fs, "/input"),
+    storage = new PagedStorage({fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2),
     borrowed = new Uint8Array(4096);
   try {
     const image = await PdfRetainedJpx.open(input, {coefficientStorage: {
@@ -155,7 +156,7 @@ it("replays interleaved tile parts and lends no descriptor buffers across row re
       expect(actual).toEqual([...expected]);
     } finally { image.close(); }
   } finally { await input.close(); await storage.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("yields for elapsed decoder work instead of sleeping for every cached request batch", async () => {

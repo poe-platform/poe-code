@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem} from "../../testing/fuse.js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { extractPageFromDisplayList, formatExtractedPageText, type ExtractTextOptions } from "./text.js";
 import { streamRawTextChunks } from "./raw-text-stream.js";
@@ -27,21 +28,21 @@ function expected(glyphs: PdfPlacedGlyph[], options: ExtractTextOptions) {
 }
 it.each(scenarios.map((glyphs, index) => ({ glyphs, index })))("preserves buffered raw text for scenario $index", async ({ glyphs }) => {
   for (const options of [{}, { rejoinHyphens: false }, { discardDiagonal: true, clipText: true }]) {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let actual = ""; const decoder = new TextDecoder();
-    for await (const chunk of streamRawTextChunks(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { ...options, chunkBytes: 8 })) {
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let actual = ""; const decoder = new TextDecoder();
+    for await (const chunk of streamRawTextChunks(glyphs, { fs: fs, directory: "/scratch" }, { ...options, chunkBytes: 8 })) {
       expect(chunk.byteLength).toBeLessThanOrEqual(8); actual += decoder.decode(chunk, { stream: true }); await Promise.resolve();
     }
-    actual += decoder.decode(); expect(actual).toBe(expected(glyphs, options)); expect(await fs.readdir("/scratch")).toEqual([]);
+    actual += decoder.decode(); expect(actual).toBe(expected(glyphs, options)); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 it("cleans a staged line when the consumer returns or throws", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let closed = false;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let closed = false;
   async function* input() { try { for (let i = 0; i < 1000; i++) yield glyph("a", i * 5, 80); } finally { closed = true; } }
   for (const reject of [false, true]) {
-    closed = false; const work = streamRawTextChunks(input(), { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 32 });
+    closed = false; const work = streamRawTextChunks(input(), { fs: fs, directory: "/scratch" }, { chunkBytes: 32 });
     await work.next();
     if (reject) { const error = { reason: "consumer" }; await expect(work.throw(error)).rejects.toBe(error); } else await work.return();
-    expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 
@@ -73,37 +74,37 @@ it.each([8192, 131072].flatMap(length => [false, true].map(stored => ({ length, 
 });
 
 it("does not share future output bytes with a previously yielded buffer", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const work = streamRawTextChunks([glyph("abcdefghij", 0, 80)], { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 8 });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const work = streamRawTextChunks([glyph("abcdefghij", 0, 80)], { fs: fs, directory: "/scratch" }, { chunkBytes: 8 });
   const first = (await work.next()).value!; const prefix = new TextDecoder().decode(first);
   new Uint8Array(first.buffer).fill(120);
   let rest = ""; for await (const chunk of work) rest += new TextDecoder().decode(chunk);
-  expect(prefix + rest).toBe("abcdefghij"); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(prefix + rest).toBe("abcdefghij"); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([undefined, { reason: "producer" }])("closes a failing custom glyph iterator without replacing its error: %s", async rejection => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let reads = 0, closed = false;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let reads = 0, closed = false;
   const input: AsyncIterable<PdfPlacedGlyph> = { [Symbol.asyncIterator]() { return {
     async next() { if (reads++ === 0) return { done: false, value: glyph("a", 0, 80) }; throw rejection; },
     async return() { closed = true; throw new Error("secondary cleanup"); },
   }; } };
-  await expect(streamRawTextChunks(input, { fs: fs.fuse!, directory: "/scratch" }).next()).rejects.toBe(rejection);
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  await expect(streamRawTextChunks(input, { fs: fs, directory: "/scratch" }).next()).rejects.toBe(rejection);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 it("admits formatter scratch before pulling input and cleans rejected line staging", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let pulled = false, closed = false;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let pulled = false, closed = false;
   async function* input() { try { pulled = true; yield glyph("many bytes", 0, 80); } finally { closed = true; } }
-  await expect(streamRawTextChunks(input(), { fs: fs.fuse!, directory: "/scratch" }, { maxWorkingBytes: 1 }).next()).rejects.toThrow("limit");
+  await expect(streamRawTextChunks(input(), { fs: fs, directory: "/scratch" }, { maxWorkingBytes: 1 }).next()).rejects.toThrow("limit");
   expect(pulled).toBe(false);
-  await expect(streamRawTextChunks(input(), { fs: fs.fuse!, directory: "/scratch" }, { maxStagingBytes: 4 }).next()).rejects.toThrow("limit");
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  await expect(streamRawTextChunks(input(), { fs: fs, directory: "/scratch" }, { maxStagingBytes: 4 }).next()).rejects.toThrow("limit");
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("observes cancellation before yielding the remainder of an already-read chunk", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(); const reason = { reason: "cancel sink" };
-  const work = streamRawTextChunks([glyph("abcdefghijklmnop", 0, 80)], { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 8, signal: controller.signal });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const controller = new AbortController(); const reason = { reason: "cancel sink" };
+  const work = streamRawTextChunks([glyph("abcdefghijklmnop", 0, 80)], { fs: fs, directory: "/scratch" }, { chunkBytes: 8, signal: controller.signal });
   await work.next(); await work.next(); controller.abort(reason);
-  await expect(work.next()).rejects.toBe(reason); expect(await fs.readdir("/scratch")).toEqual([]);
+  await expect(work.next()).rejects.toBe(reason); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(scenarios.map((glyphs, index) => ({ glyphs, index })))("crops whole words after raw grouping for scenario $index", async ({ glyphs }) => {
@@ -117,10 +118,10 @@ it.each(scenarios.map((glyphs, index) => ({ glyphs, index })))("crops whole word
       });
       return lines.length ? [{ ...block, lines }] : [];
     });
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const chunks = [];
-    for await (const bytes of streamRawTextChunks(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { crop, rejoinHyphens: false, chunkBytes: 8 })) chunks.push(bytes.slice());
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const chunks = [];
+    for await (const bytes of streamRawTextChunks(glyphs, { fs: fs, directory: "/scratch" }, { crop, rejoinHyphens: false, chunkBytes: 8 })) chunks.push(bytes.slice());
     expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(formatExtractedPageText({ ...extracted, blocks }, { mode: "raw", rejoinHyphens: false }));
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 
@@ -139,18 +140,18 @@ it.each([8192, 131072])("crops a %i-byte word using scalar external backing", as
 });
 
 it.each(["cancel", "return", "limit"])("cleans both cropped word and line staging on %s", async outcome => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel cropped word"); let closed = false;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const controller = new AbortController(), reason = new Error("cancel cropped word"); let closed = false;
   async function* glyphs() { try { for (let i = 0; i < 100; i++) { if (outcome === "cancel" && i === 3) controller.abort(reason); yield glyph("abcdefgh", i * 5, 80, { advanceWidth: 40 }); } } finally { closed = true; } }
-  const work = streamRawTextChunks(glyphs(), { fs: fs.fuse!, directory: "/scratch" }, { crop: [0, 0, 1000, 200], chunkBytes: 32, signal: controller.signal, ...(outcome === "limit" ? { maxStagingBytes: 40 } : {}) });
+  const work = streamRawTextChunks(glyphs(), { fs: fs, directory: "/scratch" }, { crop: [0, 0, 1000, 200], chunkBytes: 32, signal: controller.signal, ...(outcome === "limit" ? { maxStagingBytes: 40 } : {}) });
   if (outcome === "cancel") await expect(work.next()).rejects.toBe(reason);
   else if (outcome === "limit") await expect(work.next()).rejects.toThrow("limit");
   else { expect((await work.next()).done).toBe(false); await work.return(); }
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 
 it.each([{ crop: undefined }, { crop: [0, 0, 200, 200] as const }])("streams stored replacements with buffered formatting parity (crop=$crop)", async ({ crop }) => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const values = ["", " ", "\t", "  • item", "😀".repeat(4096), "para-", "graph", "السلام عليكم", "اب 123 Latin جد", "السلام عليكم ".repeat(1200)];
   const plain = values.flatMap((actualText, i) => [glyph("x", 0, 180 - i * 20, { actualText, mcid: i }), glyph("y", 5, 180 - i * 20, { actualText, mcid: i })]);
   const stored = plain.map(g => {
@@ -162,24 +163,24 @@ it.each([{ crop: undefined }, { crop: [0, 0, 200, 200] as const }])("streams sto
   });
   async function collect(input: PdfPlacedGlyph[]) {
     let text = ""; const decoder = new TextDecoder();
-    for await (const bytes of streamRawTextChunks(input, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 32, ...(crop ? { crop } : {}) })) text += decoder.decode(bytes, { stream: true });
+    for await (const bytes of streamRawTextChunks(input, { fs: fs, directory: "/scratch" }, { chunkBytes: 32, ...(crop ? { crop } : {}) })) text += decoder.decode(bytes, { stream: true });
     return text + decoder.decode();
   }
   const result = await collect(stored);
   expect(result).toBe(await collect(plain));
   if (!crop) expect(result).toBe(expected(plain, {}));
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 
 it.each(["failure", "cancel", "budget"])("retires the producer and staging on stored replacement %s", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let closed = false, reads = 0;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let closed = false, reads = 0;
   const controller = new AbortController(), reason = new Error("replacement unavailable");
   async function* input() { try { yield { ...glyph("x", 0, 80), storedActualText: { position: 0, byteLength: 65536, storage: {
     allocate() { throw reason; }, async write() { throw reason; }, async read() { reads++; if (mode === "cancel") controller.abort(reason); throw reason; }
   } } }; } finally { closed = true; } }
-  const work = (async () => { for await (const bytes of streamRawTextChunks(input(), { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 32, signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 4352 } : {}) })) void bytes; })();
+  const work = (async () => { for await (const bytes of streamRawTextChunks(input(), { fs: fs, directory: "/scratch" }, { chunkBytes: 32, signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 4352 } : {}) })) void bytes; })();
   if (mode === "budget") { await expect(work).rejects.toThrow("working byte limit"); expect(reads).toBe(0); }
   else await expect(work).rejects.toBe(reason);
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

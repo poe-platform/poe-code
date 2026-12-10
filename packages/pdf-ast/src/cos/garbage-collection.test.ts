@@ -1,13 +1,14 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { PdfDocument } from "../document.js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosNumber, cosRef, cosStream } from "../ast.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
 import { discardUnreachableRetainedObjects } from "./garbage-collection.js";
 
 it("preserves shared resources and trailer roots while sweeping detached cycles beyond the resident index", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const storage = { fs: fs, directory: "/scratch" }, store = new PdfMutableObjectStore(storage);
   try {
     const rootRef = await store.allocate(), infoRef = await store.allocate(cosDict({ Count: cosNumber(1) }));
     const id = await store.allocate(cosNumber(17));
@@ -21,7 +22,7 @@ it("preserves shared resources and trailer roots while sweeping detached cycles 
     const numbers = []; for await (const object of store.objects()) numbers.push(object.objectNumber);
     expect(numbers).toEqual(Array.from({ length: 133 }, (_, index) => index + 1));
   } finally { await store.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const streamed of [false, true]) for (const incremental of [false, true]) {

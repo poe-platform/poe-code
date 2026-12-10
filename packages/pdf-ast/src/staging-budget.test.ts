@@ -1,11 +1,12 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "./source.js";
 import { PdfStagingStorage } from "./staging-budget.js";
 
 it("shares live staging admission across independent sources and reuses released capacity", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const storage = new PdfStagingStorage({ fs: fs.fuse!, directory: "/scratch" }, 100);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const storage = new PdfStagingStorage({ fs: fs, directory: "/scratch" }, 100);
   const first = await PdfFileSource.fromStream(storage.fs, storage.directory, [new Uint8Array(60)]);
   expect(storage.liveBytes).toBe(60);
   await expect(PdfFileSource.fromStream(storage.fs, storage.directory, [new Uint8Array(41)])).rejects.toThrow("staging");
@@ -15,12 +16,12 @@ it("shares live staging admission across independent sources and reuses released
   await first.close(); await first.close(); expect(storage.liveBytes).toBe(40);
   const third = await PdfFileSource.fromStream(storage.fs, storage.directory, [new Uint8Array(60)]);
   await Promise.all([second.close(), third.close()]); expect(storage.liveBytes).toBe(0);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("charges concurrent pending writes before calling the backend", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const core = fs.fuse!, original = core.write!; let release!: () => void;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const core = fs, original = core.write!; let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; }); const entered = vi.fn();
   vi.spyOn(core, "write").mockImplementation(async (...args) => { entered(); await pending; return original(...args); });
   const storage = new PdfStagingStorage({ fs: core, directory: "/scratch" }, 100);
@@ -34,19 +35,19 @@ it("charges concurrent pending writes before calling the backend", async () => {
 });
 
 it("retains admission for uncertain writes until successful retained cleanup", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const core = fs.fuse!, original = core.write!, failure = new Error("write response lost");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const core = fs, original = core.write!, failure = new Error("write response lost");
   vi.spyOn(core, "write").mockImplementation(async (...args) => { await original(...args); throw failure; });
-  const storage = new PdfStagingStorage({ fs: fs.fuse!, directory: "/scratch" }, 100);
+  const storage = new PdfStagingStorage({ fs: fs, directory: "/scratch" }, 100);
   await expect(PdfFileSource.fromStream(storage.fs, storage.directory, [new Uint8Array(60)])).rejects.toBe(failure);
-  expect(storage.liveBytes).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(storage.liveBytes).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("does not refund uncertain cleanup or conceal its original failure", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const core = fs.fuse!, release = core.release, failure = new Error("cleanup unavailable");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const core = fs, release = core.release, failure = new Error("cleanup unavailable");
   vi.spyOn(core, "release").mockImplementation(async (...args) => { await release(...args); throw failure; });
-  const storage = new PdfStagingStorage({ fs: fs.fuse!, directory: "/scratch" }, 100);
+  const storage = new PdfStagingStorage({ fs: fs, directory: "/scratch" }, 100);
   const source = await PdfFileSource.fromStream(storage.fs, storage.directory, [new Uint8Array(60)]);
   await expect(source.close()).rejects.toBe(failure); expect(storage.liveBytes).toBe(60);
   await expect(source.close()).rejects.toBe(failure); expect(storage.liveBytes).toBe(60);
@@ -55,8 +56,8 @@ it("does not refund uncertain cleanup or conceal its original failure", async ()
 it("accounts for an object index and decoded content in the same operation", async () => {
   const { PdfObjectIndex } = await import("./cos/object-index.js");
   const { parseContentStreamEvents } = await import("./content/range-events.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const storage = new PdfStagingStorage({ fs: fs.fuse!, directory: "/scratch" }, 128);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const storage = new PdfStagingStorage({ fs: fs, directory: "/scratch" }, 128);
   const index = await PdfObjectIndex.build([
     { type: "uncompressed", objectNumber: 1, generationNumber: 0, offset: 10 },
     { type: "uncompressed", objectNumber: 2, generationNumber: 0, offset: 20 },
@@ -71,11 +72,11 @@ it("accounts for an object index and decoded content in the same operation", asy
   const allowed = parseContentStreamEvents([bytes], storage, { chunkBytes: 32 });
   expect((await allowed.next()).value?.kind).toBe("begin-group"); expect(storage.liveBytes).toBe(bytes.length);
   await allowed.return(); expect(storage.liveBytes).toBe(0);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("admits scratch growth before backend writes and retains other native methods", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   const write = vi.spyOn(core, "write");
   const storage = new PdfStagingStorage({ fs: core, directory: "/" }, 4);
   await expect(storage.fs.getattr(core.root)).resolves.toMatchObject({ type: "directory" });
@@ -90,7 +91,7 @@ it("admits scratch growth before backend writes and retains other native methods
 });
 
 it("accepts a frozen caller core without violating proxy invariants", () => {
-  const core = Object.freeze(createMemoryFileSystem().fuse!);
+  const core = Object.freeze(createMemoryFuseFileSystem());
   const storage = new PdfStagingStorage({ fs: core, directory: "/scratch" }, 100);
   expect(() => storage.fs.createAnonymous).not.toThrow();
   expect("createAnonymous" in storage.fs).toBe(true);

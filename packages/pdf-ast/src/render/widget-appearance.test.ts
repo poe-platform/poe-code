@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
@@ -109,18 +110,18 @@ it("draws comb dividers and aligns the value within cells", () => {
 it.each([false, true])(
   "retained widgets match buffered rendering without mutating the source (backed=%s)",
   async (backed) => {
-    const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const { PagedStorage } = await import("@poe-code/safe-fs/storage");
     const { PdfFileSource } = await import("../source.js");
     const { PdfRetainedDocument } = await import("../retained-document.js");
     const { renderRetainedPagePixels } = await import("./retained-page-pixels.js");
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input.pdf", extended);
-    const storage = { fs: fs.fuse!, directory: "/scratch" },
-      source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input.pdf", extended);
+    const storage = { fs: fs, directory: "/scratch" },
+      source = await PdfFileSource.open(fs, "/input.pdf");
     const backing = new PagedStorage(
-      { fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal },
+      { fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal },
       1
     );
     const retained = await PdfRetainedDocument.open(
@@ -155,12 +156,12 @@ it.each([false, true])(
         i++;
       }
       expect(i).toBe(20);
-      expect(Buffer.from(await fs.readFile("/input.pdf")).equals(Buffer.from(extended))).toBe(true);
+      expect(Buffer.from(await readFuseFile(fs, "/input.pdf")).equals(Buffer.from(extended))).toBe(true);
     } finally {
       await retained.close();
       await source.close();
       await backing.close();
     }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 );

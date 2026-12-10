@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { JpxImage } from "../vendor/pdfjs-image-decoders.mjs";
@@ -72,17 +73,17 @@ it.each([1, 8])("backs large precinct tree values using %s-byte elements before 
 
 
 it("uses caller storage for growing precinct trees and releases scratch on a later failure", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { PdfFileSource } = await import("../source.js");
   const { PdfRetainedJpx } = await import("./retained-jpx.js");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
   const size = 132, count = treeLength(size / 4);
-  await fs.writeFile("/input", precinctFixture(size));
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
-  const native = fs.fuse!, opened = vi.spyOn(native, "createAnonymous");
+  await writeFuseFile(fs, "/input", precinctFixture(size));
+  const source = await PdfFileSource.open(fs, "/input");
+  const storage = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 2);
+  const native = fs, opened = vi.spyOn(native, "createAnonymous");
   const stopped = { reason: "wavelet checkpoint" };
   const allocations: number[] = [];
   let largestWrite = 0;
@@ -109,6 +110,6 @@ it("uses caller storage for growing precinct trees and releases scratch on a lat
       const handle = await result.value;
       await expect(native.getattr(handle.ino,handle.fh)).rejects.toMatchObject({ code: "EBADF" });
     }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });

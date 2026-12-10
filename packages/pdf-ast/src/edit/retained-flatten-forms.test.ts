@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import {expect,it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PdfDocument} from "../document.js";
 import {PdfFileSource} from "../source.js";
 import {PdfRetainedDocument} from "../retained-document.js";
@@ -32,31 +33,31 @@ it.each(["text","multiline","appearance","matrix","state","off","array","boolean
   if(mode==="contents-array")dictSet(page.pageDict,"Contents",doc.cos.allocateObject(cosArray([doc.cos.allocateObject(cosStream(new TextEncoder().encode("q Q\n"),{compress:false}))])));
  }
  const bytes=doc.save(),expected=PdfDocument.load(bytes);flattenDocumentFormFields(expected.cos);
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);const storage={fs:fs.fuse!,directory:"/scratch"},source=await PdfFileSource.open(fs.fuse!,"/input"),document=await PdfRetainedDocument.open(source,storage);
- try{const edited=await editRetainedDocument(document,storage,{flattenForms:true});try{const chunks=[];for await(const chunk of saveRetainedDocumentChunks(edited.document,storage))chunks.push(chunk);expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());}finally{await edited.close();}}finally{await document.close();await source.close();}expect(await fs.readdir("/scratch")).toEqual([]);
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",bytes);const storage={fs:fs,directory:"/scratch"},source=await PdfFileSource.open(fs,"/input"),document=await PdfRetainedDocument.open(source,storage);
+ try{const edited=await editRetainedDocument(document,storage,{flattenForms:true});try{const chunks=[];for await(const chunk of saveRetainedDocumentChunks(edited.document,storage))chunks.push(chunk);expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());}finally{await edited.close();}}finally{await document.close();await source.close();}expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([16,32])("flattens %i repeated encoded appearances with bounded writes",async count=>{
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");const doc=PdfDocument.create(),payload=new TextEncoder().encode("% generated appearance\n".repeat(8192));
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");const doc=PdfDocument.create(),payload=new TextEncoder().encode("% generated appearance\n".repeat(8192));
  const appearance=doc.cos.allocateObject(cosStream(payload,{compress:false,dict:cosDict({BBox:cosArray([0,0,100,20].map(v=>cosNumber(v)))})})),fields=[];
  for(let i=0;i<count;i++){const page=doc.addPage([200,200]),field=doc.cos.allocateObject(cosDict({T:cosString(`field${i}`),FT:cosName("Tx"),V:cosString("value"),Subtype:cosName("Widget"),Rect:cosArray([10,20,110,40].map(v=>cosNumber(v))),AP:cosDict({N:appearance})}));fields.push(field);dictSet(page.pageDict,"Annots",cosArray([field]));}
- dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"AcroForm",cosDict({Fields:cosArray(fields)}));await fs.writeFile("/input",doc.save());let writes=0,outstanding=0;
- const guarded={...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {expect(outstanding).toBe(0);expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536);outstanding+=args[3].length;writes++;try{await Promise.resolve();return await fs.fuse!.write!(...args);}finally{outstanding-=args[3].length;}}};
+ dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"AcroForm",cosDict({Fields:cosArray(fields)}));await writeFuseFile(fs, "/input",doc.save());let writes=0,outstanding=0;
+ const guarded={...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {expect(outstanding).toBe(0);expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536);outstanding+=args[3].length;writes++;try{await Promise.resolve();return await fs.write!(...args);}finally{outstanding-=args[3].length;}}};
  const storage={fs:guarded,directory:"/scratch"},source=await PdfFileSource.open(guarded,"/input"),document=await PdfRetainedDocument.open(source,storage);
  try{const edited=await editRetainedDocument(document,storage,{flattenForms:true});try{let bytes=0;for await(const chunk of saveRetainedDocumentChunks(edited.document,storage)){expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536);bytes+=chunk.length;await Promise.resolve();}expect(bytes).toBeGreaterThan(count*payload.length);}finally{await edited.close();}}finally{await document.close();await source.close();}
- expect(writes).toBeGreaterThan(count);expect(outstanding).toBe(0);expect(await fs.readdir("/scratch")).toEqual([]);
+ expect(writes).toBeGreaterThan(count);expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["write","cancel"])("cleans form flattening storage after %s failure",async mode=>{
  const {PdfMutableObjectStore}=await import("../cos/mutable-object-store.js"),{retainedCosObjects}=await import("../cos/retained-objects.js"),{flattenRetainedForms}=await import("./retained-flatten-forms.js");
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");const doc=PdfDocument.create(),page=doc.addPage(),fields=[];
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");const doc=PdfDocument.create(),page=doc.addPage(),fields=[];
  for(let i=0;i<512;i++)fields.push(doc.cos.allocateObject(cosDict({T:cosString(`field${i}`),FT:cosName("Tx"),V:cosString("value")})));
- dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"AcroForm",cosDict({Fields:cosArray(fields)}));dictSet(page.pageDict,"Annots",cosArray(fields));await fs.writeFile("/input",doc.save());
+ dictSet(doc.cos.resolveDict(doc.cos.rootRef)!,"AcroForm",cosDict({Fields:cosArray(fields)}));dictSet(page.pageDict,"Annots",cosArray(fields));await writeFuseFile(fs, "/input",doc.save());
  const controller=new AbortController(),reason=new Error("flatten failed");let armed=false,writes=0;
- const guarded={...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {if(armed&&++writes>3){if(mode==="cancel")controller.abort(reason);throw reason;}return fs.fuse!.write!(...args);}};
+ const guarded={...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {if(armed&&++writes>3){if(mode==="cancel")controller.abort(reason);throw reason;}return fs.write!(...args);}};
  const storage={fs:guarded,directory:"/scratch"},source=await PdfFileSource.open(guarded,"/input"),input=await PdfRetainedDocument.open(source,storage),store=new PdfMutableObjectStore(storage);let document:PdfRetainedDocument|undefined;
  try{for await(const object of retainedCosObjects(input,storage))await store.set(object);document=await PdfRetainedDocument.openStore(store,storage,{rootRef:input.crossReference.rootRef,version:input.crossReference.version});armed=true;await expect(flattenRetainedForms(document,store,storage,controller.signal)).rejects.toBe(reason);}
- finally{armed=false;await document?.close();await store.close();await input.close();await source.close();}expect(await fs.readdir("/scratch")).toEqual([]);
+ finally{armed=false;await document?.close();await store.close();await input.close();await source.close();}expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["memory", "retained"])("keeps unchecked checkbox and unselected radio appearances when flattening %s forms", async mode => {
@@ -75,14 +76,14 @@ it.each(["memory", "retained"])("keeps unchecked checkbox and unselected radio a
  let output = doc;
  if(mode === "memory") flattenDocumentFormFields(doc.cos);
  else {
-  const fs = createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input", doc.save());
-  const storage = {fs:fs.fuse!, directory: "/scratch"}, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input", doc.save());
+  const storage = {fs:fs, directory: "/scratch"}, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
   try {
    const edited = await editRetainedDocument(document, storage, {flattenForms: true});
    try {const chunks = [];for await(const chunk of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(chunk);output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));}
    finally {await edited.close();}
   } finally {await document.close();await source.close();}
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
  }
  expect(output.getFormFields()).toEqual([]);
  const {renderPdfPageToBitmap} = await import("../index.js");

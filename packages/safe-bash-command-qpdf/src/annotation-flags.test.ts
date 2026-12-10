@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -22,18 +23,18 @@ for (const mode of ["print", "screen", "all"]) {
         const input = doc.save(), args = ["in.pdf", `--flatten-annotations=${mode}`, "out.pdf"];
         let output: Uint8Array;
         if (backend === "retained") {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/scratch");
-          await fs.writeFile("/in.pdf", input);
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/scratch");
+          await writeFuseFile(fs, "/in.pdf", input);
           const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
           const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier,
-            cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { errors.push(bytes); } } });
           assert.equal(result.exitCode, 0);
           assert.equal(Buffer.concat(errors).toString(), "");
-          output = await fs.readFile("/out.pdf");
-          assert.deepEqual(await fs.readFile("/in.pdf"), input);
+          output = await readFuseFile(fs, "/out.pdf");
+          assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
         } else {
           const files = new Map([["in.pdf", input]]);
           const result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -21,18 +22,18 @@ for (const spec of ["x1-3,4", "x2", "x2:odd"]) {
       assert.deepEqual(files.get("out.pdf"), existing ? original : undefined);
       assert.deepEqual(files.get("in.pdf"), input);
     }
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-    if (existing) await fs.writeFile("/out.pdf", original);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+    if (existing) await writeFuseFile(fs, "/out.pdf", original);
     const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
     assert.equal(result.exitCode, 2);
     assert.equal(Buffer.concat(errors).toString(), `qpdf: ${diagnostic}\n`);
-    if (existing) assert.deepEqual(await fs.readFile("/out.pdf"), original);
-    else await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
-    assert.deepEqual(await fs.readFile("/in.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    if (existing) assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original);
+    else await assert.rejects(statFusePath(fs, "/out.pdf"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
@@ -45,11 +46,11 @@ it("preserves valid exclusions after an inclusive range", async () => {
     assert.equal((await run(args, files)).exitCode, 0);
     assert.deepEqual(PdfDocument.load(files.get("out.pdf")!).getPages().map(page => page.getSize().width), [101, 105, 106]);
   }
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const carrier = createCommandArguments(args);
-  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write() { assert.fail("unexpected stderr"); } } });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(PdfDocument.load(await fs.readFile("/out.pdf")).getPages().map(page => page.getSize().width), [101, 105, 106]);
+  assert.deepEqual(PdfDocument.load(await readFuseFile(fs, "/out.pdf")).getPages().map(page => page.getSize().width), [101, 105, 106]);
 });

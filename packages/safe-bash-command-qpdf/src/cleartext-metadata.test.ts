@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createDecipheriv } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosStream, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -27,17 +28,17 @@ for (const route of ["command", "async", "sync"] as const) {
           assert.equal(result.exitCode, 0, result.stderr);
           return files.get("out.pdf")!;
         }
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", bytes);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier,
-          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } } });
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
-        assert.deepEqual(await fs.readFile("/in.pdf"), bytes);
-        assert.deepEqual(await fs.readdir("/scratch"), []);
-        return fs.readFile("/out.pdf");
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), bytes);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+        return readFuseFile(fs, "/out.pdf");
       }
       function verify(bytes: Uint8Array, encrypted: boolean) {
         if (encrypted) assert.throws(() => PdfDocument.load(bytes), /password/i);

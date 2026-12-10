@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 const plain = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
@@ -15,12 +16,12 @@ for (const path of ["sync", "buffered", "retained"]) {
       const args = ["--json=2", "--json-key=encrypt", ...(password ? [`--password=${password}`] : []), "in.pdf"];
       let stdout: string;
       if (path === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input);
         const chunks: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal,
           stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
           stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
@@ -28,7 +29,7 @@ for (const path of ["sync", "buffered", "retained"]) {
         });
         assert.equal(result.exitCode, 0);
         stdout = Buffer.concat(chunks).toString();
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const files = new Map([["in.pdf", input]]);
         const result = path === "sync" ? runQpdfCliSync(args, files) : await runQpdfCli(args, files);

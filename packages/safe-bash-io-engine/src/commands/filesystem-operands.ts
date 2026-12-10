@@ -9,8 +9,9 @@ export async function preflightOperands(
     try { await check(operand); }
     catch (error) {
       context.signal.throwIfAborted();
-      if (codeOf(error) === "ENOTSUP" || codeOf(error) === "EROFS"
-        || codeOf(error) === "ENOTEMPTY" && error instanceof FsError && codeOf(error.cause) === "ENOTSUP") throw error;
+      const code = codeOf(error);
+      if (code === "EACCES" || code === "EPERM" || code === "ENOTSUP" || code === "EROFS"
+        || code === "ENOTEMPTY" && error instanceof FsError && codeOf(error.cause) === "ENOTSUP") throw error;
     }
   }
 }

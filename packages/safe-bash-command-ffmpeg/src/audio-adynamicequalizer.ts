@@ -58,7 +58,7 @@ export async function listenDynamicEqualizer(
       }
       precision = number % 1 === 0.5 ? 2 * Math.round(number / 2) : Math.round(number);
     } else if (key === "tftype" || key === "auto") {
-      const constants = key === "tftype"
+      const constants: Record<string, number> = key === "tftype"
         ? { bell: 0, lowshelf: 1, highshelf: 2 }
         : { disabled: 1, off: 2, on: 3, adaptive: 4 };
       const number = parseFilterExpression(value, "adynamicequalizer", constants);

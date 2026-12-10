@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
@@ -27,20 +28,20 @@ it.each(["pending", "blank", "zero"] as const)("keeps the XLSX release decision 
       quantity === "blank" ? "" : '<ns0:c r="B2" t="n"><ns0:v>0</ns0:v></ns0:c>')));
     input = createStoredZipArchive(Object.fromEntries(parts));
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const bytes = await fs.readFile("/result.xlsx");
+    const bytes = await readFuseFile(fs, "/result.xlsx");
     const reportXml = new TextDecoder().decode(readZipArchiveEntries(bytes).get("xl/worksheets/sheet2.xml"));
     expect(reportXml).toContain("MMULT(");
     expect(reportXml).not.toContain("EXCEL.MMULT");
@@ -54,7 +55,7 @@ it.each(["pending", "blank", "zero"] as const)("keeps the XLSX release decision 
     for (const [row, value] of expected.entries()) {
       expect(report.cells.find(cell => cell.row === row && cell.column === 1)).toMatchObject({ value, cachedResult: value });
     }
-    expect(await fs.readFile("/input.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup();
   }

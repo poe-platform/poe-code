@@ -1,6 +1,7 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from 'vitest';
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { readGnumeric } from './gnumeric.js';
 
 const context: CapabilityContext = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
@@ -13,8 +14,8 @@ const document = new TextEncoder().encode('<g:Workbook xmlns:g="http://www.gnume
 it.each(['bindings', 'rejections', 'shared', 'axes', 'names'])('stages formula-bearing Gnumeric %s with workbook and diagnostic parity', async mode => {
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const expected = await readGnumeric(document, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } });
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(257);
+  const engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
     const set = Map.prototype.set, add = Set.prototype.add;
     Set.prototype.add = function(value: unknown) { if (mode === 'names' && value === 'Rate') throw Error('resident name visibility'); return add.call(this, value); };
     Map.prototype.set = function(key: unknown, value: unknown) {
@@ -32,15 +33,15 @@ it.each(['bindings', 'rejections', 'shared', 'axes', 'names'])('stages formula-b
   } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
   expect(actualDiagnostics).toEqual(expectedDiagnostics);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('preserves distinct shared-expression IDs, first definitions and owned replay with borrowed backing buffers', async () => {
   const { createGnumericValueStorage } = await import('./gnumeric-value-storage.js');
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384);
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384);
   let pending = 0, reads = 0, writes = 0, saved: ReturnType<typeof createGnumericValueStorage> | undefined;
   const ids = ['1', '01', '__proto__', 'é', 'é', '😀'.repeat(5000)];
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
     const values = saved = createGnumericValueStorage({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
       return { ...store, async read(position, count) { expect(++pending).toBe(1); reads++; expect(count).toBeLessThanOrEqual(16384);
@@ -67,13 +68,13 @@ it('preserves distinct shared-expression IDs, first definitions and owned replay
   try { await engine.readWorkbook({ kind: 'range', source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
   await expect(saved!.names.get('1')).rejects.toThrow('closed'); await expect(saved!.shared.get('1')).rejects.toThrow('closed'); await expect(saved!.formulas.get(0)).rejects.toThrow('closed');
-  expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['write', 'read', 'cancel', 'read-close'].flatMap(mode => [false, true].map(names => ({ mode, names }))))('retires formula storage after $mode failure (name index: $names)', async ({ mode, names }) => {
   const { createGnumericValueStorage } = await import('./gnumeric-value-storage.js');
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('formula backing'), closeFailure = new Error('formula close');
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error('formula backing'), closeFailure = new Error('formula close');
+  const engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const values = createGnumericValueStorage({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
@@ -92,7 +93,7 @@ it.each(['write', 'read', 'cancel', 'read-close'].flatMap(mode => [false, true].
   finally { await engine.dispose(); }
   const leaves = (value: unknown): unknown[] => value instanceof AggregateError ? value.errors.flatMap(leaves) : [value];
   expect(leaves(caught)).toContain(failure); if (mode === 'read-close') expect(leaves(caught)).toContain(closeFailure);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('binds many distinct global, local and future declarations through bounded visibility storage', async () => {
@@ -101,8 +102,8 @@ it('binds many distinct global, local and future declarations through bounded vi
   const cells = Array.from({ length: 160 }, (_, i) => `<g:Cell Row="${i}" Col="0">=Rate_${i}+Missing_${i}+Data!Local_${i}</g:Cell>`).join('');
   const bytes = new TextEncoder().encode('<g:Workbook xmlns:g="http://www.gnumeric.org/v10.dtd"><g:Names>' + declarations + '</g:Names><g:Sheets><g:Sheet><g:Name>Data</g:Name><g:Cells>' + cells + '</g:Cells><g:Names>' + declarations + '</g:Names></g:Sheet></g:Sheets></g:Workbook>');
   const expected = await readGnumeric(bytes, context);
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(257);
+  const engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(source, ctx) {
     const add = Set.prototype.add, set = Map.prototype.set;
     Set.prototype.add = function(value: unknown) { if (typeof value === 'string' && value.startsWith('Rate_')) throw Error('resident names'); return add.call(this, value); };
     Map.prototype.set = function(key: unknown, value: unknown) { if (typeof key === 'string' && key.startsWith('["future-')) throw Error('resident future scope'); return set.call(this, key, value); };
@@ -113,5 +114,5 @@ it('binds many distinct global, local and future declarations through bounded vi
     const take = Math.min(count, borrowed.length, bytes.length - position); borrowed.set(bytes.subarray(position, position + take)); return borrowed.subarray(0, take);
   } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

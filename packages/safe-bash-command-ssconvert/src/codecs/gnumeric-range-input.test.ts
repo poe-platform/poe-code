@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
 import { readGnumeric, probeGnumeric } from "./gnumeric.js";
@@ -85,15 +86,18 @@ it('does not acquire input after immediate cleanup', async () => {
   expect(read).not.toHaveBeenCalled();
 });
 it.each([false, true])('imports Gnumeric files through injected safe-fs without buffered hooks, gzip=%s', async gzip => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const { csvFormat } = await import('@poe-code/spreadsheet-format-csv');
   const { createCommandArguments } = await import('safe-bash-contracts/command');
   const { toByteSource } = await import('safe-bash-contracts/io');
   const { createSsconvertCommand } = await import('../commands.js');
-  const fs = createMemoryFileSystem(); await fs.writeFile('/input.gnumeric', fixture('UTF-8', gzip));
-  const core = fs.fuse!, readFile = fs.readFile.bind(fs), write = core.write!.bind(core);
-  vi.spyOn(fs, 'readFile').mockRejectedValue(new Error('whole-file read'));
-  vi.spyOn(fs, 'writeFile').mockRejectedValue(new Error('whole-file write'));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/input.gnumeric', fixture('UTF-8', gzip));
+  const core = fs, write = core.write!.bind(core);
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   let pending = 0, maximum = 0;
   vi.spyOn(core, 'write').mockImplementation(async (...args) => {
     pending++; maximum = Math.max(maximum, args[3].length); expect(pending).toBe(1);
@@ -109,10 +113,10 @@ it.each([false, true])('imports Gnumeric files through injected safe-fs without 
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); } });
     expect(result, errors.join('')).toMatchObject({ exitCode: 0 });
-    expect(new TextDecoder().decode(await readFile('/output.csv'))).toBe(value + '\n');
+    expect(new TextDecoder().decode(await readFuseFile(fs, '/output.csv'))).toBe(value + '\n');
     expect(buffered).not.toHaveBeenCalled(); expect(maximum).toBeLessThanOrEqual(65536);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
-  expect((await fs.readdir('/')).map(entry => entry.name).sort()).toEqual(['input.gnumeric', 'output.csv']);
+  expect((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(['input.gnumeric', 'output.csv']);
 });
 
 it.each([false, true])('captures explicit mutable byte input before yielding, gzip=%s', async gzip => {

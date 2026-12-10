@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createZipCodec, type ZipLimits } from "@poe-code/office-package";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
@@ -37,20 +38,20 @@ for (const mode of ["convert", "recalc", "merge"] as const) it.each([
   { name: "scrolled", pane: 'xSplit="1" ySplit="2" topLeftCell="F9" state="frozen"', origin: "C3", x: 1, y: 2, cell: "F9", active: "bottomRight" },
   { name: "none", pane: "", origin: "D7", x: 0, y: 0, cell: "D7", active: "" }
 ])(`${mode} preserves $name frozen panes`, async ({ pane, origin, x, y, cell, active }) => {
-  const fs = new MemoryFileSystem(), input = await fixture(pane ? `<pane ${pane}/>` : "", origin);
-  await fs.writeFile("/input.xlsx", input);
-  await fs.writeFile("/second.xlsx", await fixture('<pane ySplit="3" topLeftCell="A4" state="frozen"/>', "A1"));
+  const fs = createMemoryFuseFileSystem(), input = await fixture(pane ? `<pane ${pane}/>` : "", origin);
+  await writeFuseFile(fs, "/input.xlsx", input);
+  await writeFuseFile(fs, "/second.xlsx", await fixture('<pane ySplit="3" topLeftCell="A4" state="frozen"/>', "A1"));
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const args = mode === "merge" ? ["--merge-to=output.xlsx", "input.xlsx", "second.xlsx"]
       : [...(mode === "recalc" ? ["--recalc"] : []), "input.xlsx", "output.xlsx"];
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(args), signal: context.signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs, ...createCommandArguments(args), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } }, registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const book = await readXlsx(await fs.readFile("/output.xlsx"), context);
+    const book = await readXlsx(await readFuseFile(fs, "/output.xlsx"), context);
     const view = metadataNode(book.sheets[0]!.view!.xlsx)!.children[0]!;
     const saved = view.children.find(node => node.name === "pane");
     expect(view.attributes.topLeftCell ?? "A1").toBe(origin);
@@ -64,7 +65,7 @@ for (const mode of ["convert", "recalc", "merge"] as const) it.each([
       const second = metadataNode(book.sheets[1]!.view!.xlsx)!.children[0]!.children.find(node => node.name === "pane");
       expect(second?.attributes).toMatchObject({ ySplit: "3", topLeftCell: "A4", state: "frozen" });
     }
-    expect(await fs.readFile("/input.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup();
   }

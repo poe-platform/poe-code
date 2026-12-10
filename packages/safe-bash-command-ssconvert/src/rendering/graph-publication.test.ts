@@ -1,3 +1,4 @@
+import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { createEngine, type FileOutput, type RenderingCapability } from "../index.js";
 import { FileWriteError } from "../io-errors.js";
@@ -50,11 +51,11 @@ it("aborts failed fatal rendering instead of publishing an empty placeholder", a
 });
 it("classifies non-regular VFS targets as recoverable graph acquisition failures", async () => {
   const { createVfsOutput } = await import("../io/publication.js");
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
-  const volume = createMemoryFileSystem(); await volume.mkdir("/directory");
-  const output = createVfsOutput(volume.fuse!, async () => { throw new Error("unexpected write"); });
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
+  const volume = createMemoryFuseFileSystem(); await mkdirFusePath(volume, "/directory");
+  const output = createVfsOutput(volume, async () => { throw new Error("unexpected write"); });
   await expect(output("/directory", { signal: new AbortController().signal, own() {}, environment: { env: {}, locale: "C", timezone: "UTC" }, limits: { inputBytes: 10, outputBytes: 1000, cells: 10, sheets: 2, operations: 100 } })).rejects.toBeInstanceOf(FileWriteError);
-  expect((await volume.stat("/directory")).type).toBe("directory");
+  expect((await statFusePath(volume, "/directory")).type).toBe("directory");
 });
 it("does not enter the next sheet's geometry producer after a failed sheet save", async () => {
   const { createImageRendering } = await import("./images/index.js");

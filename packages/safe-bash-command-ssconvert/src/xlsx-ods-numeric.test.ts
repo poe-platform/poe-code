@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createZipCodec } from "@poe-code/office-package";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
@@ -34,20 +35,20 @@ it.each([
   for (const [name, value] of Object.entries(parts)) entries.push(await zip.makeZipEntry(name, new TextEncoder().encode(value),
     { modified: new Date("2000-01-01Z"), mode: 0o644, directory: false, symlink: false, compression: "store" }, limits, context.signal));
   const input = await zip.writeZipArchive({ entries, comment: new Uint8Array() }, limits, context.signal);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, odsFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(["input.xlsx", "output.ods"]), signal: context.signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs, ...createCommandArguments(["input.xlsx", "output.ods"]), signal: context.signal,
       stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } }, registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const book = await readOdf(await fs.readFile("/output.ods"), context), cells = book.sheets[0]!.cells;
+    const book = await readOdf(await readFuseFile(fs, "/output.ods"), context), cells = book.sheets[0]!.cells;
     expect(cells.map(cell => cell.value)).toEqual([{ kind: "number", value: 1234.5 }, { kind: "number", value: -2.25 }]);
     expect(cells.map(cell => cell.format)).toEqual([format, format]);
     expect(await Promise.all(cells.map(cell => renderCellText(cell, book, context, "preserve")))).toEqual(text);
-    expect(await fs.readFile("/input.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

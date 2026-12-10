@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -15,20 +16,20 @@ const context: CapabilityContext = {
 };
 
 it("recalculates binary storage allocation when saving XLSX", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/digital-storage.xlsx", import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/digital-storage.xlsx", import.meta.url))));
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), context);
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     for (const [row, value] of [32, 32, 33554432, 32].entries()) expect(report.cells.find(cell => cell.row === row && cell.column === 1)).toMatchObject({
       value: { kind: "number", value }, cachedResult: { kind: "number", value }

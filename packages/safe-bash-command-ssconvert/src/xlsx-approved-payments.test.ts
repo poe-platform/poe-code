@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
@@ -14,21 +15,21 @@ it("preserves the approved payments, release total and Excel FILTER formula on r
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 100, workbookWork: 1000000 }
   };
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/payments.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/approved-payments.xlsx", import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payments.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/approved-payments.xlsx", import.meta.url))));
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     for (const [input, output] of [["payments.xlsx", "saved.xlsx"], ["saved.xlsx", "saved-again.xlsx"]]) {
       const errors: string[] = [];
       const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+        command: "ssconvert", cwd: "/", env: {}, fs: fs,
         ...createCommandArguments([input!, output!]),
         signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
         registerCleanup(cleanup) { cleanups.push(cleanup); }
       });
       expect(result.exitCode, errors.join("")).toBe(0);
-      const bytes = await fs.readFile(`/${output}`);
+      const bytes = await readFuseFile(fs, `/${output}`);
       const book = await readXlsx(bytes, context);
       for (const [row, column, value] of [[1, 4, 400], [2, 4, 250], [1, 6, 650]]) {
         expect(book.sheets[0]!.cells.find(cell => cell.row === row && cell.column === column)?.value)

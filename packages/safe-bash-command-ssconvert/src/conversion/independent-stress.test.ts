@@ -1,12 +1,13 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createVfsOutput } from "../io/publication.js";
 import { createEngine, createResourceIO, runCommand, type CapabilityContext, type Cleanup, type Codec, type EngineConfig } from "../index.js";
 
 async function publication() {
-  const volume = createMemoryFileSystem();
-  await volume.writeFile("/in.csv", new TextEncoder().encode("original"));
-  await volume.writeFile("/out.csv", new TextEncoder().encode("keep"));
+  const volume = createMemoryFuseFileSystem();
+  await writeFuseFile(volume, "/in.csv", new TextEncoder().encode("original"));
+  await writeFuseFile(volume, "/out.csv", new TextEncoder().encode("keep"));
   const cleanups: Cleanup[] = [], events: string[] = [];
   const controller = new AbortController();
   const context: CapabilityContext = {
@@ -14,7 +15,7 @@ async function publication() {
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 10, operations: 10 },
     own(cleanup) { events.push("own"); cleanups.push(cleanup); }
   };
-  const fs = volume.fuse!;
+  const fs = { ...volume };
   const lookup=fs.lookup.bind(fs),create=fs.createAnonymous!.bind(fs),release=fs.release.bind(fs),publish=fs.publish!.bind(fs);
   vi.spyOn(fs,'lookup').mockImplementation(async(...args)=>{events.push(`lookup ${new TextDecoder().decode(args[1])}`);return lookup(...args);});
   vi.spyOn(fs,'createAnonymous').mockImplementation(async(...args)=>{events.push('create');return create(...args);});
@@ -34,8 +35,8 @@ async function splitFixture(outputBytes = 100) {
   };
   const config: EngineConfig = { codecs: [codec], environment: context.environment,
     limits: { ...context.limits, outputBytes }, filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(uri) { return [await volume.readFile(uri)]; },
-      async write(uri, bytes) { await volume.writeFile(uri, bytes); }, openOutput: createVfsOutput(fs, writeBytes)
+      async read(uri) { return [await readFuseFile(volume, uri)]; },
+      async write(uri, bytes) { await writeFuseFile(volume, uri, bytes); }, openOutput: createVfsOutput(fs, writeBytes)
     } }) };
   return { ...fixture, config };
 }
@@ -49,8 +50,8 @@ describe("independent conversion lifecycle stress", () => {
     ["file:///dotless", "file:///dotlesscsv"]
   ])("uses the same canonical inferred output for SDK and CLI: %s", async (input, output) => {
     const { config, volume } = await splitFixture();
-    await volume.writeFile("/space name.data", new TextEncoder().encode("original"));
-    await volume.writeFile("/dotless", new TextEncoder().encode("original"));
+    await writeFuseFile(volume, "/space name.data", new TextEncoder().encode("original"));
+    await writeFuseFile(volume, "/dotless", new TextEncoder().encode("original"));
     const engine = createEngine(config);
     const sdk = await engine.convert({ input: { kind: "resource", uri: input }, exportType: "original" }, operation());
     expect(sdk.artifacts).toEqual([{ uri: output, bytes: 3 }]);
@@ -67,7 +68,7 @@ describe("independent conversion lifecycle stress", () => {
       destination: { kind: "resource", uri: "/unknown.zzz" }, importType: "absent", solve: true }, operation()))
       .rejects.toMatchObject({ exitCode: 2, message: "Unable to guess exporter to use for 'file:///unknown.zzz'.\nTry --list-exporters to see a list of possibilities." });
     expect(events).toEqual([]);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("keeps goal, solve, tool diagnostics, reverse resize, and both recalc stages before range failure", async () => {
@@ -96,8 +97,8 @@ describe("independent conversion lifecycle stress", () => {
     })).rejects.toMatchObject({ message: "Invalid range specified." });
     expect(events).toEqual(["recalc", "options", "goal", "solve", 'Ignoring tool test argument "invalid"', "tool",
       "resize:Three", "resize:Two", "Resizing of sheet Two failed", "resize:One", "recalc", "recalc"]);
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("keep");
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("keep");
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("closes acquisition when ownership cleanup starts before the first filesystem call", async () => {
@@ -109,7 +110,7 @@ describe("independent conversion lifecycle stress", () => {
     await expect(opening).rejects.toMatchObject({ code: "invalid-request" });
     await closing!;
     expect(events).toEqual([]);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("drains admitted acquisition and prevents anonymous creation after cleanup starts", async () => {
@@ -127,7 +128,7 @@ describe("independent conversion lifecycle stress", () => {
     await expect(opening).rejects.toMatchObject({ code: "invalid-request" });
     await closing;
     expect(events.includes("create")).toBe(false);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("retires anonymous storage from an already admitted create before cleanup settles", async () => {
@@ -144,11 +145,11 @@ describe("independent conversion lifecycle stress", () => {
     const closing = Promise.resolve(cleanups[0]!()).then(() => { closed = true; });
     await Promise.resolve();
     expect(closed).toBe(false);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
     release();
     await expect(opening).rejects.toMatchObject({ code: "invalid-request" });
     await closing;
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("observes goal range cancellation before a following solve or save", async () => {
@@ -167,8 +168,8 @@ describe("independent conversion lifecycle stress", () => {
       destination: { kind: "resource", uri: "/out.csv" }, goalSeekExpressions: ["Two!A1:B2"], solve: true },
     { signal: controller.signal })).rejects.toBe(reason);
     expect(events).toEqual(["goal"]);
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("keep");
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("keep");
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("checks invalid image options after automatic recalc and before graph resource acquisition", async () => {
@@ -184,7 +185,7 @@ describe("independent conversion lifecycle stress", () => {
       .rejects.toMatchObject({ message: 'ssconvert: Invalid export option "resolution=0" for image export' });
     expect(stages).toEqual(["auto", "auto"]);
     expect(events).toEqual([]);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it.each([false, true])("range overrides nonsplit selection and preserves split sheets (split=%s)", async (split) => {
@@ -217,7 +218,7 @@ describe("independent conversion lifecycle stress", () => {
     release();
     await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
     expect(events.filter((event) => event === "release")).toHaveLength(1);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("shares the exact release rejection instead of hiding cleanup failure", async () => {
@@ -230,8 +231,8 @@ describe("independent conversion lifecycle stress", () => {
     await expect(output.abort()).rejects.toBe(failure);
     await expect(cleanups[0]!()).rejects.toBe(failure);
     expect(calls).toBe(1);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("keep");
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("keep");
   });
 
   it("owns cleanup before acquisition and releases cancelled anonymous storage", async () => {
@@ -242,47 +243,47 @@ describe("independent conversion lifecycle stress", () => {
     controller.abort(reason);
     await expect(output.write(new Uint8Array([1]))).rejects.toBe(reason);
     await cleanups[0]!();
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("keep");
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("keep");
   });
 
   it("replaces a hardlink output entry while preserving its input alias and mode", async () => {
     const { fs, context, volume, writeBytes } = await publication();
-    await volume.unlink("/out.csv");
-    await volume.chmod("/in.csv", 0o640);
-    await volume.link("/in.csv", "/out.csv");
-    const originalInode = (await volume.stat("/in.csv")).ino;
+    await removeFusePath(volume, "/out.csv");
+    await setattrFusePath(volume, "/in.csv", { mode: 0o640 });
+    await linkFusePath(volume, "/in.csv", "/out.csv");
+    const originalInode = (await statFusePath(volume, "/in.csv")).ino;
     const output = await createVfsOutput(fs, writeBytes)("/out.csv", context);
     await output.write(new TextEncoder().encode("changed"));
     await output.close();
-    expect(new TextDecoder().decode(await volume.readFile("/in.csv"))).toBe("original");
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("changed");
-    expect((await volume.stat("/in.csv")).ino).toBe(originalInode);
-    expect((await volume.stat("/out.csv")).ino).not.toBe(originalInode);
-    expect((await volume.stat("/out.csv")).mode & 0o777).toBe(0o640);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/in.csv"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("changed");
+    expect((await statFusePath(volume, "/in.csv")).ino).toBe(originalInode);
+    expect((await statFusePath(volume, "/out.csv")).ino).not.toBe(originalInode);
+    expect((await statFusePath(volume, "/out.csv")).mode! & 0o777).toBe(0o640);
   });
 
   it("keeps a relative output symlink and publishes to its target", async () => {
     const { fs, context, volume, writeBytes } = await publication();
-    await volume.symlink("out.csv", "/alias.csv");
+    await symlinkFusePath(volume, "out.csv", "/alias.csv");
     const output = await createVfsOutput(fs, writeBytes)("/alias.csv", context);
     await output.write(new TextEncoder().encode("changed"));
     await output.close();
-    expect(await volume.readlink("/alias.csv")).toBe("out.csv");
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("changed");
+    expect(await readlinkFusePath(volume, "/alias.csv")).toBe("out.csv");
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("changed");
   });
 
   it.each([false, true])("publishes the final mode atomically (existing=%s)", async existing => {
     const { fs, context, volume, writeBytes, cleanups } = await publication();
-    if (!existing) await volume.unlink("/out.csv");
-    else await volume.chmod("/out.csv", 0o640);
+    if (!existing) await removeFusePath(volume, "/out.csv");
+    else await setattrFusePath(volume, "/out.csv", { mode: 0o640 });
     const output = await createVfsOutput(fs, writeBytes)("/out.csv", context);
     await output.write(new TextEncoder().encode("published"));
     await output.close();
     await cleanups[0]!();
-    expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("published");
-    expect((await volume.stat("/out.csv")).mode & 0o777).toBe(existing ? 0o640 : 0o644);
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("published");
+    expect((await statFusePath(volume, "/out.csv")).mode! & 0o777).toBe(existing ? 0o640 : 0o644);
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("preserves cancellation and opaque errors before atomic publication", async () => {
@@ -296,7 +297,7 @@ describe("independent conversion lifecycle stress", () => {
       const output = await createVfsOutput(fs, writeBytes)("/out.csv", context);
       await output.write(new TextEncoder().encode("published"));
       await expect(output.close()).rejects.toBe(failure);
-      expect(new TextDecoder().decode(await volume.readFile("/out.csv"))).toBe("keep");
+      expect(new TextDecoder().decode(await readFuseFile(volume, "/out.csv"))).toBe("keep");
     }
   });
 
@@ -307,16 +308,16 @@ describe("independent conversion lifecycle stress", () => {
     await output.write(new TextEncoder().encode("complete"));
     await expect(output.close()).rejects.toMatchObject({ message: "E Permission denied" });
     await fixture.cleanups[0]!();
-    expect((await fixture.volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(fixture.volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
     expect(fixture.events.filter(event=>event==='release')).toHaveLength(1);
-    expect(new TextDecoder().decode(await fixture.volume.readFile("/out.csv"))).toBe("keep");
+    expect(new TextDecoder().decode(await readFuseFile(fixture.volume, "/out.csv"))).toBe("keep");
     const full = await publication();
     const failed = await createVfsOutput(full.fs, async () => {
       throw Object.assign(new Error("full"), { code: "ENOSPC" });
     })("/out.csv", full.context);
     await expect(failed.write(new Uint8Array([1]))).rejects.toMatchObject({ message: "E Failed to close file: No space left on device" });
     await full.cleanups[0]!();
-    expect((await full.volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv"]);
+    expect((await readFuseDirectory(full.volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv"]);
   });
 
   it("applies one aggregate split output byte budget and preserves earlier publication", async () => {
@@ -324,16 +325,16 @@ describe("independent conversion lifecycle stress", () => {
     await expect(createEngine(config).convert({ input: { kind: "resource", uri: "/in.csv" },
       destination: { kind: "resource", uri: "/split.csv" }, exportType: "original", perSheet: true }, operation()))
       .rejects.toMatchObject({ code: "resource-limit", message: "ssconvert output bytes limit exceeded" });
-    expect(new TextDecoder().decode(await volume.readFile("/split.csv.0"))).toBe("One");
-    await expect(volume.stat("/split.csv.1")).rejects.toMatchObject({code:"ENOENT"});
-    expect((await volume.readdir("/")).map(entry => entry.name)).toEqual(["in.csv", "out.csv", "split.csv.0"]);
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/split.csv.0"))).toBe("One");
+    await expect(statFusePath(volume, "/split.csv.1")).rejects.toMatchObject({code:"ENOENT"});
+    expect((await readFuseDirectory(volume, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["in.csv", "out.csv", "split.csv.0"]);
   });
 
   it("publishes serial template collisions with the last sheet winning", async () => {
     const { config, volume } = await splitFixture();
     const result = await createEngine(config).convert({ input: { kind: "resource", uri: "/in.csv" },
       destination: { kind: "resource", uri: "/collision%q.csv" }, exportType: "original", perSheet: true }, operation());
-    expect(new TextDecoder().decode(await volume.readFile("/collision.csv"))).toBe("Three");
+    expect(new TextDecoder().decode(await readFuseFile(volume, "/collision.csv"))).toBe("Three");
     expect(result.usage.outputBytes).toBe(11);
     expect(result.artifacts.map((artifact) => artifact.uri)).toEqual([
       "file:///collision.csv", "file:///collision.csv", "file:///collision.csv"

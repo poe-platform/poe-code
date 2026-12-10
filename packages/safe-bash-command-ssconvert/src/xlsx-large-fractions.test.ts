@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { createSsconvertCommand } from "./commands.js";
@@ -18,23 +19,23 @@ it.each(["html", "preserved text"])("exports large fraction-formatted XLSX cells
       row: 0, column: index + 1, format: "# ?/?", value: { kind: "number" as const, value }
     }))
   ] }] }, [], context);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.xlsx", input);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const args = output === "html" ? ["input.xlsx", "output.html"]
     : ["-T", "Gnumeric_stf:stf_assistant", "-O", "format=preserve", "input.xlsx", "output.csv"];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, htmlFormat, csvFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!, ...createCommandArguments(args),
+      command: "ssconvert", cwd: "/", env: { LC_ALL: "C" }, fs: fs, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
     expect(errors).toEqual([]);
-    const text = new TextDecoder().decode(await fs.readFile("/" + args.at(-1)!));
+    const text = new TextDecoder().decode(await readFuseFile(fs, "/" + args.at(-1)!));
     const cells = ["big", "10000000000000000   ", "1/2 ", "100000000000000000000   ", "9007199254740992   ", "&#8722;10000000000000000   "];
     if (output === "html") for (const cell of cells) expect(text).toContain(">" + cell + "</td>");
     else expect(text).toBe('big,"10000000000000000   ","1/2 ","100000000000000000000   ","9007199254740992   ","−10000000000000000   "\n');
-    expect(await fs.readFile("/input.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

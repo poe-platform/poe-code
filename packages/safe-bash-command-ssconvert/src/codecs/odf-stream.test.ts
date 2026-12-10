@@ -1,5 +1,6 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
@@ -8,10 +9,14 @@ import { toByteSource } from "safe-bash-contracts/io";
 import { createSsconvertCommand } from "../commands.js";
 
 it.each(["openoffice", "odf"])("publishes %s ODF through the command stream", async edition => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
-  const core = fs.fuse!, readFile = fs.readFile.bind(fs), buffered = vi.fn(() => { throw new Error("buffered exporter"); });
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole file read"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
+  const core = fs, buffered = vi.fn(() => { throw new Error("buffered exporter"); });
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   const publish = vi.spyOn(core, "publish");
   const formats = [csvFormat, { ...odsFormat, services: odsFormat.services.map(codec => codec.direction === "write" ? { ...codec, write: buffered } : codec) }];
   const args = createCommandArguments(["-I", "Gnumeric_stf:stf_csvtab", "-T", `Gnumeric_OpenCalc:${edition}`, "/input.csv", "/output.ods"]);
@@ -25,9 +30,9 @@ it.each(["openoffice", "odf"])("publishes %s ODF through the command stream", as
     expect(buffered).not.toHaveBeenCalled(); expect(publish).toHaveBeenCalledOnce();
     const engine = createEngine({ formats: [odsFormat] });
     try {
-      const book = await engine.readWorkbook({ kind: "stream", filename: "output.ods", source: [await readFile("/output.ods")] }, {}, { signal });
+      const book = await engine.readWorkbook({ kind: "stream", filename: "output.ods", source: [await readFuseFile(fs, "/output.ods")] }, {}, { signal });
       expect(book.sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === 1)?.value).toMatchObject({ kind: "number", value: 1.25 });
     } finally { await engine.dispose(); }
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
-  expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["input.csv", "output.ods"]);
+  expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input.csv", "output.ods"]);
 });

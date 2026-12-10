@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
@@ -14,15 +15,15 @@ import { xlsxFormat } from "./formats/xlsx.js";
 // in content.xml. Both styles map nonnegative values to a separate pattern.
 // Unused trailing columns were removed to avoid expanding 32,762 blank cells.
 it.each(["xlsx", "txt"])("preserves LibreOffice ODS negative sections in %s output", async extension => {
-  const fs = new MemoryFileSystem(), signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const input = await readFile(new URL("./fixtures/negative-formats.ods", import.meta.url));
-  await fs.writeFile("/in.ods", input);
+  await writeFuseFile(fs, "/in.ods", input);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const context: CapabilityContext = { signal, own(cleanup) { cleanups.push(cleanup); },
     environment: { env: {}, locale: "C", timezone: "UTC" }, limits: defaultSsconvertLimits };
   try {
     const result = await createSsconvertCommand({ formats: [odsFormat, xlsxFormat, csvFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, signal,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs, signal,
       ...createCommandArguments([
         ...(extension === "txt" ? ["-T", "Gnumeric_stf:stf_assistant", "-O", "format=preserve"] : []),
         "in.ods", `out.${extension}`
@@ -32,7 +33,7 @@ it.each(["xlsx", "txt"])("preserves LibreOffice ODS negative sections in %s outp
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await fs.readFile(`/out.${extension}`);
+    const output = await readFuseFile(fs, `/out.${extension}`);
     if (extension === "txt") {
       expect(new TextDecoder().decode(output)).toBe('"red negatives",1234.50,-2.25\nparentheses,"1,234.50 ",(2.25)\n');
     } else {
@@ -46,6 +47,6 @@ it.each(["xlsx", "txt"])("preserves LibreOffice ODS negative sections in %s outp
       expect(await Promise.all(cells.map(cell => renderCellText(cell, book, context, "preserve"))))
         .toEqual(["1234.50", "-2.25", "1,234.50 ", "(2.25)"]);
     }
-    expect(input.equals(await fs.readFile("/in.ods"))).toBe(true);
+    expect(input.equals(await readFuseFile(fs, "/in.ods"))).toBe(true);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

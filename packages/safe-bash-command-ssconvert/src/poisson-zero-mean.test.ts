@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -18,19 +19,19 @@ it.each(["poisson-zero-mean", "poisson-zero-mean-reference"])(
   "preserves zero-fault probabilities and forecasts when recalculating %s", async fixture => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url)));
     const original = await readXlsx(input, context);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
     try {
       const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+        command: "ssconvert", cwd: "/", env: {}, fs: fs,
         ...createCommandArguments(["--recalc", "input.xlsx", "saved.xlsx"]),
         signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
         registerCleanup(cleanup) { cleanups.push(cleanup); }
       });
       expect(result.exitCode, errors.join("")).toBe(0);
-      const output = await readXlsx(await fs.readFile("/saved.xlsx"), context);
+      const output = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
       for (const sheet of original.sheets) {
         const recalculated = output.sheets.find(candidate => candidate.name === sheet.name)!;
         for (const cell of sheet.cells.filter(cell => cell.formula)) {
@@ -38,7 +39,7 @@ it.each(["poisson-zero-mean", "poisson-zero-mean-reference"])(
             .toMatchObject({ formula: cell.formula, value: cell.value, cachedResult: cell.value });
         }
       }
-      expect(await fs.readFile("/input.xlsx")).toEqual(input);
+      expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
     } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
   }
 );

@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -16,20 +17,20 @@ const context: CapabilityContext = {
 
 // Excel caches #NUM!, REVIEW and 2 for two invoices sharing INV-42.
 it("keeps duplicate invoices under review after XLSX recalculation", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/duplicate-invoice.xlsx", import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/duplicate-invoice.xlsx", import.meta.url))));
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), context);
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     const expected = [
       { kind: "error", value: "#NUM!" },

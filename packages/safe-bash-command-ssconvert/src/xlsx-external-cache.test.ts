@@ -1,14 +1,15 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { createZipCodec, type ZipLimits } from "@poe-code/office-package";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 
 it("preserves the offline price cache through ssconvert saves", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/quote.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/external-price-quote.xlsx", import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/quote.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/external-price-quote.xlsx", import.meta.url))));
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const signal = new AbortController().signal;
   const limits: ZipLimits = { maxArchiveBytes: 1000000, maxEntryBytes: 1000000, maxTotalBytes: 1000000,
@@ -16,13 +17,13 @@ it("preserves the offline price cache through ssconvert saves", async () => {
   try {
     for (const [input, output] of [["quote.xlsx", "saved.xlsx"], ["saved.xlsx", "saved-again.xlsx"]]) {
       const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+        command: "ssconvert", cwd: "/", env: {}, fs: fs,
         ...createCommandArguments([input!, output!]), signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
         registerCleanup(cleanup) { cleanups.push(cleanup); }
       });
       expect(result.exitCode, errors.join("")).toBe(0);
-      const zip = createZipCodec(), archive = await zip.readZipArchive(await fs.readFile("/" + output), limits, signal);
+      const zip = createZipCodec(), archive = await zip.readZipArchive(await readFuseFile(fs, "/" + output), limits, signal);
       const parts = new Map<string, string>();
       for (const entry of archive.entries) {
         let text = ""; for await (const chunk of zip.decodeZipEntry(entry, limits, signal)) text += new TextDecoder().decode(chunk);

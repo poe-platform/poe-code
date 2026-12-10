@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
@@ -15,25 +16,25 @@ it.each(["", "_xlfn."])("saves Friday–Saturday schedules with the %s function 
     limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 100, workbookWork: 100000 },
     own() {}
   };
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const parts = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/international-workdays.xlsx", import.meta.url))));
   const report = new TextDecoder().decode(parts.get("xl/worksheets/sheet2.xml"));
   parts.set("xl/worksheets/sheet2.xml", new TextEncoder().encode(report
     .replace("WORKDAY.INTL(", `${prefix}WORKDAY.INTL(`)
     .replace("NETWORKDAYS.INTL(", `${prefix}NETWORKDAYS.INTL(`)));
-  await fs.writeFile("/input.xlsx", createStoredZipArchive(Object.fromEntries(parts)));
+  await writeFuseFile(fs, "/input.xlsx", createStoredZipArchive(Object.fromEntries(parts)));
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), context);
     const cells = output.sheets.find(sheet => sheet.name === "Report")!.cells.filter(cell => cell.column === 1);
     expect(cells.map(cell => cell.value)).toEqual([45669, 2, 45669].map(value => ({ kind: "number", value })));
     expect(cells.map(cell => cell.cachedResult)).toEqual(cells.map(cell => cell.value));

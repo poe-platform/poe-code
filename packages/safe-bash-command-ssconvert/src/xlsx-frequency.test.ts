@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -17,20 +18,20 @@ it.each([
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 100, workbookWork: 1000000 }
   };
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/counts.xlsx", new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/counts.xlsx", new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url))));
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const errors: string[] = [];
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "counts.xlsx", "saved.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const book = await readXlsx(await fs.readFile("/saved.xlsx"), context);
+    const book = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
     const report = book.sheets.find(candidate => candidate.name === sheet)!;
     for (const [offset, count] of counts.entries()) {
       expect(report.cells.find(cell => cell.row === row + offset && cell.column === column)?.value)

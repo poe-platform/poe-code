@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -15,19 +16,19 @@ const context: CapabilityContext = {
 
 it("preserves minute-based hours and labor charges when recalculating XLSX", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/convert-minute.xlsx", import.meta.url)));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/minute.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/minute.xlsx", input);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "minute.xlsx", "saved.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/saved.xlsx"), context);
+    const output = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     for (const [row, expected] of [1.5, 120, 1.5, 1.5].entries()) {
       const value = { kind: "number", value: expected };
@@ -35,6 +36,6 @@ it("preserves minute-based hours and labor charges when recalculating XLSX", asy
         value, cachedResult: value
       });
     }
-    expect(await fs.readFile("/minute.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/minute.xlsx")).toEqual(input);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

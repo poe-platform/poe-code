@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { utils, write } from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { renderCellText } from "@poe-code/spreadsheet-engine/formatting";
 import { readOdf } from "@poe-code/spreadsheet-format-ods/odf";
@@ -20,18 +21,18 @@ it("preserves XLSX 12-hour time values and display when converting to ODS", asyn
   }
   utils.book_append_sheet(input, sheet, "Times");
   const bytes: Uint8Array = write(input, { type: "buffer", bookType: "xlsx" });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.xlsx", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.xlsx", bytes);
   const cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat, odsFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!, ...createCommandArguments(["in.xlsx", "out.ods"]),
+      command: "ssconvert", cwd: "/", env: {}, fs: fs, ...createCommandArguments(["in.xlsx", "out.ods"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(chunk) { errors.push(new TextDecoder().decode(chunk)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const book = await readOdf(await fs.readFile("/out.ods"), context);
+    const book = await readOdf(await readFuseFile(fs, "/out.ods"), context);
     const cells = book.sheets[0]!.cells;
     expect(cells.map(cell => cell.value)).toMatchObject([0.75, 0.25, 0, 0.5, 0.75, 0.25, 0, 0.5]
       .map(value => ({ kind: "number", value })));
@@ -39,6 +40,6 @@ it("preserves XLSX 12-hour time values and display when converting to ODS", asyn
       "6:00 PM", "6:00 AM", "12:00 AM", "12:00 PM",
       "6:00:00 PM", "6:00:00 AM", "12:00:00 AM", "12:00:00 PM"
     ]);
-    expect(await fs.readFile("/in.xlsx")).toEqual(new Uint8Array(bytes));
+    expect(await readFuseFile(fs, "/in.xlsx")).toEqual(new Uint8Array(bytes));
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { defaultSsconvertLimits } from "./engine.js";
@@ -72,20 +73,20 @@ it.each([
         ? { ...cell, value: { kind: "number", value: serial } } : cell)
     })) }, [], workbookContext);
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/payroll.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payroll.xlsx", input);
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "payroll.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), workbookContext);
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), workbookContext);
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     expect([0, 1, 2].map(row => report.cells.find(cell => cell.row === row && cell.column === 1)!.value))
       .toEqual(expected.map(value => ({ kind: "number", value })));

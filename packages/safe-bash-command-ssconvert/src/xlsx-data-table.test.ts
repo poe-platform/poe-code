@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -15,12 +16,12 @@ const context: CapabilityContext = {
 };
 
 it.each([false, true])("keeps a saved forecast responsive to scenario inputs (recalc=%s)", async recalc => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/forecast.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/what-if-forecast.xlsx", import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/forecast.xlsx", new Uint8Array(await readFile(new URL("../../xlsx-ast/src/fixtures/what-if-forecast.xlsx", import.meta.url))));
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments([...(recalc ? ["--recalc"] : []), "forecast.xlsx", "saved.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
@@ -28,7 +29,7 @@ it.each([false, true])("keeps a saved forecast responsive to scenario inputs (re
     });
     expect(result.exitCode, errors.join("")).toBe(0);
     expect(errors.join("")).not.toContain("Invalid expression");
-    let book = await readXlsx(await fs.readFile("/saved.xlsx"), context);
+    let book = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
     expect(book.sheets[0]!.formulaGroups).toContainEqual(expect.objectContaining({
       kind: "array", expression: "=TABLE(,A1)",
       range: { startRow: 3, startColumn: 2, endRow: 4, endColumn: 2 }

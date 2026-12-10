@@ -1,15 +1,19 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { gunzipSync } from "node:zlib";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import provider from "./providers/xml.js";
 
 it.each([false, true])("converts replayable text to Gnumeric without cell arrays, gzip=%s", async gzip => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, write = core.write!.bind(core);
+  const fs = createMemoryFuseFileSystem(), core = fs, write = core.write!.bind(core);
   let largestWrite = 0, persisted = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   vi.spyOn(core, "write").mockImplementation(async (...args) => {
     largestWrite = Math.max(largestWrite, args[3].length); persisted += args[3].length;
     return write(...args);
@@ -45,7 +49,7 @@ it.each([false, true])("converts replayable text to Gnumeric without cell arrays
     expect(gzip ? gunzipSync(Buffer.concat(actual)) : Buffer.concat(actual)).toEqual(Buffer.concat(expected));
     expect(array).not.toHaveBeenCalled(); expect(maximum).toBeLessThanOrEqual(65536);
     expect(actual.length).toBeGreaterThan(1); expect(persisted).toBeGreaterThan(16384);
-    expect(largestWrite).toBeLessThanOrEqual(16384); expect(await fs.readdir("/")).toEqual([]);
+    expect(largestWrite).toBeLessThanOrEqual(16384); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); await reference.dispose(); }
 });
 
@@ -122,10 +126,14 @@ it.each([false, true])("publishes replayable Gnumeric files through the CLI, gzi
   const { createCommandArguments } = await import("safe-bash-contracts/command");
   const { toByteSource } = await import("safe-bash-contracts/io");
   const { createSsconvertCommand } = await import("../commands.js");
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
-  const core = backend.fuse!, readFile = backend.readFile.bind(backend);
-  vi.spyOn(backend, "readFile").mockRejectedValue(new Error("whole file read"));
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
+  const core = backend;
+  const nativeRead = backend.read;
+  vi.spyOn(backend, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   const array = vi.fn(() => { throw new Error("array path called"); });
   const formats = [{ ...csvFormat, services: csvFormat.services.map(codec => codec.readSource ?
     { ...codec, read: array, readSource: array } : codec) },
@@ -139,16 +147,16 @@ it.each([false, true])("publishes replayable Gnumeric files through the CLI, gzi
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); } });
     expect(result, errors.join("")).toMatchObject({ exitCode: 0 });
-    const bytes = await readFile("/output.gnumeric"), xml = new TextDecoder().decode(gzip ? gunzipSync(bytes) : bytes);
+    const bytes = await readFuseFile(backend, "/output.gnumeric"), xml = new TextDecoder().decode(gzip ? gunzipSync(bytes) : bytes);
     expect(xml).toContain('<gnm:Cell Row="1" Col="1" ValueType="40">1.25</gnm:Cell>');
     expect(array).not.toHaveBeenCalled();
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
-  expect((await backend.readdir("/")).map(entry => entry.name).sort()).toEqual(["input.csv", "output.gnumeric"]);
+  expect((await readFuseDirectory(backend, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input.csv", "output.gnumeric"]);
 });
 
 it.each([false, true])("cleans injected staging on replay and publication failures, gzip=%s", async gzip => {
   for (const mode of ["source", "sink", "cancel"] as const) {
-    const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
+    const fs = createMemoryFuseFileSystem(), core = fs, controller = new AbortController();
     const reason = new Error(mode); let closed = 0;
     const release = core.release.bind(core);
     vi.spyOn(core,"release").mockImplementation(async(...args)=>{closed++;await release(...args);});
@@ -162,7 +170,7 @@ it.each([false, true])("cleans injected staging on replay and publication failur
         exportType: gzip ? "Gnumeric_XmlIO:sax" : "Gnumeric_XmlIO:sax:0", destination: { kind: "stream", sink: { write: sink } } },
       { signal: controller.signal })).rejects.toBe(reason);
       if (mode === "source") expect(sink).not.toHaveBeenCalled();
-      expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+      expect(closed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
     } finally { await engine.dispose(); }
   }
 });

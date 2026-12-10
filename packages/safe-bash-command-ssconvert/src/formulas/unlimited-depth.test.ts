@@ -1,3 +1,4 @@
+import { removeFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from 'vitest';
 import { parseExpression } from './parser.js';
 const position = { sheet: 'S', row: 0, column: 0 };
@@ -38,15 +39,15 @@ it('projects and owns deeply nested objects with independently configured ceilin
   expect(() => snapshotRecords(child, context({ workbookDepth: 128 }).limits)).toThrow('workbook depth limit');
 });
 it('follows more than forty output aliases and rejects configured ceilings and cycles', async () => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
-  const memory = createMemoryFileSystem();
-  await memory.writeFile('/41',new Uint8Array());
-  for(let i=40;i>=0;i--) await memory.symlink('/'+(i+1),'/'+i);
-  const open = createVfsOutput(memory.fuse!);
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/41', new Uint8Array());
+  for(let i=40;i>=0;i--) await symlinkFusePath(memory, '/'+(i+1), '/'+i);
+  const open = createVfsOutput(memory);
   const output = await open('/0', context());
   await output.close();
   await expect(open('/0', context({ outputSymlinks: 40 }))).rejects.toThrow('symlink limit');
-  await memory.unlink('/1');
-  await memory.symlink('/0','/1');
+  await removeFusePath(memory, '/1');
+  await symlinkFusePath(memory, '/0', '/1');
   await expect(open('/0', context())).rejects.toMatchObject({code:'ELOOP'});
 });

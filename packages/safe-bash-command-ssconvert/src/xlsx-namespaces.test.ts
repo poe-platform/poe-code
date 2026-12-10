@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { createZipCodec, type ZipLimits } from "@poe-code/office-package";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { readXlsx } from "@poe-code/spreadsheet-format-xlsx/xlsx";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -36,12 +37,12 @@ async function invoice(part: string, declarations: string, body?: string, strict
 }
 
 async function convert(input: Uint8Array, output = "saved.xlsx") {
-  const fs = new MemoryFileSystem(), errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
-  await fs.writeFile("/invoices.xlsx", input);
-  await fs.writeFile("/existing.xlsx", new TextEncoder().encode("existing workbook"));
+  const fs = createMemoryFuseFileSystem(), errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
+  await writeFuseFile(fs, "/invoices.xlsx", input);
+  await writeFuseFile(fs, "/existing.xlsx", new TextEncoder().encode("existing workbook"));
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["invoices.xlsx", output]), signal: context.signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
@@ -54,7 +55,7 @@ it("retains all six invoice cells from the reported workbook through ssconvert",
   const input = new Uint8Array(await readFile(new URL("./fixtures/namespace-invoices.xlsx", import.meta.url)));
   const { fs, result, errors } = await convert(input);
   expect(result.exitCode, errors).toBe(0);
-  const book = await readXlsx(await fs.readFile("/saved.xlsx"), context);
+  const book = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
   expect(book.sheets[0]!.cells.map(cell => [cell.row, cell.column, ("value" in cell.value ? cell.value.value : undefined)])).toEqual([
     [0, 0, "Order"], [0, 1, "Total"], [1, 0, "North"], [1, 1, 300], [2, 0, "South"], [2, 1, 300]
   ]);
@@ -70,7 +71,7 @@ for (const part of ["xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/sharedStr
     const input = await invoice(part, declarations);
     const { fs, result, errors } = await convert(input);
     expect(result.exitCode, errors).toBe(0);
-    for (const bytes of [input, await fs.readFile("/saved.xlsx")]) {
+    for (const bytes of [input, await readFuseFile(fs, "/saved.xlsx")]) {
       const book = await readXlsx(bytes, context), cells = book.sheets[0]!.cells;
       expect(cells.map(cell => ("value" in cell.value ? cell.value.value : undefined))).toEqual(["Order", "Total", "North", 300, "South", 300]);
       expect(cells.filter(cell => cell.column === 1 && cell.row > 0).map(cell => cell.format)).toEqual(['"USD"0.00', '"EUR"0.00']);
@@ -90,7 +91,7 @@ it("resolves nested prefixes and restores sibling bindings for elements and attr
     </x:row></x:sheetData></x:worksheet>`);
   const { fs, result, errors } = await convert(input);
   expect(result.exitCode, errors).toBe(0);
-  for (const bytes of [input, await fs.readFile("/saved.xlsx")]) {
+  for (const bytes of [input, await readFuseFile(fs, "/saved.xlsx")]) {
     expect((await readXlsx(bytes, context)).sheets[0]!.cells.map(cell => [cell.column, ("value" in cell.value ? cell.value.value : undefined)]))
       .toEqual([[0, 1], [2, 3], [4, 5]]);
   }
@@ -105,16 +106,16 @@ it.each(["saved.xlsx", "existing.xlsx", "invoices.xlsx"])("rejects an unrecogniz
   const { fs, result, errors } = await convert(input, output);
   expect(result.exitCode).not.toBe(0);
   expect(errors).toContain("unsupported worksheet namespace");
-  expect(await fs.readFile("/invoices.xlsx")).toEqual(input);
-  expect(new TextDecoder().decode(await fs.readFile("/existing.xlsx"))).toBe("existing workbook");
-  await expect(fs.readFile("/saved.xlsx")).rejects.toThrow();
+  expect(await readFuseFile(fs, "/invoices.xlsx")).toEqual(input);
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/existing.xlsx"))).toBe("existing workbook");
+  await expect(readFuseFile(fs, "/saved.xlsx")).rejects.toThrow();
 });
 
 it.each(["strict", "transitional"])("preserves Shipment!A1 from the %s workbook through ssconvert", async edition => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/shipment-${edition}.xlsx`, import.meta.url)));
   const { fs, result, errors } = await convert(input);
   expect(result.exitCode, errors).toBe(0);
-  for (const bytes of [input, await fs.readFile("/saved.xlsx")]) {
+  for (const bytes of [input, await readFuseFile(fs, "/saved.xlsx")]) {
     const book = await readXlsx(bytes, context);
     expect(book.sheets).toHaveLength(1);
     expect(book.sheets[0]!.name).toBe("Shipment");
@@ -126,7 +127,7 @@ it("preserves Strict shared strings and currency styles through ssconvert", asyn
   const input = await invoice("xl/workbook.xml", `xmlns:x="${ss}"`, undefined, true);
   const { fs, result, errors } = await convert(input);
   expect(result.exitCode, errors).toBe(0);
-  for (const bytes of [input, await fs.readFile("/saved.xlsx")]) {
+  for (const bytes of [input, await readFuseFile(fs, "/saved.xlsx")]) {
     const book = await readXlsx(bytes, context), cells = book.sheets[0]!.cells;
     expect(cells.map(cell => ("value" in cell.value ? cell.value.value : undefined))).toEqual(["Order", "Total", "North", 300, "South", 300]);
     expect(cells.filter(cell => cell.column === 1 && cell.row > 0).map(cell => cell.format)).toEqual(['"USD"0.00', '"EUR"0.00']);
@@ -141,5 +142,5 @@ it.each(["_rels/.rels", "xl/_rels/workbook.xml.rels"])("rejects external Strict 
   const { fs, result, errors } = await convert(input, "existing.xlsx");
   expect(result.exitCode).not.toBe(0);
   expect(errors).toContain(part === "_rels/.rels" ? "No workbook stream found" : "missing worksheet relationship");
-  expect(new TextDecoder().decode(await fs.readFile("/existing.xlsx"))).toBe("existing workbook");
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/existing.xlsx"))).toBe("existing workbook");
 });

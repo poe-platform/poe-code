@@ -5,7 +5,7 @@ const selectedOptions: SelectedCommandOptions = { formats: [csvFormat], limits: 
 createSelectedCommand(selectedOptions);
 createSelectedCommands(selectedOptions);
 selectedCommands(selectedOptions);
-import { posixPath } from "@poe-code/safe-fs/core";
+import { posixPath, createMemoryFuseFileSystem, mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/core";
 const publicPath: string = posixPath.join("/work", "book.xlsx");
 void publicPath;
 import { createEngine, readXlsx, createXlsxWriter, referenceText, exportOptionPairs, resolveVfsCwd, createPythonSampleFunctions, recalculateWorkbook,
@@ -22,12 +22,12 @@ if (createSsconvertCommand(commandOptions).name !== "ssconvert" || createSsconve
 const context: CapabilityContext = { signal: new AbortController().signal, own() {},
   environment: { env: {}, locale: "C", timezone: "UTC" },
   limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 10, sheets: 2, operations: 30 } };
-const identityScope = {};
-const cwdFilesystem: WorkingDirectoryFileSystem = {
-  async stat() { return { type: "directory", identityScope, dev: 0, ino: 0 }; }
-};
+const cwdFilesystem: WorkingDirectoryFileSystem = createMemoryFuseFileSystem();
+await mkdirFusePath(cwdFilesystem, "/actual");
+await symlinkFusePath(cwdFilesystem, "/actual", "/alias");
 if (await resolveVfsCwd("/actual", "/alias", cwdFilesystem, context.signal) !== "/alias")
   throw new Error("Public logical cwd consumer failed");
+await cwdFilesystem.destroy();
 const original: Workbook = { sheets: [{ id: "s", name: "Consumer", cells: [
   { row: 0, column: 0, value: { kind: "string", value: "Public consumer" } }
 ] }] };

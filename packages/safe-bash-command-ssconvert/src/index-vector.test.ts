@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { defaultSsconvertLimits } from "./engine.js";
@@ -57,20 +58,20 @@ it.each<[string, CellValue]>([
 // The fixture caches 6200 for both single-row INDEX forms and the explicit
 // row-and-column control; Gnumeric and LibreOffice independently agree.
 it("preserves the second quarterly budget when recalculating XLSX", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/index-row.xlsx", import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/index-row.xlsx", import.meta.url))));
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), { ...context, limits: defaultSsconvertLimits });
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), { ...context, limits: defaultSsconvertLimits });
     const report = output.sheets.find(sheet => sheet.name === "Report")!;
     for (const [row, formula] of [
       "=INDEX({5500,6200,7100},2)", "=INDEX(Invoices!A1:C1,2)", "=INDEX(Invoices!A1:C1,1,2)"

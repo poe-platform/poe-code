@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { htmlFormat } from "@poe-code/spreadsheet-format-html";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
@@ -17,20 +18,20 @@ it.each(["csv", "html"])("converts %s AM/PM times to numeric XLSX cells with tim
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 1000, workbookWork: 1000000 }
   };
-  const fs = new MemoryFileSystem();
-  await fs.writeFile(`/times.${extension}`, new TextEncoder().encode(input));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, `/times.${extension}`, new TextEncoder().encode(input));
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const errors: string[] = [];
     const result = await createSsconvertCommand({ formats: [csvFormat, htmlFormat, xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments([`times.${extension}`, "times.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const book = await readXlsx(await fs.readFile("/times.xlsx"), context);
+    const book = await readXlsx(await readFuseFile(fs, "/times.xlsx"), context);
     const cells = book.sheets[0]!.cells.filter(cell => cell.column === 1);
     for (const [row, seconds] of [49500, 49530, 46800, 0, 43200].entries()) {
       expect(cells[row]!.value).toEqual({ kind: "number", value: expect.closeTo(seconds / 86400, 12) });

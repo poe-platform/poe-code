@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -20,20 +21,20 @@ it.each([
   { fixture: "fractional-factorial", sheet: "Report", cells: [[0, 1, 24], [1, 1, 1080], [2, 1, 1080]] },
   { fixture: "fractional-factorial-reference", sheet: "Sheet1", cells: [[5, 1, 24], [5, 2, 8]] }
 ])("preserves Excel factorial counts in $fixture after recalculation", async ({ fixture, sheet, cells }) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url))));
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const workbook = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const workbook = await readXlsx(await readFuseFile(fs, "/result.xlsx"), context);
     const report = workbook.sheets.find(candidate => candidate.name === sheet)!;
     for (const [row, column, expected] of cells) {
       const cell = report.cells.find(cell => cell.row === row && cell.column === column)!;

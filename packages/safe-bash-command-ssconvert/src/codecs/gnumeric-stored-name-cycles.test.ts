@@ -1,6 +1,7 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from 'vitest';
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import type { NamedExpression, Workbook } from '../workbook.js';
 import { rejectGnumericNameCycles } from './gnumeric-name-cycles.js';
 
@@ -13,7 +14,7 @@ it.each(['edges', 'visited'])('stages name-cycle %s while preserving native reje
   let expectedTicks = 0, actualTicks = 0;
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const expected = await rejectGnumericNameCycles(book, names, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } }, () => { expectedTicks++; });
-  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_range, ctx) {
+  const fs = createMemoryFuseFileSystem(), engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_range, ctx) {
     const set = Map.prototype.set, add = Set.prototype.add;
     Map.prototype.set = function(key: unknown, value: unknown) {
       if (mode === 'edges' && typeof key === 'number' && Array.isArray(value)) throw Error('resident name dependencies');
@@ -27,14 +28,14 @@ it.each(['edges', 'visited'])('stages name-cycle %s while preserving native reje
   } }] });
   try { await engine.readWorkbook({ kind: 'range', source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(actualTicks).toBe(expectedTicks); expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await fs.readdir('/')).toEqual([]);
+  expect(actualTicks).toBe(expectedTicks); expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('keeps dependency order, visit epochs and reusable stack slots independent with borrowed storage', async () => {
   const { createGnumericNameGraph } = await import('./gnumeric-name-graph.js');
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
   let saved: ReturnType<typeof createGnumericNameGraph> | undefined, pending = 0, reads = 0, writes = 0;
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_range, ctx) {
+  const engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_range, ctx) {
     const graph = saved = createGnumericNameGraph({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
       return { ...store, async read(position, count) { expect(++pending).toBe(1); reads++; expect(count).toBeLessThanOrEqual(16384);
@@ -61,13 +62,13 @@ it('keeps dependency order, visit epochs and reusable stack slots independent wi
   finally { await engine.dispose(); }
   await expect(saved!.pop()).rejects.toThrow('closed'); await expect(saved!.rejected(0)).rejects.toThrow('closed');
   expect(payloads.every(bytes => bytes.every(value => value === 0))).toBe(true);
-  expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['write', 'read', 'cancel', 'read-close'])('cleans name dependencies after %s failure', async mode => {
   const { createGnumericNameGraph } = await import('./gnumeric-name-graph.js');
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('graph backing'), closeFailure = new Error('graph close');
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error('graph backing'), closeFailure = new Error('graph close');
+  const engine = createEngine({ workingFiles: { fs: fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const graph = createGnumericNameGraph({ ...ctx, createWorkingStorage() {
       const store = ctx.createWorkingStorage!();
@@ -86,7 +87,7 @@ it.each(['write', 'read', 'cancel', 'read-close'])('cleans name dependencies aft
   finally { await engine.dispose(); }
   const leaves = (value: unknown): unknown[] => value instanceof AggregateError ? value.errors.flatMap(leaves) : [value];
   expect(leaves(caught)).toContain(failure); if (mode === 'read-close') expect(leaves(caught)).toContain(closeFailure);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('preserves same-spelling rejection across scopes and repeated declaration identity', async () => {
@@ -95,11 +96,11 @@ it('preserves same-spelling rejection across scopes and repeated declaration ide
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const expected = await rejectGnumericNameCycles(input, declarations, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } }, () => {});
   expect(expected[0]!.expression).toBe('Data!Rate'); expect(expected[2]!.expression).toBe('');
-  const fs = createMemoryFileSystem(), engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_range, ctx) {
+  const fs = createMemoryFuseFileSystem(), engine = createEngine({ workingFiles: { fs: fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(_range, ctx) {
     const actual = await rejectGnumericNameCycles(input, declarations, { ...ctx, async diagnostic(event) { actualDiagnostics.push(event); } }, () => {});
     expect(actual).toEqual(expected); return { sheets: [] };
   } }] });
   try { await engine.readWorkbook({ kind: 'range', source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await fs.readdir('/')).toEqual([]);
+  expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

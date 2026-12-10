@@ -1,14 +1,18 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { xlsxFormat as provider } from "@poe-code/spreadsheet-format-xlsx";
 
 it.each(["xlsx", "xlsx2"])("converts replayable text to %s without cell arrays", async edition => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, write = core.write!.bind(core);
+  const fs = createMemoryFuseFileSystem(), core = fs, write = core.write!.bind(core);
   let largestWrite = 0, persisted = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   vi.spyOn(core, "write").mockImplementation(async (...args) => {
     largestWrite = Math.max(largestWrite, args[3].length); persisted += args[3].length;
     return write(...args);
@@ -44,7 +48,7 @@ it.each(["xlsx", "xlsx2"])("converts replayable text to %s without cell arrays",
     expect(Buffer.concat(actual)).toEqual(Buffer.concat(expected));
     expect(array).not.toHaveBeenCalled(); expect(maximum).toBeLessThanOrEqual(16384);
     expect(actual.length).toBeGreaterThan(1); expect(persisted).toBeGreaterThan(16384);
-    expect(largestWrite).toBeLessThanOrEqual(16384); expect(await fs.readdir("/")).toEqual([]);
+    expect(largestWrite).toBeLessThanOrEqual(16384); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); await reference.dispose(); }
 });
 
@@ -52,10 +56,14 @@ it.each(["xlsx", "xlsx2"])("publishes replayable %s files through the CLI", asyn
   const { createCommandArguments } = await import("safe-bash-contracts/command");
   const { toByteSource } = await import("safe-bash-contracts/io");
   const { createSsconvertCommand } = await import("../commands.js");
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
-  const core = backend.fuse!, readFile = backend.readFile.bind(backend);
-  vi.spyOn(backend, "readFile").mockRejectedValue(new Error("whole file read"));
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
+  const core = backend;
+  const nativeRead = backend.read;
+  vi.spyOn(backend, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   const array = vi.fn(() => { throw new Error("array path called"); });
   const formats = [{ ...csvFormat, services: csvFormat.services.map(codec => codec.readSource ?
     { ...codec, read: array, readSource: array } : codec) },
@@ -69,7 +77,7 @@ it.each(["xlsx", "xlsx2"])("publishes replayable %s files through the CLI", asyn
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); } });
     expect(result, errors.join("")).toMatchObject({ exitCode: 0 });
-    const bytes = await readFile("/output.xlsx");
+    const bytes = await readFuseFile(backend, "/output.xlsx");
     const engine = createEngine({ formats: [provider, csvFormat] });
     const chunks: Uint8Array[] = [];
     try {
@@ -82,7 +90,7 @@ it.each(["xlsx", "xlsx2"])("publishes replayable %s files through the CLI", asyn
     } finally { await engine.dispose(); }
     expect(array).not.toHaveBeenCalled();
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
-  expect((await backend.readdir("/")).map(entry => entry.name).sort()).toEqual(["input.csv", "output.xlsx"]);
+  expect((await readFuseDirectory(backend, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input.csv", "output.xlsx"]);
 });
 
 
@@ -93,8 +101,12 @@ it.each([false, true])('converts XLSX through one staged import (formulas: %s)',
   const input = await createXlsxWriter('2008')({ sheets: [{ id: 's', name: 'Data', cells: Array.from({ length: 200 }, (_, row) => ({ row, column: 0,
     value: { kind: 'number' as const, value: row }, ...(formulas ? { formula: '=1+1', cachedResult: { kind: 'number' as const, value: 2 } } : {}) })) }] }, [],
   { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits, environment: { env: {}, locale: 'C', timezone: 'UTC' } });
-  const fs = createMemoryFileSystem(), core = fs.fuse!, forbidden = vi.fn(() => { throw Error('wrong import/export path'); });
-  vi.spyOn(fs, 'readFile').mockRejectedValue(Error('whole-file read')); vi.spyOn(fs, 'writeFile').mockRejectedValue(Error('whole-file write'));
+  const fs = createMemoryFuseFileSystem(), core = fs, forbidden = vi.fn(() => { throw Error('wrong import/export path'); });
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   let imports = 0, acquired = 0;
   const staged = { ...provider, services: provider.services.map(codec => codec.direction !== 'read' ? codec : { ...codec, read: forbidden, readSource: forbidden,
     async readWorkbookSource(...args: Parameters<NonNullable<typeof codec.readWorkbookSource>>) {
@@ -113,6 +125,6 @@ it.each([false, true])('converts XLSX through one staged import (formulas: %s)',
     await engine.convert({ input: { kind: 'range', source: { size: input.length, async read(at, count) { const take = Math.min(count, 257, input.length - at); borrowed.set(input.subarray(at, at + take)); return borrowed.subarray(0, take); } } }, importType: 'Gnumeric_Excel:xlsx', exportType: 'Gnumeric_stf:stf_csv',
       destination: { kind: 'stream', sink: { async write(bytes) { await Promise.resolve(); actual.push(bytes.slice()); } } } }, operation);
     expect(Buffer.concat(actual)).toEqual(Buffer.concat(expected)); expect(imports).toBe(1); expect(acquired).toBeGreaterThan(0); expect(forbidden).not.toHaveBeenCalled();
-    expect(await fs.readdir('/')).toEqual([]);
+    expect(await readFuseDirectory(fs, '/')).toEqual([]);
   } finally { await engine.dispose(); await reference.dispose(); }
 });

@@ -1,7 +1,8 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import type { Workbook } from "@poe-code/spreadsheet-ast";
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { xlsxFormat } from "@poe-code/spreadsheet-format-xlsx";
 import { odsFormat } from "@poe-code/spreadsheet-format-ods";
 import xmlFormat from "./providers/xml.js";
@@ -49,8 +50,8 @@ it.each([writeGnumericStream, writeCompressedGnumericStream])("exports Gnumeric 
 
 
 it.each(["Gnumeric_XmlIO:sax", "Gnumeric_XmlIO:sax:0", "Gnumeric_Excel:xlsx", "Gnumeric_Excel:xlsx2", "Gnumeric_OpenCalc:openoffice", "Gnumeric_OpenCalc:odf"])("streams axes through the registered %s exporter with caller storage", async id => {
-  const fs = createMemoryFileSystem();
-  const engine = createEngine({ workingFiles: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 }, formats: [xmlFormat, xlsxFormat, odsFormat], codecs: [{
+  const fs = createMemoryFuseFileSystem();
+  const engine = createEngine({ workingFiles: { fs: fs, directory: "/", cacheBytes: 16384 }, formats: [xmlFormat, xlsxFormat, odsFormat], codecs: [{
     id: "fixture", description: "fixture", extensions: [], async readSource() { throw new Error("buffered reader"); },
     async readWorkbookSource() { return source; }
   }] });
@@ -69,7 +70,7 @@ it.each(["Gnumeric_XmlIO:sax", "Gnumeric_XmlIO:sax:0", "Gnumeric_Excel:xlsx", "G
       } } } }, { signal: new AbortController().signal });
     expect(bytes).toBeGreaterThan(0);
   } finally { Array.prototype.push = push; await engine.dispose(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each([writeGnumericStream, writeCompressedGnumericStream])("preserves replay failure and cancellation while closing axes", async writer => {

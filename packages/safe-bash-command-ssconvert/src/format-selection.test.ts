@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createEngine, createSsconvertCommand, runCommand, xlsxFormat, type Codec, type FormatProvider } from "./index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import textFormat from "./codecs/providers/stf.js";
 
@@ -87,7 +87,7 @@ it("the shell command captures selected formats when bound, before execution", a
   services.length = 0;
   const output: Uint8Array[] = [];
   const result = await command.execute({ command: "ssconvert", ...createCommandArguments(["--list-importers"]),
-    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, ...operation(), stdin: toByteSource(""),
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), ...operation(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { output.push(bytes.slice()); } }
   });
   expect(result.exitCode).toBe(0);

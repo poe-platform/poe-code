@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -20,22 +21,22 @@ it.each([
   { fixture: "bessel-order", sheet: "Report", cells: [[0, 1], [1, 1], [2, 1]] },
   { fixture: "bessel-order-reference", sheet: "All", cells: [[9, 2], [9, 3], [9, 4], [9, 5]] }
 ])("preserves Excel Bessel results after recalculating $fixture", async ({ fixture, sheet, cells }) => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url)));
-  await fs.writeFile("/input.xlsx", input);
+  await writeFuseFile(fs, "/input.xlsx", input);
   const original = (await readXlsx(input, context)).sheets.find(candidate => candidate.name === sheet)!;
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "saved.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const workbook = await readXlsx(await fs.readFile("/saved.xlsx"), context);
+    const workbook = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
     const report = workbook.sheets.find(candidate => candidate.name === sheet)!;
     for (const [row, column] of cells) {
       const expected = original.cells.find(cell => cell.row === row && cell.column === column)!;

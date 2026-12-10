@@ -1,5 +1,6 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
@@ -103,10 +104,13 @@ it("preserves a serialization failure while gzip is consuming XML", async () => 
 
 
 it("sorts Gnumeric cells through injected storage with bounded in-memory runs", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, write = core.write!.bind(core);
+  const fs = createMemoryFuseFileSystem(), core = fs, write = core.write!.bind(core);
   let persisted = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   vi.spyOn(core, "write").mockImplementation(async (...args) => { persisted += args[3].length; return write(...args); });
   const original = workbook();
   const raw = { ...original, sheets: [{ ...original.sheets[0]!, cells: [...original.sheets[0]!.cells].reverse() }] };
@@ -124,6 +128,6 @@ it("sorts Gnumeric cells through injected storage with bounded in-memory runs", 
         { exportType: "Gnumeric_XmlIO:sax:0" }, operation);
     } finally { sorting.mockRestore(); }
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected));
-    expect(persisted).toBeGreaterThan(0); expect(await fs.readdir("/")).toEqual([]);
+    expect(persisted).toBeGreaterThan(0); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });

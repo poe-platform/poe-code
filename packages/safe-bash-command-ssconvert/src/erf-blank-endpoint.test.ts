@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -20,21 +21,21 @@ it.each([
   { fixture: "erf-calibration.xlsx", sheet: "Report", column: 1, rows: [0, 1, 2, 3], values: [-0.5204998778130465, -5205, -5205, 5205] },
   { fixture: "erf-blank-reference.xlsx", sheet: "Sheet1", column: 2, rows: [19], values: [-1] }
 ])("preserves ERF blank endpoint results when recalculating $fixture", async ({ fixture, sheet, column, rows, values }) => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url)));
-  await fs.writeFile("/input.xlsx", input);
+  await writeFuseFile(fs, "/input.xlsx", input);
   const errors: string[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    for (const bytes of [input, await fs.readFile("/result.xlsx")]) {
+    for (const bytes of [input, await readFuseFile(fs, "/result.xlsx")]) {
       const book = await readXlsx(bytes, context);
       const report = book.sheets.find(candidate => candidate.name === sheet)!;
       for (const [index, row] of rows.entries()) {
@@ -44,7 +45,7 @@ it.each([
         });
       }
     }
-    expect(await fs.readFile("/input.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup();
   }

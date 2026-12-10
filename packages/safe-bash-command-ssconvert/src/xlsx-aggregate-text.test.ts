@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { readXlsx } from "./codecs/xlsx.js";
@@ -20,13 +21,13 @@ it.each([
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000000, outputBytes: 1000000, cells: 100, sheets: 10, operations: 100, workbookWork: 1000000 }
   };
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url))));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL(`./fixtures/${fixture}`, import.meta.url))));
   const cleanups: (() => void | Promise<void>)[] = [];
   try {
     const errors: string[] = [];
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "saved.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
@@ -34,7 +35,7 @@ it.each([
     });
     expect(result.exitCode, errors.join("")).toBe(0);
     for (const path of ["/input.xlsx", "/saved.xlsx"]) {
-      const book = await readXlsx(await fs.readFile(path), context);
+      const book = await readXlsx(await readFuseFile(fs, path), context);
       const report = book.sheets.find(candidate => candidate.name === sheet)!;
       expect(rows.map(row => report.cells.find(cell => cell.row === row && cell.column === column)?.value))
         .toEqual(expected.map(value => ({ kind: typeof value === "number" ? "number" : "string", value })));

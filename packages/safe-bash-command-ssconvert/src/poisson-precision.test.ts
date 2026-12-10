@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { distributionValue } from "./formulas/functions/probability.js";
@@ -10,16 +11,16 @@ import { csvFormat } from "./formats/csv.js";
 it("exports Poisson probabilities with Gnumeric precision", async () => {
   const formulas = ["=POISSON(1,3,FALSE)", "=POISSON(2,3,FALSE)",
     "=POISSON(3,3,FALSE)", "=POISSON(2,3,TRUE)", "=POISSON(0,3,FALSE)"];
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode(formulas.map(formula => `"${formula}"`).join("\n") + "\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode(formulas.map(formula => `"${formula}"`).join("\n") + "\n"));
   const result = await createSsconvertCommand({ formats: [csvFormat] }).execute({
-    command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+    command: "ssconvert", cwd: "/", env: {}, fs: fs,
     ...createCommandArguments(["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "/input.csv", "/output.csv"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);
-  expect(new TextDecoder().decode(await fs.readFile("/output.csv"))).toBe("0.14936120510359183\n0.22404180765538775\n0.22404180765538775\n0.42319008112684353\n0.049787068367863944\n");
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/output.csv"))).toBe("0.14936120510359183\n0.22404180765538775\n0.22404180765538775\n0.42319008112684353\n0.049787068367863944\n");
 });
 
 const host = { tick() {} } as FunctionHost;

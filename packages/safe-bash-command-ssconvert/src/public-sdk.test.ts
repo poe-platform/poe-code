@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import * as sdk from "safe-bash-command-ssconvert";
 import { CommandRegistry, createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createMemoryFileSystem, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import type { CapabilityContext, SsconvertCommandsOptions, Workbook } from "safe-bash-command-ssconvert";
 
 const context: CapabilityContext = {
@@ -16,9 +17,9 @@ it("exports command factories and plugin with configurable public options", () =
   expect(sdk.ssconvertCommands(options)).toMatchObject({ name: "ssconvert-commands", setup: expect.any(Function) });
 });
 it("cleans multiple cancelled output publications with one operation per retained output", async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const controller = new AbortController();
-  const core = backing.fuse!, release = vi.spyOn(core, "release");
+  const core = backing, release = vi.spyOn(core, "release");
   const fs = scopeFuseFileSystem(core, () => {}, controller.signal);
   const cleanups: (() => void | Promise<void>)[] = [];
   const operation = { ...context, signal: controller.signal, own(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
@@ -27,11 +28,11 @@ it("cleans multiple cancelled output publications with one operation per retaine
   const second = await open("/second.csv", operation);
   await first.write(new TextEncoder().encode("first"));
   await second.write(new TextEncoder().encode("second"));
-  expect(await backing.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(backing, "/")).toEqual([]);
   controller.abort();
   await Promise.all(cleanups.map(cleanup => cleanup()));
   await Promise.all(cleanups.map(cleanup => cleanup()));
-  expect(await backing.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(backing, "/")).toEqual([]);
   expect(release).toHaveBeenCalledTimes(2);
   await fs.destroy();
 });
@@ -72,23 +73,23 @@ it("keeps every SDK conversion control assigned to a genuine CLI operation", () 
 });
 
 it.each([undefined, {}])("converts CSV through XLSX with all portable command factories (%j)", async options => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = "Name,Score\nAlice,95.5\n";
-  await fs.writeFile("/input.csv", new TextEncoder().encode(input));
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode(input));
   const commands = new CommandRegistry();
   sdk.ssconvertCommands(options).setup({ commands, use() {}, registerFileSystem() {} });
   const factories = [sdk.createSsconvertCommand(options), sdk.createSsconvertCommands(options)[0]!, commands.get("ssconvert")!];
   let stderr = "";
   for (const command of factories) {
     for (const args of [["/input.csv", "/output.xlsx"], ["/output.xlsx", "/roundtrip.csv"]]) {
-      const result = await command.execute({ command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      const result = await command.execute({ command: "ssconvert", cwd: "/", env: {}, fs: fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(stderr).toBe("");
       expect(result.exitCode).toBe(0);
     }
-    expect(new TextDecoder().decode(await fs.readFile("/roundtrip.csv"))).toBe(input);
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/roundtrip.csv"))).toBe(input);
   }
 });
 

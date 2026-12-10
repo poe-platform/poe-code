@@ -1,19 +1,20 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 
 for (const existing of [false, true]) {
   it(`rejects currency-validation without ${existing ? "overwriting" : "creating"} the output`, async () => {
-    const fs = new MemoryFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
+    const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [], errors: string[] = [];
     const input = new Uint8Array(await readFile(new URL(`../../xlsx-ast/src/fixtures/currency-validation.xlsx`, import.meta.url)));
-    await fs.writeFile("/input.xlsx", input);
-    if (existing) await fs.writeFile("/saved.xlsx", new TextEncoder().encode("existing workbook"));
+    await writeFuseFile(fs, "/input.xlsx", input);
+    if (existing) await writeFuseFile(fs, "/saved.xlsx", new TextEncoder().encode("existing workbook"));
     try {
       const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-        command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+        command: "ssconvert", cwd: "/", env: {}, fs: fs,
         ...createCommandArguments(["input.xlsx", "saved.xlsx"]), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
@@ -21,9 +22,9 @@ for (const existing of [false, true]) {
       });
       expect(result.exitCode, errors.join("")).not.toBe(0);
       expect(errors.join("")).toContain("Unsupported XLSX extended data validation");
-      expect(await fs.readFile("/input.xlsx")).toEqual(input);
-      if (existing) expect(new TextDecoder().decode(await fs.readFile("/saved.xlsx"))).toBe("existing workbook");
-      else await expect(fs.readFile("/saved.xlsx")).rejects.toThrow();
+      expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
+      if (existing) expect(new TextDecoder().decode(await readFuseFile(fs, "/saved.xlsx"))).toBe("existing workbook");
+      else await expect(readFuseFile(fs, "/saved.xlsx")).rejects.toThrow();
     } finally {
       for (const cleanup of cleanups.reverse()) await cleanup();
     }

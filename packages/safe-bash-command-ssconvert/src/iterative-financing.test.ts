@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { createXlsxWriter, readXlsx } from "./codecs/xlsx.js";
@@ -17,19 +18,19 @@ it("recalculates and saves equal financing fees and the dependent amount due", a
   const edited = { ...original, sheets: original.sheets.map(sheet => ({ ...sheet, cells: sheet.cells.map(cell =>
     cell.row === 0 && cell.column === 1 ? { ...cell, value: { kind: "number" as const, value: 20000 } } : cell) })) };
   const input = await createXlsxWriter("2008")(edited, [], context);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
   const errors: string[] = [], cleanups: (() => void | Promise<void>)[] = [];
   try {
     const result = await createSsconvertCommand({ formats: [xlsxFormat] }).execute({
-      command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+      command: "ssconvert", cwd: "/", env: {}, fs: fs,
       ...createCommandArguments(["--recalc", "input.xlsx", "result.xlsx"]),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const output = await readXlsx(await fs.readFile("/result.xlsx"), context);
+    const output = await readXlsx(await readFuseFile(fs, "/result.xlsx"), context);
     expect(output.iteration).toEqual({ enabled: true, maximum: 250, tolerance: 1e-10 });
     for (const [row, expected] of [[1, 20000 / 9], [2, 20000 / 9], [3, 200000 / 9]]) {
       const cell = output.sheets[0]!.cells.find(cell => cell.row === row && cell.column === 1)!;
@@ -37,6 +38,6 @@ it("recalculates and saves equal financing fees and the dependent amount due", a
       if (cell.value.kind === "number") expect(Math.abs(cell.value.value - expected!)).toBeLessThan(1e-9);
       expect(cell.cachedResult).toEqual(cell.value);
     }
-    expect(await fs.readFile("/input.xlsx")).toEqual(input);
+    expect(await readFuseFile(fs, "/input.xlsx")).toEqual(input);
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

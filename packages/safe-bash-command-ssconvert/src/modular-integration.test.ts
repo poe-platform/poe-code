@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { createEngine, defaultSsconvertLimits, updateWorkbook } from "./core.js";
 import { createSsconvertCommand, createSsconvertCommands, ssconvertCommands } from "./commands.js";
@@ -5,7 +6,7 @@ import { csvFormat } from "./formats/csv.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 import { createSsconvertCommand as createCompatibilityCommand } from "./command.js";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { CommandRegistry, createCommandArguments, toByteSource } from "safe-bash-contracts";
 
 it("reads CSV, edits the AST, writes XLSX and returns through the selected CSV writer", async () => {
@@ -30,22 +31,22 @@ it("reads CSV, edits the AST, writes XLSX and returns through the selected CSV w
 });
 
 it("selected shell conversion preserves an existing destination when the output format is disabled", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Amount\nOffice,12\n"));
-  await fs.writeFile("/saved.xlsx", new TextEncoder().encode("original destination"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("Name,Amount\nOffice,12\n"));
+  await writeFuseFile(fs, "/saved.xlsx", new TextEncoder().encode("original destination"));
   const diagnostics: Uint8Array[] = [];
-  const context = { command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+  const context = { command: "ssconvert", cwd: "/", env: {}, fs: fs,
     ...createCommandArguments(["/input.csv", "/saved.xlsx"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } }
   };
   expect((await createSsconvertCommand({ formats: [csvFormat] }).execute(context)).exitCode).not.toBe(0);
-  expect(new TextDecoder().decode(await fs.readFile("/saved.xlsx"))).toBe("original destination");
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/saved.xlsx"))).toBe("original destination");
   expect(diagnostics.map(bytes => new TextDecoder().decode(bytes)).join("")).toContain("Unable to guess exporter");
   expect((await createSsconvertCommand({ formats: [csvFormat, xlsxFormat] }).execute(context)).exitCode).toBe(0);
   const engine = createEngine({ formats: [xlsxFormat] });
   try {
-    const book = await engine.readWorkbook({ kind: "stream", filename: "saved.xlsx", source: [await fs.readFile("/saved.xlsx")] }, {}, context);
+    const book = await engine.readWorkbook({ kind: "stream", filename: "saved.xlsx", source: [await readFuseFile(fs, "/saved.xlsx")] }, {}, context);
     expect(book.sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === 1)?.value)
       .toMatchObject({ kind: "number", value: 12 });
   } finally { await engine.dispose(); }
@@ -71,7 +72,7 @@ it("composable commands have no implicit formats and cannot use the compatibilit
   const compatibility = createCompatibilityCommand();
   expect(builtInDirectContextExecutors.has(compatibility.execute)).toBe(true);
   const diagnostics: Uint8Array[] = [];
-  const context = { command: "ssconvert", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+  const context = { command: "ssconvert", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     ...createCommandArguments(["--list-importers"]), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } } };
@@ -95,7 +96,7 @@ it("the composable plugin snapshots formats and refuses duplicate registration u
   const captured = registry.get("ssconvert")!;
   ssconvertCommands({ formats: [csvFormat], replace: true }).setup(host);
   const diagnostics: Uint8Array[] = [];
-  expect(await captured.execute({ command: "ssconvert", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+  expect(await captured.execute({ command: "ssconvert", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     ...createCommandArguments(["--list-importers"]), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { diagnostics.push(bytes); } }
@@ -106,7 +107,7 @@ it("the composable plugin snapshots formats and refuses duplicate registration u
 });
 
 it("converts NUMBERVALUE separator formulas through the CSV command", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const formulas = [
     '=NUMBERVALUE("1,234.5",".",",")',
     '=NUMBERVALUE("1.234,5",",",".")',
@@ -114,16 +115,16 @@ it("converts NUMBERVALUE separator formulas through the CSV command", async () =
     '=NUMBERVALUE("abc",".",",")',
     '=NUMBERVALUE("1.234,5",",")'
   ];
-  await fs.writeFile("/input.csv", new TextEncoder().encode(
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode(
     formulas.map(formula => '"' + formula.split('"').join('""') + '"\n').join("")
   ));
   const result = await createSsconvertCommand({ formats: [csvFormat] }).execute({
-    command: "ssconvert", cwd: "/", env: {}, fs: fs.fuse!,
+    command: "ssconvert", cwd: "/", env: {}, fs: fs,
     ...createCommandArguments(["-I", "Gnumeric_stf:stf_csvtab", "-T", "Gnumeric_stf:stf_csv", "/input.csv", "/output.csv"]),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }
   });
   expect(result.exitCode).toBe(0);
-  expect(new TextDecoder().decode(await fs.readFile("/output.csv")))
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/output.csv")))
     .toBe("1234.5\n1234.5\n12345.6\n#VALUE!\n#VALUE!\n");
 });

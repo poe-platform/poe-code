@@ -1,14 +1,18 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "@poe-code/spreadsheet-format-csv";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { odsFormat as provider } from "@poe-code/spreadsheet-format-ods";
 
 it.each(["openoffice", "odf"])("converts replayable text to %s without cell arrays", async edition => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, write = core.write!.bind(core);
+  const fs = createMemoryFuseFileSystem(), core = fs, write = core.write!.bind(core);
   let largestWrite = 0, persisted = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  const nativeRead = fs.read;
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   vi.spyOn(core, "write").mockImplementation(async (...args) => {
     largestWrite = Math.max(largestWrite, args[3].length); persisted += args[3].length;
     return write(...args);
@@ -44,7 +48,7 @@ it.each(["openoffice", "odf"])("converts replayable text to %s without cell arra
     expect(Buffer.concat(actual)).toEqual(Buffer.concat(expected));
     expect(array).not.toHaveBeenCalled(); expect(maximum).toBeLessThanOrEqual(16384);
     expect(actual.length).toBeGreaterThan(1); expect(persisted).toBeGreaterThan(16384);
-    expect(largestWrite).toBeLessThanOrEqual(16384); expect(await fs.readdir("/")).toEqual([]);
+    expect(largestWrite).toBeLessThanOrEqual(16384); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); await reference.dispose(); }
 });
 
@@ -52,10 +56,14 @@ it.each(["openoffice", "odf"])("publishes replayable %s files through the CLI", 
   const { createCommandArguments } = await import("safe-bash-contracts/command");
   const { toByteSource } = await import("safe-bash-contracts/io");
   const { createSsconvertCommand } = await import("../commands.js");
-  const backend = createMemoryFileSystem();
-  await backend.writeFile("/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
-  const core = backend.fuse!, readFile = backend.readFile.bind(backend);
-  vi.spyOn(backend, "readFile").mockRejectedValue(new Error("whole file read"));
+  const backend = createMemoryFuseFileSystem();
+  await writeFuseFile(backend, "/input.csv", new TextEncoder().encode("Name,Value\na,1.25\n"));
+  const core = backend;
+  const nativeRead = backend.read;
+  vi.spyOn(backend, "read").mockImplementation(async (...args) => {
+    expect(args[3]).toBeLessThanOrEqual(65536);
+    return nativeRead(...args);
+  });
   const array = vi.fn(() => { throw new Error("array path called"); });
   const formats = [{ ...csvFormat, services: csvFormat.services.map(codec => codec.readSource ?
     { ...codec, read: array, readSource: array } : codec) },
@@ -69,7 +77,7 @@ it.each(["openoffice", "odf"])("publishes replayable %s files through the CLI", 
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
       registerCleanup(cleanup) { cleanups.push(cleanup); } });
     expect(result, errors.join("")).toMatchObject({ exitCode: 0 });
-    const bytes = await readFile("/output.ods");
+    const bytes = await readFuseFile(backend, "/output.ods");
     const engine = createEngine({ formats: [provider, csvFormat] });
     const chunks: Uint8Array[] = [];
     try {
@@ -82,6 +90,6 @@ it.each(["openoffice", "odf"])("publishes replayable %s files through the CLI", 
     } finally { await engine.dispose(); }
     expect(array).not.toHaveBeenCalled();
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
-  expect((await backend.readdir("/")).map(entry => entry.name).sort()).toEqual(["input.csv", "output.ods"]);
+  expect((await readFuseDirectory(backend, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input.csv", "output.ods"]);
 });
 

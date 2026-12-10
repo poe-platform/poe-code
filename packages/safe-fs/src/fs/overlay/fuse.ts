@@ -182,6 +182,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
     stat = copyFuseStat(stat);
+    // Neither backing count describes merged children or whiteouts. Signal an
+    // unknown directory count without scanning; preserve zero for removed inodes.
+    if (stat.type === "directory" && stat.nlink !== 0n) stat = { ...stat, nlink: 1n };
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
     const admission = { treeRemoval: false, recursiveRemoval: false, snapshotRmdir: false,
       conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true

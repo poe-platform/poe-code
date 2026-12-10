@@ -62,9 +62,19 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
-          import { execFileSync } from 'node:child_process';
+          import { spawnSync } from 'node:child_process';
+          import { setTimeout } from 'node:timers/promises';
           const manifest = JSON.parse(readFileSync(`packages/${process.env.PACKAGE}/package.json`, 'utf8'));
-          const version = JSON.parse(execFileSync('npm', ['view', `${manifest.name}@${manifest.version}`, 'version', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' }));
-          assert.equal(version, manifest.version);
-          console.log(`Verified ${manifest.name}@${version} on npm.pkg.github.com`);
+          for (let attempt = 0; ; attempt++) {
+            const result = spawnSync('npm', ['view', `${manifest.name}@${manifest.version}`, 'version', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
+            if (result.error) throw result.error;
+            const response = JSON.parse(result.stdout);
+            if (result.status === 0) {
+              assert.equal(response, manifest.version);
+              break;
+            }
+            assert.ok(response.error?.code === 'E404' && attempt < 5, result.stderr);
+            await setTimeout(5000);
+          }
+          console.log(`Verified ${manifest.name}@${manifest.version} on npm.pkg.github.com`);
           NODE

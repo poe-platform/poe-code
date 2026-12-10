@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { resolveFusePath, readFuseDirectory, readFuseFile, openFuseFile } from "../src/fs/fuse-runtime.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
-import type { FuseDirectoryPage } from "../src/contracts/fuse.js";
+import type { FuseDirectoryPage, FuseInode } from "../src/contracts/fuse.js";
 import { createDeviceFuseFileSystem, type FuseDescriptorSource } from "../src/fs/devices/fuse.js";
 
 it("cancelled descriptor-source acquisition discards its unpublished image", async () => {
@@ -243,6 +243,59 @@ it("keeps root-domain device symlinks through Mount while retaining narrower mou
         await nested.destroy();
     }
 });
+
+it.each(["forget", "destroy"])("retains each synthetic-directory symlink parent until %s", async (release) => {
+    const memory = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/dev");
+    await symlinkFusePath(memory, "null", "/dev/rel");
+    const mount = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }]);
+    const core = createDeviceFuseFileSystem(mount);
+    onTestFinished(async () => { await core.destroy(); await mount.destroy(); await memory.destroy(); });
+    const references = new Map<FuseInode, number>();
+    const lookup = mount.lookup.bind(mount), forget = mount.forget.bind(mount);
+    vi.spyOn(mount, "lookup").mockImplementation(async (...args) => {
+        const entry = await lookup(...args);
+        references.set(entry.ino, (references.get(entry.ino) ?? 0) + 1);
+        return entry;
+    });
+    vi.spyOn(mount, "forget").mockImplementation(async (ino, count) => {
+        references.set(ino, (references.get(ino) ?? 0) - count);
+        await forget(ino, count);
+    });
+    const directory = await core.lookup(core.root, bytes("dev"));
+    const first = await core.lookup(directory.ino, bytes("rel"));
+    const repeated = await core.lookup(directory.ino, bytes("rel"));
+    expect(await core.sameInode!(first.ino, repeated.ino)).toBe(true);
+    const oldParent = await mount.lookup(mount.root, bytes("dev"));
+    await mount.forget(oldParent.ino, 1);
+    await renameFusePath(memory, "/dev", "/old");
+    await mkdirFusePath(memory, "/dev");
+    await writeFuseFile(memory, "/dev/regular", bytes("replacement"));
+    await symlinkFusePath(memory, "regular", "/dev/rel");
+    const current = await core.lookup(directory.ino, bytes("rel"));
+    const newParent = await mount.lookup(mount.root, bytes("dev"));
+    await mount.forget(newParent.ino, 1);
+    expect(await core.sameInode!(first.ino, current.ino)).toBe(false);
+    expect(await readFuseFile(core, "/dev/rel")).toEqual(bytes("replacement"));
+    const confirm = vi.spyOn(mount, "confirmFollow");
+    for (const [entry, parent, target] of [[first, oldParent, "null"], [repeated, oldParent, "null"], [current, newParent, "regular"]] as const) {
+        await core.confirmFollow!({
+            root: core.root, link: { parent: directory.ino, name: bytes("rel"), ino: entry.ino },
+            operand: bytes("/dev/rel"), canonical: bytes(`/dev/${target}`),
+            confined: true, followFinal: true, allowMissing: false,
+        });
+        expect(confirm.mock.lastCall![0].link.parent).toBe(parent.ino);
+        expect(await mount.getattr(parent.ino)).toMatchObject({ type: "directory" });
+    }
+    await core.forget(directory.ino, 1);
+    if (release === "forget")
+        for (const entry of [first, repeated, current]) await core.forget(entry.ino, 1);
+    await core.destroy();
+    expect([...references.values()].every(count => count === 0)).toBe(true);
+    for (const parent of [oldParent, newParent])
+        await expect(mount.getattr(parent.ino)).rejects.toMatchObject({ code: "EBADF" });
+});
+
 it("does not widen a backing dev mount into the synthetic root domain", async () => {
     const memory = createMemoryFuseFileSystem(), nested = createMemoryFuseFileSystem();
     await symlinkFusePath(nested, "null", "/rel");

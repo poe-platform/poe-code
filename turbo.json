@@ -1248,6 +1248,11 @@
       "dependsOn": [
         "^build"
       ]
+    },
+    "safe-bash-command-csvkit#test:unit": {
+      "dependsOn": [
+        "build"
+      ]
     }
   }
 }

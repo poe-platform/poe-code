@@ -19,6 +19,11 @@ import * as typecheckInputs from "./typecheck-inputs.mjs";
 
 const owner = "fixture producer";
 
+test("CSVkit Shell query integration remains in active discovery", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  assert.ok(discoverTests(root, loadBoundaries(root)).includes("tests/commands/csvkit-roadmap-query.test.ts"));
+});
+
 test("FUSE shell authority and descriptor regressions remain in active discovery", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const tests = discoverTests(root, loadBoundaries(root));

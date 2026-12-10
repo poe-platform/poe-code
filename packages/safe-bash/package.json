@@ -754,7 +754,8 @@
             "binaryen": "123.0.0",
             "fflate": "0.8.2",
             "@poe-code/compression": "*",
-            "safe-bash-csv-engine": "*"
+            "safe-bash-csv-engine": "*",
+            "@poe-code/safe-fs": "*"
           },
           "portable": true
         },

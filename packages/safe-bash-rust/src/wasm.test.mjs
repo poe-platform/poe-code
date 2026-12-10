@@ -7197,8 +7197,7 @@ test("ls reports the original directory operand when access through an alias fai
       await setattrFusePath(bash.fs, "/parent/private", {mode:0o100});
       assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: permission denied, readdir '/link'\n");
       await setattrFusePath(bash.fs, "/parent", {mode:0});
-      const detail = profile ? "capabilitiesFor '/link'" : "lstat '/parent/private'";
-      assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: permission denied, " + detail + "\n");
+      assert.equal((await bash.exec("ls /link")).stderr, "ls: EACCES: permission denied, lstat '/link'\n");
     } finally { await bash.dispose(); }
   }
 });
@@ -14451,7 +14450,7 @@ test("rg stops at a denied operand on mounted and overlay filesystems", async ()
     const sh = new RustWasmBash({profile,files:{"/locked/f":"a\nb\n","/ok":"a\nb\n"}});
     try {
       await setattrFusePath(sh.fs, "/locked", {mode:0o600});
-      const denied = "rg: EACCES: permission denied, "+(profile === "overlay-cow-fs" ? "overlay '/locked'" : "capabilitiesFor '/locked/f'")+"\n";
+      const denied = "rg: EACCES: permission denied, stat '/locked/f'\n";
       for (const [args,prior] of [["--stats a","/ok:a\n"],["-U --stats 'a\\nb'","/ok:a\n/ok:b\n"],["--files --stats","/ok\n"]]) {
         const r = await sh.exec("rg "+args+" /ok /locked/f /ok >/out 2>&1");
         assert.deepEqual([r.exitCode,Buffer.from(await readFuseFile(sh.fs, "/out")).toString()],[2,prior+denied],profile+" "+args);
@@ -18006,15 +18005,12 @@ test("rg opens pattern and ignore files through the operand's actual ancestors",
       await setattrFusePath(sh.fs, "/w/priv",{mode:0});
       for (const command of ["rg -f priv/../rules data","rg --files --ignore-file priv/../rules data"]) {
         const r = await sh.exec(command);
-        const denied = profile === "warm-memory-fastpath" ? "readFile '/w/priv/../rules'" : profile === "strict-budgets-mount-dev" ? "capabilitiesFor '/w/priv/../rules'" : "overlay '/w/priv'";
-        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[2,"","rg: EACCES: permission denied, "+denied+"\n"],profile+" "+command);
+        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[2,"","rg: EACCES: permission denied, readFile '/w/priv/../rules'\n"],profile+" "+command);
       }
       const empty = await sh.exec("rg -f '' data",{limits:{maxFileSystemOperations:0}});
-      assert.deepEqual([empty.exitCode,empty.stdout,empty.stderr],[2,"",profile === "warm-memory-fastpath"
-        ? "rg: ENOENT: no such file or directory ''\n" : "rg: invalid empty or NUL-containing path\n"]);
+      assert.deepEqual([empty.exitCode,empty.stdout,empty.stderr],[2,"","rg: ENOENT: no such file or directory ''\n"]);
       const alias = await sh.exec("rg -f alias/../rules data");
-      assert.deepEqual([alias.exitCode,alias.stdout,alias.stderr],profile === "overlay-cow-fs"
-        ? [2,"","rg: ENOENT: no such file or directory, realpath '/w/alias/../rules'\n"] : [0,"hit\n",""]);
+      assert.deepEqual([alias.exitCode,alias.stdout,alias.stderr],[0,"hit\n",""]);
     } finally { await sh.dispose(); }
   }
 });
@@ -18210,12 +18206,20 @@ test("mv plans directory descendants before refusing publication on a device mou
 test("overlay rename resolves dot components and requires directories at trailing slashes", async () => {
   const sh = new RustWasmBash({profile:"overlay-cow-fs",files:{"/w/tree/sub/file":"keep"}});
   try {
-    await assert.rejects(renameFusePath(sh.fs, "/w/tree","/w/missing/"),{code:"ENOENT",syscall:"overlay",path:"/w/missing"});
-    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/tree/sub/file")).toString(),"keep");
-    await renameFusePath(sh.fs, "/w/tree/sub/..","/w/moved");
-    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/moved/sub/file")).toString(),"keep");
+    const original = await resolveFusePath(sh.fs, "/w/tree");
+    try {
+      await renameFusePath(sh.fs, "/w/tree", "/w/moved/");
+      const moved = await statFusePath(sh.fs, "/w/moved");
+      assert.equal(moved.identityDomain, original.attr.identityDomain);
+      assert.equal(moved.ino, original.attr.ino);
+    } finally { await original.forget(); }
+    await assert.rejects(statFusePath(sh.fs, "/w/tree"), {code:"ENOENT"});
+    await assert.rejects(renameFusePath(sh.fs, "/w/moved/sub/..", "/w/out"), {code:"EBUSY"});
+    await assert.rejects(renameFusePath(sh.fs, "/w/moved/sub/file/", "/w/out"), {code:"ENOTDIR"});
+    await assert.rejects(statFusePath(sh.fs, "/w/out"), {code:"ENOENT"});
+    assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/moved/sub/file")).toString(), "keep");
     const failure = await sh.exec("mv -T /w/moved/sub/file/ /w/out");
-    assert.equal(failure.stderr,"mv: ENOTDIR: not a directory, overlay '/w/moved/sub/file'\n");
+    assert.equal(failure.stderr,"mv: ENOTDIR: not a directory, rename '/w/moved/sub/file/' -> '/w/out'\n");
     assert.equal(Buffer.from(await readFuseFile(sh.fs, "/w/moved/sub/file")).toString(),"keep");
   } finally { await sh.dispose(); }
 });

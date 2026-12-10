@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RustWasmBash, createRustWasmBash } from "./index.js";
@@ -16,10 +16,16 @@ test("Wasm memory quotas admit initialization and seeds before publishing a sess
   assert.throws(() => new RustWasmBash({memoryFsOptions: {maxFileBytes: 0}, files: {"/a": "x"}}), {code: "EFBIG"});
   const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 11, maxRetainedBytes: 43}, files: {"/a": "x"}});
   try {
-    assert.equal(bash.execSync("cat /a").stdout, "x");
+    assert.equal((await statFusePath(bash.fs, "/a")).size, 1n);
+    const read = bash.execSync("cat /a");
+    assert.equal(read.exitCode, 1);
+    assert.match(read.stderr, /ENOSPC/);
     await assert.rejects(writeFuseFile(bash.fs, "/b", new Uint8Array()), {code: "ENOSPC"});
     await assert.rejects(mkdirFusePath(bash.fs, "/new", {recursive:true}), {code: "ENOSPC"});
   } finally { await bash.dispose(); }
+  const withHandle = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 12, maxRetainedBytes: 43}, files: {"/a": "x"}});
+  try { assert.equal(withHandle.execSync("cat /a").stdout, "x"); }
+  finally { await withHandle.dispose(); }
 });
 
 test("Wasm overlay upper preserves configured metadata quota", async () => {

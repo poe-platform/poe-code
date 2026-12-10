@@ -260,7 +260,7 @@ for (const kind of ["s3", "webdav"] as const) {
     assert.equal(copied.exitCode, 0, copied.stderr);
     assert.equal(copied.stderr, "");
     assert.equal(operations().slice(start).filter(operation => operation === (kind === "s3" ? "getObject" : "GET")).length,
-      kind === "webdav" ? 2 : 1, "DAV probes read access before opening the retained content stream");
+      1, "copy reads through one retained content stream");
     assert.deepEqual(await readFuseFile(memory, "/source"), previous);
     assert.deepEqual(await readFuseFile(remote, "/target"), previous);
     assert.deepEqual(await readFuseDirectory(upper, "/"), []);
@@ -401,7 +401,7 @@ test("S3 ordinary cp preserves competing creation and source bytes on a conditio
   armed = true;
   const result = await runCopy(mounted(memory, remote), "/memory/source", "/remote/target");
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(flags, ["w"]);
+  assert.deepEqual(flags, ["wx"]);
   const attempts = service.requests.filter(request => request.operation === "putObject" && "IfNoneMatch" in request.input);
   assert.equal(attempts.length, 1);
   assert.equal(Reflect.get(attempts[0]!.input, "IfNoneMatch"), "*");
@@ -442,7 +442,7 @@ test("explicit native comparison authority is not shadowed by backing identity r
   const result = await runCopy(filesystem, "/memory/source", "/remote/target");
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EACCES/u);
-  assert.equal(calls, 2, "preflight and execution both consult the host comparison");
+  assert.equal(calls, 1, "denied preflight prevents execution");
   assert.deepEqual(await readFuseFile(memory, "/source"), payload);
   assert.deepEqual(await readFuseFile(remote, "/target"), previous);
 });

@@ -89,7 +89,8 @@ const { WebAssembly, fetch, location } = assets;
 export { WebAssembly, fetch, location };
 `;
   const bundle = await build({ entryPoints: [fileURLToPath(new URL('./python-object-io-781.worker.mjs', import.meta.url))],
-    bundle: true, write: false, metafile: true, platform: 'node', format: 'esm', target: 'es2022', conditions: ['workerd', 'browser'],
+    outfile: resolve(process.env.TMPDIR, 'main.mjs'), loader: { '.wasm': 'copy' },
+    bundle: true, write: false, metafile: true, platform: 'browser', mainFields: ['browser', 'module', 'main'], format: 'esm', target: 'es2022', conditions: ['workerd', 'browser'],
     external: ['main.wasm', 'helper.wasm', 'ccall.wasm', 'empty.wasm', 'trampoline.wasm', 'native-call.wasm', 'stat-result.wasm', 'stdlib.bin', 'node:*', 'ws', ...callbackFiles],
     define: { 'globalThis.process': 'undefined', process: 'undefined' },
     alias: {
@@ -107,9 +108,9 @@ export { WebAssembly, fetch, location };
     } }] });
   const productInputs = [];
   const fixtureInputs = new Set([
-    resolve(root, 'packages/safe-fs/src/testing/object-io-metrics.ts'),
     resolve(root, 'packages/safe-fs/src/testing/object-io-control.ts'),
     resolve(root, 'packages/safe-fs/tests/integration/object-staging-workerd.fixture.mjs'),
+    resolve(root, 'packages/safe-fs/tests/integration/object-staging-store.mjs'),
     ...['python-object-io-781.worker.mjs', 'python-jspi-errors.mjs'].map(name => resolve(dirname(fileURLToPath(import.meta.url)), name)),
   ]);
   for (const input of Object.keys(bundle.metafile.inputs)) {
@@ -124,10 +125,12 @@ export { WebAssembly, fetch, location };
     }
   }
   const { createPythonJspiTrampoline, createPythonJspiNativeCall, createPythonJspiStatResult } = await import(pathToFileURL(
-    consumerRoot ? publicEntry('safe-bash', './commands/python') : resolve(root, 'packages/safe-bash/src/commands/python/jspi-trampoline.ts')).href);
+    consumerRoot ? publicEntry('safe-bash', './commands/python') : resolve(root, 'packages/safe-bash-command-python/src/jspi-trampoline.ts')).href);
   const outputRoot = process.env.TMPDIR;
+  const main = bundle.outputFiles.find(file => file.path.endsWith('/main.mjs')).text;
   const modules = [
-    { type: 'ESModule', path: resolve(outputRoot, 'main.mjs'), contents: bundle.outputFiles[0].text },
+    { type: 'ESModule', path: resolve(outputRoot, 'main.mjs'), contents: main },
+    ...bundle.outputFiles.filter(file => file.path.endsWith('.wasm')).map(file => ({ type: 'CompiledWasm', path: file.path, contents: file.contents })),
     ...[['main.wasm', files['pyodide.asm.wasm']], ['helper.wasm', helper], ['ccall.wasm', ccall], ['empty.wasm', empty],
       ['trampoline.wasm', createPythonJspiTrampoline()], ['native-call.wasm', createPythonJspiNativeCall()],
       ['stat-result.wasm', createPythonJspiStatResult()]].map(([name, contents]) => ({ type: 'CompiledWasm', path: resolve(outputRoot, name), contents })),
@@ -147,7 +150,7 @@ export { WebAssembly, fetch, location };
   }));
   const receipt = { root, artifact: consumerRoot ? 'installed-public-runtime-packages-with-candidate-measurement-fixture' : 'candidate-workspace-source',
     manifest, callbackModules: callbacks.length, productInputs,
-    bundleSha256: createHash('sha256').update(bundle.outputFiles[0].text).digest('hex'),
+    bundleSha256: createHash('sha256').update(main).digest('hex'),
     miniflare: require('miniflare/package.json').version, workerd: require('workerd/package.json').version,
     workerdLauncher: { ...launcher, binary: workerdBinary, binaryBytes: binaryStat.size, binarySha256: workerdBinarySha256,
       launcherSha256: launcher.mode === 'explicit-tooling-wrapper' ? createHash('sha256').update(readFileSync(launcher.executable)).digest('hex') : workerdBinarySha256 } };

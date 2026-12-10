@@ -232,7 +232,7 @@ fn with_rename_backup<T>(
         Err(error) => {
             let restore = match fs.lookup(target.parent, &target.name, &cleanup) {
                 Ok(occupant) => fs.forget(occupant.ino, 1),
-                Err(missing) if missing.starts_with("ENOENT:") => rename_observed(fs, &cleanup, backup, moved, target, None, true),
+                Err(missing) if missing.starts_with("ENOENT:") => rename_observed(fs, &cleanup, backup, moved, target, None, false),
                 Err(reason) => Err(reason),
             };
             combine_cleanup(Err(error), restore)

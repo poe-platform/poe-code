@@ -14469,7 +14469,7 @@ fn read_split_input<'a>(
     if regular_only && entry.stat.metadata.mode & 0o170000 != 0o100000 {
         return Err("input is not a regular file".into());
     }
-    let bytes = super::read_retained_file(fs, budget, entry, &resolution.operation, entry.stat.revision.as_ref())?;
+    let bytes = super::read_retained_file(fs, budget, entry, &resolution.operation, None)?;
     Ok((target, bytes))
 }
 
@@ -21232,7 +21232,7 @@ fn cmd_install(
             let source_binding = if ordinary { None } else {
                 source_content_binding(&source).map_err(create_error)?
             };
-            let bytes = super::read_retained_file(fs, budget, src_entry, &src_options.operation, src_entry.stat.revision.as_ref())
+            let bytes = super::read_retained_file(fs, budget, src_entry, &src_options.operation, if ordinary { None } else { src_entry.stat.revision.as_ref() })
                 .map_err(create_error)?;
             budget.add_output_bytes(bytes.len()).map_err(create_error)?;
             let entry = if ordinary {
@@ -21272,7 +21272,7 @@ fn cmd_install(
                 ancestors.extend_from_slice(&source.ancestors);
                 let backup_options = match &backup {
                     Some((b, _)) => Some(FusePublicationBackup {
-                        rename: false,
+                        rename: true,
                         mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &b.ancestors, ..Default::default() },
                         parent: b.parent, name: b.name.clone(), expected: b.expected_revision().map_err(create_error)?,
                     }),
@@ -24355,6 +24355,28 @@ mod tests {
         assert_eq!(result.stdout, "");
         assert!(result.stderr.contains("cannot skip to specified offset"));
         assert_eq!(parse_dd_number("4G", &mut Vec::new()).unwrap(), 1u64 << 32);
+    }
+
+    #[test]
+    fn install_backup_preserves_existing_hardlink_identity() {
+        let memory = MemoryVfs::new();
+        let fs = memory.fuse();
+        seed_file(&memory, "/source", b"new").unwrap();
+        seed_file(&memory, "/other", b"old").unwrap();
+        run_fuse_future(link_fuse_path(&fs, b"/other", b"/destination", false, &Default::default())).unwrap();
+        let old = stat_fuse_path(&fs, b"/other", &Default::default()).unwrap();
+        let result = cmd_install(&args(&["-b", "/source", "/destination"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let backup = stat_fuse_path(&fs, b"/destination~", &Default::default()).unwrap();
+        let other = stat_fuse_path(&fs, b"/other", &Default::default()).unwrap();
+        let destination = stat_fuse_path(&fs, b"/destination", &Default::default()).unwrap();
+        assert_eq!(backup.metadata.identity, old.metadata.identity);
+        assert_eq!(other.metadata.identity, old.metadata.identity);
+        assert_eq!(backup.metadata.nlink, Some(2));
+        assert_eq!(other.metadata.nlink, Some(2));
+        assert_ne!(destination.metadata.identity, old.metadata.identity);
+        assert_eq!(contents(&memory, "/destination").unwrap(), b"new");
+        assert_eq!(contents(&memory, "/destination~").unwrap(), b"old");
     }
 
     #[test]

@@ -319,7 +319,7 @@ fn copy_ordinary_file(
     let bytes = if settings.attributes_only {
         Vec::new()
     } else {
-        crate::commands::read_observed_file(fs, budget, input, controls)?
+        crate::commands::read_retained_file(fs, budget, input, controls, None)?
     };
     let mut resolution = budget.fuse_path_options(".")?;
     resolution.root = Some(target.parent);
@@ -339,9 +339,11 @@ fn copy_ordinary_file(
         let verify = different(fs, old.ino, current.entry.ino, controls).and_then(|different| {
             if different { return Err("EAGAIN: copy destination changed".into()); }
             if let Some(expected) = &old.stat.revision {
-                fs.getattr(current.entry.ino, None, &FuseGetattrOptions {
+                if let Err(error) = fs.getattr(current.entry.ino, None, &FuseGetattrOptions {
                     operation: controls.clone(), expected: Some(expected.clone()),
-                })?;
+                }) && !error.starts_with("ENOTSUP:") {
+                    return Err(error);
+                }
             }
             Ok(())
         });
@@ -894,9 +896,11 @@ fn copy_entry<'a>(
                 .collect::<Vec<_>>();
             children.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
             if let Some(expected) = revision {
-                fs.getattr(input.ino, None, &FuseGetattrOptions {
+                if let Err(error) = fs.getattr(input.ino, None, &FuseGetattrOptions {
                     operation: controls.clone(), expected: Some(expected),
-                })?;
+                }) && !error.starts_with("ENOTSUP:") {
+                    return Err(error);
+                }
             }
             for name in children {
                 let child = match &mut pass {

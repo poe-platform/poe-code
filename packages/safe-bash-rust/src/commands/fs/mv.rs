@@ -948,7 +948,7 @@ pub(super) fn cmd_mv(
                     };
                     let install = |vacant: bool| -> Result<bool, String> {
                         let dest = if vacant { None } else { previous };
-                        let rename = if interactive || update_only || vacant {
+                        let rename = if interactive || (update_only && !no_clobber) || vacant {
                             rename_observed(
                                 fs,
                                 controls,
@@ -956,7 +956,7 @@ pub(super) fn cmd_mv(
                                 expected_revision(Some(source))?.unwrap(),
                                 to,
                                 expected_revision(dest)?,
-                                dest.is_none(),
+                                false,
                             )
                         } else {
                             run_fuse_future(fs.rename(
@@ -969,7 +969,7 @@ pub(super) fn cmd_mv(
                                         operation: controls.clone(),
                                         ..Default::default()
                                     },
-                                    no_replace: no_clobber || dest.is_none(),
+                                    no_replace: no_clobber,
                                 },
                             ))
                         };

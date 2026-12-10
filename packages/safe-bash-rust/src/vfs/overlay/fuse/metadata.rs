@@ -26,6 +26,7 @@ impl OverlayFuse {
                     None => None,
                 };
                 let mut pins = vec![ino];
+                pins.extend(options.mutation.entries.iter().map(|binding| binding.parent));
                 for binding in options.mutation.ancestors {
                     pins.extend([binding.parent, binding.ino]);
                 }

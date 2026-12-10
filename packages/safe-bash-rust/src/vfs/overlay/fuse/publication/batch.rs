@@ -16,6 +16,7 @@ impl OverlayFuse {
         let _operation = {
             let mut state = self.live()?;
             let mut pins: Vec<_> = files.iter().map(|file| file.parent).collect();
+            pins.extend(options.entries.iter().map(|binding| binding.parent));
             for ancestor in options.ancestors {
                 pins.extend([ancestor.parent, ancestor.ino]);
             }
@@ -126,6 +127,7 @@ impl OverlayFuse {
         let committing = RefCell::new(None);
         let validate = || async {
             let mutation = self.mutation(&controls).await?;
+            self.observations(options)?;
             for target in &targets {
                 if target
                     .lower_visible

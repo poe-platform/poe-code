@@ -330,7 +330,7 @@ export class SafeBashE2EHarness {
       if (shellFs !== fs) owned.unshift(shellFs);
       return new SafeBashE2EHarness(shellFs, owned, shell, recorder, options.warmBeforeExec ?? Boolean(options.bareShell));
     } catch (error) {
-      for (const core of owned) { try { await core.destroy(); } catch {} }
+      for (const core of owned) { try { await core.destroy(); } catch { /* Preserve the setup failure. */ } }
       throw error;
     }
   }

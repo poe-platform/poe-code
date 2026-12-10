@@ -21,7 +21,7 @@ export function bindExternalFs(shell, backing, options, freeSlots, providedDevic
   const diagnostic = error => {
     if (isFsError(error)) return error.message;
     if (options.signal?.aborted) return "ECANCELED: execution aborted";
-    try { options.onInternalError?.(error); } catch {}
+    try { options.onInternalError?.(error); } catch { /* Diagnostics cannot replace the operation failure. */ }
     return "EIO: FUSE operation failed";
   };
   const release = () => {
@@ -32,8 +32,8 @@ export function bindExternalFs(shell, backing, options, freeSlots, providedDevic
       streams.clear();
       const results = await Promise.allSettled([...pending, fs.destroy()]);
       if (devices !== backing) results.push(...await Promise.allSettled([devices.destroy()]));
-      try { await refs.close(); }
-      finally { for (const item of results) if (item.status === "rejected") throw item.reason; }
+      results.push(...await Promise.allSettled([refs.close()]));
+      for (const item of results) if (item.status === "rejected") throw item.reason;
     })();
     return closing;
   };

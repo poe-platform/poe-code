@@ -875,7 +875,7 @@ export class RustWasmBash extends WasmShell {
       }
       if (!this.#hostRoot) this.#refreshNativeFs();
     } catch (error) {
-      const report = failure => { try { options.onInternalError?.(failure); } catch {} };
+      const report = failure => { try { options.onInternalError?.(failure); } catch { /* Preserve the construction failure. */ } };
       // Construction has only touched the private native session. Retire it
       // before a caller catching a rejected seed can see that session again.
       try { Promise.resolve(super.dispose()).catch(report); } catch (failure) { report(failure); }
@@ -1000,6 +1000,7 @@ export class RustWasmBash extends WasmShell {
     const domains = externalFs ? new Map() : this.#nativeDomains;
     let commandFs, releaseCommands, releaseFs, elapsedMs, timerHost;
     let res, failed = false;
+    const failures = [];
     try {
       const before = options.hooks?.beforeExec ?? this.hooks?.beforeExec;
       const env = Object.entries(options.env ?? {});
@@ -1075,15 +1076,16 @@ export class RustWasmBash extends WasmShell {
     } catch (error) { failed = true; throw error; }
     finally {
       timerHost?.jobs.delete(shell.sessionId);
-      const failures = [];
       for (const retire of [releaseCommands, commandFs && (() => commandFs.destroy()), () => shell.dispose(), releaseFs]) {
         if (!retire) continue;
         try { await retire(); } catch (error) { failures.push(error); }
       }
       if (externalFs) domains.clear();
-      if (failures.length && !failed) throw failures[0];
-      for (const error of failures) { try { options.onInternalError?.(error); } catch {} }
+      if (failed) for (const error of failures) {
+        try { options.onInternalError?.(error); } catch { /* Preserve the execution failure. */ }
+      }
     }
+    if (failures.length) throw failures[0];
     if (!hostWait && elapsedMs > 0 && res.exitCode !== 1) {
       const waitMs = Math.min(elapsedMs, 50);
       await new Promise((resolve) => setTimeout(resolve, waitMs));

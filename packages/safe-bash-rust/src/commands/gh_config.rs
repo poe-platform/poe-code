@@ -259,7 +259,7 @@ pub(super) fn write(
         let path = absolute_operand(cwd, &display);
         let options = FuseMkdirPathOptions {
             resolution: budget.fuse_path_options(&path)?,
-            mode: 0o771 & !umask,
+            mode: Some(0o771 & !umask),
             ..Default::default()
         };
         if let Err(code) = run_fuse_future(mkdir_fuse_path(

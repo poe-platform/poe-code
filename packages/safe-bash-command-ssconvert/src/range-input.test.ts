@@ -12,7 +12,7 @@ it.each(["retained", "stream", "fallback"] as const)("uses injected %s input wit
   const fs = { ...backend };
   const read = fs.read;
   vi.spyOn(fs, "read").mockImplementation(async (...args) => { expect(args[3]).toBeLessThanOrEqual(65536); return read(...args); });
-  const open=vi.spyOn(fs,'createAnonymous'),retained=vi.spyOn(fs,'open');
+  const open=vi.spyOn(fs,'createAnonymous'),retained=vi.spyOn(fs,mode === "fallback" ? "openSnapshot" : "open");
   if(mode==='retained')open.mockRejectedValue(new Error('readonly scratch'));
   const codec: Codec = { id: "range", description: "range fixture", extensions: [],
     ...(mode === "fallback" ? { async read(bytes: Uint8Array) {

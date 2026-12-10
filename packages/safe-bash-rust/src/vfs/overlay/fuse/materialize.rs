@@ -93,17 +93,28 @@ impl OverlayFuse {
                 .map(|_| ())
             }
             .await;
-            // A borrowed layer's concurrent writer owns its changed copy.
-            let removed = result.is_ok();
-            if let Err(reason) = result {
-                if !reason.starts_with("EAGAIN:")
-                    && !reason.starts_with("ENOTEMPTY:")
-                    && !reason.starts_with("ENOENT:")
-                {
-                    failure.get_or_insert(reason);
+            // A writer owns its changed copy while it is still bound here. If
+            // the namespace was replaced, retire this transaction's stale pin.
+            let detached = match result {
+                Ok(()) => true,
+                Err(reason) if reason.starts_with("ENOENT:") => true,
+                Err(reason) if reason.starts_with("EAGAIN:") => {
+                    let upper = &self.shared.layers[0];
+                    match upper.lookup(copied.parent, &copied.name, &Default::default()) {
+                        Ok(entry) => {
+                            self.record(upper.forget(entry.ino, 1));
+                            entry.ino != copied.ino
+                        }
+                        Err(reason) if reason.starts_with("ENOENT:") => true,
+                        Err(reason) => { failure.get_or_insert(reason); false }
+                    }
                 }
-            }
-            self.settle_copy(&copied, removed);
+                Err(reason) => {
+                    if !reason.starts_with("ENOTEMPTY:") { failure.get_or_insert(reason); }
+                    false
+                }
+            };
+            self.settle_copy(&copied, detached);
         }
         failure.map_or(Ok(()), Err)
     }

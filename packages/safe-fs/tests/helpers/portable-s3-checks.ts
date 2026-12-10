@@ -28,7 +28,7 @@ export async function run(): Promise<boolean> {
   const original = await resolveFusePath(fs, "/nested/file");
   const forwardedFile = await resolveFusePath(forwarded, "/nested/file");
   try {
-    if (await compareFuseInodes(fs, original.ino, forwarded, forwardedFile.ino, {}) !== undefined) throw new Error("forwarded transport acquired identity authority");
+    if (await compareFuseInodes(fs, original.ino, forwarded, forwardedFile.ino, {}) !== true) throw new Error("forwarded transport lost owned identity");
   } finally { await original.forget(); await forwardedFile.forget(); }
   rewrite = true;
   const rewritten = await resolveFusePath(forwarded, "/nested/file");

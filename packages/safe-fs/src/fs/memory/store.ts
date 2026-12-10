@@ -103,19 +103,14 @@ const DUMMY_POOL_FILE_NODE = new MemoryFileNode(0, 0, 0n, 0, DUMMY_POOL_ALLOCATI
 
 DUMMY_POOL_FILE_NODE.atimeNs = DUMMY_POOL_FILE_NODE.mtimeNs = DUMMY_POOL_FILE_NODE.ctimeNs = DUMMY_POOL_FILE_NODE.birthtimeNs = 1700000000000000000n;
 
-const EMPTY_DIR_TABLE = new Int16Array(0);
-
 const EMPTY_DIR_KEYS: string[] = [];
 
 const EMPTY_DIR_VALS: MemoryNode[] = [];
 
 class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   _generation = 0;
-  // Keep speculative slots local so a failed write cannot pin a tenant globally.
-  _missKey = "";
-  _missSlot = -1;
-  _table: Int16Array | Int32Array = EMPTY_DIR_TABLE;
-  _mask = 0;
+  // Use the runtime's string index; ordered slots remain the directory cookies.
+  private readonly _index = new Map<string, number>();
   _keys: string[] = EMPTY_DIR_KEYS;
   _vals: MemoryNode[] = EMPTY_DIR_VALS;
   _next = 0;
@@ -123,105 +118,16 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   directoryCount = 0;
   readonly [Symbol.toStringTag] = "Map";
 
-  private _hash(k: string): number {
-    let h = 5381;
-    for (let i = 0; i < k.length; i++) {
-      h = (((h & 0x1fffff) * 33) ^ k.charCodeAt(i)) & 0x3fffffff;
-    }
-    return h & this._mask;
-  }
-
   get(k: string): MemoryNode | undefined {
-    if (this.size === 0) return undefined;
-    let slot = this._hash(k);
-    const mask = this._mask;
-    const table = this._table;
-    const keys = this._keys;
-    while (true) {
-      const idx = table[slot]!;
-      if (idx === -1) return undefined;
-      if (idx >= 0 && keys[idx] === k) return this._vals[idx];
-      slot = (slot + 1) & mask;
-    }
-  }
-
-  getForWrite(k: string): MemoryNode | undefined {
-    return this.getForWriteWithHash(k, this._hash(k));
-  }
-
-  getForWriteWithHash(k: string, h: number): MemoryNode | undefined {
-    let slot = h & this._mask;
-    if (this.size === 0) {
-      if (this._keys.length === 0) {
-        this._missKey = "";
-        this._missSlot = -1;
-        return undefined;
-      }
-      this._missKey = k;
-      this._missSlot = slot;
-      return undefined;
-    }
-    const mask = this._mask;
-    const table = this._table;
-    const keys = this._keys;
-    let firstDeleted = -1;
-    while (true) {
-      const idx = table[slot]!;
-      if (idx === -1) {
-        this._missKey = k;
-        this._missSlot = firstDeleted !== -1 ? firstDeleted : slot;
-        return undefined;
-      }
-      if (idx === -2) {
-        if (firstDeleted === -1) firstDeleted = slot;
-      } else if (keys[idx] === k) {
-        return this._vals[idx];
-      }
-      slot = (slot + 1) & mask;
-    }
-  }
-
-  getSubstr(s: string, start: number, end: number): MemoryNode | undefined {
-    if (this.size === 0) return undefined;
-    const len = end - start;
-    let h = 5381;
-    for (let i = start; i < end; i++) {
-      h = (((h & 0x1fffff) * 33) ^ s.charCodeAt(i)) & 0x3fffffff;
-    }
-    let slot = h & this._mask;
-    const mask = this._mask;
-    const table = this._table;
-    const keys = this._keys;
-    while (true) {
-      const idx = table[slot]!;
-      if (idx === -1) return undefined;
-      if (idx >= 0) {
-        const k = keys[idx]!;
-        if (k.length === len) {
-          let match = true;
-          for (let i = 0; i < len; i++) {
-            if (k.charCodeAt(i) !== s.charCodeAt(start + i)) {
-              match = false;
-              break;
-            }
-          }
-          if (match) return this._vals[idx];
-        }
-      }
-      slot = (slot + 1) & mask;
-    }
+    const idx = this._index.get(k);
+    return idx === undefined ? undefined : this._vals[idx];
   }
 
   has(k: string): boolean {
-    return this.get(k) !== undefined;
+    return this._index.has(k);
   }
 
   private _rebuild(newCap: number): void {
-    this._missKey = "";
-    this._missSlot = -1;
-    const newTableLen = newCap * 2;
-    const newMask = newTableLen - 1;
-    const newTable = newCap <= 16384 ? new Int16Array(newTableLen).fill(-1) : new Int32Array(newTableLen).fill(-1);
     const oldKeys = this._keys;
     const oldVals = this._vals;
     const oldNext = this._next;
@@ -234,15 +140,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
       const k = oldKeys[i]!;
       newKeys[writeIdx] = k;
       newVals[writeIdx] = v;
-      let h = 5381;
-      for (let c = 0; c < k.length; c++) {
-        h = (((h & 0x1fffff) * 33) ^ k.charCodeAt(c)) & 0x3fffffff;
-      }
-      let slot = h & newMask;
-      while (newTable[slot]! !== -1) {
-        slot = (slot + 1) & newMask;
-      }
-      newTable[slot] = writeIdx++;
+      this._index.set(k, writeIdx++);
     }
     if (newKeys === oldKeys) {
       for (let i = writeIdx; i < oldNext; i++) {
@@ -250,8 +148,6 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
         newVals[i] = DUMMY_POOL_FILE_NODE;
       }
     }
-    this._table = newTable;
-    this._mask = newMask;
     this._keys = newKeys;
     this._vals = newVals;
     this._next = writeIdx;
@@ -259,90 +155,49 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   }
 
   set(k: string, v: MemoryNode): this {
-    const missSlot = k === this._missKey ? this._missSlot : -1;
-    this._missKey = "";
-    this._missSlot = -1;
-    if (missSlot >= 0 && (this._table[missSlot] === -1 || this._table[missSlot] === -2) && this._next < this._keys.length) {
-      const entryIdx = this._next++;
-      this._table[missSlot] = entryIdx;
-      this._keys[entryIdx] = k;
-      this._vals[entryIdx] = v;
-      this.size++;
-      if (v.type === "directory") this.directoryCount++;
-      this._generation++;
+    const idx = this._index.get(k);
+    if (idx !== undefined) {
+      if (this._vals[idx] !== v) {
+        if (this._vals[idx]!.type === "directory") this.directoryCount--;
+        if (v.type === "directory") this.directoryCount++;
+        this._vals[idx] = v;
+        this._generation++;
+      }
       return this;
     }
     if (this._next >= this._keys.length) {
       this._rebuild(this._keys.length === 0 ? 8 : (this.size * 2 <= this._keys.length ? this._keys.length : this._keys.length * 2));
     }
-    let slot = this._hash(k);
-    const mask = this._mask;
-    const table = this._table;
-    const keys = this._keys;
-    let firstDeleted = -1;
-    while (true) {
-      const idx = table[slot]!;
-      if (idx === -1) {
-        const targetSlot = firstDeleted !== -1 ? firstDeleted : slot;
-        const entryIdx = this._next++;
-        table[targetSlot] = entryIdx;
-        keys[entryIdx] = k;
-        this._vals[entryIdx] = v;
-        this.size++;
-        if (v.type === "directory") this.directoryCount++;
-        this._generation++;
-        return this;
-      }
-      if (idx === -2) {
-        if (firstDeleted === -1) firstDeleted = slot;
-      } else if (keys[idx] === k) {
-        if (this._vals[idx] !== v) {
-          if (this._vals[idx]!.type === "directory") this.directoryCount--;
-          if (v.type === "directory") this.directoryCount++;
-          this._generation++;
-        }
-        this._vals[idx] = v;
-        return this;
-      }
-      slot = (slot + 1) & mask;
-    }
+    const entryIdx = this._next++;
+    this._index.set(k, entryIdx);
+    this._keys[entryIdx] = k;
+    this._vals[entryIdx] = v;
+    this.size++;
+    if (v.type === "directory") this.directoryCount++;
+    this._generation++;
+    return this;
   }
 
   delete(k: string): boolean {
-    this._missKey = "";
-    this._missSlot = -1;
-    if (this.size === 0) return false;
-    let slot = this._hash(k);
-    const mask = this._mask;
-    const table = this._table;
-    const keys = this._keys;
-    while (true) {
-      const idx = table[slot]!;
-      if (idx === -1) return false;
-      if (idx >= 0 && keys[idx] === k) {
-        if (this.size === 1) {
-          this.clear();
-          return true;
-        }
-        if (this._vals[idx]!.type === "directory") this.directoryCount--;
-        table[slot] = -2;
-        keys[idx] = "";
-        this._vals[idx] = DUMMY_POOL_FILE_NODE;
-        // Keep deleted indices until compaction: reusing the tail would let
-        // tombstones fill the table without reaching set()'s rebuild threshold.
-        this.size--;
-        this._generation++;
-        return true;
-      }
-      slot = (slot + 1) & mask;
+    const idx = this._index.get(k);
+    if (idx === undefined) return false;
+    if (this.size === 1) {
+      this.clear();
+      return true;
     }
+    if (this._vals[idx]!.type === "directory") this.directoryCount--;
+    this._index.delete(k);
+    this._keys[idx] = "";
+    this._vals[idx] = DUMMY_POOL_FILE_NODE;
+    // Preserve ordered slots until compaction, including deleted tail entries.
+    this.size--;
+    this._generation++;
+    return true;
   }
 
   clear(): void {
-    this._missKey = "";
-    this._missSlot = -1;
     if (this._next > 0) {
-      this._table.fill(-1);
+      this._index.clear();
       for (let i = 0; i < this._next; i++) {
         this._keys[i] = "";
         this._vals[i] = DUMMY_POOL_FILE_NODE;

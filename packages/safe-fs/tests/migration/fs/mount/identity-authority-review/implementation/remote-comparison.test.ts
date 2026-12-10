@@ -38,15 +38,18 @@ test("S3 aliases within one native owner compare through mount and readonly view
   expect(store.requests.slice(start).every(request => ["headObject", "listObjectsV2"].includes(request.operation))).toBe(true);
 });
 
-for (const shared of [false, true]) test(`independent S3 providers keep ${shared ? "shared" : "separate"} transport identity unqualified`, async () => {
+for (const shared of [false, true]) test(`independent S3 providers prove ${shared ? "shared" : "separate"} owned object identity`, async () => {
   const firstStore = new MockS3Client({ buckets: ["bucket"] });
   const secondStore = shared ? firstStore : new MockS3Client({ buckets: ["bucket"] });
   const first = own(createS3FuseFileSystem({ transport: firstStore, bucket: "bucket" }));
   const second = own(createS3FuseFileSystem({ transport: secondStore, bucket: "bucket" }));
   await writeFuseFile(first, "/source", bytes("source"));
   if (!shared) await writeFuseFile(second, "/source", bytes("source"));
-  expect(await compare(first, "/source", second, "/source")).toBeUndefined();
-  expect(await compare(second, "/source", first, "/source")).toBeUndefined();
+  const firstStart = firstStore.requests.length, secondStart = secondStore.requests.length;
+  expect(await compare(first, "/source", second, "/source")).toBe(shared);
+  expect(await compare(second, "/source", first, "/source")).toBe(shared);
+  expect([...firstStore.requests.slice(firstStart), ...secondStore.requests.slice(secondStart)]
+    .every(request => ["headObject", "listObjectsV2"].includes(request.operation))).toBe(true);
 });
 
 for (const code of ["NoSuchKey", "AccessDenied", "InternalError"] as const) test(`S3 ${code} during inode acquisition propagates before content operations`, async () => {
@@ -70,12 +73,15 @@ test("S3 remapped content does not gain local inode authority from unrelated HEA
   const transport: S3Transport = {
     ...createS3Transport(store, store.capabilities),
     capabilities: { ...store.capabilities, streamingRead: false, streamingWrite: false },
+    // An opaque response carries metadata without the store's private ownership proof.
+    headObject: async (input, options) => ({ ...await store.headObject(input, options) }),
     getObject: async () => { effects.push("GET"); return { Body: await readFuseFile(memory, "/source") }; },
     putObject: async () => { effects.push("PUT"); await writeFuseFile(memory, "/source", bytes("damaged")); throw new S3ServiceError("InternalError", 500); },
   };
   const remote = own(createS3FuseFileSystem({ transport, bucket: "bucket" }));
   const mount = own(createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/remote", core: remote, readOnly: false }]));
   expect(await compare(mount, "/source", mount, "/remote/source")).toBeUndefined();
+  expect(await compare(mount, "/remote/source", mount, "/source")).toBeUndefined();
   const shell = new Shell({ fs: mount });
   const result = await shell.exec("cp /source /remote/source");
   expect(result.exitCode).not.toBe(0);

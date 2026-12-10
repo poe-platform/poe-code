@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as own from '../dist/index.js';
 import {standardShape,opencodeShape,gooseShape} from '../dist/shapes.js';
-import {createMockFs} from '../dist/config/testing.js';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {mkdirFusePath, readFuseFile} from '@poe-code/safe-fs/runtime-core';
 import * as sdkShapes from '../../agent-mcp-config/dist/shapes.js';
 import * as sdk from '../../agent-mcp-config/dist/index.js';
 import {native} from '../dist/native.js';
@@ -24,12 +25,14 @@ test('unsupported configure never accesses foreign server properties',async()=>{
  const failure=new Error('foreign');const server=new Proxy({},{get(){throw failure;}});
  await assert.rejects(own.configure('missing',server,{}),own.UnsupportedAgentError);
 });
-test('configuration roundtrip removes args by replacing canonical server',async()=>{
- const fs=createMockFs({},'/home/test'),options={fs,homeDir:'/home/test',platform:'linux'};
+test('configuration roundtrip removes args by replacing canonical server',async(t)=>{
+ const fs=createMemoryFuseFileSystem(),options={fs,homeDir:'/home/test',platform:'linux'};
+ t.after(()=>fs.destroy());
+ await mkdirFusePath(fs,'/home/test',{recursive:true});
  const server={name:'test',config:{transport:'stdio',command:'cmd',args:['a']}};
  await own.configure('claude',server,options);await own.configure('claude',server,options);
  await own.unconfigure('claude','test',options);await own.configure('claude',{...server,config:{transport:'stdio',command:'cmd'}},options);
- assert.deepEqual(JSON.parse(fs.getContent('/home/test/.claude.json')),{mcpServers:{test:{command:'cmd'}}});
+ assert.deepEqual(JSON.parse(new TextDecoder().decode(await readFuseFile(fs,'/home/test/.claude.json'))),{mcpServers:{test:{command:'cmd'}}});
 });
 function tracedEntry({enabled=true,transport='stdio',throwAt,iterator=false}={}){
  const log=[],failure=new Error('foreign getter');
@@ -85,8 +88,8 @@ test('URL constructor and protocol getter preserve validation boundaries',async(
    const log=[];
    globalThis.URL=class{constructor(value){log.push('parse '+value);}get protocol(){log.push('protocol');return protocol;}};
    const server={name:'test',config:{transport:'http',url:'https://example.com'}};
-   const run=async fn=>{const fs=createMockFs({},'/home/test');log.length=0;let message;
-    try{await fn('claude',server,{fs,homeDir:'/home/test',platform:'linux'});}catch(error){message=error.message;}
+   const run=async fn=>{const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs,'/home/test',{recursive:true});log.length=0;let message;
+    try{await fn('claude',server,{fs,homeDir:'/home/test',platform:'linux'});}catch(error){message=error.message;}finally{await fs.destroy();}
     return {log:[...log],message};};
    assert.deepEqual(await run(own.configure),await run(sdk.configure));
   }
@@ -113,29 +116,33 @@ test('nested shape calls and thrown getters do not contaminate reusable native p
  }
 });
 test('parallel small-stack workers repeatedly configure and remove every agent',async()=>{
- const entry=new URL('../dist/index.js',import.meta.url).href,testing=new URL('../dist/config/testing.js',import.meta.url).href;
+ const entry=new URL('../dist/index.js',import.meta.url).href,memory=import.meta.resolve('@poe-code/safe-fs/fs/memory'),runtime=import.meta.resolve('@poe-code/safe-fs/runtime-core');
  const source=`const {parentPort,workerData}=require('node:worker_threads');
- (async()=>{const api=await import(workerData.entry),{createMockFs}=await import(workerData.testing);
+ (async()=>{const api=await import(workerData.entry),{createMemoryFuseFileSystem}=await import(workerData.memory),{mkdirFusePath}=await import(workerData.runtime);
  for(let i=0;i<256;i++)for(const agent of api.supportedAgents){
-  const fs=createMockFs({},'/home/test'),options={fs,homeDir:'/home/test',platform:['linux','darwin','win32'][i%3]};
+  const fs=createMemoryFuseFileSystem(),options={fs,homeDir:'/home/test',platform:['linux','darwin','win32'][i%3]};
   const server={name:'test',config:i%2?{transport:'http',url:'https://example.com/mcp',headers:{X:'Y'}}:{transport:'stdio',command:'node',args:['tools.js'],env:{A:'B'}}};
-  await api.configure(agent,server,options);await api.configure(agent,server,options);await api.unconfigure(agent,server,options);
+  try{await mkdirFusePath(fs,'/home/test',{recursive:true});
+   await api.configure(agent,server,options);await api.configure(agent,server,options);await api.unconfigure(agent,server,options);
+  }finally{await fs.destroy();}
  }
  parentPort.postMessage('done');})().catch(error=>{throw error;});`;
  await Promise.all([0,1].map(()=>new Promise((resolve,reject)=>{
-  const worker=new Worker(source,{eval:true,workerData:{entry,testing},resourceLimits:{stackSizeMb:4}});let done=false;
+  const worker=new Worker(source,{eval:true,workerData:{entry,memory,runtime},resourceLimits:{stackSizeMb:4}});let done=false;
   worker.on('message',value=>{assert.equal(value,'done');done=true;});worker.on('error',reject);worker.on('exit',code=>{if(code!==0||!done)reject(new Error('Worker failed '+code));else resolve();});
  })));
 });
 test('sequential host operations keep native wrapper allocations bounded',async()=>{
- const entry=new URL('../dist/index.js',import.meta.url).href,testing=new URL('../dist/config/testing.js',import.meta.url).href,bindings=new URL('../dist/native.js',import.meta.url).href;
+ const entry=new URL('../dist/index.js',import.meta.url).href,memory=import.meta.resolve('@poe-code/safe-fs/fs/memory'),runtime=import.meta.resolve('@poe-code/safe-fs/runtime-core'),bindings=new URL('../dist/native.js',import.meta.url).href;
  const source=`const {parentPort,workerData}=require('node:worker_threads');
  (async()=>{const {native}=await import(workerData.bindings),counts={};
  for(const key of ['AgentMcpShape','AgentMcpValidation','AgentMcpDecision']){const Saved=native[key];counts[key]=0;native[key]=function(...args){counts[key]++;return new Saved(...args);};}
- const api=await import(workerData.entry),{createMockFs}=await import(workerData.testing);
- const fs=createMockFs({},'/home/test'),options={fs,homeDir:'/home/test',platform:'linux'},server={name:'test',config:{transport:'stdio',command:'node'}};
- for(let i=0;i<64;i++)for(const agent of api.supportedAgents){await api.configure(agent,server,options);await api.unconfigure(agent,server,options);}
+ const api=await import(workerData.entry),{createMemoryFuseFileSystem}=await import(workerData.memory),{mkdirFusePath}=await import(workerData.runtime);
+ const fs=createMemoryFuseFileSystem(),options={fs,homeDir:'/home/test',platform:'linux'},server={name:'test',config:{transport:'stdio',command:'node'}};
+ try{await mkdirFusePath(fs,'/home/test',{recursive:true});
+  for(let i=0;i<64;i++)for(const agent of api.supportedAgents){await api.configure(agent,server,options);await api.unconfigure(agent,server,options);}
+ }finally{await fs.destroy();}
  parentPort.postMessage(counts);})().catch(error=>{throw error;});`;
- const counts=await new Promise((resolve,reject)=>{const worker=new Worker(source,{eval:true,workerData:{entry,testing,bindings}});worker.on('message',resolve);worker.on('error',reject);});
+ const counts=await new Promise((resolve,reject)=>{const worker=new Worker(source,{eval:true,workerData:{entry,memory,runtime,bindings}});worker.on('message',resolve);worker.on('error',reject);});
  for(const [key,count] of Object.entries(counts))assert.ok(count<=8,key+' native allocations grew to '+count);
 });

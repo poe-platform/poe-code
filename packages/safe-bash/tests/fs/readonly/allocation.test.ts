@@ -1,16 +1,17 @@
+import { statFusePath, symlinkFusePath, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileStat } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
-import { createFixture } from "./fixture.js";
 
-for (const method of ["stat", "lstat"] as const) {
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
+import { createFixture, metadata } from "./fixture.js";
+
+for (const method of ["getattr", "lookup"] as const) {
   for (const representation of ["enumerable-own", "nonenumerable-own", "prototype-accessor"] as const) {
-    for (const reported of [undefined, 0, 1, 4096, Number.MAX_SAFE_INTEGER]) {
+    for (const reported of [undefined, 0n, 1n, 4096n, BigInt(Number.MAX_SAFE_INTEGER)]) {
       test(`${method} forwards reported allocation ${reported} from ${representation}`, async () => {
-        const fixture = createFixture();
-        const source = { ...fixture.state[method] };
+        const fixture = await createFixture();
+        const source = { ...fixture.state.attr };
         let current = reported;
         let reads = 0;
         const owner = representation === "prototype-accessor" ? {} : source;
@@ -28,53 +29,55 @@ for (const method of ["stat", "lstat"] as const) {
           get() { throw new Error("must not copy unrelated provider metadata"); },
         });
         Object.defineProperty(source, "blocks", { value: 91, enumerable: true });
-        fixture.state[method] = source;
-        const filesystem = createReadOnlyFileSystem(fixture.filesystem);
+        fixture.state.attr = source;
+        const filesystem = createReadOnlyFuseFileSystem(fixture.filesystem);
         const options = { signal: new AbortController().signal };
-        const result = await filesystem[method]("/file", options);
+        const result = await metadata(filesystem, method, options);
         assert.equal(result.allocatedBytes, reported);
         assert.equal(Object.hasOwn(result, "allocatedBytes"), reported !== undefined);
-        assert.equal(result.size, 4);
+        assert.equal(result.size, 4n);
         assert.equal(result.type, source.type);
         assert.equal(Object.hasOwn(result, "adapterState"), false);
         assert.equal(Object.hasOwn(result, "blocks"), false);
         assert.equal(reads, 1);
-        assert.deepEqual(fixture.calls, [{ method, args: ["/file", options] }]);
+        assert.deepEqual(fixture.calls, [method]);
         if (reported !== undefined) {
           assert.deepEqual(Object.getOwnPropertyDescriptor(result, "allocatedBytes"), {
             value: reported, writable: true, enumerable: true, configurable: true,
           });
         }
-        current = 8192;
+        current = 8192n;
         assert.equal(result.allocatedBytes, reported);
-        assert.equal((await filesystem[method]("/file")).allocatedBytes, 8192);
+        assert.equal((await metadata(filesystem, method)).allocatedBytes, 8192n);
       });
     }
   }
 
   test(`${method} propagates allocation accessor failures`, async () => {
-    const fixture = createFixture();
+    const fixture = await createFixture();
     const failure = new Error("allocation metadata unavailable");
-    Object.defineProperty(fixture.state[method], "allocatedBytes", { get() { throw failure; } });
-    await assert.rejects(createReadOnlyFileSystem(fixture.filesystem)[method]("/file"), error => error === failure);
+    Object.defineProperty(fixture.state.attr, "allocatedBytes", { get() { throw failure; } });
+    await assert.rejects(metadata(createReadOnlyFuseFileSystem(fixture.filesystem), method), error => error === failure);
   });
 
   test(`${method} forwards a provider-reported directory allocation`, async () => {
-    const fixture = createFixture();
-    const directory: FileStat = { ...fixture.state[method], type: "directory", size: 0, allocatedBytes: 4096 };
-    fixture.state[method] = directory;
-    assert.deepEqual(await createReadOnlyFileSystem(fixture.filesystem)[method]("/directory"), directory);
+    const fixture = await createFixture();
+    const directory: FuseStat = { ...fixture.state.attr, type: "directory", size: 0n, allocatedBytes: 4096n };
+    fixture.state.attr = directory;
+    const result = await metadata(createReadOnlyFuseFileSystem(fixture.filesystem), method);
+    assert.equal(result.type, "directory");
+    assert.equal(result.allocatedBytes, directory.allocatedBytes);
   });
 }
 
 test("read-only memory views leave allocation unknown, including nonempty files", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/file", new Uint8Array(8192));
-  await memory.symlink("/file", "/link");
-  const filesystem = createReadOnlyFileSystem(memory);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new Uint8Array(8192));
+  await symlinkFusePath(memory, "/file", "/link");
+  const filesystem = createReadOnlyFuseFileSystem(memory);
   for (const path of ["/", "/file", "/link"]) {
-    for (const method of ["stat", "lstat"] as const) {
-      const result = await filesystem[method](path);
+    for (const followFinal of [true, false]) {
+      const result = await statFusePath(filesystem, path, { followFinal });
       assert.equal(result.allocatedBytes, undefined);
       assert.equal(Object.hasOwn(result, "allocatedBytes"), false);
     }

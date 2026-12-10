@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { WebDavFetch, WebDavFileSystemOptions } from "../../../src/fs/webdav/index.js";
-import type { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { registerFuseIdentity, resolveFuseIdentity } from "@poe-code/safe-fs/runtime-core";
+import { createWebDavFuseFileSystem, type WebDavFetch } from "../../../src/fs/webdav/index.js";
 
 function resourceMap() {
   const files = new Map<string, Uint8Array | null>();
@@ -63,11 +63,15 @@ export class MockDav {
   readonly files = this.resources.files.set("/", null);
   readonly requests: MockRequest[] = [];
   readonly locks = new Map<string, { token: string; expires: number }>();
-  compareDisjointMemory(memory: MemoryFileSystem): NonNullable<WebDavFileSystemOptions["compareEntry"]> {
-    return async (_path, peer, _peerPath, options = {}) => {
-      options.signal?.throwIfAborted();
-      return peer === memory ? "distinct" : "unknown";
-    };
+  createIsolatedFileSystem(options: Omit<Parameters<typeof createWebDavFuseFileSystem>[0], "fetch">) {
+    const core = createWebDavFuseFileSystem({ ...options, fetch: this.createFetch() });
+    const view = { ...core };
+    registerFuseIdentity(view, async (ino, controls) => {
+      const identity = await resolveFuseIdentity(core, ino, controls);
+      // This mock owns the resource map and its DAV resource IDs.
+      return identity && { domain: this.resources, node: identity.node, isolated: true };
+    });
+    return view;
   }
   createFetch(): WebDavFetch {
     const fetch = this.fetch;

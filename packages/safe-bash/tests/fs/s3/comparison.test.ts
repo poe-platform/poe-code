@@ -51,16 +51,16 @@ for (const route of ["direct", "transport", "transport-chain"] as const) test(`r
   await writeFuseFile(left, "/nested/file", bytes);
   await writeFuseFile(right, "/other", bytes);
   const start = service.requests.length;
-  assert.equal(await compareEntries(left, "/nested/file", right, "/file"), "unknown");
-  assert.equal(await compareEntries(left, "/nested/./file", right, "/other"), "unknown");
-  assert.equal(await compareEntries(right, "/other", left, "/nested/file"), "unknown");
+  assert.equal(await compareEntries(left, "/nested/file", right, "/file"), "same");
+  assert.equal(await compareEntries(left, "/nested/./file", right, "/other"), "distinct");
+  assert.equal(await compareEntries(right, "/other", left, "/nested/file"), "distinct");
   metadataOnly(service, start);
   assert.equal(await compareEntries(left, "/nested/file", left, "/nested/./file"), "same");
   assert.equal(await compareEntries(left, "/nested/file", left, "/nested/other"), "distinct");
   assert.deepEqual(await readFuseFile(right, "/file", { maxBytes: 64 }), bytes);
 });
 
-test("independent S3 stores with equal labels and content cannot prove identity", async () => {
+test("independent S3 buckets and stores retain distinct identity for equal keys and bytes", async () => {
   const service = new MockS3Client({ buckets: ["bucket", "other"] });
   const second = new MockS3Client({ buckets: ["bucket"] });
   const left = adapter(createS3Transport(service, service.capabilities));
@@ -69,8 +69,8 @@ test("independent S3 stores with equal labels and content cannot prove identity"
   for (const fs of [left, otherBucket, otherStore]) await writeFuseFile(fs, "/file", bytes);
   const start = service.requests.length;
   const secondStart = second.requests.length;
-  assert.equal(await compareEntries(left, "/file", otherBucket, "/file"), "unknown");
-  assert.equal(await compareEntries(left, "/file", otherStore, "/file"), "unknown");
+  assert.equal(await compareEntries(left, "/file", otherBucket, "/file"), "distinct");
+  assert.equal(await compareEntries(left, "/file", otherStore, "/file"), "distinct");
   metadataOnly(service, start);
   metadataOnly(second, secondStart);
   await writeFuseFile(left, "/file", oldBytes);
@@ -166,15 +166,24 @@ for (const action of ["cp", "mv"] as const) test(`shared-service existing-target
   const fs = mounted(left, right);
   const offset = service.requests.length;
   const result = await execute(fs, `${action} /left/source /right/target`);
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /ENOTSUP/u);
-  metadataOnly(service, offset);
-  assert.deepEqual(await readFuseFile(right, "/target"), oldBytes);
-  assert.deepEqual(await readFuseFile(left, "/keep", { maxBytes: 64 }), oldBytes);
-  assert.deepEqual(await readFuseFile(left, "/source", { maxBytes: 64 }), bytes);
-  assert.deepEqual((await readFuseDirectory(left, "/")).map(entry => new TextDecoder().decode(entry.name)), ["keep", "source", "target"]);
-
+  assert.equal(result.stderr, "");
+  const mutations = service.requests.slice(offset);
+  assert.ok(mutations.some(({ operation, input }) => (operation === "putObject" || operation === "putObjectStream")
+    && "Key" in input && input.Key === "root/target" && "IfMatch" in input && input.IfMatch));
+  assert.deepEqual(await readFuseFile(right, "/target"), bytes);
+  assert.deepEqual(await readFuseFile(left, "/keep"), oldBytes);
+  if (action === "mv") {
+    assert.ok(mutations.some(({ operation, input }) => operation === "deleteObject" && "Key" in input
+      && input.Key === "root/source" && "IfMatch" in input && input.IfMatch));
+    await assert.rejects(statFusePath(left, "/source"), { code: "ENOENT" });
+  } else {
+    assert.ok(mutations.every(({ operation }) => operation !== "deleteObject"));
+    assert.deepEqual(await readFuseFile(left, "/source"), bytes);
+  }
+  assert.deepEqual((await readFuseDirectory(left, "/")).map(entry => new TextDecoder().decode(entry.name)),
+    action === "mv" ? ["keep", "target"] : ["keep", "source", "target"]);
 });
 
 test("a repeated mount rejects alias copy and a readonly mount refuses replacement", async () => {
@@ -197,16 +206,16 @@ test("a repeated mount rejects alias copy and a readonly mount refuses replaceme
 });
 
 for (const operation of ["headObject", "getObject", "putObject", "deleteObject", "copyObject", "listObjectsV2", "getObjectStream", "putObjectStream"] as const) {
-  test(`faithful ${operation} method replacement preserves the registration boundary`, async () => {
+  test(`faithful ${operation} method replacement preserves backing identity`, async () => {
     const service = new MockS3Client({ buckets: ["bucket"] });
     const known = adapter(service);
     await writeFuseFile(known, "/file", bytes);
     const transport = createS3Transport(service, service.capabilities);
     const forwarded = createS3Transport(transport, service.capabilities);
     const peer = adapter(forwarded);
-    assert.equal(await compareEntries(known, "/file", peer, "/file"), "unknown");
+    assert.equal(await compareEntries(known, "/file", peer, "/file"), "same");
     Object.defineProperty(transport, operation, { value: service[operation]!.bind(service), configurable: true });
-    assert.equal(await compareEntries(known, "/file", peer, "/file"), "unknown");
+    assert.equal(await compareEntries(known, "/file", peer, "/file"), "same");
   });
 }
 
@@ -221,12 +230,12 @@ test("faithful method replacement during peer metadata work preserves actual dis
   const peer = adapter(peerService);
   await writeFuseFile(fs, "/file", bytes);
   await writeFuseFile(peer, "/file", bytes);
-  assert.equal(await compareEntries(fs, "/file", peer, "/file"), "unknown");
+  assert.equal(await compareEntries(fs, "/file", peer, "/file"), "distinct");
   change = true;
-  assert.equal(await compareEntries(fs, "/file", peer, "/file"), "unknown");
+  assert.equal(await compareEntries(fs, "/file", peer, "/file"), "distinct");
 });
 
-test("copy between opaque client registrations refuses before body work", async () => {
+test("copy through faithful client proxies recognizes an alias before reading bytes", async () => {
   const service = new MockS3Client({ buckets: ["bucket"] });
   const left = adapter(opaque(service));
   const right = adapter(opaque(service));
@@ -234,7 +243,7 @@ test("copy between opaque client registrations refuses before body work", async 
   const start = service.requests.length;
   const result = await execute(mounted(left, right), "cp /left/source /right/source");
   assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /ENOTSUP/u);
+  assert.match(result.stderr, /same file/u);
   metadataOnly(service, start);
   assert.deepEqual(await readFuseFile(left, "/source", { maxBytes: 64 }), bytes);
   assert.deepEqual((await readFuseDirectory(left, "/")).map(entry => new TextDecoder().decode(entry.name)), ["source"]);

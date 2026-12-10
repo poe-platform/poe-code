@@ -47,7 +47,7 @@ function mounted(first: FuseFileSystem, second: FuseFileSystem) {
 }
 
 for (const route of ["proxy", "manual", "factory-proxy", "factory-manual"] as const) {
-  test(`${route} forwarding distinguishes registration from shared backing bytes`, async () => {
+  test(`${route} forwarding preserves owned identity across prefixes`, async () => {
     const service = new MockS3Client({ buckets: ["bucket"] });
     const make = (prefix: string) => {
       const client = route.endsWith("proxy") ? opaque(service) : forward(service);
@@ -61,15 +61,15 @@ for (const route of ["proxy", "manual", "factory-proxy", "factory-manual"] as co
     await writeFuseFile(second, "/target", previous);
     const filesystem = mounted(first, second);
     const offset = service.requests.length;
-    assert.equal(await compareEntries(first, "/nested/source", second, "/source"), "unknown");
-    assert.equal(await compareEntries(first, "/nested/source", second, "/target"), "unknown");
+    assert.equal(await compareEntries(first, "/nested/source", second, "/source"), "same");
+    assert.equal(await compareEntries(first, "/nested/source", second, "/target"), "distinct");
     const denied = await execute(filesystem, "cp /first/nested/source /second/source");
     assert.equal(denied.exitCode, 1);
-    assert.match(denied.stderr, /ENOTSUP/u);
+    assert.match(denied.stderr, /same file/u);
     assert.ok(service.requests.slice(offset).every(request => request.operation === "headObject" || request.operation === "listObjectsV2"));
     assert.deepEqual(await readFuseFile(first, "/nested/source"), bytes);
     assert.deepEqual(await readFuseFile(second, "/target"), previous);
-    const copied = await execute(mounted(second, second), "cp /first/source /second/target");
+    const copied = await execute(filesystem, "cp /first/nested/source /second/target");
     assert.equal(copied.exitCode, 0, copied.stderr);
     assert.deepEqual(await readFuseFile(first, "/nested/source"), bytes);
     assert.deepEqual(await readFuseFile(second, "/target"), bytes);

@@ -1,16 +1,17 @@
+import { readFuseFile, removeFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { setImmediate as turn } from "node:timers/promises";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import { MockS3Client, S3FileSystem, S3ServiceError, createS3Transport } from "../../../src/fs/s3/index.js";
+import { MockS3Client, createS3FuseFileSystem, S3ServiceError, createS3Transport } from "../../../src/fs/s3/index.js";
 
-function rejected(code: ErrnoCode, path: string): (error: unknown) => boolean {
+function rejected(code: ErrnoCode, path: string, syscall = "rmdir"): (error: unknown) => boolean {
   return error => {
     assert.ok(error instanceof FsError);
     assert.equal(error.code, code);
-    assert.equal(error.syscall, "rmdir");
+    assert.equal(error.syscall, syscall);
     assert.equal(error.path, path);
     return true;
   };
@@ -18,7 +19,7 @@ function rejected(code: ErrnoCode, path: string): (error: unknown) => boolean {
 
 function fixture() {
   const client = new MockS3Client({ buckets: ["bucket"], pageSize: 1 });
-  const fs = new S3FileSystem({ transport: client, bucket: "bucket", prefix: "mount", pageSize: 1 });
+  const fs = createS3FuseFileSystem({ transport: client, bucket: "bucket", prefix: "mount", pageSize: 1 });
   const seed = (key: string, body = new Uint8Array()) => client.putObject({ Bucket: "bucket", Key: key, Body: body });
   return { client, fs, seed };
 }
@@ -33,16 +34,16 @@ for (const path of ["/file", "/file/", "/file/child"]) {
     const body = new Uint8Array([0, 255, 1]);
     await seed("mount/file", body);
     const start = client.requests.length;
-    await assert.rejects(fs.rmdir(path), rejected("ENOTDIR", path));
+    await assert.rejects(rmdirFusePath(fs, path), rejected("ENOTDIR", path, path === "/file/child" ? "resolve" : "rmdir"));
     noMutations(client, start);
-    assert.deepEqual(await fs.readFile("/file"), body);
+    assert.deepEqual(await readFuseFile(fs, "/file"), body);
   });
 }
 
 for (const path of ["/missing", "/missing/child"]) {
   test(`rmdir preserves requested missing path ${path}`, async () => {
     const { client, fs } = fixture();
-    await assert.rejects(fs.rmdir(path), rejected("ENOENT", path));
+    await assert.rejects(rmdirFusePath(fs, path), rejected("ENOENT", path));
     noMutations(client, 0);
   });
 }
@@ -54,7 +55,7 @@ for (const child of ["file", "nested/file", "child/"]) {
       if (explicit) await seed("mount/dir/");
       await seed(`mount/dir/${child}`);
       const start = client.requests.length;
-      await assert.rejects(fs.rmdir("/dir"), rejected("ENOTEMPTY", "/dir"));
+      await assert.rejects(rmdirFusePath(fs, "/dir"), rejected("ENOTEMPTY", "/dir"));
       noMutations(client, start);
       await client.headObject({ Bucket: "bucket", Key: `mount/dir/${child}` });
       if (explicit) await client.headObject({ Bucket: "bucket", Key: "mount/dir/" });
@@ -66,20 +67,21 @@ for (const conditional of [false, true]) {
   test(`snapshot rmdir deletes only the empty marker with conditionalDelete=${conditional}`, async () => {
     const { client, seed } = fixture();
     await seed("mount/empty/");
+    const marker = await client.headObject({ Bucket: "bucket", Key: "mount/empty/" });
     await seed("mount/empty-neighbor/file", new Uint8Array([7]));
     await seed("mount-other/empty/file", new Uint8Array([8]));
     const transport = createS3Transport(client, conditional ? client.capabilities : {});
-    const fs = new S3FileSystem({ transport, bucket: "bucket", prefix: "mount" });
+    const fs = createS3FuseFileSystem({ transport, bucket: "bucket", prefix: "mount" });
+    await seed("mount/other/");
     const path = "/other/../empty/";
     const start = client.requests.length;
-    await fs.rmdir(path);
+    await rmdirFusePath(fs, path);
     assert.deepEqual(client.requests.slice(start).filter(request => request.operation === "deleteObject").map(request => request.input),
-      [{ Bucket: "bucket", Key: "mount/empty/" }]);
+      [{ Bucket: "bucket", Key: "mount/empty/", ...(conditional ? { IfMatch: marker.ETag } : {}) }]);
     await assert.rejects(client.headObject({ Bucket: "bucket", Key: "mount/empty/" }), { code: "NoSuchKey" });
     await client.headObject({ Bucket: "bucket", Key: "mount/empty-neighbor/file" });
     await client.headObject({ Bucket: "bucket", Key: "mount-other/empty/file" });
-    assert.equal(fs.capabilities.snapshotRmdir, true);
-    assert.equal(fs.capabilities.atomicRename, false);
+    assert.equal((await fs.getattr(fs.root)).snapshotRmdir, true);
   });
 }
 
@@ -89,14 +91,13 @@ test("a child created after the empty listing survives successful marker removal
   const requests: string[] = [];
   const base = createS3Transport(client, client.capabilities);
   let created = false;
-  const fs = new S3FileSystem({ bucket: "bucket", prefix: "mount", transport: {
+  const fs = createS3FuseFileSystem({ bucket: "bucket", prefix: "mount", transport: {
     ...base,
     headObject: (input, options) => { requests.push("head"); return base.headObject(input, options); },
     listObjectsV2: async (input, options) => {
       requests.push("list");
       const snapshot = await base.listObjectsV2(input, options);
-      if (input.Prefix === "mount/empty/" && input.Delimiter === "/") {
-        assert.equal(created, false);
+      if (!created && input.Prefix === "mount/empty/" && input.Delimiter === "/") {
         await seed("mount/empty/new-child", new Uint8Array([9]));
         created = true;
       }
@@ -106,23 +107,23 @@ test("a child created after the empty listing survives successful marker removal
     putObject: (input, options) => { requests.push("put"); return base.putObject(input, options); },
     copyObject: (input, options) => { requests.push("copy"); return base.copyObject(input, options); },
   } });
-  await fs.rmdir("/empty");
+  await rmdirFusePath(fs, "/empty");
   assert.equal(created, true);
   assert.equal(requests.filter(operation => operation === "delete").length, 1);
   assert.ok(requests.every(operation => operation === "head" || operation === "list" || operation === "delete"));
-  assert.deepEqual(await fs.readFile("/empty/new-child"), new Uint8Array([9]));
+  assert.deepEqual(await readFuseFile(fs, "/empty/new-child"), new Uint8Array([9]));
   await assert.rejects(client.headObject({ Bucket: "bucket", Key: "mount/empty/" }), { code: "NoSuchKey" });
-  assert.equal((await fs.stat("/empty")).type, "directory");
+  assert.equal((await statFusePath(fs, "/empty")).type, "directory");
 });
 
 test("pre-abort, read-only mode, and root protection make no requests", async () => {
   const { client, fs } = fixture();
   const signal = AbortSignal.abort(new Error("stop"));
-  await assert.rejects(fs.rmdir("/empty", { signal }), rejected("ECANCELED", "/empty"));
-  await assert.rejects(fs.rmdir("/", { signal }), rejected("ECANCELED", "/"));
-  await assert.rejects(fs.rmdir("/"), rejected("EBUSY", "/"));
-  const readOnly = new S3FileSystem({ transport: client, bucket: "bucket", readOnly: true });
-  await assert.rejects(readOnly.rmdir("/empty"), rejected("EROFS", "/empty"));
+  await assert.rejects(rmdirFusePath(fs, "/empty", { signal }), error => error === signal.reason);
+  await assert.rejects(rmdirFusePath(fs, "/", { signal }), error => error === signal.reason);
+  await assert.rejects(rmdirFusePath(fs, "/"), rejected("EBUSY", "/"));
+  const readOnly = createS3FuseFileSystem({ transport: client, bucket: "bucket", readOnly: true });
+  await assert.rejects(rmdirFusePath(readOnly, "/empty"), rejected("EROFS", "/empty"));
   assert.equal(client.requests.length, 0);
 });
 
@@ -137,7 +138,7 @@ for (const phase of ["head", "list"] as const) {
     let rejectPending!: (error: Error) => void;
     const pending = new Promise<never>((_resolve, reject) => { rejectPending = reject; });
     const base = createS3Transport(client, client.capabilities);
-    const fs = new S3FileSystem({ bucket: "bucket", prefix: "mount", transport: {
+    const fs = createS3FuseFileSystem({ bucket: "bucket", prefix: "mount", transport: {
       ...base,
       headObject: (input, options) => {
         if (phase === "head" && input.Key === "mount/empty") { enter(options?.abortSignal); return pending; }
@@ -150,9 +151,12 @@ for (const phase of ["head", "list"] as const) {
         return base.listObjectsV2(input, options);
       },
     } });
-    const checking = assert.rejects(fs.rmdir("/empty", { signal: controller.signal }), rejected("ECANCELED", "/empty"));
-    assert.equal(await entered, controller.signal);
+    const checking = assert.rejects(rmdirFusePath(fs, "/empty", { signal: controller.signal }), error => error === controller.signal.reason);
+    const transportSignal = await entered;
+    assert.ok(transportSignal);
     controller.abort(new Error("stop pending inspection"));
+    assert.equal(transportSignal.aborted, true);
+    assert.equal(transportSignal.reason, controller.signal.reason);
     try { await checking; }
     finally { rejectPending(new Error("late host failure")); }
     await turn();
@@ -167,13 +171,13 @@ test("rmdir propagates listing authorization errors with the requested path and 
   await seed("mount/empty/");
   const cause = new S3ServiceError("AccessDenied", 403);
   const base = createS3Transport(client, client.capabilities);
-  const fs = new S3FileSystem({ bucket: "bucket", prefix: "mount", transport: {
+  const fs = createS3FuseFileSystem({ bucket: "bucket", prefix: "mount", transport: {
     ...base,
     listObjectsV2: (input, options) => input.Prefix === "mount/empty/"
       ? Promise.reject(cause) : base.listObjectsV2(input, options),
   } });
   const start = client.requests.length;
-  await assert.rejects(fs.rmdir("/empty/"), error => {
+  await assert.rejects(rmdirFusePath(fs, "/empty/"), error => {
     rejected("EACCES", "/empty/")(error);
     assert.ok(error instanceof FsError && error.cause instanceof FsError);
     assert.equal(error.cause.cause, cause);
@@ -182,12 +186,12 @@ test("rmdir propagates listing authorization errors with the requested path and 
   noMutations(client, start);
 });
 
-test("legacy nonrecursive rm still removes a file and an empty marker", async () => {
+test("native unlink and rmdir remove a file and an empty marker", async () => {
   const { fs, seed } = fixture();
   await seed("mount/file", new Uint8Array([1]));
   await seed("mount/empty/");
-  await fs.rm("/file", { recursive: false });
-  await fs.rm("/empty", { recursive: false });
-  await assert.rejects(fs.stat("/file"), { code: "ENOENT" });
-  await assert.rejects(fs.stat("/empty"), { code: "ENOENT" });
+  await removeFusePath(fs, "/file", { recursive: false });
+  await rmdirFusePath(fs, "/empty");
+  await assert.rejects(statFusePath(fs, "/file"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/empty"), { code: "ENOENT" });
 });

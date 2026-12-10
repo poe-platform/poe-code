@@ -11,157 +11,18 @@ pub(super) struct DirectoryReadState {
 }
 
 pub(super) struct RetainedDirectory {
-    pub(super) _handle_charge: Option<Reservation>,
-    pub(super) fs: MemoryVfs,
     pub(super) location: Arc<std::sync::Mutex<DirectoryReadState>>,
-}
-
-impl crate::vfs::FileReadHandle for RetainedDirectory {
-    fn stat(&self) -> Result<FileStat, String> {
-        let fs = self.fs.state.read().map_err(|e| e.to_string())?;
-        let handle = self.location.lock().map_err(|e| e.to_string())?;
-        match &handle.path {
-            Some(p) => self
-                .fs
-                .resolved_metadata(&fs, p)
-                .ok_or_else(|| "ESTALE: directory entry changed".into()),
-            None => Ok(handle.stat.clone()),
-        }
-    }
-    // Memory directories use the same end offset as the production ext4 directory model.
-    fn seek_end(&self) -> Result<u64, String> {
-        Ok(i64::MAX as u64)
-    }
-    fn read(&self, _: u64, _: usize) -> Result<Vec<u8>, String> {
-        Err("EISDIR".into())
-    }
-}
-
-pub(super) struct NullRead {
-    pub(super) stat: FileStat,
-    pub(super) _handle_charge: Reservation,
-}
-
-impl crate::vfs::FileReadHandle for NullRead {
-    fn stat(&self) -> Result<FileStat, String> {
-        Ok(self.stat.clone())
-    }
-    fn seek_end(&self) -> Result<u64, String> {
-        Ok(0)
-    }
-    fn read(&self, _: u64, _: usize) -> Result<Vec<u8>, String> {
-        Ok(Vec::new())
-    }
-}
-
-#[derive(Debug)]
-pub(super) struct DeviceInput {
-    pub(super) _handle_charge: Reservation,
-    pub(super) random: bool,
-    pub(super) writable: bool,
-}
-
-impl crate::vfs::OpenRedirectFile for DeviceInput {
-    fn is_stream(&self) -> bool {
-        true
-    }
-
-    fn read_at(&self, _: usize, limit: usize) -> Result<Vec<u8>, String> {
-        let mut bytes = vec![0; limit.min(65536)];
-        if self.random {
-            fill_random(&mut bytes)?;
-        }
-        Ok(bytes)
-    }
-
-    fn write_at(&self, _: Option<usize>, _: &[u8]) -> Result<(), String> {
-        if self.writable {
-            Ok(())
-        } else {
-            Err("EBADF: bad file descriptor".into())
-        }
-    }
 }
 
 /// Keeps the inode and its bytes charged to the filesystem after its last name disappears.
 pub(crate) struct RetainedFile {
-    pub(super) _handle_charge: Option<Reservation>,
     pub(super) fs: MemoryVfs,
     pub(super) ino: u64,
-    pub(super) access: crate::vfs::RedirectAccess,
 }
 
 impl std::fmt::Debug for RetainedFile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_tuple("RetainedFile").field(&self.ino).finish()
-    }
-}
-
-impl crate::vfs::OpenRedirectFile for RetainedFile {
-    fn revision(&self) -> Option<u64> {
-        Some(self.fs.generation())
-    }
-
-    fn stat(&self) -> Result<FileStat, String> {
-        Ok(self.stat())
-    }
-
-    fn truncate_to(&self, len: usize) -> Result<(), String> {
-        if self.access == crate::vfs::RedirectAccess::Read {
-            return Err("EBADF: bad file descriptor".into());
-        }
-        self.truncate(len as u64)
-    }
-
-    fn read_at(&self, offset: usize, limit: usize) -> Result<Vec<u8>, String> {
-        if !matches!(
-            self.access,
-            crate::vfs::RedirectAccess::Read | crate::vfs::RedirectAccess::ReadWrite
-        ) {
-            return Err("EBADF: bad file descriptor".into());
-        }
-        Ok(self.read(offset as u64, limit))
-    }
-
-    fn write_at(&self, offset: Option<usize>, bytes: &[u8]) -> Result<(), String> {
-        if self.access == crate::vfs::RedirectAccess::Read {
-            return Err("EBADF: bad file descriptor".into());
-        }
-        self.write(offset.map(|n| n as u64), bytes).map(|_| ())
-    }
-}
-
-impl MemoryVfs {
-    pub(crate) fn retain_file(&self, path: &str) -> Result<RetainedFile, String> {
-        let mut state = self.state.write().map_err(|e| e.to_string())?;
-        let path = Self::resolve_symlinks_locked(&state, path, true).map_err(|e| e.message)?;
-        let ino = match state.nodes.get(&path) {
-            Some(&MemoryNode::File { ino }) => ino,
-            Some(MemoryNode::Directory { .. }) => {
-                return Err("EISDIR: illegal operation on a directory".into());
-            }
-            _ => return Err("ENOENT: missing regular file".into()),
-        };
-        let handle_charge = state.ledger.reserve(0, 0, 1)?;
-        state.files.get_mut(&ino).unwrap().opens += 1;
-        Ok(RetainedFile {
-            _handle_charge: Some(handle_charge),
-            fs: self.clone(),
-            ino,
-            access: crate::vfs::RedirectAccess::ReadWrite,
-        })
-    }
-}
-
-impl crate::vfs::FileReadHandle for RetainedFile {
-    fn stat(&self) -> Result<FileStat, String> {
-        Ok(self.stat())
-    }
-    fn seek_end(&self) -> Result<u64, String> {
-        Ok(self.stat().size as u64)
-    }
-    fn read(&self, offset: u64, maximum: usize) -> Result<Vec<u8>, String> {
-        Ok(self.read(offset, maximum))
     }
 }
 
@@ -204,11 +65,6 @@ impl RetainedFile {
         data[start..start.saturating_add(size).min(data.len())].to_vec()
     }
 
-    pub(crate) fn write(&self, offset: Option<u64>, data: &[u8]) -> Result<usize, String> {
-        let mut state = self.fs.state.write().unwrap();
-        self.write_locked(&mut state, offset, data)
-    }
-
     pub(super) fn write_locked(
         &self,
         state: &mut MemoryState,
@@ -228,15 +84,6 @@ impl RetainedFile {
         Ok(end)
     }
 
-    pub(crate) fn truncate(&self, size: u64) -> Result<(), String> {
-        let mut state = self.fs.state.write().unwrap();
-        self.resize_locked(
-            &mut state,
-            usize::try_from(size).map_err(|_| "EFBIG: file too large")?,
-            true,
-        )
-    }
-
     pub(super) fn resize_locked(&self, state: &mut MemoryState, size: usize, exact: bool) -> Result<(), String> {
         if size > state.limits.max_file_bytes || size > isize::MAX as usize {
             return Err("EFBIG: file too large".into());
@@ -249,7 +96,6 @@ impl RetainedFile {
             return Err("ENOSPC: byte limit exceeded".into());
         }
         file.resize_data(size, &state.limits, state.total_bytes, exact)?;
-        file.publication = None;
         file.mtime_ms = crate::vfs::now_ms();
         file.status_changed(file.mtime_ms);
         state.total_bytes = total;

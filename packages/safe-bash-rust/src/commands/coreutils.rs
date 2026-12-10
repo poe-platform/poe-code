@@ -18689,7 +18689,7 @@ fn cmd_shuf<'a>(
         if emitted > limit {
             out.exit_code = 1;
             out.stderr
-                .push_str(&fs.limit_error("maxOutputBytes", limit));
+                .push_str(&budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)));
             return false;
         }
         true
@@ -19547,161 +19547,100 @@ fn parse_dd_number(text: &str, warnings: &mut Vec<String>) -> Result<usize, Stri
     Ok(product)
 }
 
-type DdFileReader<'a> = Box<dyn FnMut(usize, usize) -> Result<Vec<u8>, String> + 'a>;
+type DdFileReader<'a> = Box<dyn FnMut(u64, usize) -> Result<Vec<u8>, String> + 'a>;
 
 fn dd_input<'a>(
-    fs: &'a dyn SafeBashFs,
-    cwd: &str,
-    name: &str,
-    nofollow: bool,
+    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, cwd: &str, name: &str, nofollow: bool,
 ) -> Result<(Option<u64>, DdFileReader<'a>), String> {
-    use crate::vfs::{RedirectAccess, VfsEntryKind};
+    use crate::vfs::fuse::{FuseAccess, FuseOpenOptions};
+    use crate::vfs::fuse_runtime::{open_fuse_file, run_fuse_future};
     let path = absolute_operand(cwd, name);
-    if path.is_empty() {
-        return Err("ENOENT: empty path".into());
-    }
-    let entry = fs.access_path(&path, !nofollow)?;
-    let descriptor = fs.supports_command_descriptor(&entry);
-    if nofollow && !descriptor {
-        return Err("ENOTSUP: operation not supported".into());
-    }
-    let st = if descriptor && !nofollow {
-        fs.inspect_command_entry(&entry, true, "stat")?.1
-    } else {
-        fs.lstat(&entry)?
-    };
-    if nofollow && st.kind == VfsEntryKind::Symlink {
-        return Err("ELOOP: too many symbolic links".into());
-    }
-    if descriptor && (nofollow || st.kind != VfsEntryKind::Directory) {
-        if !nofollow {
-            fs.access_path(&entry, true)?;
-        } // openCommandFile checks capabilities.
-        if let Some(file) = fs.open_redirect_file(&entry, RedirectAccess::Read, None)? {
-            fs.command_descriptor_op()?; // fstat
-            return Ok((
-                (!file.is_stream()).then_some(st.size),
-                Box::new(move |pos, size| {
-                    fs.command_descriptor_op()?;
-                    file.read_at(pos, size)
-                }),
-            ));
-        }
-    }
-    // The stream adapter checks stat, read permission and capabilities at open,
-    // but doesn't start the underlying file stream until the first read.
-    fs.inspect_command_entry(&entry, true, "stat")?;
-    fs.command_descriptor_op()?;
-    if st.mode & 0o400 == 0 {
-        return Err("EACCES: permission denied".into());
-    }
-    fs.command_descriptor_op()?;
-    if st.kind == VfsEntryKind::Directory {
-        return Ok((None, Box::new(|_, _| Err("EISDIR: is a directory".into()))));
-    }
-    let mut file: Option<Box<dyn crate::vfs::FileReadHandle>> = None;
-    Ok((
-        Some(st.size),
-        Box::new(move |pos, size| {
-            if file.is_none() {
-                fs.command_descriptor_op()?; // readFileStream capability query
-                file = Some(fs.open_read_file(&entry, false)?);
+    let mut resolution = budget.fuse_path_options(&path)?;
+    resolution.follow_final = !nofollow;
+    let file = run_fuse_future(open_fuse_file(fs, &stream_string_to_bytes(&path), &FuseOpenOptions {
+        access: FuseAccess::Read, synchronization: None, special: None, write_operation: None,
+    }, &resolution))?;
+    let stat = &file.path.entry.stat.metadata;
+    let size = (stat.mode & 0o170000 == 0o100000).then_some(stat.size as u64);
+    let limit = budget.limits.max_input_bytes;
+    let mut available = limit;
+    Ok((size, Box::new(move |offset, wanted| {
+        let mut bytes = Vec::new();
+        while bytes.len() < wanted {
+            let pos = offset.checked_add(bytes.len() as u64).ok_or("EFBIG: input offset overflow")?;
+            let count = (wanted - bytes.len()).min(65536).min(available.saturating_add(1));
+            let count = size.map_or(count, |end| (end.saturating_sub(pos)).min(count as u64) as usize);
+            if count == 0 { break; }
+            budget.tick_fs_op()?;
+            let chunk = fs.read(file.path.entry.ino, file.fh, pos, count, &resolution.operation)?;
+            if chunk.len() > count { return Err("EIO: provider exceeded requested read size".into()); }
+            if chunk.len() > available {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
             }
-            file.as_ref().unwrap().read(pos as u64, size)
-        }),
-    ))
+            let short = chunk.len() < count;
+            available -= chunk.len();
+            bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient memory for input block")?;
+            bytes.extend_from_slice(&chunk);
+            if short { break; }
+        }
+        // Keep the opened handle and lookup alive for the reader's lifetime.
+        let _ = &file;
+        Ok(bytes)
+    })))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn dd_output<'a>(
-    fs: &'a dyn SafeBashFs,
-    cwd: &str,
-    name: &str,
-    flags: &[&str],
-    conv: &BTreeSet<String>,
-    start: usize,
-    mode: u32,
-) -> Result<crate::vfs::ChunkWriter<'a>, String> {
-    use crate::vfs::RedirectAccess;
+    fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget, cwd: &str, name: &str,
+    flags: &[&str], conv: &BTreeSet<String>, start: u64, mode: u32,
+) -> Result<crate::vfs::fuse_runtime::FuseOutputStream<'a, 'a>, String> {
+    use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseMutationOptions, FuseOpenOptions, FuseSetattrOptions, FuseSynchronization, FuseWriteOperation};
+    use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, run_fuse_future};
     let failed = |e: String| format!("failed to open '{name}': {}", file_error_reason(&e));
-    let unsupported =
-        |what: &str| format!("{what}: Operation not supported by the filesystem stream adapter");
-    let path = absolute_operand(cwd, name);
-    if path.is_empty() {
-        return Err(failed("ENOENT: empty path".into()));
-    }
-    let exclusive = conv.contains("excl");
-    let no_create = conv.contains("nocreat");
     let append = flags.contains(&"append");
-    let keep = conv.contains("notrunc");
-    let nofollow = flags.contains(&"nofollow");
-    let entry = fs
-        .access_path(&path, !(nofollow || exclusive))
-        .map_err(failed)?;
-    if !fs.supports_command_descriptor(&entry) {
-        if nofollow {
-            return Err(failed("ENOTSUP: operation not supported".into()));
-        }
-        for flag in ["dsync", "sync"] {
-            if flags.contains(&flag) {
-                return Err(unsupported(flag));
-            }
-        }
-        for flag in ["fsync", "fdatasync"] {
-            if conv.contains(flag) {
-                return Err(unsupported(flag));
-            }
-        }
-        if append && !keep && start == 0 {
-            return Err(unsupported("append with truncation"));
-        }
-        if start != 0 || keep && !append || no_create {
-            return Err(unsupported("positioned or existing-only output"));
-        }
-        return fs
-            .open_command_stream(&path, append, exclusive, mode, None)
-            .map_err(failed);
-    }
-    if nofollow
-        && fs
-            .lstat(&entry)
-            .is_ok_and(|s| s.kind == crate::vfs::VfsEntryKind::Symlink)
-    {
-        return Err(failed("ELOOP: too many symbolic links".into()));
-    }
-    if !exclusive && !nofollow {
-        fs.command_create_path(&entry).map_err(failed)?;
-    }
-    let access = if exclusive {
-        RedirectAccess::Exclusive
-    } else if !keep && start == 0 {
-        RedirectAccess::Truncate
-    } else if append {
-        RedirectAccess::Append
+    let exclusive = conv.contains("excl");
+    let sync = flags.contains(&"sync") || flags.contains(&"dsync") || conv.contains("fsync") || conv.contains("fdatasync");
+    let path = absolute_operand(cwd, name);
+    let bytes = stream_string_to_bytes(&path);
+    let mut resolution = budget.fuse_path_options(&path).map_err(failed)?;
+    resolution.follow_final = !flags.contains(&"nofollow") && !exclusive;
+    let write_operation = Some(if append { FuseWriteOperation::Append } else { FuseWriteOperation::Write });
+    let mut options = OpenFuseOutputOptions {
+        write_operation, mode, resolution, sync,
+        // Open non-truncating so read/write admission precedes any resize.
+        flag: if exclusive { FuseCreateFlag::AppendExclusive } else { FuseCreateFlag::Append },
+        ..Default::default()
+    };
+    let mut file = if conv.contains("nocreat") {
+        run_fuse_future(open_fuse_file(fs, &bytes, &FuseOpenOptions {
+            access: FuseAccess::Write, write_operation, special: None,
+            synchronization: sync.then_some(if flags.contains(&"sync") || conv.contains("fsync") { FuseSynchronization::All } else { FuseSynchronization::Data }),
+        }, &options.resolution))
     } else {
-        RedirectAccess::Write
-    };
-    let handle = fs
-        .open_redirect_file(&entry, access, (!no_create).then_some(mode))
-        .map_err(failed)?;
-    let Some(handle) = handle else {
-        return fs
-            .open_command_stream(&path, append, false, mode, None)
-            .map_err(failed);
-    };
-    fs.command_descriptor_op().map_err(failed)?; // fstat on the opened descriptor
-    if !keep && start != 0 {
-        fs.command_descriptor_op()
-            .and_then(|()| handle.truncate_to(start))
-            .map_err(|e| format!("'{name}': cannot seek: {}", file_error_reason(&e)))?;
-    }
-    let mut offset = start;
-    Ok(Box::new(move |chunk| {
-        if let Some(bytes) = chunk {
-            fs.write_command_file_at(handle.as_ref(), (!append).then_some(offset), bytes)?;
-            offset = offset.saturating_add(bytes.len());
+        run_fuse_future(open_fuse_output(fs, &bytes, &options))
+    }.map_err(failed)?;
+    let operation = &options.resolution.operation;
+    let setup = (|| {
+        if start != 0 && !fs.file_info(file.path.entry.ino, file.fh, operation)?.seekable {
+            return Err("ESPIPE: illegal seek".into());
         }
-        Ok(())
-    }))
+        if !conv.contains("notrunc") && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000 {
+            run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(start), ..Default::default() }, Some(file.fh),
+                &FuseSetattrOptions { mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() }))?;
+        }
+        Ok::<(), String>(())
+    })();
+    if let Err(error) = setup {
+        let release = file.release(&crate::vfs::fuse::FuseReleaseOptions { discard: true });
+        return Err(match release {
+            Ok(()) => format!("'{name}': cannot seek: {}", file_error_reason(&error)),
+            Err(cleanup) => format!("{error}; file cleanup failed: {cleanup}"),
+        });
+    }
+    options.flag = if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write };
+    // dd requests data-only or full synchronization explicitly at the indicated boundaries.
+    options.sync = false;
+    Ok(FuseOutputStream::from_opened(file, options, start))
 }
 
 fn cmd_dd(
@@ -19709,7 +19648,8 @@ fn cmd_dd(
     stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut in_file: Option<String> = None;
@@ -20045,20 +19985,8 @@ fn cmd_dd(
     let mut file_input = None;
     let mut input_size = None;
     if let Some(name) = in_file.as_deref() {
-        let reader: DdFileReader = if name == "/dev/null" {
-            Box::new(|_, _| Ok(Vec::new()))
-        } else if name == "/dev/zero" {
-            let length = count.map_or(0, |n| {
-                if count_bytes {
-                    n
-                } else {
-                    n.saturating_mul(ibs)
-                }
-            });
-            let end = skip_offset.saturating_add(length).min(16 * 1024 * 1024);
-            Box::new(move |pos, size| Ok(vec![0; end.saturating_sub(pos).min(size)]))
-        } else {
-            match dd_input(fs, cwd, name, iflags.contains(&"nofollow")) {
+        let reader = {
+            match dd_input(fs, budget, cwd, name, iflags.contains(&"nofollow")) {
                 Ok((size, reader)) => {
                     input_size = size;
                     reader
@@ -20093,7 +20021,7 @@ fn cmd_dd(
     }
 
     let mut target = None;
-    if let Some(name) = out_file.as_deref().filter(|p| *p != "/dev/null") {
+    if let Some(name) = out_file.as_deref() {
         let start = if seek_bytes {
             seek
         } else {
@@ -20104,7 +20032,7 @@ fn cmd_dd(
                 .get("\0umask")
                 .and_then(|v| u32::from_str_radix(v, 8).ok())
                 .unwrap_or(0o022);
-        match dd_output(fs, cwd, name, &oflags, &conv_set, start, mode) {
+        match dd_output(fs, budget, cwd, name, &oflags, &conv_set, start as u64, mode) {
             Ok(writer) => target = Some(writer),
             Err(message) => return err_out(&format!("{}dd: {message}\n", warnings.concat()), 1),
         }
@@ -20157,13 +20085,25 @@ fn cmd_dd(
     let mut output_full = 0usize;
     let mut output_partial = 0usize;
     let sync = conv_set.contains("sync");
+    let operation = crate::vfs::fuse::FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+    let sync_file = |target: &crate::vfs::fuse_runtime::FuseOutputStream, data_only: bool| {
+        let file = target.file();
+        fs.flush(file.path.entry.ino, file.fh, &operation)?;
+        fs.fsync(file.path.entry.ino, file.fh, data_only, &operation)
+    };
     let mut write_record = |record: &[u8]| {
         if out_file.is_none() {
             if !write(1, &crate::vfs::bytes_to_stream_string(record), &mut result) {
                 return false;
             }
         } else if let Some(target) = &mut target
-            && let Err(e) = target(Some(record))
+            && let Err(e) = budget.add_output_bytes(record.len()).and_then(|()| target.push(record)).and_then(|()| {
+                if oflags.contains(&"sync") || oflags.contains(&"dsync") {
+                    sync_file(target, !oflags.contains(&"sync"))
+                } else {
+                    Ok(())
+                }
+            })
         {
             let stage = if two_buffers && record.len() == obs {
                 "writing to"
@@ -20302,7 +20242,7 @@ fn cmd_dd(
     let mut writable = true;
     let mut read_error = None;
     if let Some(mut read) = file_input {
-        let mut pos = skip_offset;
+        let mut pos = skip_offset as u64;
         let mut records = count.map_or(usize::MAX, |n| if count_bytes { n / ibs } else { n });
         let mut tail = if count_bytes {
             count.unwrap_or(0) % ibs
@@ -20327,12 +20267,12 @@ fn cmd_dd(
                     break;
                 }
             };
-            pos = pos.saturating_add(bytes.len());
+            pos = pos.saturating_add(bytes.len() as u64);
             while fullblock && bytes.len() < wanted {
                 match read(pos, wanted - bytes.len()) {
                     Ok(next) if next.is_empty() => break,
                     Ok(next) => {
-                        pos = pos.saturating_add(next.len());
+                        pos = pos.saturating_add(next.len() as u64);
                         bytes.extend(next);
                     }
                     Err(e) => {
@@ -20413,8 +20353,8 @@ fn cmd_dd(
                     .and_then(|()| source.read(stdin.text, maximum, consume))
             } else {
                 let bytes = stream_string_to_bytes(stdin.text);
-                if bytes.len() > fs.max_input_bytes() {
-                    return err_out(&fs.limit_error("maxInputBytes", fs.max_input_bytes()), 1);
+                if bytes.len() > budget.limits.max_input_bytes {
+                    return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 1);
                 }
                 consume(&bytes[..bytes.len().min(maximum)], false).map(|(_, used)| {
                     *stdin.text = crate::vfs::bytes_to_stream_string(&bytes[used..]);
@@ -20481,16 +20421,18 @@ fn cmd_dd(
         }
     }
 
-    if writable
-        && let Some(mut target) = target
-        && let Err(e) = target(None)
-    {
+    if writable && let Some(target) = target {
+        let sync = if conv_set.contains("fsync") || conv_set.contains("fdatasync") {
+            sync_file(&target, !conv_set.contains("fsync"))
+        } else { Ok(()) };
+        if let Err(e) = crate::vfs::fuse_runtime::run_fuse_future(target.finish(sync)) {
         result.stderr.push_str(&format!(
             "dd: closing output file '{}': {}\n",
             out_file.as_deref().unwrap(),
             file_error_reason(&e)
         ));
         result.exit_code = 1;
+    }
     }
     result.stderr.push_str(&stderr);
     result

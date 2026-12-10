@@ -7,6 +7,9 @@ type StagedPatchWrites = Vec<(String, Option<Vec<u8>>)>;
 use crate::commands::search::{ZeroRegex, replace_regex_in_text};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::{SafeBashFs, path::absolute_operand, resolve_posix_path};
+use crate::ExecutionBudget;
+use crate::vfs::fuse::{FuseCreateFlag, FuseFileSystem};
+use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, run_fuse_future};
 use std::collections::BTreeMap;
 
 pub fn try_run_text_command(
@@ -2259,16 +2262,16 @@ struct AwkState<'a> {
     runtime_err: Option<String>,
     rng_state: u32,
     cwd: String,
-    vfs: &'a dyn SafeBashFs,
+    vfs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     getline_files: BTreeMap<String, awk_input::Reader<'a>>,
     stdin: super::CommandInput<'a>,
     reader: Option<awk_input::Reader<'a>>,
     argument: usize,
     saw_file: bool,
     operand_assignments: bool,
-    finite_input_quota: bool,
     error_status: i32,
-    redirect_written: std::collections::BTreeSet<String>,
+    redirects: BTreeMap<String, FuseOutputStream<'a, 'a>>,
     create_mode: u32,
 }
 
@@ -2276,7 +2279,8 @@ impl<'a> AwkState<'a> {
     fn new(
         funcs: AwkFuncMap,
         cwd: &str,
-        vfs: &'a dyn SafeBashFs,
+        vfs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
         stdin: super::CommandInput<'a>,
         output: AwkOutput<'a>,
         create_mode: u32,
@@ -2310,15 +2314,15 @@ impl<'a> AwkState<'a> {
             rng_state: 1,
             cwd: cwd.to_string(),
             vfs,
+            budget,
             getline_files: BTreeMap::new(),
             stdin,
             reader: None,
             argument: 1,
             saw_file: false,
             operand_assignments: true,
-            finite_input_quota: true,
             error_status: 2,
-            redirect_written: Default::default(),
+            redirects: Default::default(),
             create_mode,
         }
     }
@@ -2357,7 +2361,13 @@ impl<'a> AwkState<'a> {
         Scalar::Unset
     }
 
-    fn finish(self) -> BuiltinOutcome {
+    fn finish(mut self) -> BuiltinOutcome {
+        for (_, stream) in self.redirects {
+            if let Err(error) = run_fuse_future(stream.finish(Ok(()))) {
+                self.runtime_err.get_or_insert_with(|| format!("awk: {error}\n"));
+                self.error_status = 1;
+            }
+        }
         BuiltinOutcome {
             stdout: self.output.pending,
             exit_code: if self.runtime_err.is_some() {
@@ -2377,7 +2387,7 @@ impl<'a> AwkState<'a> {
         if let Some(target) = &target {
             target.get(self);
         }
-        if let Some(l) = self.read_main(false) {
+        if let Some(l) = self.read_main() {
             if let Some(target) = target {
                 target.set(Scalar::input(l), self);
             } else {
@@ -2421,14 +2431,27 @@ impl<'a> AwkState<'a> {
         }
         let full = absolute_operand(&self.cwd, raw_path);
         let bytes = crate::vfs::stream_string_to_bytes(data);
-        let open = self.redirect_written.contains(&full);
-        let result = self
-            .vfs
-            .write_command_path(&full, &bytes, open || append, self.create_mode);
+        let open = self.redirects.contains_key(&full);
+        let result = (|| {
+            self.budget.add_output_bytes(bytes.len())?;
+            let stream = match self.redirects.entry(full.clone()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let options = OpenFuseOutputOptions {
+                        flag: if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write },
+                        mode: self.create_mode,
+                        resolution: self.budget.fuse_path_options(&full)?,
+                        ..Default::default()
+                    };
+                    entry.insert(run_fuse_future(FuseOutputStream::open(
+                        self.vfs, &crate::vfs::stream_string_to_bytes(&full), options,
+                    ))?)
+                }
+            };
+            stream.push(&bytes)
+        })();
         match result {
-            Ok(()) => {
-                self.redirect_written.insert(full);
-            }
+            Ok(()) => {}
             Err(e) => {
                 let message = if full == "/" && e.starts_with("EISDIR:") {
                     "EISDIR: illegal operation on a directory '/'".into()
@@ -2637,7 +2660,8 @@ pub(super) fn cmd_awk(
     stdin: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut result = ok_out("");
@@ -2647,6 +2671,7 @@ pub(super) fn cmd_awk(
         cwd,
         env,
         fs,
+        budget,
         AwkOutput {
             pending: String::new(),
             send: &mut |fd, s| write(fd, s, &mut result),
@@ -2666,7 +2691,8 @@ fn run_awk<'a>(
     stdin: super::CommandInput<'a>,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &'a dyn SafeBashFs,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     output: AwkOutput<'a>,
 ) -> BuiltinOutcome {
     let mut assignments = Vec::new();
@@ -2813,8 +2839,8 @@ fn run_awk<'a>(
                 return err_out(&format!("awk: {a} requires an argument\n"), 2);
             }
             i += 1;
-            let p = resolve_posix_path(cwd, &args[i]);
-            match fs.read_file(&p) {
+            let p = absolute_operand(cwd, &args[i]);
+            match super::collect_operand(fs, budget, &p) {
                 Ok(b) => {
                     if is_prog_file {
                         saw_explicit_prog = true;
@@ -2841,8 +2867,8 @@ fn run_awk<'a>(
                 .or_else(|| a.strip_prefix("--exec="))
         {
             let is_exec = a.starts_with("-E") || a.starts_with("--exec=");
-            let p = resolve_posix_path(cwd, rest);
-            match fs.read_file(&p) {
+            let p = absolute_operand(cwd, rest);
+            match super::collect_operand(fs, budget, &p) {
                 Ok(b) => {
                     saw_explicit_prog = true;
                     saw_prog_file = true;
@@ -2864,8 +2890,8 @@ fn run_awk<'a>(
                 .strip_prefix("-i")
                 .or_else(|| a.strip_prefix("--include="))
         {
-            let p = resolve_posix_path(cwd, rest);
-            match fs.read_file(&p) {
+            let p = absolute_operand(cwd, rest);
+            match super::collect_operand(fs, budget, &p) {
                 Ok(b) => {
                     program_parts.push(crate::vfs::bytes_to_stream_string(&b));
                 }
@@ -2925,8 +2951,8 @@ fn run_awk<'a>(
         if !saw_prog_file {
             return err_out("awk: debugging requires a program supplied with -f\n", 2);
         }
-        let dbg_path = resolve_posix_path(cwd, dbg);
-        let dbg_bytes = match fs.read_file(&dbg_path) {
+        let dbg_path = absolute_operand(cwd, dbg);
+        let dbg_bytes = match super::collect_operand(fs, budget, &dbg_path) {
             Ok(b) => b,
             Err(_) => {
                 return err_out(
@@ -2968,7 +2994,7 @@ fn run_awk<'a>(
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
-    let mut state = AwkState::new(funcs, cwd, fs, stdin, output, mode);
+    let mut state = AwkState::new(funcs, cwd, fs, budget, stdin, output, mode);
     for (name, value) in assignments {
         state.set_var(&name, Scalar::input(value));
         if state.runtime_err.is_some() {
@@ -2978,8 +3004,6 @@ fn run_awk<'a>(
     state.set_var("FNR", Scalar::Number(0.0));
     state.timezone = env.get("TZ").cloned().unwrap_or_default();
     state.operand_assignments = operand_assignments;
-    state.finite_input_quota =
-        !cfg!(target_arch = "wasm32") || env.contains_key("\0has_finite_input_quota");
     state.arrays.insert(
         "ENVIRON".to_string(),
         env.iter()
@@ -3011,9 +3035,7 @@ fn run_awk<'a>(
         !state.exit_requested && rules.iter().any(|r| !matches!(r.cond, AwkCond::Begin));
 
     if needs_input {
-        let mut record_phase_start = state.reader.is_none();
-        'input_loop: while let Some(line) = state.read_main(std::mem::take(&mut record_phase_start))
-        {
+        'input_loop: while let Some(line) = state.read_main() {
             state.set_line(&line);
             state.next_requested = false;
 
@@ -4504,8 +4526,8 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 }
             } else if name != "/dev/stderr"
                 && !state
-                    .redirect_written
-                    .contains(&absolute_operand(&state.cwd, &name))
+                    .redirects
+                    .contains_key(&absolute_operand(&state.cwd, &name))
             {
                 return Some(Scalar::Number(-1.0));
             }
@@ -4516,8 +4538,11 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 let path = eval_awk_text(arg, state);
                 let full = absolute_operand(&state.cwd, &path);
                 let input = state.getline_files.remove(&full).is_some();
-                let output = state.redirect_written.remove(&full);
-                if input || output {
+                if let Some(output) = state.redirects.remove(&full) {
+                    let result = run_fuse_future(output.finish(Ok(())));
+                    return Some(Scalar::Number(if result.is_ok() { 0.0 } else { -1.0 }));
+                }
+                if input {
                     return Some(Scalar::Number(0.0));
                 }
             }
@@ -9355,7 +9380,7 @@ fn cmd_cmp(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut silent = false;
     let mut verbose_list = false;
@@ -9621,12 +9646,14 @@ fn cmd_cmp(
         if f == "-" {
             return Ok(crate::vfs::stream_string_to_bytes(stdin));
         }
-        let full = resolve_posix_path(cwd, f);
-        if fs.is_dir(&full) {
-            return Err((format!("cmp: {f}: Is a directory\n"), false));
-        }
-        fs.read_file(&full)
-            .map_err(|_| (format!("cmp: {f}: No such file or directory\n"), true))
+        let full = absolute_operand(cwd, f);
+        super::collect_operand(fs, budget, &full).map_err(|error| {
+            if error.starts_with("EISDIR:") {
+                (format!("cmp: {f}: Is a directory\n"), false)
+            } else {
+                (format!("cmp: {f}: {}\n", super::coreutils::file_error_reason(&error)), true)
+            }
+        })
     };
     let raw1 = match read_b(&name1) {
         Ok(b) => b,
@@ -9946,7 +9973,7 @@ impl Diff3Line {
     }
 }
 
-fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut merge = false;
     let mut selector: Option<char> = None;
     let mut write_quit = false;
@@ -10140,11 +10167,8 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         if p == "-" {
             return Ok(crate::vfs::stream_string_to_bytes(stdin));
         }
-        let full = resolve_posix_path(cwd, p);
-        if fs.is_dir(&full) {
-            return Err("diff3: VFS read failed\n".to_string());
-        }
-        fs.read_file(&full)
+        let full = absolute_operand(cwd, p);
+        super::collect_operand(fs, budget, &full)
             .map_err(|_| "diff3: VFS read failed\n".to_string())
     };
     let raw0 = match read_raw(&files[0]) {
@@ -10430,7 +10454,7 @@ fn cmd_diff3(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         exit_code: if merge && conflict { 1 } else { 0 },
     }
 }
-fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     if args.len() == 1 && args[0] == "--help" {
         return ok_out(
             "Usage: wdiff OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n",
@@ -10476,8 +10500,8 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         let bytes = if name == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, name);
-            match fs.read_file(&full) {
+            let full = absolute_operand(cwd, name);
+            match super::collect_operand(fs, budget, &full) {
                 Ok(b) => b,
                 Err(e) => return err_out(&format!("wdiff: {name}: {e}\n"), 2),
             }

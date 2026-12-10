@@ -527,7 +527,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
         if (length > maxBytes - total) fail("EFBIG", "readFile", path);
         total += length;
         position += BigInt(length);
-        yield chunk;
+        yield new Uint8Array(chunk);
       }
     } catch (error) {
       if (stopping?.signal.aborted && signal?.reason === stopping.signal.reason && error === signal?.reason) return;
@@ -579,9 +579,8 @@ export async function readFuseFile(fs: FuseFileSystem, path: FusePath, options: 
   const chunks: Uint8Array[] = [];
   let length = 0;
   for await (const chunk of readChunks(fs, path, controls, maximum, true)) {
-    const owned = new Uint8Array(chunk);
-    chunks.push(owned);
-    length += owned.length;
+    chunks.push(chunk);
+    length += chunk.length;
   }
   if (chunks.length === 1) return chunks[0]!;
   const result = new Uint8Array(length);

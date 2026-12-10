@@ -8182,22 +8182,20 @@ test("supplied filesystems publish rendered files against their original destina
 test("csplit rollback on a supplied filesystem removes only its own output",{skip:!WebAssembly.Suspending},async()=>{
 
   const fs=createMemoryFuseFileSystem(), sh=new RustWasmBash({cwd:"/"});
-  const create=fs.create.bind(fs), removed=[];
-  fs.create=async(parent,name,options)=>{
-    const entry=await create(parent,name,options);
-    if(!entry.cleanup)return entry;
-    const path="/"+Buffer.from(name).toString(), lease=entry.cleanup;
-    return {...entry,cleanup:{close:()=>lease.close(),async remove(){
-      removed.push(path);
-      if(path==="/xx00")await writeFuseFile(fs,path,Buffer.from("new owner"));
-      return lease.remove();
-    }}};
+  const unlink=fs.unlink.bind(fs), removed=[];
+  fs.unlink=async(parent,name,options)=>{
+    assert.ok(options.expected);
+    const path="/"+Buffer.from(name).toString();
+    removed.push(path);
+    if(path==="/xx00")await writeFuseFile(fs,path,Buffer.from("new owner"));
+    return unlink(parent,name,options);
   };
   try{
     const r=await sh.exec("printf 'one\ntwo\nthree\n' | csplit - 2 3 20",{fs});
     assert.notEqual(r.exitCode,0);
     assert.ok(removed.includes("/xx00"));
     assert.ok(removed.includes("/xx01"));
+    assert.match(r.stderr,/EAGAIN/);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/xx00")),"new owner");
     await assert.rejects(statFusePath(fs, "/xx01"),{code:"ENOENT"});
   }finally{await sh.dispose();}

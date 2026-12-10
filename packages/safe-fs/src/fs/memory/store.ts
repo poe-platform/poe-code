@@ -1306,7 +1306,14 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const node = fh === undefined ? inode(ino, "getattr").node : handle(ino, fh, "getattr").node;
         options.signal?.throwIfAborted();
         const snapshot = fh === undefined ? undefined : handles.get(fh)!.snapshot;
-        return snapshot ? { ...snapshot.attr } : stat(node);
+        const attr = snapshot ? { ...snapshot.attr } : stat(node);
+        if (options.expected !== undefined) {
+          const expected = revisions.get(options.expected), actual = attr.revision && revisions.get(attr.revision);
+          if (!actual) return fail("ENOTSUP", "getattr");
+          if (!expected || expected.node !== actual.node || expected.ino !== actual.ino
+            || expected.revision !== actual.revision || !Number.isSafeInteger(actual.revision)) return fail("EAGAIN", "getattr");
+        }
+        return attr;
       },
       getpath: async (ino, options = {}) => {
         let node = inode(ino, "getpath").node;

@@ -220,3 +220,21 @@ test("displacement rejects contradictory mode or stale guards before acquiring c
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("changed"));
     await fs.forget(original.ino, 1); await fs.destroy();
 });
+
+test("displacement keeps both directory pins until a stream commits", async () => {
+    const fs = createMemoryFuseFileSystem();
+    const parent = await fs.mkdir!(fs.root, bytes("target"), 0o700);
+    const backupParent = await fs.mkdir!(fs.root, bytes("backups"), 0o700);
+    await writeFuseFile(fs, "/target/file", bytes("before"));
+    const original = await fs.lookup(parent.ino, bytes("file"));
+    const source = (async function* () {
+        await fs.forget(parent.ino, 1); await fs.forget(backupParent.ino, 1);
+        yield bytes("after");
+    })();
+    const published = await fs.publish!(parent.ino, bytes("file"), source, { expected: original.attr.revision!,
+        backup: { parent: backupParent.ino, name: bytes("saved"), expected: null, rename: true } });
+    assert.deepEqual(await readFuseFile(fs, "/backups/saved"), bytes("before"));
+    assert.deepEqual(await readFuseFile(fs, "/target/file"), bytes("after"));
+    for (const entry of [published, original]) await fs.forget(entry.ino, 1);
+    await fs.destroy();
+});

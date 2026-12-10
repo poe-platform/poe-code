@@ -778,7 +778,7 @@ def _safe_removal_listing(_safe_dist):
    result, prefixes = names(), names()
    with closing(paths.ordered(key=len)) as ordered:
     for path in ordered:
-     if not any(path[:offset+1] in prefixes for offset, character in enumerate(path) if character == '/'):
+     if not any(path[:offset+1] in prefixes for offset in range(len(path)-1, -1, -1) if path[offset] == '/'):
       result.add(path)
       prefixes.add(path.rstrip('*').rstrip('/') + '/')
    return result

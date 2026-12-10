@@ -23,7 +23,7 @@ export function browserWorkerFixture(executionSource: string) {
           globalThis.postMessage = value => parentPort.postMessage(value);
           ${code}
         `;
-        const worker = new NodeWorker(new URL(`data:text/javascript;base64,${Buffer.from(moduleSource).toString("base64")}`));
+        const worker = new NodeWorker(moduleSource, { eval: true });
         worker.on("message", (data) => {
           if (!this.terminated) this.dispatchEvent(new MessageEvent("message", { data }));
         });

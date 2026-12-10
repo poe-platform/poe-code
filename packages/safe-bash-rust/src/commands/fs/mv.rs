@@ -798,111 +798,78 @@ pub(super) fn cmd_mv(
                     } else {
                         None
                     };
-                    let commit =
-                        |backup_slot: Option<&FusePublicationTarget<'_>>| -> Result<(), String> {
-                            let read_source_revision = || {
-                                expected_revision(Some(source)).and_then(|r| {
-                                    r.ok_or("ENOTSUP: missing source revision".into())
-                                })
-                            };
-                            if let Some(slot) = backup_slot {
-                                if (source.stat.metadata.kind == VfsEntryKind::Directory)
-                                    != (previous.unwrap().stat.metadata.kind
-                                        == VfsEntryKind::Directory)
-                                {
-                                    return Err(format!(
-                                        "{} '{target}'",
-                                        if source.stat.metadata.kind == VfsEntryKind::Directory {
-                                            "ENOTDIR: not a directory"
-                                        } else {
-                                            "EISDIR: illegal operation on a directory"
-                                        }
-                                    ));
-                                }
-                                if same_binding(fs, from, slot, controls)?
-                                    || same_binding(fs, to, slot, controls)?
-                                    || slot
-                                        .entry
-                                        .as_ref()
-                                        .map(|entry| fs.same_inode(source.ino, entry.ino, controls))
-                                        .transpose()?
-                                        .is_some_and(|same| same != Some(false))
-                                {
-                                    return Err(format!(
-                                        "backing up {} might destroy source;  {} not moved",
-                                        shell_quoted_operand(&display),
-                                        shell_quoted_operand(operand)
-                                    ));
-                                }
-                                rename_observed(
-                                    fs,
-                                    controls,
-                                    to,
-                                    expected_revision(previous)?.unwrap(),
-                                    slot,
-                                    expected_revision(slot.entry.as_ref())?,
-                                    false,
-                                )?;
-                            }
-                            let dest = if backup_slot.is_some() {
-                                None
-                            } else {
-                                previous
-                            };
-                            let protected = interactive || update_only || backup_slot.is_some();
-                            let rename = if protected {
-                                rename_observed(
-                                    fs,
-                                    controls,
-                                    from,
-                                    read_source_revision()?,
-                                    to,
-                                    expected_revision(dest)?,
-                                    dest.is_none(),
-                                )
-                            } else {
-                                run_fuse_future(fs.rename(
-                                    from.parent,
-                                    &from.name,
-                                    to.parent,
-                                    &to.name,
-                                    &FuseRenameOptions {
-                                        mutation: FuseMutationOptions {
-                                            operation: controls.clone(),
-                                            ..Default::default()
-                                        },
-                                        no_replace: no_clobber || dest.is_none(),
+                    let install = |vacant: bool| -> Result<bool, String> {
+                        let dest = if vacant { None } else { previous };
+                        let rename = if interactive || update_only || vacant {
+                            rename_observed(
+                                fs,
+                                controls,
+                                from,
+                                expected_revision(Some(source))?.unwrap(),
+                                to,
+                                expected_revision(dest)?,
+                                dest.is_none(),
+                            )
+                        } else {
+                            run_fuse_future(fs.rename(
+                                from.parent,
+                                &from.name,
+                                to.parent,
+                                &to.name,
+                                &FuseRenameOptions {
+                                    mutation: FuseMutationOptions {
+                                        operation: controls.clone(),
+                                        ..Default::default()
                                     },
-                                ))
-                            };
-                            let result = match rename {
-                                Err(error) if error.starts_with("EXDEV:") => {
-                                    move_across_devices(fs, budget, &src, &target, from, to, dest)
-                                }
-                                Err(error) if no_clobber && error.starts_with("EEXIST:") => Ok(()),
-                                other => other,
-                            };
-                            if let Err(error) = result {
-                                if let Some(slot) = backup_slot {
-                                    let moved = fs
-                                        .getattr(previous.unwrap().ino, None, controls)?
-                                        .revision
-                                        .ok_or("ENOTSUP: backup lacks conditional revision")?;
-                                    return combine_cleanup(
-                                        Err(error),
-                                        rename_observed(fs, controls, slot, moved, to, None, true),
-                                    );
-                                }
-                                return Err(error);
-                            }
-                            Ok(())
+                                    no_replace: no_clobber || dest.is_none(),
+                                },
+                            ))
                         };
-                    if let Some(path) = &backup {
+                        match rename {
+                            Err(error) if error.starts_with("EXDEV:") => {
+                                move_across_devices(fs, budget, &src, &target, from, to, dest)
+                                    .map(|()| true)
+                            }
+                            Err(error) if no_clobber && error.starts_with("EEXIST:") => Ok(false),
+                            other => other.map(|()| true),
+                        }
+                    };
+                    let moved = if let Some(path) = &backup {
                         with_publication_target(fs, budget, path, false, |slot, _| {
-                            commit(Some(slot))
-                        })?;
+                            if (source.stat.metadata.kind == VfsEntryKind::Directory)
+                                != (previous.unwrap().stat.metadata.kind == VfsEntryKind::Directory)
+                            {
+                                return Err(format!(
+                                    "{} '{target}'",
+                                    if source.stat.metadata.kind == VfsEntryKind::Directory {
+                                        "ENOTDIR: not a directory"
+                                    } else {
+                                        "EISDIR: illegal operation on a directory"
+                                    }
+                                ));
+                            }
+                            if same_binding(fs, from, slot, controls)?
+                                || same_binding(fs, to, slot, controls)?
+                                || slot
+                                    .entry
+                                    .as_ref()
+                                    .map(|e| fs.same_inode(source.ino, e.ino, controls))
+                                    .transpose()?
+                                    .is_some_and(|same| same != Some(false))
+                            {
+                                return Err(format!(
+                                    "backing up {} might destroy source;  {} not moved",
+                                    shell_quoted_operand(&display),
+                                    shell_quoted_operand(operand)
+                                ));
+                            }
+                            with_rename_backup(fs, controls, to, slot, || install(true))
+                        })?
                     } else {
-                        commit(None)?;
+                        install(false)?
+                    };
+                    if !moved {
+                        return Ok(());
                     }
                     if sources.len() > 1 {
                         destinations.push((parent_identity, to.name.clone()));

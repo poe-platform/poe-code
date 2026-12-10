@@ -308,8 +308,8 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       }
       if (manifest.devDependencies?.["safe-bash-media-engine"] !== undefined) {
         const packages = {
-          "safe-bash-media-engine": { dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "*", "@poe-code/safe-fs": "*", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "*" }, routes: { ".": "index" } },
-          "@poe-code/remote-execution": { dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
+          "safe-bash-media-engine": { version: "0.0.1", dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1", miniflare: "4.20260708.1" }, routes: { ".": "index" } },
+          "@poe-code/remote-execution": { version: "0.0.2", dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
         };
         peerPaths ??= {};
         for (const [name, profile] of Object.entries(packages)) {
@@ -321,7 +321,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           const implementation = JSON.parse(read(metadata, 65536));
           assert.equal(implementation.name, name, "media declaration workspace identity");
           assert.equal(implementation.private, true, "media implementation must remain private");
-          assert.equal(implementation.version, "0.0.1", "media declaration workspace version");
+          assert.equal(implementation.version, profile.version, "media declaration workspace version");
           assert.equal(implementation.type, "module", "media declaration workspace uses ESM");
           assert.deepEqual(implementation.dependencies, profile.dependencies, "media declaration runtime closure");
           assert.deepEqual(implementation.devDependencies ?? {}, profile.devDependencies ?? {}, "media declaration build closure");
@@ -462,7 +462,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           const dependency = JSON.parse(read(metadataPath, 64 * 1024));
           assert.equal(dependency.name, "@poe-code/office-package", "shared archive dependency identity");
           assert.equal(dependency.version, "0.0.1", "shared archive dependency version");
-          assert.deepEqual(dependency.dependencies, { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" }, "shared archive dependency closure");
+          assert.deepEqual(dependency.dependencies, { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1" }, "shared archive dependency closure");
           const exports = {
             ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
             "./zip": { types: "./dist/zip.d.ts", import: "./dist/zip.js" },

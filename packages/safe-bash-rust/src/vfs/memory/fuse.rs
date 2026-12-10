@@ -489,7 +489,6 @@ impl MemoryFuse {
             None
         };
         MemoryVfs::unlink_locked(&mut storage, &path);
-        self.storage.bump_generation();
         let result = if let Some(entry) = &held {
             (|| {
                 Ok(Some(FuseRemovalReceipt {
@@ -1003,7 +1002,6 @@ impl FuseFileSystem for MemoryFuse {
                     b"",
                     0o100000 | options.mode,
                 )?;
-                self.storage.bump_generation();
             }
             let entry = self.retain(&mut session, &mut storage, &path)?;
             let (ownership, cleanup) = if let Some(registry) = &mut registry {
@@ -1120,7 +1118,6 @@ impl FuseFileSystem for MemoryFuse {
                 None
             };
             storage.create_directory(path.clone(), 0o40000 | mode)?;
-            self.storage.bump_generation();
             let entry = self.retain(&mut session, &mut storage, &path)?;
             let cleanup = if let Some(registry) = &mut registry {
                 let Pin::Directory(directory) = &self.inode(&session, parent)?.pin else {
@@ -1280,7 +1277,6 @@ impl FuseFileSystem for MemoryFuse {
             }
             MemoryVfs::remove_descendants_locked(&mut storage, &path)?;
             MemoryVfs::unlink_locked(&mut storage, &path);
-            self.storage.bump_generation();
             Ok(())
         })
     }
@@ -1316,7 +1312,6 @@ impl FuseFileSystem for MemoryFuse {
                 SymlinkStatus::new(0o120777, super::super::now_ms(), target, &storage.ledger)?;
             let charge = storage.reserve_name(&path)?.unwrap();
             storage.insert_symlink(path.clone(), target, status, charge);
-            self.storage.bump_generation();
             self.retain(&mut session, &mut storage, &path)
         })
     }
@@ -1414,7 +1409,6 @@ impl FuseFileSystem for MemoryFuse {
             if let Some(value) = mtime {
                 status.mtime_bits.store(value.to_bits(), Ordering::Relaxed);
             }
-            self.storage.bump_generation();
             self.retain(&mut session, &mut storage, &path)
         })
     }
@@ -1440,9 +1434,7 @@ impl FuseFileSystem for MemoryFuse {
                 &options.mutation,
                 false,
             )?;
-            if MemoryVfs::rename_nodes_locked(&mut storage, from, to, options.no_replace)? {
-                self.storage.bump_generation();
-            }
+            MemoryVfs::rename_nodes_locked(&mut storage, from, to, options.no_replace)?;
             Ok(())
         })
     }
@@ -1516,7 +1508,6 @@ impl FuseFileSystem for MemoryFuse {
             } else {
                 MemoryVfs::link_node(&mut storage, node, path.clone(), charge)?;
             }
-            self.storage.bump_generation();
             self.retain(&mut session, &mut storage, &path)
         })
     }
@@ -1741,7 +1732,6 @@ impl FuseFileSystem for MemoryFuse {
                     Ordering::Relaxed,
                 );
             }
-            self.storage.bump_generation();
             Ok(self.fuse_stat(
                 inode.pin.stat(&self.storage, &storage)?, false,
             ))

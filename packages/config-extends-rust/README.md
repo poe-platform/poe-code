@@ -4,15 +4,16 @@ Compose owned configuration from highest to lowest priority, with provenance
 for every resolved field. Nested objects fill missing values, arrays replace,
 nulls delete, and empty prompts inherit from lower-priority layers.
 
-The Node adapter exposes `parseDocument`, `mergeLayers`, `findBase`, `resolve`,
-`resolveDocuments` and `resolvePromptDocument` with
-TypeScript declarations and a self-contained napi-rs addon. Existing package tests check these functions against the
+The Node adapter exposes `parseDocument`, `mergeLayers`, `findBase`, `resolve`, `resolveDocuments`
+and `resolvePromptDocument` with
+TypeScript declarations and a napi-rs addon. Native filesystem reads use the shared
+SafeFS core. Existing package tests check these functions against the
 current TypeScript SDK, including observable getter ordering, sparse/custom
 array maps, opaque value identity and safe prototype-named keys.
-Discovery and resolution accept native FUSE filesystems and decode documents as
-UTF-8. Use `resolveDocuments` with a `readDocument` callback for synthesized
-content. Rooted prompt resolution retains each configured directory throughout
-its reads; default sessions close afterward, and caller-supplied sessions stay open.
+Discovery and resolution accept native `FuseFileSystem` cores. Documents are
+decoded as UTF-8, and prompt resolution retains its configured roots while reading.
+Injected cores remain caller-owned; default host sessions close after resolution.
+`resolveDocuments` composes synthesized content through a `readDocument` callback.
 Ordinary records and dense arrays use one binary snapshot/native call. Getters,
 proxies and custom array behavior use foreign handles so observable operations
 stay in JavaScript. Recursive foreign array mapping is capped at 32; ordinary

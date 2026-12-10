@@ -47,6 +47,8 @@ export function parseDocument(content:string,filePath:string):ParsedDocument;
 export function mergeLayers(layers:DataLayer[]):{data:Record<string,unknown>;sources:Record<string,string>};
 export function findBase(name:string,bases:string[],fs:ResolveOptions["fs"]):Promise<DiscoveredBase>;
 export function resolve(chain:ChainLayer[],options:ResolveOptions):Promise<ResolvedDocument>;
+export interface DocumentResolveOptions extends Omit<ResolveOptions,"fs"> {readDocument(path:string):Promise<string>}
+export function resolveDocuments(chain:ChainLayer[],options:DocumentResolveOptions):Promise<ResolvedDocument>;
 export function resolvePromptDocument(input:ResolvePromptDocumentInput):Promise<ResolvedPromptDocument>;
 
 export interface DocumentResolveOptions extends Omit<ResolveOptions, "fs"> { readDocument(path: string): Promise<string>; }

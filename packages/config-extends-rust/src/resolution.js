@@ -1,6 +1,6 @@
 import path from 'node:path';
 import {readFuseFile,realpathFusePath,resolveFusePath,rootFuseFileSystem} from '@poe-code/safe-fs/runtime-core';
-import {openRealFuseFileSystem} from '@poe-code/safe-fs/node';
+import {openDefaultFileSystem} from '#config-extends-filesystem';
 import {native} from './native.js';
 import {parseDocument,mergeLayers} from './index.js';
 import {Snapshot} from './frontmatter/config/snapshot.js';
@@ -115,7 +115,7 @@ export async function resolveDocuments(chain,options){
 }
 export async function resolvePromptDocument(input){
  const config={cwd:input.cwd,filePath:input.filePath,content:input.content,optional:input.optional===true,basePaths:input.basePaths??[],baseDocuments:input.baseDocuments??[],validate:input.validate};
- const fs=input.fs??await openRealFuseFileSystem('/');let failed=false;
+ const fs=input.fs??await openDefaultFileSystem('/');let failed=false;
  try{return await drive('promptDocument',config,fs,input.variables);}
  catch(error){failed=true;throw error;}
  finally{if(!input.fs)await fs.destroy().catch(error=>{if(!failed)throw error;});}

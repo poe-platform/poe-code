@@ -6881,8 +6881,11 @@ pub(super) fn cmd_gzip(
             let inspect = |path: &str| (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?; entry.forget()?; Ok((crate::vfs::bytes_to_stream_string(&entry.canonical_path), entry.entry.stat.metadata)) })();
             let (real, stat) = match inspect(&operand) {
                 Err(e) if e.starts_with("ENOENT:") => {
-                    let missing = if e.starts_with("ENOENT: no such file or directory, stat ") {
-                        format!("ENOENT: no such file or directory, lstat '{operand}'")
+                    let (reason, cleanup) = e.split_once("; ").unwrap_or((&e, ""));
+                    let missing = if reason == "ENOENT: missing entry" || reason.starts_with("ENOENT: no such file or directory, stat ") {
+                        let mut message = format!("ENOENT: no such file or directory, lstat '{operand}'");
+                        if !cleanup.is_empty() { message.push_str("; "); message.push_str(cleanup); }
+                        message
                     } else {
                         e
                     };

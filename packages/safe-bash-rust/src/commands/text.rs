@@ -10974,8 +10974,7 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
 
 #[cfg(test)]
 mod tests {
-    use crate::vfs::fuse::FuseAttributes;
-    use crate::vfs::fuse_runtime::{stat_fuse_path, setattr_fuse_path, run_fuse_future, link_fuse_path};
+    use crate::vfs::fuse_runtime::{run_fuse_future, stat_fuse_path};
 
     use crate::shell::fixtures::{seed_file, seed_directory, contents};
 
@@ -12189,15 +12188,7 @@ mod tests {
         let storage = MemoryVfs::new();
         let vfs = storage.fuse();
         let budget = ExecutionBudget::new(Default::default(), None);
-        vrun_fuse_future(crate::vfs::fuse_runtime::mkdir_fuse_path(
-            &fs,
-            b"/work",
-            &crate::vfs::fuse_runtime::FuseMkdirPathOptions {
-                resolution: budget.fuse_path_options("/work").unwrap(),
-                ..Default::default()
-            },
-        ))
-        .unwrap();
+        seed_directory(&storage, "/work").unwrap();
         let env = BTreeMap::new();
 
         super::super::write_operand(

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { createMountFuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMountFuseFileSystem, createMemoryFuseFileSystem, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import { createMcpFileSystem, mcpfsCommands } from "../../src/commands/mcpfs/index.js";
 import { fixture } from "../../../safe-bash-command-mcpfs/src/fixture.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -9,10 +9,10 @@ import { streamCommands } from "../../src/commands/streams.js";
 
 test("mcpfs executes mounted tools by shebang, PATH and relative path while preserving mount confinement", async () => {
   const f = fixture();
-  const memory = createMemoryFileSystem();
-  await memory.symlink("/mcp/a/tools/echo", "/echo-link");
+  const memory = createMemoryFuseFileSystem();
+  await symlinkFusePath(memory, "/mcp/a/tools/echo", "/echo-link");
   const mcp = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
-  const fs = createMountFuseFileSystem([{ path: "/", core: memory.fuse!, readOnly: false }, { path: "/mcp", core: mcp, readOnly: true }]);
+  const fs = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/mcp", core: mcp, readOnly: true }]);
   const shell = new Shell({ fs, cwd: "/", env: { PATH: "/mcp/a/tools" } }).use(mcpfsCommands());
   for (const command of [...basicCommands(), ...streamCommands()]) if (command.name !== "echo") shell.commands.register(command);
   try {
@@ -28,8 +28,8 @@ test("mcpfs executes mounted tools by shebang, PATH and relative path while pres
     assert.ok((await shell.exec("mcpfs inspect /mcp/a/tools/echo")).stdout.includes("input_schema"));
     assert.equal((await shell.exec("/mcp/a/search echo --tools")).stdout, "tools/echo\n");
     assert.equal(f.calls.filter(call => call.method === "tools/call").length, before);
-    await memory.writeFile("/copied", new TextEncoder().encode("#!/bin/mcpfs\n"), { mode: 0o755 });
+    await writeFuseFile(memory, "/copied", new TextEncoder().encode("#!/bin/mcpfs\n"), { mode: 0o755 });
     assert.notEqual((await shell.exec("/copied --value bad")).exitCode, 0);
     assert.equal(f.calls.filter(call => call.method === "tools/call").length, before);
-  } finally { await shell.dispose(); await fs.destroy(); await mcp.destroy(); await memory.fuse!.destroy(); }
+  } finally { await shell.dispose(); await fs.destroy(); await mcp.destroy(); await memory.destroy(); }
 });

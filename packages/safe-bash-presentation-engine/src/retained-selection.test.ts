@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { buildSelectionIndex } from './selectors.js';
 import { openRetainedSelectionRecords } from './retained-selection.js';
 import { fixture, read, xml, tree } from '../tests/fixtures/validation.js';
@@ -11,29 +11,29 @@ for (const changes of [
   { 'slide.xml': xml('sld', tree('2', '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="3" name="Group"/></p:nvGrpSpPr><p:sp><p:nvSpPr><p:cNvPr id="4" name="Nested"/></p:nvSpPr></p:sp></p:grpSp>')) },
   { 'slide.xml': xml('sld', tree('0002', '<p:extLst><p:ext uri="urn:test"><x:opaque xmlns:x="urn:test"><p:sp/></x:opaque></p:ext></p:extLst>')) }
 ]) it('retains ordered slide, part and drawing selections with exact tokens and scopes', async () => {
-  const reader = read(fixture(changes)), fs = createMemoryFileSystem();
+  const reader = read(fixture(changes)), fs = createMemoryFuseFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   const expected = buildSelectionIndex(reader, fingerprint);
-  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   for (const [kind, records] of [['slide', expected.slides], ['part', expected.parts], ['object', expected.objects]] as const) {
     const actual = []; for await (const record of result.records(kind)) actual.push({ ...record, name: await text(record.name()) });
     expect(actual).toEqual(records);
   }
-  await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   await expect(result.records('object').next()).rejects.toMatchObject({ code: 'invalid-handle' });
 });
 it('rejects duplicate normalized shape IDs and retires caller storage', async () => {
   const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', '<p:sp><p:nvSpPr><p:cNvPr id="+0002"/></p:nvSpPr></p:sp>')) }));
-  const fs = createMemoryFileSystem(), archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
+  const fs = createMemoryFuseFileSystem(), archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
   expect(() => buildSelectionIndex(reader, fingerprint)).toThrowError(expect.objectContaining({ code: 'invalid-opc' }));
-  await expect(openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-opc' });
-  expect(await fs.readdir('/')).toEqual([]);
+  await expect(openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-opc' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('matches query admission, selection ordering, tokens and bounded ambiguity candidates before yielding', async () => {
-  const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Lantern"/></p:nvSpPr></p:sp>')) })), fs = createMemoryFileSystem();
+  const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Lantern"/></p:nvSpPr></p:sp>')) })), fs = createMemoryFuseFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
-  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   const queries = [
     { kind: 'slide', all: true }, { kind: 'object', owner: '/slide.xml', all: true },
     { kind: 'object', owner: '/SLIDE.XML', id: '2' }, { kind: 'object', owner: '/slide.xml', id: '002' },
@@ -57,13 +57,13 @@ it('matches query admission, selection ordering, tokens and bounded ambiguity ca
     expect(rejected).toBe(!!failure);
     if (selected) expect(actual).toEqual(selected);
   }
-  await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('spills generated names and nested traversal frames through caller storage with bounded outstanding IO', async () => {
-  const fs = createMemoryFileSystem(); let written = 0, pending = 0, peak = 0, handles = 0;
+  const fs = createMemoryFuseFileSystem(); let written = 0, pending = 0, peak = 0, handles = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
+  observeAnonymousFiles(fs, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       const length = parameters[3].length; written += length; pending += length; peak = Math.max(peak, pending);
       try { await Promise.resolve(); return await handle.write(...parameters); } finally { pending -= length; }
@@ -90,7 +90,7 @@ it('spills generated names and nested traversal frames through caller storage wi
     async byteLength(part: string) { if (part !== '/slide.xml') return reader.get(part).length; let size = 0; for await (const bytes of slide()) size += bytes.length; return size; },
     async *read(part: string) { if (part === '/slide.xml') yield* slide(); else yield reader.get(part); }
   };
-  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   let count = 0;
   for await (const record of result.select({ kind: 'object', owner: '/slide.xml', all: true })) {
     count++;
@@ -103,29 +103,29 @@ it('spills generated names and nested traversal frames through caller storage wi
   expect(count).toBe(72); expect(written).toBeGreaterThan(163840); expect(peak).toBeLessThanOrEqual(16384); expect(handles).toBeGreaterThan(0);
   const iterator = result.select({ kind: 'slide' }), first = await iterator.next(); expect(first.done).toBe(false);
   const name = first.value!.name; await iterator.return(undefined);
-  await result.close(); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   await expect(text(name())).rejects.toMatchObject({ code: 'invalid-handle' });
 });
 
 it.each(['cancel', 'read'] as const)('cleans all record and document storage after %s during admission', async (mode) => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), reader = read(fixture());
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reader = read(fixture());
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; },
     async *read(part: string) { yield reader.get(part); if (part === '/slide.xml') { if (mode === 'cancel') controller.abort(); else throw new Error('injected failure'); } }
   };
-  await expect(openRetainedSelectionRecords(archive, fingerprint, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
-  expect(await fs.readdir('/')).toEqual([]);
+  await expect(openRetainedSelectionRecords(archive, fingerprint, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('caps ambiguity candidates and snapshots a query before asynchronous reads', async () => {
   const markup = Array.from({ length: 25 }, (_, n) => `<p:sp><p:nvSpPr><p:cNvPr id="${n + 3}" name="Lantern"/></p:nvSpPr></p:sp>`).join('');
-  const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', markup)) })), fs = createMemoryFileSystem();
+  const reader = read(fixture({ 'slide.xml': xml('sld', tree('2', markup)) })), fs = createMemoryFuseFileSystem();
   const archive = { async *parts() { yield* reader.names; }, async has(part: string) { return reader.has(part); }, async byteLength(part: string) { return reader.get(part).length; }, async *read(part: string) { yield reader.get(part); } };
-  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const expected = buildSelectionIndex(reader, fingerprint), result = await openRetainedSelectionRecords(archive, fingerprint, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   let failure; try { expected.select({ kind: 'object', owner: '/slide.xml', name: 'Lantern' }); } catch (error) { failure = error; }
   await expect(result.select({ kind: 'object', owner: '/slide.xml', name: 'Lantern' }).next()).rejects.toMatchObject({ code: 'ambiguous-selection', candidates: (failure as { candidates: unknown }).candidates });
   expect((failure as { candidates: unknown[] }).candidates).toHaveLength(20);
   const query = { kind: 'object' as const, owner: '/slide.xml', position: { coordinateSystem: 'zero-based' as const, value: 1 } };
   const selected = result.select(query); query.position.value = 9; query.owner = '/master.xml';
   expect((await selected.next()).value).toMatchObject({ id: '3', part: '/slide.xml', position: 2 }); await selected.return(undefined);
-  await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

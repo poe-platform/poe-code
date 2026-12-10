@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { openRetainedXmlDocument } from "./retained-xml-document.js";
 import { literal } from "./retained-values.js";
 import { streamJson } from "./retained-output.js";
@@ -82,8 +82,8 @@ for (const strict of [false, true])
         } catch (e) {
           error = e;
         }
-        const fs = createMemoryFileSystem(),
-          context = { workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } };
+        const fs = createMemoryFuseFileSystem(),
+          context = { workingStorage: { fs, directory: "/", cacheBytes: 16384 } };
         const doc = await openRetainedXmlDocument(literal(source), context);
         try {
           let target = doc.root;
@@ -106,7 +106,7 @@ for (const strict of [false, true])
         } finally {
           await doc.close();
         }
-        expect(await fs.readdir("/")).toEqual([]);
+        expect(await readFuseDirectory(fs, "/")).toEqual([]);
       });
 async function text(source: AsyncIterable<Uint8Array>) {
   let s = "";
@@ -152,8 +152,8 @@ it("retires a numeric source when cancelled", async () => {
 it("streams long group identities and rejects use after close", async () => {
   const id = "α".repeat(12000),
     source = `<p:root xmlns:p="${p}" xmlns:a="${a}"><p:grpSp><p:nvGrpSpPr><p:cNvPr id="${id}"/></p:nvGrpSpPr><p:grpSpPr>${transform(true)}</p:grpSpPr><p:pic><p:spPr>${transform()}</p:spPr></p:pic></p:grpSp></p:root>`;
-  const fs = createMemoryFileSystem(),
-    context = { workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } };
+  const fs = createMemoryFuseFileSystem(),
+    context = { workingStorage: { fs, directory: "/", cacheBytes: 16384 } };
   const doc = await openRetainedXmlDocument(literal(source), context);
   try {
     let node = doc.root;
@@ -169,5 +169,5 @@ it("streams long group identities and rejects use after close", async () => {
   } finally {
     await doc.close();
   }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

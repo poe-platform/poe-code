@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { getXmlPart, openRetainedXmlPart } from './xml-parts.js';
 import { resourceContext } from './resource-limits.js';
 import { storedArchive } from '../tests/fixtures/archive.js';
@@ -22,38 +22,38 @@ const examples = [
 for (const [i, source] of examples.entries()) for (const pretty of [false, true]) for (const encoding of ['utf8', 'utf16le', 'utf16be'] as const) it(`streams XML matching buffered view ${i}, pretty ${pretty}, ${encoding}`, async () => {
   const bytes = encoding === 'utf8' ? Buffer.from('\ufeff' + source) : Buffer.concat([Buffer.from([255, 254]), Buffer.from(source, 'utf16le')]); if (encoding === 'utf16be') bytes.swap16();
   const archive = archiveOf(bytes), entries = []; for await (const name of archive.parts()) entries.push({ name: name.slice(1), bytes: await collect(archive.read(name)) });
-  const context = { ...resourceContext({}), validationLimits }, fs = createMemoryFileSystem();
+  const context = { ...resourceContext({}), validationLimits }, fs = createMemoryFuseFileSystem();
   const expected = await getXmlPart(storedArchive(entries), '/note.xml', { ...context, validationLimits: context.validationLimits! }, { pretty });
-  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { pretty });
+  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { pretty });
   expect((await collect(result.xml())).toString()).toBe(expected.xml); expect(await collect(result.bytes())).toEqual(Buffer.from(expected.bytes));
-  await result.close(); await result.close(); await expect(collect(result.xml())).rejects.toMatchObject({ code: 'invalid-handle' }); expect(await fs.readdir('/')).toEqual([]);
+  await result.close(); await result.close(); await expect(collect(result.xml())).rejects.toMatchObject({ code: 'invalid-handle' }); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const type of ['application/octet-stream', 'APPLICATION/XML; charset=utf-8', 'text/xml', 'application/custom+xml', 'application/' + 'x'.repeat(20000) + '+xml']) it(`admits XML content types without collecting arbitrary values: ${type.slice(0, 32)}`, async () => {
-  const fs = createMemoryFileSystem(), context = { ...resourceContext({}), validationLimits };
-  const pending = openRetainedXmlPart(archiveOf(encode('<root/>'), type), '/note.xml', { ...context, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  const fs = createMemoryFuseFileSystem(), context = { ...resourceContext({}), validationLimits };
+  const pending = openRetainedXmlPart(archiveOf(encode('<root/>'), type), '/note.xml', { ...context, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   if (type === 'application/octet-stream') await expect(pending).rejects.toMatchObject({ code: 'unsupported-profile' }); else await (await pending).close();
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const source of ['<root><bad></root>', '<root>&absent;</root>', '<root a="1" a="2"/>', '<root xmlns:x="urn:x"><y:bad/></root>']) it(`rejects invalid XML before returning a handle: ${source}`, async () => {
-  const fs = createMemoryFileSystem(); await expect(openRetainedXmlPart(archiveOf(encode(source)), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-xml' }); expect(await fs.readdir('/')).toEqual([]);
+  const fs = createMemoryFuseFileSystem(); await expect(openRetainedXmlPart(archiveOf(encode(source)), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'invalid-xml' }); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const mode of ['write', 'read', 'cancel'] as const) it(`retires caller storage on XML admission failure: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(); let handles = 0;
-  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(); let handles = 0;
+  observeAnonymousFiles(fs, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => { if (mode === 'write') throw new Error('injected write'); if (mode === 'cancel') controller.abort(); return handle.write(...parameters); };
     if (key === 'read' && mode === 'read') return async () => { throw new Error('injected read'); };
     if (key === "release") return async (...parameters: Parameters<typeof handle.release>) => { handles--; return handle.release(...parameters); };
     const value = Reflect.get(target, key, target); return typeof value === 'function' ? value.bind(target) : value;
   } }); });
-  await expect(openRetainedXmlPart(archiveOf(encode('<root>' + '<node/>'.repeat(2000) + '</root>')), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, signal: controller.signal }, { pretty: true })).rejects.toBeDefined();
-  expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  await expect(openRetainedXmlPart(archiveOf(encode('<root>' + '<node/>'.repeat(2000) + '</root>')), '/note.xml', { ...{ ...resourceContext({}), validationLimits }, workingStorage: { fs, directory: '/', cacheBytes: 16384 }, signal: controller.signal }, { pretty: true })).rejects.toBeDefined();
+  expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 it('uses explicit XML operation limits independently of generic XML limits', async () => {
-  const fs = createMemoryFileSystem(), archive = archiveOf(encode('<root><child/></root>'));
+  const fs = createMemoryFuseFileSystem(), archive = archiveOf(encode('<root><child/></root>'));
   const entries = []; for await (const name of archive.parts()) entries.push({ name: name.slice(1), bytes: await collect(archive.read(name)) });
   const context = { ...resourceContext({ xmlLimits: { maxBytes: 1, maxNodes: 1, maxDepth: 1 } }), validationLimits };
   const expected = await getXmlPart(storedArchive(entries), '/note.xml', context);
-  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
-  expect((await collect(result.xml())).toString()).toBe(expected.xml); await result.close(); expect(await fs.readdir('/')).toEqual([]);
+  const result = await openRetainedXmlPart(archive, '/note.xml', { ...context, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
+  expect((await collect(result.xml())).toString()).toBe(expected.xml); await result.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

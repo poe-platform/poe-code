@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { createZipCodec, crc32, type ZipSource } from "@poe-code/office-package/zip";
 import { storedArchive } from "../tests/fixtures/archive.js";
 import { openPackageArchive } from "./retained-package.js";
@@ -10,8 +10,8 @@ const context = resourceContext({ archiveLimits: { chunkSize: 16384 } });
 const zip = createZipCodec(undefined, { zip64: true, rejectDuplicateNames: true, utcDates: true });
 
 function working() {
-  const volume = createMemoryFileSystem();
-  const fs = volume.fuse!;
+  const volume = createMemoryFuseFileSystem();
+  const fs = volume;
   const metrics = { opened: 0, closed: 0, written: 0, read: 0, maximum: 0, outstanding: 0, peakOutstanding: 0 };
   const create = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs);
   const read = fs.read.bind(fs), write = fs.write!.bind(fs);
@@ -90,7 +90,7 @@ describe("caller-backed package archive", () => {
       if (sourceOrder) expect(backing.metrics.written).toBeGreaterThan(backing.cacheBytes);
     } finally { await archive.close(); }
     expect(backing.metrics.closed).toBe(backing.metrics.opened);
-    expect(await backing.volume.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing.volume, "/")).toEqual([]);
   });
 
   it("indexes names in caller storage and streams members with case-insensitive lookup", async () => {
@@ -112,7 +112,7 @@ describe("caller-backed package archive", () => {
       expect(backing.metrics.maximum).toBeLessThanOrEqual(16384);
     } finally { await archive.close(); }
     expect(backing.metrics.closed).toBe(backing.metrics.opened);
-    expect(await backing.volume.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing.volume, "/")).toEqual([]);
     await expect(archive.has("/ppt/part-1.xml")).rejects.toMatchObject({ code: "invalid-handle" });
   });
 
@@ -198,7 +198,7 @@ describe("caller-backed package archive", () => {
     } }, { ...context, signal: controller.signal, workingStorage: backing })).rejects.toMatchObject({ code: "cancelled" });
     expect(backing.metrics.opened).toBeGreaterThan(0);
     expect(backing.metrics.closed).toBe(backing.metrics.opened);
-    expect(await backing.volume.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(backing.volume, "/")).toEqual([]);
   });
 });
 
@@ -278,7 +278,7 @@ it.each((["read", "write", "sink", "cancel"] as const).flatMap(mode =>
     if (mode === "read" || mode === "write") expect(written).toBe(0);
   } finally { await archive.close(); }
   expect(backing.metrics.closed).toBe(backing.metrics.opened);
-  expect(await backing.volume.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(backing.volume, "/")).toEqual([]);
 });
 
 it("matches the buffered codec for deflated members and retained archive metadata", async () => {

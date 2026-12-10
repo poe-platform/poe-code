@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { stageRetainedXmlReplacement } from './retained-xml-publication.js';
 import { fixture, xml, tree } from '../tests/fixtures/validation.js';
 import { storedArchive } from '../tests/fixtures/archive.js';
@@ -9,10 +9,10 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'replacement-source',
   const volume = fixture({ 'slide.xml': xml('sld', tree('2')) });
   volume.writeFileSync('/deck/extra.xml', '<root>' + '港 &amp; 😀 '.repeat(5000) + '</root>');
   const original = storedArchive(Object.entries(volume.toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const owner = createMemoryFileSystem(), controller = new AbortController(), signal = controller.signal;
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController(), signal = controller.signal;
   let written = 0, outstanding = 0, peak = 0, handles = 0;
   const fs = owner;
-  observeAnonymousFiles(fs.fuse!, handle => {
+  observeAnonymousFiles(fs, handle => {
        handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
@@ -32,7 +32,7 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'replacement-source',
   };
   const replacement = encode(xml('sld', tree('2')).replace('<p:cSld>', mode === 'no-op' ? '<p:cSld>' : '<p:cSld name="' + '港'.repeat(14000) + '">'));
   const run = stageRetainedXmlReplacement(input, (async function* () { const chunk = new Uint8Array(4096); for (let offset = 0; offset < replacement.length; offset += chunk.length) { if (mode === 'replacement-source') throw new Error('replacement-source failed'); const length = Math.min(chunk.length, replacement.length - offset); chunk.set(replacement.subarray(offset, offset + length)); yield chunk.subarray(0, length); chunk.fill(255); } })(), { part: '/slide.xml' },
-    { signal, validationLimits: { maxBytes: Infinity, maxNodes: Infinity, maxDepth: Infinity, maxEntries: Infinity, maxParts: Infinity, maxRelationships: Infinity }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
+    { signal, validationLimits: { maxBytes: Infinity, maxNodes: Infinity, maxDepth: Infinity, maxEntries: Infinity, maxParts: Infinity, maxRelationships: Infinity }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, { json: true, dryRun: false, destination: '-', maxOutputBytes: mode === 'limit' ? 10 : Infinity });
   if (mode === 'replacement-source') await expect(run).rejects.toMatchObject({ code: 'io-failure', phase: 'admit' });
   else if (mode === 'source' || mode === 'storage') await expect(run).rejects.toThrow(`${mode} failed`);
   else if (mode === 'limit') await expect(run).rejects.toMatchObject({ code: 'resource-limit', phase: 'publish' });
@@ -52,5 +52,5 @@ for (const mode of ['success', 'no-op', 'limit', 'source', 'replacement-source',
     await expect(async () => { for await (const ignored of staged.bytes()) { /* expired */ } }).rejects.toMatchObject({ code: 'invalid-handle' });
   }
   if (mode !== 'source' && mode !== 'replacement-source' && mode !== 'storage') { expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384); }
-  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

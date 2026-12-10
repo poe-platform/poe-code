@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { extractObject } from './opaque-objects.js';
 import { openRetainedObjectExtraction } from './retained-object-extraction.js';
 import { streamJson } from './retained-output.js';
@@ -24,12 +24,13 @@ for (const [type, relationship] of cases) for (const cyclic of [false, true, 'co
     ...cyclic ? [['/_rels/other.bin.rels', rels('<Relationship Id="a" Type="urn:dependency" Target="object.bin"/>' + (cyclic === true ? '<Relationship Id="missing" Type="urn:dependency" Target="absent.bin"/>' : ''))] as [string, Uint8Array]] : []
   ]);
   const bytes = storedArchive([...parts].map(([name, bytes]) => ({name:name.slice(1),bytes})));
-  const context = resourceContext({}), fs = createMemoryFileSystem();
-  fs.readFile = async () => { throw new Error('whole-file read forbidden'); };
+  const context = resourceContext({}), fs = createMemoryFuseFileSystem();
+  const readChunk = fs.read.bind(fs);
+  fs.read = async (...args) => { expect(args[3]).toBeLessThanOrEqual(16384); return readChunk(...args); };
   const archive = { async *parts() { yield* parts.keys(); }, async has(part: string) { return parts.has(part); }, async byteLength(part: string) { return parts.get(part)!.length; }, async *read(part: string) { const bytes = parts.get(part)!, reused = new Uint8Array(4096); for(let p=0;p<bytes.length;p+=reused.length) { const n=Math.min(reused.length,bytes.length-p); reused.set(bytes.subarray(p,p+n)); yield reused.subarray(0,n); reused.fill(255); } } };
   let expected, error;
   try { expected = await extractObject(bytes, {part:'/object.bin'}, context); } catch (failure) { error=failure; }
-  const promise=openRetainedObjectExtraction(archive,{part:'/object.bin'},{...context,workingStorage:{fs:fs.fuse!,directory:'/',cacheBytes:16384}});
+  const promise=openRetainedObjectExtraction(archive,{part:'/object.bin'},{...context,workingStorage:{fs,directory:'/',cacheBytes:16384}});
   if(error) await expect(promise).rejects.toMatchObject({code:(error as {code:string}).code,message:(error as Error).message});
   else {
     const reader=await promise, files=[];
@@ -38,5 +39,5 @@ for (const [type, relationship] of cases) for (const cyclic of [false, true, 'co
     let json='';for await(const bytes of streamJson(reader.relationships())) json+=new TextDecoder().decode(bytes);expect(JSON.parse(json)).toEqual(expected!.relationships);
     await reader.close(); await reader.close(); await expect(reader.members().next()).rejects.toMatchObject({code:'invalid-handle'});
   }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

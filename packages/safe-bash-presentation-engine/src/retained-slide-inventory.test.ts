@@ -1,6 +1,6 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { buildSelectionIndex } from './selectors.js';
 import { openRetainedSelectionRecords } from './retained-selection.js';
 import { openRetainedSlideInventory } from './retained-slide-inventory.js';
@@ -12,7 +12,7 @@ function archive(changes: Record<string, string | null>) {
 }
 for (const value of [undefined, 'true', 'false', '1', '0', '  true  ', '', 'yes', 'TRUE', 'tr ue']) it(`matches slide visibility admission for ${JSON.stringify(value)}`, async () => {
   const input = archive({ 'slide.xml': xml('sld', tree()).replace('<p:sld ', value === undefined ? '<p:sld ' : `<p:sld show="${value}" `) });
-  const fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
+  const fs = createMemoryFuseFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
   let expected, error;
   try { expected = buildSelectionIndex(input.reader, fingerprint).inventory; } catch (caught) { error = caught; }
   const records = await openRetainedSelectionRecords(input, fingerprint, settings);
@@ -25,7 +25,7 @@ for (const value of [undefined, 'true', 'false', '1', '0', '  true  ', '', 'yes'
     await inventory.close(); await expect(inventory.slides().next()).rejects.toMatchObject({ code: 'invalid-handle' });
   }
   expect((await all(records.records('slide'))).length).toBe(1);
-  await records.close(); expect(await fs.readdir('/')).toEqual([]);
+  await records.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const changes of [
   { '_rels/slide.xml.rels': rels([['one', 'slideLayout', 'layout.xml'], ['two', 'slideLayout', 'layout.xml']]) },
@@ -33,12 +33,12 @@ for (const changes of [
   { '_rels/slide.xml.rels': rels([['one', 'slideLayout', 'missing.xml']]) },
   { '_rels/slide.xml.rels': rels([['one', 'slideLayout', 'https://example.org/', 'External']]) }
 ]) it('preserves inheritance ambiguity and absent-target behavior', async () => {
-  const input = archive(changes), fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
+  const input = archive(changes), fs = createMemoryFuseFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
   let expected, error; try { expected = buildSelectionIndex(input.reader, fingerprint).inventory; } catch (caught) { error = caught; }
   const records = await openRetainedSelectionRecords(input, fingerprint, settings);
   if (error) await expect(openRetainedSlideInventory(input, records, settings)).rejects.toMatchObject({ code: (error as { code: string }).code });
   else { const inventory = await openRetainedSlideInventory(input, records, settings); expect(await all(inventory.slides())).toEqual(expected!.slides); await inventory.close(); }
-  await records.close(); expect(await fs.readdir('/')).toEqual([]);
+  await records.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('counts nested shapes for each slide and preserves handout list order and duplicates', async () => {
@@ -47,14 +47,14 @@ it('counts nested shapes for each slide and preserves handout list order and dup
     '_rels/main.xml.rels': rels([['slide', 'slide', 'slide.xml'], ['other', 'slide', 'other.xml'], ['first', 'handoutMaster', 'first.xml'], ['second', 'handoutMaster', 'second.xml']]),
     'slide.xml': xml('sld', tree('2', '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="3" name="Group"/></p:nvGrpSpPr><p:sp><p:nvSpPr><p:cNvPr id="4" name="Nested"/></p:nvSpPr></p:sp></p:grpSp>')),
     'other.xml': xml('sld', tree()), 'first.xml': xml('handoutMaster', tree()), 'second.xml': xml('handoutMaster', tree())
-  }), fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
+  }), fs = createMemoryFuseFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
   const expected = buildSelectionIndex(input.reader, fingerprint).inventory, records = await openRetainedSelectionRecords(input, fingerprint, settings);
   const inventory = await openRetainedSlideInventory(input, records, settings);
   expect(await all(inventory.slides())).toEqual(expected.slides);
   expect(inventory.counts).toEqual({ slides: expected.counts.slides, slideShapes: expected.counts.slideShapes });
   expect(await all(inventory.handoutMasters())).toEqual(['/second.xml', '/first.xml', '/second.xml']);
   await records.close(); expect(await all(inventory.handoutMasters())).toEqual(expected.handoutMasters);
-  await inventory.close(); expect(await fs.readdir('/')).toEqual([]);
+  await inventory.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const mode of ['missing-id', 'missing-part', 'wrong-type', 'external'] as const) it(`rejects invalid handout references: ${mode}`, async () => {
@@ -62,18 +62,18 @@ for (const mode of ['missing-id', 'missing-part', 'wrong-type', 'external'] as c
     'main.xml': xml('presentation', `<p:handoutMasterIdLst><p:handoutMasterId${mode === 'missing-id' ? '' : ' r:id="handout"'}/></p:handoutMasterIdLst>`),
     '_rels/main.xml.rels': rels([['handout', mode === 'wrong-type' ? 'image' : 'handoutMaster', mode === 'missing-part' ? 'missing.xml' : mode === 'external' ? 'https://example.org/' : 'handout.xml', ...(mode === 'external' ? ['External'] : [])]]),
     'handout.xml': xml('handoutMaster', tree())
-  }), fs = createMemoryFileSystem(), settings = { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
+  }), fs = createMemoryFuseFileSystem(), settings = { workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, fingerprint = 'a'.repeat(64);
   expect(() => buildSelectionIndex(input.reader, fingerprint)).toThrowError(expect.objectContaining({ code: 'invalid-opc' }));
   const records = await openRetainedSelectionRecords(input, fingerprint, settings);
   await expect(openRetainedSlideInventory(input, records, settings)).rejects.toMatchObject({ code: 'invalid-opc' });
-  await records.close(); expect(await fs.readdir('/')).toEqual([]);
+  await records.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`spills ordered slides and long handout IDs with bounded IO: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   let active = false, written = 0, pending = 0, peak = 0, handles = 0;
 
-  observeAnonymousFiles(fs.fuse!, handle => {  handles++; return new Proxy(handle, { get(target, key) {
+  observeAnonymousFiles(fs, handle => {  handles++; return new Proxy(handle, { get(target, key) {
     if (key === 'read' && active && mode === 'read') return async () => { throw new Error('injected read failure'); };
     if (key === 'write') return async (...parameters: Parameters<typeof handle.write>) => {
       if (active && mode === 'write') throw new Error('injected write failure');
@@ -99,7 +99,7 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`spills o
       const length = Math.min(chunk.length, bytes.length - offset); chunk.set(bytes.subarray(offset, offset + length)); yield chunk.subarray(0, length); chunk.fill(255);
     }
   };
-  const settings = { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, records = await openRetainedSelectionRecords(input, 'a'.repeat(64), settings);
+  const settings = { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, records = await openRetainedSelectionRecords(input, 'a'.repeat(64), settings);
   active = true;
   const admission = openRetainedSlideInventory(input, records, settings);
   if (mode !== 'success') await expect(admission).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
@@ -111,5 +111,5 @@ for (const mode of ['success', 'read', 'write', 'cancel'] as const) it(`spills o
     expect(written).toBeGreaterThan(16384 * 4); expect(peak).toBeLessThanOrEqual(16384);
     await inventory.close();
   }
-  active = false; await records.close(); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  active = false; await records.close(); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

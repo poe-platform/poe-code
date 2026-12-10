@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { readFonts } from './opaque-objects.js';
 import { openRetainedFonts } from './retained-fonts.js';
 import { streamJson } from './retained-output.js';
@@ -17,11 +17,12 @@ for(const strict of [false,true])for(const variant of ['normal','long','duplicat
  ['/_rels/deck.xml.rels',rels(`<Relationship Id="font" Type="${r}/${variant==='wrong-type'?'image':'font'}" Target="${variant==='missing'?'absent.fntdata':variant==='external'?'https://example.com/font':'font.fntdata'}"${variant==='external'?' TargetMode="External"':''}/>`)],
  ['/font.fntdata',enc.encode('font bytes')],['/other.bin',new Uint8Array([77,90])]
  ]);
- const bytes=storedArchive([...parts].map(([name,bytes])=>({name:name.slice(1),bytes}))),context=resourceContext({}),fs=createMemoryFileSystem();fs.readFile=async()=>{throw new Error('whole-file read forbidden');};
+ const bytes=storedArchive([...parts].map(([name,bytes])=>({name:name.slice(1),bytes}))),context=resourceContext({}),fs=createMemoryFuseFileSystem();const readChunk = fs.read.bind(fs);
+  fs.read = async (...args) => { expect(args[3]).toBeLessThanOrEqual(16384); return readChunk(...args); };
  const archive={async *parts(){yield* parts.keys();},async has(part:string){return parts.has(part);},async byteLength(part:string){return parts.get(part)!.length;},async *read(part:string){const bytes=parts.get(part)!,reuse=new Uint8Array(4096);for(let p=0;p<bytes.length;p+=reuse.length){const n=Math.min(reuse.length,bytes.length-p);reuse.set(bytes.subarray(p,p+n));yield reuse.subarray(0,n);reuse.fill(255);}}};
  let expected,error;try{expected=await readFonts(bytes,context);}catch(failure){error=failure;}
- const promise=openRetainedFonts(archive,{...context,workingStorage:{fs:fs.fuse!,directory:'/',cacheBytes:16384}});
+ const promise=openRetainedFonts(archive,{...context,workingStorage:{fs,directory:'/',cacheBytes:16384}});
  if(error)await expect(promise).rejects.toMatchObject({code:(error as {code:string}).code,message:(error as Error).message});
  else {const reader=await promise;let json='';for await(const bytes of streamJson({declarations:reader.declarations(),fonts:reader.fonts(),installationPerformed:false}))json+=new TextDecoder().decode(bytes);expect(JSON.parse(json)).toEqual(expected);await reader.close();await reader.close();await expect(reader.declarations().next()).rejects.toMatchObject({code:'invalid-handle'});}
- expect(await fs.readdir('/')).toEqual([]);
+ expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

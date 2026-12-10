@@ -1,7 +1,7 @@
 import { observeAnonymousFiles } from "../tests/fixtures/native-storage.js";
 import { expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs';
 import { stageRetainedPackage } from './retained-package-packing.js';
 import { packPackage } from './package-tools.js';
 import { resourceContext } from './resource-limits.js';
@@ -12,22 +12,22 @@ async function collect(source: AsyncIterable<Uint8Array>) { const chunks = []; f
 function members() { return Object.entries(fixture({ 'slide.xml': xml('sld', tree('2')) }).toJSON()).map(([path, text]) => { const bytes = encode(text!); return { part: path.slice(5), bytes, sha256: hash(bytes) }; }); }
 async function* descriptors(items: ReturnType<typeof members>) { for (const { part, sha256 } of items) yield { part, sha256 }; }
 it('packs stored descriptors with exact buffered ZIP bytes and an owned replayable output', async () => {
-  const items = members().reverse(), fs = createMemoryFileSystem(), settings = { ...resourceContext(), workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
+  const items = members().reverse(), fs = createMemoryFuseFileSystem(), settings = { ...resourceContext(), workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
   const expected = await packPackage(items, settings);
   const staged = await stageRetainedPackage(descriptors(items), async function* (part) { yield items.find(item => item.part === part)!.bytes; }, settings);
   try { expect(await collect(staged.bytes())).toEqual(expected); expect(await collect(staged.bytes())).toEqual(expected); expect(staged.size).toBe(expected.length); expect(staged.fingerprint).toBe(hash(expected)); }
   finally { await staged.close(); }
   await expect(collect(staged.bytes())).rejects.toMatchObject({ code: 'invalid-handle' });
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const parts of [['/folder', '/folder/item.xml'], ['/FOLDER/item.xml', '/folder/item.xml'], ['/folder/item.xml', '/folder'], ['/../outside.xml']]) it(`admits namespace before opening any member: ${parts}`, async () => {
-  const fs = createMemoryFileSystem(); let reads = 0;
+  const fs = createMemoryFuseFileSystem(); let reads = 0;
   const rows = parts.map(part => ({ part, sha256: '0'.repeat(64), bytes: new Uint8Array() }));
-  await expect(stageRetainedPackage(descriptors(rows), async function* () { reads++; yield new Uint8Array(); }, { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: parts.length === 1 ? 'unsafe-path' : 'invalid-opc' });
-  expect(reads).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  await expect(stageRetainedPackage(descriptors(rows), async function* () { reads++; yield new Uint8Array(); }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: parts.length === 1 ? 'unsafe-path' : 'invalid-opc' });
+  expect(reads).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const mode of ['hash', 'missing', 'kind', 'reads', 'source', 'chunk', 'cancel'] as const) it(`rejects invalid packed input and cleans scratch: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), items = members(), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), items = members(), controller = new AbortController();
   if (mode === 'hash') items[0]!.sha256 = '0'.repeat(64);
   if (mode === 'missing') items.splice(items.findIndex(item => item.part === '/slide.xml'), 1);
   const pending = stageRetainedPackage(descriptors(items), async function* (part) {
@@ -35,17 +35,17 @@ for (const mode of ['hash', 'missing', 'kind', 'reads', 'source', 'chunk', 'canc
     if (mode === 'cancel') controller.abort();
     if (mode === 'chunk') { yield 'bad' as unknown as Uint8Array; return; }
     yield items.find(item => item.part === part)!.bytes;
-  }, { signal: controller.signal, limits: mode === 'reads' ? { maxReads: 1 } : {}, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } }, mode === 'kind' ? { kind: 'potx' } : {});
+  }, { signal: controller.signal, limits: mode === 'reads' ? { maxReads: 1 } : {}, workingStorage: { fs, directory: '/', cacheBytes: 16384 } }, mode === 'kind' ? { kind: 'potx' } : {});
   await expect(pending).rejects.toMatchObject({ code: { hash: 'invalid-value', missing: 'missing-binding', kind: 'invalid-opc', reads: 'resource-limit', source: 'io-failure', chunk: 'invalid-type', cancel: 'cancelled' }[mode] });
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const mode of ['success', 'storage', 'cancel', 'source', 'sink'] as const) it(`spills packing state with bounded writes and reused chunks: ${mode}`, async () => {
   const items = members();
   const slide = items.find(item => item.part === '/slide.xml')!;
   slide.bytes = encode(xml('sld', tree('2').replace('Lantern', '港😀'.repeat(12000)))); slide.sha256 = hash(slide.bytes);
-  const owner = createMemoryFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0, retired = 0;
+  const owner = createMemoryFuseFileSystem(), controller = new AbortController(); let written = 0, outstanding = 0, peak = 0, handles = 0, retired = 0;
   const fs = owner;
-  observeAnonymousFiles(fs.fuse!, handle => {
+  observeAnonymousFiles(fs, handle => {
        handles++;
       return new Proxy(handle, { get(target, key) {
         if (key === 'write') return async (...args: Parameters<typeof handle.write>) => {
@@ -62,7 +62,7 @@ for (const mode of ['success', 'storage', 'cancel', 'source', 'sink'] as const) 
       const size = Math.min(reused.length, data.length - offset); reused.set(data.subarray(offset, offset + size)); yield reused.subarray(0, size); reused.fill(255);
       if (part === '/slide.xml') { if (mode === 'cancel') controller.abort(); if (mode === 'source') throw new Error('source failure'); }
     } } finally { retired++; }
-  }, { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } });
+  }, { signal: controller.signal, workingStorage: { fs, directory: '/', cacheBytes: 16384 } });
   if (mode === 'storage' || mode === 'source' || mode === 'cancel') await expect(pending).rejects.toMatchObject({ code: mode === 'cancel' ? 'cancelled' : 'io-failure' });
   else {
     const staged = await pending;
@@ -72,30 +72,30 @@ for (const mode of ['success', 'storage', 'cancel', 'source', 'sink'] as const) 
       expect(written).toBeGreaterThan(16384 * 4); expect(retired).toBe(items.length);
     } finally { await staged.close(); }
   }
-  expect(peak).toBeLessThanOrEqual(16384); expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await fs.readdir('/')).toEqual([]);
+  expect(peak).toBeLessThanOrEqual(16384); expect(outstanding).toBe(0); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 it('closes an unfinished source once while preserving the primary resource error', async () => {
-  const fs = createMemoryFileSystem(); let retired = 0;
-  await expect(stageRetainedPackage(descriptors(members()), () => ({ [Symbol.asyncIterator]() { return { async next() { return { done: false, value: new Uint8Array() }; }, async return() { retired++; throw new Error('cleanup failed'); } }; } }), { limits: { maxReads: 2 }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'resource-limit' });
-  expect(retired).toBe(1); expect(await fs.readdir('/')).toEqual([]);
+  const fs = createMemoryFuseFileSystem(); let retired = 0;
+  await expect(stageRetainedPackage(descriptors(members()), () => ({ [Symbol.asyncIterator]() { return { async next() { return { done: false, value: new Uint8Array() }; }, async return() { retired++; throw new Error('cleanup failed'); } }; } }), { limits: { maxReads: 2 }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'resource-limit' });
+  expect(retired).toBe(1); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const mode of ['members', 'entry', 'total', 'archive', 'path', 'depth'] as const) it(`enforces packing ${mode} limits`, async () => {
-  const fs = createMemoryFileSystem(); const archiveLimits = { [ { members: 'maxMembers', entry: 'maxEntryBytes', total: 'maxTotalBytes', archive: 'maxArchiveBytes', path: 'maxPathBytes', depth: 'maxDepth' }[mode] ]: 1 };
+  const fs = createMemoryFuseFileSystem(); const archiveLimits = { [ { members: 'maxMembers', entry: 'maxEntryBytes', total: 'maxTotalBytes', archive: 'maxArchiveBytes', path: 'maxPathBytes', depth: 'maxDepth' }[mode] ]: 1 };
   const items = members();
-  await expect(stageRetainedPackage(descriptors(items), async function* (part) { yield items.find(item => item.part === part)!.bytes; }, { archiveLimits, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'resource-limit' });
-  expect(await fs.readdir('/')).toEqual([]);
+  await expect(stageRetainedPackage(descriptors(items), async function* (part) { yield items.find(item => item.part === part)!.bytes; }, { archiveLimits, workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'resource-limit' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 it('admits empty trailing chunks at the aggregate byte limit', async () => {
-  const fs = createMemoryFileSystem(), items = members();
+  const fs = createMemoryFuseFileSystem(), items = members();
   items.push({ part: '/z.xml', bytes: encode('<root/>'), sha256: hash(encode('<root/>')) });
   const total = items.reduce((sum, item) => sum + item.bytes.length, 0);
-  const settings = { archiveLimits: { maxTotalBytes: total }, workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
+  const settings = { archiveLimits: { maxTotalBytes: total }, workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
   const staged = await stageRetainedPackage(descriptors(items), async function* (part) { yield items.find(item => item.part === part)!.bytes; yield new Uint8Array(); }, settings);
   try { expect(await collect(staged.bytes())).toEqual(await packPackage(items, resourceContext(settings))); } finally { await staged.close(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 for (const mode of ['signature', 'vba', 'label-path', 'label-type', 'custom-label', 'protected'] as const) it(`preserves buffered pack security admission: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), items = members();
+  const fs = createMemoryFuseFileSystem(), items = members();
   if (mode === 'protected') {
     const main = items.find(item => item.part === '/main.xml')!;
     main.bytes = encode(new TextDecoder().decode(main.bytes).replace('</p:presentation>', '<p:modifyVerifier/></p:presentation>')); main.sha256 = hash(main.bytes);
@@ -107,8 +107,8 @@ for (const mode of ['signature', 'vba', 'label-path', 'label-type', 'custom-labe
     const types = items.find(item => item.part === '/[Content_Types].xml')!;
     types.bytes = encode(new TextDecoder().decode(types.bytes).replace('</Types>', `<Override PartName="${part}" ContentType="${contentType}"/></Types>`)); types.sha256 = hash(types.bytes);
   }
-  const settings = { ...resourceContext(), workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 } };
+  const settings = { ...resourceContext(), workingStorage: { fs, directory: '/', cacheBytes: 16384 } };
   await expect(packPackage(items, settings)).rejects.toMatchObject({ code: 'unsupported-edit' });
   await expect(stageRetainedPackage(descriptors(items), async function* (part) { yield items.find(item => item.part === part)!.bytes; }, settings)).rejects.toMatchObject({ code: 'unsupported-edit' });
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

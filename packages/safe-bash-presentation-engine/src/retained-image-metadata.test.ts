@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { sha1 } from "@noble/hashes/legacy.js";
 import { sha1 as sharedSha1 } from "safe-bash-checksum-engine/sha1";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { imageMetadata } from "./image-metadata.js";
 import { readRetainedImageMetadata } from "./retained-image-metadata.js";
 
@@ -68,11 +68,11 @@ for (const [type, bytes] of [
   ["image/svg+xml", new Uint8Array(300000)]
 ] as const)
   it(`hashes and reads ${type} from one reused sequential source`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let opens = 0,
       finished = false,
       writes = 0;
-    const guarded = new Proxy(fs.fuse!, {
+    const guarded = new Proxy(fs, {
       get(target, key) {
         if (key === "readFile" || key === "writeFile")
           return () => {
@@ -120,13 +120,13 @@ for (const [type, bytes] of [
     expect(opens).toBe(1);
     expect(finished).toBe(true);
     if (type === "image/tiff") expect(writes).toBeGreaterThan(0);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   });
 for (const type of ["image/png", "image/tiff"])
   for (const mode of ["short", "long", "source", "cancel"])
     it(`retires ${type} streams and scratch on ${mode}`, async () => {
       const hashes = vi.spyOn(sharedSha1, "create");
-      const fs = createMemoryFileSystem(),
+      const fs = createMemoryFuseFileSystem(),
         controller = new AbortController();
       let retired = false;
       const promise = readRetainedImageMetadata(
@@ -147,7 +147,7 @@ for (const type of ["image/png", "image/tiff"])
         },
         "/image",
         type,
-        { signal: controller.signal, workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 } }
+        { signal: controller.signal, workingStorage: { fs, directory: "/", cacheBytes: 16384 } }
       );
       await expect(promise).rejects.toMatchObject({
         code: mode === "cancel" ? "cancelled" : mode === "source" ? "io-failure" : "invalid-archive"
@@ -155,7 +155,7 @@ for (const type of ["image/png", "image/tiff"])
       expect(retired).toBe(true);
       expect(hashes).toHaveBeenCalledOnce();
       expect(() => hashes.mock.results[0]!.value.update(new Uint8Array())).toThrow("finalized or destroyed");
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     });
 
 for (const size of [1024 * 1024, 4 * 1024 * 1024])
@@ -167,8 +167,8 @@ for (const size of [1024 * 1024, 4 * 1024 * 1024])
     const expected = sha1.create();
     let yielded = 0,
       live = 0;
-    const fs = createMemoryFileSystem(),
-      forbidden = new Proxy(fs.fuse!, {
+    const fs = createMemoryFuseFileSystem(),
+      forbidden = new Proxy(fs, {
         get() {
           throw new Error("unexpected spool");
         }
@@ -218,13 +218,13 @@ for (const size of [1024 * 1024, 4 * 1024 * 1024])
 
 for (const mode of ["slow", "write", "read", "close"] as const)
   it(`bounds TIFF backing IO and retires the handle on ${mode}`, async () => {
-    const fs = createMemoryFileSystem(),
+    const fs = createMemoryFuseFileSystem(),
       bytes = tiff(300000);
     let outstanding = 0,
       maximum = 0,
       closed = 0,
       written = 0;
-    const wrapped = new Proxy(fs.fuse!, {
+    const wrapped = new Proxy(fs, {
       get(target, key) {
         const value = Reflect.get(target, key, target);
         if (key === "read" || key === "write") return async (...args: unknown[]) => {
@@ -268,5 +268,5 @@ for (const mode of ["slow", "write", "read", "close"] as const)
     expect(maximum).toBe(1);
     expect(outstanding).toBe(0);
     expect(closed).toBe(1);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   });

@@ -1,5 +1,5 @@
 import {expect, it, vi} from 'vitest';
-import {createMemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import {RustHash} from 'safe-bash-checksum-engine';
 import {stageRetainedSlideSettings} from './retained-slide-publication.js';
 import {stageRetainedXmlReplacement} from './retained-xml-publication.js';
@@ -7,7 +7,7 @@ import {stageRetainedXmlReplacement} from './retained-xml-publication.js';
 for(const operation of ['slides','xml'] as const) {
  for(const mode of ['pre-aborted','read-error','abort-at-eof'] as const) {
   it(`retires ${operation} fingerprint resources on ${mode}`,async()=>{
-   const controller=new AbortController(),failure=new Error(mode),fs=createMemoryFileSystem();
+   const controller=new AbortController(),failure=new Error(mode),fs=createMemoryFuseFileSystem();
    let pulls=0,closed=false;
    const input={size:3,read:vi.fn(async()=>{throw new Error('archive reads forbidden');}),
     async *stream(){
@@ -18,7 +18,7 @@ for(const operation of ['slides','xml'] as const) {
      }finally{closed=true;}
     }};
    if(mode==='pre-aborted')controller.abort(failure);
-   const settings={signal:controller.signal,workingStorage:{fs:fs.fuse!,directory:'/',cacheBytes:16384}};
+   const settings={signal:controller.signal,workingStorage:{fs,directory:'/',cacheBytes:16384}};
    const output={json:true,dryRun:false,maxOutputBytes:1024};
    const destroyed:RustHash[]=[],destroy=RustHash.prototype.destroy;
    const spy=vi.spyOn(RustHash.prototype,'destroy').mockImplementation(function(this:RustHash){
@@ -34,7 +34,7 @@ for(const operation of ['slides','xml'] as const) {
     expect(input.read).not.toHaveBeenCalled();
     expect(destroyed).toHaveLength(1);
     expect(()=>destroyed[0]!.update(new Uint8Array())).toThrow('finalized or destroyed');
-    expect(await fs.readdir('/')).toEqual([]);
+    expect(await readFuseDirectory(fs, '/')).toEqual([]);
    }finally{spy.mockRestore();}
   });
  }

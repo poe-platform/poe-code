@@ -16,12 +16,19 @@ struct Source<'a> {
 }
 
 impl Source<'_> {
-    async fn close(&mut self) -> Result<(), String> {
+    async fn close(&mut self, operation: &FuseOptions<'_>) -> Result<(), String> {
         if self.closed {
             return Ok(());
         }
         self.closed = true;
-        std::future::poll_fn(|cx| self.input.poll_close(cx)).await
+        let mut cancel = operation.cancel.map(|token| Box::pin(token.cancelled()));
+        std::future::poll_fn(|cx| {
+            let closing = self.input.poll_close(cx);
+            if cancel.as_mut().is_some_and(|token| token.as_mut().poll(cx).is_ready()) {
+                return std::task::Poll::Ready(Err("ECANCELED: filesystem operation cancelled".into()));
+            }
+            closing
+        }).await
     }
 }
 
@@ -104,7 +111,7 @@ impl HostFs {
                                 Some(Err(reason)) => Err(reason),
                                 None => {
                                     // The host may commit immediately after the last EOF.
-                                    let closed = source.close().await;
+                                    let closed = source.close(operation).await;
                                     source.eof = closed.is_ok();
                                     closed.map(|()| (1, Vec::new()))
                                 }
@@ -113,7 +120,10 @@ impl HostFs {
                     }
                     Status::Close(_) if !source.close_acknowledged => {
                         source.close_acknowledged = true;
-                        source.close().await.map(|()| (2, Vec::new()))
+                        let closed = source.close(operation).await;
+                        // A failed demand already told the host to abort. Acknowledge
+                        // retirement once without sending that cancellation again.
+                        if failure.is_some() { Ok((2, Vec::new())) } else { closed.map(|()| (2, Vec::new())) }
                     }
                     _ => return Err("EIO: repeated host publication demand".into()),
                 };
@@ -153,7 +163,7 @@ impl HostFs {
         .await;
         for source in &mut sources {
             if source.started || !batch {
-                outcome = crate::vfs::fuse_runtime::combine_cleanup(outcome, source.close().await);
+                outcome = crate::vfs::fuse_runtime::combine_cleanup(outcome, source.close(operation).await);
             }
         }
         outcome

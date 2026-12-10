@@ -1,24 +1,25 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toByteSource } from "../../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { createDiffPatchCommands, diffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
 import { Shell } from "../../../../src/shell/index.js";
 import { sentinel, type Fixture, type Mode } from "./fixtures.js";
 
 const directory = fileURLToPath(new URL(".", import.meta.url));
-type Entry = { type: string; mode: number; ino: number; dev: number; nlink: number; hex?: string; target?: string };
+type Entry = { type: string; mode: number; ino: bigint; dev: bigint; nlink: bigint; hex?: string; target?: string };
 type Namespace = Record<string, Entry>;
 
 async function nativeSnapshot(root: string): Promise<Namespace> {
   const result: Namespace = {};
   const visit = async (relative: string): Promise<void> => {
     const path = join(root, relative);
-    const stat = await lstat(path);
+    const stat = await lstat(path, { bigint: true });
     const type = stat.isSymbolicLink() ? "symlink" : stat.isDirectory() ? "directory" : "file";
-    const entry: Entry = { type, mode: stat.mode & 0o7777, ino: stat.ino, dev: stat.dev, nlink: stat.nlink };
+    const entry: Entry = { type, mode: Number(stat.mode) & 0o7777, ino: stat.ino, dev: stat.dev, nlink: stat.nlink };
     result[relative] = entry;
     if (type === "directory") for (const name of (await readdir(path)).sort()) await visit(relative === "." ? name : `${relative}/${name}`);
     else if (type === "symlink") entry.target = await readlink(path);
@@ -28,18 +29,18 @@ async function nativeSnapshot(root: string): Promise<Namespace> {
   return result;
 }
 
-async function virtualSnapshot(fs: MemoryFileSystem): Promise<Namespace> {
+async function virtualSnapshot(fs: FuseFileSystem): Promise<Namespace> {
   const result: Namespace = {};
   const visit = async (relative: string): Promise<void> => {
     const path = relative === "." ? "/" : `/${relative}`;
-    const stat = await fs.lstat(path);
+    const stat = await statFusePath(fs, path, { followFinal: false });
     assert.notEqual(stat.ino, undefined);
     assert.notEqual(stat.nlink, undefined);
-    const entry: Entry = { type: stat.type, mode: stat.mode & 0o7777, ino: stat.ino!, dev: stat.dev ?? 0, nlink: stat.nlink! };
+    const entry: Entry = { type: stat.type, mode: stat.mode! & 0o7777, ino: stat.ino!, dev: stat.dev!, nlink: stat.nlink! };
     result[relative] = entry;
-    if (stat.type === "directory") for (const name of (await fs.readdir(path)).map(item => item.name).sort()) await visit(relative === "." ? name : `${relative}/${name}`);
-    else if (stat.type === "symlink") entry.target = await fs.readlink(path);
-    else entry.hex = Buffer.from(await fs.readFile(path)).toString("hex");
+    if (stat.type === "directory") for (const name of (await readFuseDirectory(fs, path)).map(item => Buffer.from(item.name).toString()).sort()) await visit(relative === "." ? name : `${relative}/${name}`);
+    else if (stat.type === "symlink") entry.target = await readlinkFusePath(fs, path);
+    else entry.hex = Buffer.from(await readFuseFile(fs, path)).toString("hex");
   };
   await visit(".");
   return result;
@@ -59,28 +60,28 @@ export function comparable(namespace: Namespace) {
 
 export async function probe(fixture: Fixture, mode: Mode) {
   const root = await mkdtemp(join(directory, ".native-"));
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const dry = mode.includes("dry-run");
   const atomic = mode.startsWith("atomic");
   const commonArgs = ["--batch", "-p0", ...(dry ? ["--dry-run"] : []), ...(fixture.args ?? [])];
   const virtualArgs = [...(atomic ? ["--atomic"] : []), ...commonArgs.map(arg => arg.replaceAll("{root}", ""))];
   try {
     await mkdir(join(root, "work"));
-    await fs.mkdir("/work");
+    await mkdirFusePath(fs, "/work");
     for (const [path, text] of Object.entries(fixture.files)) {
       assert(!path.startsWith("/") && !path.split("/").includes(".."));
       await mkdir(dirname(join(root, path)), { recursive: true });
       await writeFile(join(root, path), text);
-      await fs.mkdir(dirname(`/${path}`), { recursive: true });
-      await fs.writeFile(`/${path}`, Buffer.from(text));
+      await mkdirFusePath(fs, dirname(`/${path}`), { recursive: true });
+      await writeFuseFile(fs, `/${path}`, Buffer.from(text));
     }
     for (const [path, target] of Object.entries(fixture.symlinks ?? {})) {
       await symlink(target, join(root, path));
-      await fs.symlink(target, `/${path}`);
+      await symlinkFusePath(fs, target, `/${path}`);
     }
     for (const [path, target] of Object.entries(fixture.hardlinks ?? {})) {
       await link(join(root, target), join(root, path));
-      await fs.link(`/${target}`, `/${path}`);
+      await linkFusePath(fs, `/${target}`, `/${path}`);
     }
     const nativeBefore = await nativeSnapshot(root);
     const virtualBefore = await virtualSnapshot(fs);
@@ -89,9 +90,9 @@ export async function probe(fixture: Fixture, mode: Mode) {
     const stderr: Uint8Array[] = [];
     const shellInput = `patch ${virtualArgs.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ")} <<'CANDIDATE_PATCH'\n${fixture.input}CANDIDATE_PATCH\n`;
     const virtual = fixture.shell
-      ? await new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands()).exec(shellInput, { signal: AbortSignal.timeout(3000) })
+      ? await new Shell({ fs, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands()).exec(shellInput, { signal: AbortSignal.timeout(3000) })
       : await createDiffPatchCommands().find(command => command.name === "patch")!.execute({
-        command: "patch", args: virtualArgs, fs: fs.fuse!, cwd: "/work", env: {}, signal: AbortSignal.timeout(3000),
+        command: "patch", args: virtualArgs, fs, cwd: "/work", env: {}, signal: AbortSignal.timeout(3000),
         stdin: toByteSource(fixture.input), stdinIsDefault: false,
         stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
@@ -132,7 +133,7 @@ export function verify(fixture: Fixture, mode: Mode, observation: Awaited<Return
   }
   const target = fixture.shell ? "authorized/a" : "work/a";
   const expected = comparable(initial);
-  expected[target] = { type: "file", hex: Buffer.from(dry ? "old\n" : "new\n").toString("hex"), nlink: 1, aliases: [target] };
+  expected[target] = { type: "file", hex: Buffer.from(dry ? "old\n" : "new\n").toString("hex"), nlink: 1n, aliases: [target] };
   assert.equal(virtual.exitCode, 0, String(virtual.stderr));
   assert.deepEqual(comparable(virtual.after), expected, "complete namespace matches fixture input plus the selected target change");
   if (dry) assert.deepEqual(virtual.after, virtual.before, "VFS dry-run leaves all identities unchanged");

@@ -1,23 +1,24 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { toByteSource, type ByteSource } from "../../../../src/contracts/index.js";
 import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { createDiffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ParserCase } from "./fixtures.js";
 
 export const owned = fileURLToPath(new URL("./", import.meta.url));
 export const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 
 export async function product(fixture: ParserCase) {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/work");
-  await memory.writeFile("/work/target", Buffer.from(fixture.before));
-  await memory.writeFile("/work/other", Buffer.from("old\n"));
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work");
+  await writeFuseFile(memory, "/work/target", Buffer.from(fixture.before));
+  await writeFuseFile(memory, "/work/other", Buffer.from("old\n"));
   const mutations: string[] = [];
   const fs = memory;
-  const core = memory.fuse!;
+  const core = memory;
   const anonymous = new Set<FuseInode>();
   const createAnonymous = core.createAnonymous!;
   core.createAnonymous = async (...args) => { const entry = await createAnonymous(...args); anonymous.add(entry.ino); return entry; };
@@ -57,7 +58,7 @@ export async function product(fixture: ParserCase) {
   try {
     const command = createDiffPatchCommands(fixture.options).find(candidate => candidate.name === "patch")!;
     const result = await command.execute({
-      command: "patch", args: [...(fixture.args ?? []), "/work/target"], fs: fs.fuse!, cwd: "/work", env: {},
+      command: "patch", args: [...(fixture.args ?? []), "/work/target"], fs, cwd: "/work", env: {},
       signal: controller.signal, stdin,
       stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
       stderr: { async write(chunk) { stderr.push(Buffer.from(chunk)); } },
@@ -72,8 +73,8 @@ export async function product(fixture: ParserCase) {
   return {
     exitCode, thrown, sameAbortReason, cancellationScheduled, cancellationFired,
     stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString(),
-    target: Buffer.from(await memory.readFile("/work/target")).toString(),
-    other: Buffer.from(await memory.readFile("/work/other")).toString(), mutations,
+    target: Buffer.from(await readFuseFile(memory, "/work/target")).toString(),
+    other: Buffer.from(await readFuseFile(memory, "/work/other")).toString(), mutations,
     milliseconds: performance.now() - started,
   };
 }

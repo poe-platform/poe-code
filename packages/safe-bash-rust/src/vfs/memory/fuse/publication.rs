@@ -8,13 +8,40 @@ struct Publication<'a> {
     id: u64,
     pins: Vec<u64>,
     charge: Option<Reservation>,
+    reserved_entries: usize,
+    reserved_bytes: usize,
+    replaceable_bytes: usize,
+}
+
+impl Publication<'_> {
+    fn release_capacity(&mut self, storage: &mut MemoryState) {
+        storage.anonymous_entries -= std::mem::take(&mut self.reserved_entries);
+        storage.total_bytes -= std::mem::take(&mut self.reserved_bytes);
+    }
+
+    fn reserve_bytes(&mut self, storage: &mut MemoryState, bytes: usize) -> Result<(), String> {
+        let replaced = self.replaceable_bytes.min(bytes);
+        let additional = bytes - replaced;
+        if additional > storage.limits.max_total_bytes.saturating_sub(storage.total_bytes) {
+            return Err("ENOSPC: publication byte limit exceeded".into());
+        }
+        self.replaceable_bytes -= replaced;
+        storage.total_bytes += additional;
+        self.reserved_bytes += additional;
+        Ok(())
+    }
 }
 
 impl Drop for Publication<'_> {
     fn drop(&mut self) {
         self.charge.take();
         let done = {
-            let mut session = self.fs.session.lock().unwrap();
+            let fs = self.fs;
+            let mut session = fs.session.lock().unwrap();
+            if self.reserved_entries != 0 || self.reserved_bytes != 0 {
+                let mut storage = fs.storage.state.write().unwrap();
+                self.release_capacity(&mut storage);
+            }
             for id in &self.pins {
                 session.inodes.get_mut(id).unwrap().handles -= 1;
                 session.collect(*id);
@@ -23,6 +50,31 @@ impl Drop for Publication<'_> {
         };
         done.cancel();
     }
+}
+
+fn replaceable_file_bytes(storage: &MemoryState, path: &str, preserve: bool, backup: bool) -> usize {
+    match storage.nodes.get(path) {
+        Some(MemoryNode::File { ino })
+            if preserve || (!backup && storage.files[ino].opens == 0 && !storage.extra_links.contains_key(ino)) =>
+        {
+            storage.files[ino].data.len()
+        }
+        _ => 0,
+    }
+}
+
+fn replaceable_batch_bytes(storage: &MemoryState, paths: &[String]) -> usize {
+    let mut replaced_links = std::collections::HashMap::new();
+    for path in paths {
+        if let Some(MemoryNode::File { ino }) = storage.nodes.get(path) {
+            *replaced_links.entry(*ino).or_insert(0usize) += 1;
+        }
+    }
+    replaced_links.into_iter().filter_map(|(ino, count)| {
+        let file = &storage.files[&ino];
+        let links = 1 + storage.extra_links.get(&ino).map_or(0, |links| links.extra);
+        (file.opens == 0 && links == count).then_some(file.data.len())
+    }).sum()
 }
 
 pub(super) struct Locations {
@@ -289,11 +341,14 @@ impl MemoryFuse {
         options: &FusePublicationOptions<'_>,
     ) -> Result<Publication<'a>, String> {
         let mut session = self.admit()?;
-        let storage = self.storage.mutation_storage(
+        let mut storage = self.storage.mutation_storage(
             &options.mutation.operation,
             options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
         )?;
-        self.publication_locations(&session, &storage, parent, name, options, false)?;
+        let locations = self.publication_locations(&session, &storage, parent, name, options, false)?;
+        let entries = usize::from(!storage.nodes.contains_key(&locations.target))
+            + usize::from(locations.backup.as_ref().is_some_and(|path| !storage.nodes.contains_key(path)));
+        let replaceable = replaceable_file_bytes(&storage, &locations.target, options.preserve_identity, options.backup.is_some());
         let mut pins = vec![parent];
         for mutation in std::iter::once(&options.mutation)
             .chain(options.backup.as_ref().map(|backup| &backup.mutation))
@@ -307,21 +362,27 @@ impl MemoryFuse {
         if let Some(backup) = &options.backup {
             pins.push(backup.parent);
         }
-        self.register_publication(&mut session, &storage, pins)
+        self.register_publication(&mut session, &mut storage, pins, entries, replaceable)
     }
 
     fn register_publication<'a>(
         &'a self,
         session: &mut Session,
-        storage: &MemoryState,
+        storage: &mut MemoryState,
         mut pins: Vec<FuseInode>,
+        entries: usize,
+        replaceable: usize,
     ) -> Result<Publication<'a>, String> {
         pins.sort_unstable_by_key(|ino| ino.id);
         pins.dedup();
         for ino in &pins {
             self.inode(session, *ino)?;
         }
+        if entries > storage.limits.max_entries.saturating_sub(storage.entry_count()) {
+            return Err("ENOSPC: publication inode limit exceeded".into());
+        }
         let charge = storage.ledger.reserve(0, 0, 1)?;
+        storage.anonymous_entries += entries;
         let id = session.allocate();
         for ino in &pins {
             session.inodes.get_mut(&ino.id).unwrap().handles += 1;
@@ -334,6 +395,9 @@ impl MemoryFuse {
             id,
             pins: pins.into_iter().map(|ino| ino.id).collect(),
             charge: Some(charge),
+            reserved_entries: entries,
+            reserved_bytes: 0,
+            replaceable_bytes: replaceable,
         })
     }
 
@@ -344,15 +408,16 @@ impl MemoryFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
-        let _operation = self.begin_publication(parent, name, options)?;
-        let mut chunks = self.collect_publication_source(source, options).await?;
-        self.commit_publication(parent, name, options, &mut chunks)
+        let mut operation = self.begin_publication(parent, name, options)?;
+        let mut chunks = self.collect_publication_source(source, options, &mut operation).await?;
+        self.commit_publication(parent, name, options, &mut chunks, &mut operation)
     }
 
     async fn collect_publication_source(
         &self,
         mut source: Box<dyn FuseByteSource + '_>,
         options: &FusePublicationOptions<'_>,
+        operation: &mut Publication<'_>,
     ) -> Result<Vec<Allocation>, String> {
         let mut chunks = Vec::new();
         let mut abort = pin!(self.publication_abort.cancelled());
@@ -386,20 +451,14 @@ impl MemoryFuse {
                 {
                     return Err("EFBIG: publication size limit exceeded".into());
                 }
-                // Private input is bounded by the publication and per-file limits.
-                // Logical file capacity is checked against the committed result,
-                // after the producer closes and the target is revalidated.
-                let maximum = self
-                    .storage
-                    .state
-                    .read()
-                    .map_err(|_| "EIO: storage lock poisoned")?
-                    .limits
-                    .max_file_bytes;
-                if chunk.len() > maximum.saturating_sub(length) {
-                    return Err("EFBIG: file too large".into());
-                }
-                let ledger = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?.ledger.clone();
+                let ledger = {
+                    let mut storage = self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?;
+                    if chunk.len() > storage.limits.max_file_bytes.saturating_sub(length) {
+                        return Err("EFBIG: file too large".into());
+                    }
+                    operation.reserve_bytes(&mut storage, chunk.len())?;
+                    storage.ledger.clone()
+                };
                 chunks.push(Allocation::copy(&ledger, &chunk, chunk.len())?);
                 length += chunk.len();
             }
@@ -497,12 +556,12 @@ impl MemoryFuse {
                 )
             })
             .unzip();
-        let _operation = {
+        let mut operation = {
             let mut session = self.admit()?;
-            let storage = self
+            let mut storage = self
                 .storage
                 .mutation_storage(&mutation.operation, mutation.observations.iter())?;
-            self.batch_locations(&session, &storage, &targets, mutation)?;
+            let paths = self.batch_locations(&session, &storage, &targets, mutation)?;
             if targets.is_empty() {
                 return Ok(Vec::new());
             }
@@ -511,13 +570,15 @@ impl MemoryFuse {
             for binding in mutation.ancestors {
                 pins.extend([binding.parent, binding.ino]);
             }
-            self.register_publication(&mut session, &storage, pins)?
+            let entries = paths.iter().filter(|path| !storage.nodes.contains_key(*path)).count();
+            let replaceable = replaceable_batch_bytes(&storage, &paths);
+            self.register_publication(&mut session, &mut storage, pins, entries, replaceable)?
         };
         // Source state and private allocations retire before the session operation.
         let mut data = Vec::with_capacity(targets.len());
         for (target, source) in targets.iter().zip(sources) {
             let mut chunks = self
-                .collect_publication_source(source, &target.options)
+                .collect_publication_source(source, &target.options, &mut operation)
                 .await?;
             let length = chunks.iter().map(|chunk| chunk.len()).sum();
             let storage = self
@@ -531,6 +592,7 @@ impl MemoryFuse {
         let mut storage = self
             .storage
             .mutation_storage(&mutation.operation, mutation.observations.iter())?;
+        operation.release_capacity(&mut storage);
         let paths = self.batch_locations(&session, &storage, &targets, mutation)?;
         let added_names = paths
             .iter()
@@ -544,13 +606,9 @@ impl MemoryFuse {
         {
             return Err("ENOSPC: batch inode limit exceeded".into());
         }
-        let mut replaced_links = std::collections::HashMap::new();
         let mut payload_bytes = 0usize;
         let mut prepared = Vec::with_capacity(paths.len());
         for ((path, target), bytes) in paths.iter().zip(targets).zip(data) {
-            if let Some(MemoryNode::File { ino }) = storage.nodes.get(path) {
-                *replaced_links.entry(*ino).or_insert(0usize) += 1;
-            }
             payload_bytes = payload_bytes
                 .checked_add(bytes.len())
                 .ok_or("ENOSPC: batch byte limit exceeded")?;
@@ -569,14 +627,7 @@ impl MemoryFuse {
                 storage.ledger.reserve(0, 0, 1)?,
             ));
         }
-        let reclaimable: usize = replaced_links
-            .into_iter()
-            .filter_map(|(ino, count)| {
-                let file = &storage.files[&ino];
-                let links = 1 + storage.extra_links.get(&ino).map_or(0, |links| links.extra);
-                (file.opens == 0 && links == count).then_some(file.data.len())
-            })
-            .sum();
+        let reclaimable = replaceable_batch_bytes(&storage, &paths);
         if payload_bytes
             > storage
                 .limits
@@ -618,12 +669,14 @@ impl MemoryFuse {
         name: &[u8],
         options: &FusePublicationOptions<'_>,
         chunks: &mut Vec<Allocation>,
+        operation: &mut Publication<'_>,
     ) -> Result<FusePublishedEntry, String> {
         let mut session = self.admit()?;
         let mut storage = self.storage.mutation_storage(
             &options.mutation.operation,
             options.mutation.observations.iter().chain(options.backup.iter().flat_map(|backup| backup.mutation.observations))
         )?;
+        operation.release_capacity(&mut storage);
         let locations =
             self.publication_locations(&session, &storage, parent, name, options, true)?;
         let length = chunks.iter().map(|chunk| chunk.len()).sum::<usize>();
@@ -641,17 +694,7 @@ impl MemoryFuse {
             None
         };
         let backup = PreparedBackup::new(&storage, &locations.target, locations.backup.as_deref(), options.backup.as_ref().is_some_and(|b| b.rename))?;
-        let reclaimable = match storage.nodes.get(&locations.target) {
-            Some(MemoryNode::File { ino })
-                if options.preserve_identity
-                    || (backup.is_none()
-                        && storage.files[ino].opens == 0
-                        && !storage.extra_links.contains_key(ino)) =>
-            {
-                storage.files[ino].data.len()
-            }
-            _ => 0,
-        };
+        let reclaimable = replaceable_file_bytes(&storage, &locations.target, options.preserve_identity, backup.is_some());
         let backup_bytes = match backup.as_ref().map(|b| &b.content) {
             Some(Backup::File(data, ..)) => data.len(),
             _ => 0,

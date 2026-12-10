@@ -40,6 +40,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
   const descriptors = new Map<number, NativeDescriptor>();
   const closeOnExec = new Set<number>();
   const closedStdio = new Set<number>();
+  const standardDescriptors = new Map([[0, 0], [1, 1], [2, 2]]);
   let cwd = options.cwd;
   let closing: Promise<void> | undefined;
   let pending: Promise<unknown> | undefined;
@@ -90,7 +91,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
   const original = (name: string, args: readonly (number | bigint)[]): number => options.original?.(name, args) ?? fail('ENOSYS');
   const privateDescriptor = (fd: number): boolean => {
     const stream = runtime.FS.getStream?.(fd);
-    return !descriptors.has(fd) && typeof stream?.path === 'string' && privatePath(stream.path);
+    return !descriptors.has(fd) && !standardDescriptors.has(fd) && typeof stream?.path === 'string' && privatePath(stream.path);
   };
   const allocate = (entry: NativeDescriptor, fd = -1): number => {
     const refuse = () => fail('ENOTSUP');
@@ -100,12 +101,40 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     descriptors.set(stream.fd, entry);
     return stream.fd;
   };
-  const closeDescriptor = async (fd: number): Promise<void> => {
+  const closeDescriptor = async (fd: number): Promise<number> => {
+    if (standardDescriptors.has(fd)) {
+      const status = options.original?.('fd_close', [fd]) ?? 0;
+      if (status !== 0) return status;
+      standardDescriptors.delete(fd);
+      closeOnExec.delete(fd);
+      runtime.FS.closeStream(fd);
+      if (fd <= 2) closedStdio.add(fd);
+      return 0;
+    }
     const entry = descriptor(fd);
     descriptors.delete(fd);
     closeOnExec.delete(fd);
     runtime.FS.closeStream(fd);
     if (--entry.references === 0) await options.dispatch({ op: 'close', args: [entry.handle] });
+    return 0;
+  };
+  const duplicate = (fd: number, minimum: number): number => {
+    const standard = standardDescriptors.get(fd);
+    const entry = standard === undefined ? descriptor(fd) : undefined;
+    if (minimum < 0 || minimum > runtime.FS.MAX_OPEN_FDS) fail('EINVAL');
+    let target = minimum;
+    while (target <= runtime.FS.MAX_OPEN_FDS && runtime.FS.getStream(target)) target++;
+    if (target > runtime.FS.MAX_OPEN_FDS) fail('EMFILE');
+    // Replacing the invocation's original stream descriptors needs dup2 support.
+    if (target <= 2) fail('ENOTSUP');
+    if (entry) {
+      allocate(entry, target);
+      entry.references++;
+    } else {
+      runtime.FS.createStream(runtime.FS.getStream(fd), target);
+      standardDescriptors.set(target, standard!);
+    }
+    return target;
   };
   const project = (value: Record<string, any>): Record<string, any> => {
     const type = value.type === 'directory' ? 0o40000 : value.type === 'symlink' ? 0o120000 : value.type === 'character' ? 0o20000 : 0o100000;
@@ -127,9 +156,10 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     range(vectors, count * 8);
     range(output, 4);
     if (position !== null && position < 0) fail('EINVAL');
-    const entry = fd > 2 ? descriptor(fd) : undefined;
+    const standard = standardDescriptors.get(fd);
+    const entry = standard === undefined ? descriptor(fd) : undefined;
     if (closedStdio.has(fd)) fail('EBADF');
-    if (!entry && (fd < 0 || positioned || (writing ? fd === 0 : fd !== 0))) fail('EBADF');
+    if (!entry && (positioned || (writing ? standard === 0 : standard !== 0))) fail('EBADF');
     if (entry && (entry.flags & 3) === (writing ? 0 : 1)) fail('EBADF');
     if (entry && !positioned && (entry.capabilities.seekable && (!writing || !(entry.flags & 1024)))) position = entry.position;
     let total = 0;
@@ -145,7 +175,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
           if (writing) {
             const bytes = Uint8Array.from(heap().subarray(pointer + offset, pointer + offset + size));
             transferred = entry ? await request('write', entry.handle, bytes, position)
-              : (await request(fd === 1 ? 'stdout' : 'stderr', Array.from(bytes)), size);
+              : (await request(standard === 1 ? 'stdout' : 'stderr', Array.from(bytes)), size);
           } else {
             const bytes = entry ? await request('read', entry.handle, size, position) : await request('stdin', size);
             if (!(bytes instanceof Uint8Array) && !Array.isArray(bytes) || bytes.length > size) fail('EIO');
@@ -207,16 +237,10 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       }
       case 'fd_read': case 'fd_pread': case 'fd_write': case 'fd_pwrite': return transfer(name, args);
       case 'fd_close':
-        if (first <= 2) {
-          if (first < 0 || closedStdio.has(first)) fail('EBADF');
-          const status = options.original?.(name, args) ?? 0;
-          if (status === 0) closedStdio.add(first);
-          return status;
-        }
-        await closeDescriptor(first); return 0;
+        return closeDescriptor(first);
       case 'fd_seek': {
         if (first < 0 || closedStdio.has(first)) fail('EBADF');
-        if (first <= 2) fail('ESPIPE');
+        if (standardDescriptors.has(first)) fail('ESPIPE');
         const entry = descriptor(first);
         if (!entry.seekable) fail('ESPIPE');
         if (third < 0 || third > 2) fail('EINVAL');
@@ -231,7 +255,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         await request('sync', descriptor(first).handle, name === '__syscall_fdatasync'); return 0;
       case '__syscall_fstat64':
         if (first < 0 || closedStdio.has(first)) fail('EBADF');
-        if (first <= 2 || privateDescriptor(first)) return original(name, args);
+        if (standardDescriptors.has(first) || privateDescriptor(first)) return original(name, args);
         return stat(second, await request('fstat', descriptor(first).handle));
       case '__syscall_stat64': case '__syscall_lstat64': {
         const path = pathAt(-100, first);
@@ -261,24 +285,17 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       }
       case '__syscall_ioctl':
         if (first < 0 || closedStdio.has(first)) fail('EBADF');
-        if (first > 2 && !privateDescriptor(first)) descriptor(first);
+        if (!standardDescriptors.has(first) && !privateDescriptor(first)) descriptor(first);
         return fail('ENOTTY');
       case '__syscall_fcntl64': {
         if (first < 0 || closedStdio.has(first)) fail('EBADF');
-        if (first <= 2 || privateDescriptor(first)) return original(name, args);
-        const entry = descriptor(first);
+        if (privateDescriptor(first)) return original(name, args);
+        const entry = standardDescriptors.has(first) ? undefined : descriptor(first);
         if (second === 0 || second === 1030) {
           range(third, 4);
-          let fd = view().getInt32(third, true);
-          if (fd < 0 || fd > runtime.FS.MAX_OPEN_FDS) fail('EINVAL');
-          while (fd <= runtime.FS.MAX_OPEN_FDS && runtime.FS.getStream(fd)) fd++;
-          if (fd > runtime.FS.MAX_OPEN_FDS) fail('EMFILE');
-          // Standard descriptors still belong to the invocation's stream bridge.
-          if (fd <= 2) fail('ENOTSUP');
-          const duplicate = allocate(entry, fd);
-          entry.references++;
-          if (second === 1030) closeOnExec.add(duplicate);
-          return duplicate;
+          const fd = duplicate(first, view().getInt32(third, true));
+          if (second === 1030) closeOnExec.add(fd);
+          return fd;
         }
         if (second === 1) return closeOnExec.has(first) ? 1 : 0;
         if (second === 2) {
@@ -287,12 +304,11 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
           else closeOnExec.delete(first);
           return 0;
         }
-        if (second === 3) return entry.flags;
+        if (second === 3) return entry?.flags ?? runtime.FS.getStream(first).flags;
         return fail('ENOTSUP');
       }
       case '__syscall_dup': {
-        const entry = descriptor(first);
-        const fd = allocate(entry); entry.references++; return fd;
+        return duplicate(first, 0);
       }
       case '__syscall_ftruncate64':
         await request('ftruncate', descriptor(first).handle, second); return 0;
@@ -373,7 +389,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         signal.throwIfAborted();
         if (path === '') fail('ENOENT');
         if (typeof path === 'number' && (path < 0 || closedStdio.has(path))) fail('EBADF');
-        if (typeof path === 'number' && (path <= 2 || privateDescriptor(path)) || typeof path === 'string' && privatePath(path.startsWith('/') ? path : cwd + '/' + path)) {
+        if (typeof path === 'number' && (standardDescriptors.has(path) || privateDescriptor(path)) || typeof path === 'string' && privatePath(path.startsWith('/') ? path : cwd + '/' + path)) {
           const value = typeof path === 'number' ? runtime.FS.fstat(path) : follow ? runtime.FS.stat(path) : runtime.FS.lstat(path);
           return {...value, atimeMs:value.atime.getTime(), mtimeMs:value.mtime.getTime(), ctimeMs:value.ctime.getTime()};
         }
@@ -399,8 +415,11 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       closing ??= (async () => {
         await pending?.catch(() => {});
         const failures: unknown[] = [];
-        for (const fd of [...descriptors.keys()]) {
-          try { await closeDescriptor(fd); } catch (error) { failures.push(error); }
+        for (const fd of [...descriptors.keys(), ...[...standardDescriptors.keys()].filter(fd => fd > 2)]) {
+          try {
+            const status = await closeDescriptor(fd);
+            if (status !== 0) failures.push(status);
+          } catch (error) { failures.push(error); }
         }
         if (failures.length) throw new AggregateError(failures, 'Native Python descriptor cleanup failed');
       })();

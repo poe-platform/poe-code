@@ -276,6 +276,39 @@ test('closing binary stdio revokes that descriptor without affecting its sibling
   assert.deepEqual(operations, ['stderr','stderr']);
 });
 
+test('duplicated standard descriptors retain their stream after the original closes', async () => {
+  const operations: string[] = [];
+  const native = fixture(async request => {
+    operations.push(request.op);
+    if (request.op === 'stdin') return Uint8Array.of(42);
+  });
+  const view = new DataView(native.memory.buffer);
+  native.vector(1024, 1);
+  view.setInt32(800, 8, true);
+  const output = await native.invoke('__syscall_fcntl64', [1, 1030, 800]);
+  assert.equal(output, 8);
+  const input = await native.invoke('__syscall_dup', [0]);
+  assert.ok(input > 2);
+  assert.equal(await native.invoke('__syscall_fcntl64', [output, 1, 0]), 1);
+  assert.equal(await native.invoke('__syscall_fcntl64', [input, 1, 0]), 0);
+  assert.equal(await native.invoke('fd_close', [1]), 0);
+  assert.equal(await native.invoke('fd_close', [0]), 0);
+  assert.equal(await native.invoke('fd_write', [output, 512, 1, 600]), 0);
+  assert.equal(await native.invoke('fd_read', [input, 512, 1, 600]), 0);
+  assert.equal(native.memory[1024], 42);
+  assert.equal(await native.invoke('fd_read', [output, 512, 1, 600]), 8);
+  assert.equal(await native.invoke('fd_write', [input, 512, 1, 600]), 8);
+  assert.equal(await native.invoke('fd_seek', [output, 0n, 0, 600]), 70);
+  assert.equal(await native.invoke('__syscall_ioctl', [output, 0, 0]), -59);
+  assert.equal(await native.invoke('__syscall_dup', [1]), -8);
+  assert.equal(await native.invoke('fd_close', [output]), 0);
+  assert.equal(await native.invoke('fd_close', [output]), 8);
+  assert.equal(await native.invoke('fd_write', [output, 512, 1, 600]), 8);
+  await native.close();
+  assert.equal(native.streams[input], null);
+  assert.deepEqual(operations, ['stdout', 'stdin']);
+});
+
 test('cancellation closes a late native acquisition before returning terminal ECANCELED', async () => {
   const controller = new AbortController();
   const closed: unknown[] = [];

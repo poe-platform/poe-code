@@ -3510,3 +3510,31 @@ fn overlay_backup_publication_refuses_invalid_targets_before_consumption() {
         fs.forget(dir.entry.ino, 1).unwrap(); fs.forget(file.ino, 1).unwrap(); fs.forget(backup.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
     }
 }
+
+#[test]
+fn overlay_confirms_followed_suffixes_and_keeps_raw_dangling_links() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    for layer in [&lower, &upper] {
+        let directory = block_on(layer.mkdir(layer.root(), b"dir", Some(0o755), &Default::default())).unwrap();
+        layer.forget(directory.entry.ino, 1).unwrap();
+        seed(layer.as_ref(), b"/dir/shared", b"ok");
+    }
+    seed(lower.as_ref(), b"/dir/only-lower", b"lower");
+    for (target, name) in [(b"dir".as_slice(), b"link".as_slice()), (b"absent", b"dangling")] {
+        let entry = block_on(upper.symlink(upper.root(), name, target, &Default::default())).unwrap();
+        upper.forget(entry.ino, 1).unwrap();
+    }
+    let fs = OverlayFuse::new(lower, upper).unwrap();
+    let link = fs.lookup(fs.root(), b"dangling", &Default::default()).unwrap();
+    assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"absent");
+    fs.forget(link.ino, 1).unwrap();
+    assert_eq!(block_on(read_fuse_file(&fs, b"/link/shared", &Default::default())).unwrap(), b"ok");
+    assert!(matches!(resolve_fuse_path(&fs, b"/link/only-lower", &Default::default()), Err(error) if error.starts_with("ENOENT:")));
+    let mut missing = resolve_fuse_publication_target(&fs, b"/link/new", &ResolveFusePathOptions {
+        follow_final: false, ..Default::default()
+    }).unwrap();
+    assert!(missing.entry.is_none());
+    assert_eq!(missing.canonical_path, b"/dir/new");
+    missing.forget().unwrap();
+}

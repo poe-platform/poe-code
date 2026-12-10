@@ -241,7 +241,7 @@ impl Remove<'_, '_> {
 
     fn remove(&mut self, operand: &str, path: &str) -> Result<bool, String> {
         let options = self.budget.fuse_path_options(path)?;
-        if !self.prompt && !self.dir_mode {
+        if !self.prompt && (!self.dir_mode || self.recursive) {
             let result = run_fuse_future(remove_fuse_path(
                 self.fs,
                 &stream_string_to_bytes(path),

@@ -2,7 +2,7 @@ use safe_bash_rust::vfs::VfsEntryKind;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::mount::{FuseLeafMount, FuseMount, MountFuse};
-use safe_bash_rust::{MemoryVfs, MemoryVfsLimits};
+use safe_bash_rust::{BackendMode, MemoryVfs, MemoryVfsLimits, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn mount(path: &str, core: Arc<dyn FuseFileSystem>, read_only: bool) -> FuseMount {
@@ -1008,4 +1008,155 @@ fn synthetic_ancestor_publication_skips_only_unbacked_routes() {
             git.as_ref(), b"/file", &Default::default(),
         )).unwrap(), if backed { b"changed\n".as_slice() } else { b"edited\n".as_slice() });
     }
+}
+
+#[test]
+fn recursive_removal_rejects_mount_roots_and_ancestors_before_child_effects() {
+    for backed_ancestor in [false, true] {
+        let root = Arc::new(MemoryVfs::new().fuse());
+        if backed_ancestor {
+            run_fuse_future(mkdir_fuse_path(root.as_ref(), b"/git", &Default::default())).unwrap();
+            run_fuse_future(write_fuse_file(
+                root.as_ref(),
+                b"/git/underlay",
+                b"underlay",
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let docs = Arc::new(MemoryVfs::new().fuse());
+        run_fuse_future(write_fuse_file(
+            docs.as_ref(),
+            b"/file",
+            b"preserve",
+            &Default::default(),
+        ))
+        .unwrap();
+        let fs = Arc::new(
+            MountFuse::new(vec![
+                mount("/", root.clone(), false),
+                mount("/git/docs", docs.clone(), false),
+            ])
+            .unwrap(),
+        );
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for target in ["/git/docs", "/git"] {
+            let error = run_fuse_future(remove_fuse_path(
+                fs.as_ref(),
+                target.as_bytes(),
+                &FuseRemovePathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap_err();
+            assert!(error.starts_with("EBUSY:"), "{target}: {error}");
+            for flags in ["-r", "-rf", "-rd"] {
+                let command = format!("rm {flags} {target}");
+                let result = shell.exec(&command).unwrap();
+                assert_eq!(result.exit_code, 1, "{command}: {}", result.stderr);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(docs.as_ref(), b"/file", &Default::default()))
+                        .unwrap(),
+                    b"preserve",
+                    "{command}"
+                );
+            }
+        }
+        if backed_ancestor {
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    root.as_ref(),
+                    b"/git/underlay",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"underlay"
+            );
+        }
+        run_fuse_future(mkdir_fuse_path(
+            fs.as_ref(),
+            b"/git/docs/ordinary/nested",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            fs.as_ref(),
+            b"/git/docs/ordinary/nested/file",
+            b"remove",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = shell.exec("rm -rd /git/docs/ordinary").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(
+            stat_fuse_path(fs.as_ref(), b"/git/docs/ordinary", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
+        run_fuse_future(symlink_fuse_path(
+            fs.as_ref(),
+            b"/git/docs",
+            b"/link",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = shell.exec("rm -r /link").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(
+            stat_fuse_path(fs.as_ref(), b"/link", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(docs.as_ref(), b"/file", &Default::default())).unwrap(),
+            b"preserve"
+        );
+        assert_eq!(shell.exec("rm -rf /missing").unwrap().exit_code, 0);
+        assert_eq!(shell.exec("rm -r /missing").unwrap().exit_code, 1);
+    }
+}
+
+#[test]
+fn recursive_removal_preserves_empty_directory_prompts_and_verbose_output() {
+    let (mut shell, storage) = Shell::with_memory_fs();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/empty",
+        &Default::default(),
+    ))
+    .unwrap();
+    let result = shell.exec("printf 'n\n' | rm -ri /empty").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(stat_fuse_path(&storage.fuse(), b"/empty", &Default::default()).is_ok());
+    let result = shell.exec("printf 'y\n' | rm -ri /empty").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/empty", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/empty",
+        &Default::default(),
+    ))
+    .unwrap();
+    let result = shell.exec("rm -rv /empty").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, "removed '/empty'\n");
+    assert!(
+        stat_fuse_path(&storage.fuse(), b"/empty", &Default::default())
+            .unwrap_err()
+            .starts_with("ENOENT:")
+    );
 }

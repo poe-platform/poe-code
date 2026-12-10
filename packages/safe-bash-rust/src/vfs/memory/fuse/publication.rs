@@ -7,14 +7,11 @@ struct Publication<'a> {
     fs: &'a MemoryFuse,
     id: u64,
     pins: Vec<u64>,
-    // Drop private bytes before notifying destruction that this operation ended.
-    data: Vec<Allocation>,
     charge: Option<Reservation>,
 }
 
 impl Drop for Publication<'_> {
     fn drop(&mut self) {
-        drop(std::mem::take(&mut self.data));
         self.charge.take();
         let done = {
             let mut session = self.fs.session.lock().unwrap();
@@ -37,6 +34,29 @@ struct Locations {
 enum Backup {
     File(Allocation, u32, f64, f64),
     Symlink(Arc<str>, Arc<SymlinkStatus>, u32, f64, f64),
+}
+
+fn joined_chunks(
+    chunks: &mut Vec<Allocation>,
+    ledger: &Arc<MemoryLedger>,
+    length: usize,
+) -> Result<Allocation, String> {
+    if chunks.len() == 1 {
+        return Ok(chunks.pop().unwrap());
+    }
+    let mut data = Allocation::copy(ledger, &[], length)?;
+    let mut offset = 0;
+    for chunk in chunks.drain(..) {
+        data[offset..offset + chunk.len()].copy_from_slice(&chunk);
+        offset += chunk.len();
+    }
+    Ok(data)
+}
+
+struct BatchTarget<'a> {
+    parent: FuseInode,
+    name: Vec<u8>,
+    options: FusePublicationOptions<'a>,
 }
 
 impl MemoryFuse {
@@ -200,10 +220,19 @@ impl MemoryFuse {
         if let Some(backup) = &options.backup {
             pins.push(backup.parent);
         }
+        self.register_publication(&mut session, &storage, pins)
+    }
+
+    fn register_publication<'a>(
+        &'a self,
+        session: &mut Session,
+        storage: &MemoryState,
+        mut pins: Vec<FuseInode>,
+    ) -> Result<Publication<'a>, String> {
         pins.sort_unstable_by_key(|ino| ino.id);
         pins.dedup();
         for ino in &pins {
-            self.inode(&session, *ino)?;
+            self.inode(session, *ino)?;
         }
         let charge = storage.ledger.reserve(0, 0, 1)?;
         let id = session.allocate();
@@ -217,7 +246,6 @@ impl MemoryFuse {
             fs: self,
             id,
             pins: pins.into_iter().map(|ino| ino.id).collect(),
-            data: Vec::new(),
             charge: Some(charge),
         })
     }
@@ -229,10 +257,17 @@ impl MemoryFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
-        let mut publication = self.begin_publication(parent, name, options)?;
-        // Source drops before the operation guard, including if this future is
-        // abandoned. Destruction is notified only after source resources retire.
-        let mut source = source;
+        let _operation = self.begin_publication(parent, name, options)?;
+        let mut chunks = self.collect_publication_source(source, options).await?;
+        self.commit_publication(parent, name, options, &mut chunks)
+    }
+
+    async fn collect_publication_source(
+        &self,
+        mut source: Box<dyn FuseByteSource + '_>,
+        options: &FusePublicationOptions<'_>,
+    ) -> Result<Vec<Allocation>, String> {
+        let mut chunks = Vec::new();
         let mut abort = pin!(self.publication_abort.cancelled());
         let mut cancel = options
             .mutation
@@ -279,7 +314,7 @@ impl MemoryFuse {
                     return Err("EFBIG: file too large".into());
                 }
                 let ledger = self.storage.state.read().map_err(|_| "EIO: storage lock poisoned")?.ledger.clone();
-                publication.data.push(Allocation::copy(&ledger, &chunk, chunk.len())?);
+                chunks.push(Allocation::copy(&ledger, &chunk, chunk.len())?);
                 length += chunk.len();
             }
             Ok(())
@@ -308,7 +343,189 @@ impl MemoryFuse {
         }
         drop(source);
         result?;
-        self.commit_publication(parent, name, options, &mut publication.data)
+        Ok(chunks)
+    }
+
+    fn batch_locations(
+        &self,
+        session: &Session,
+        storage: &MemoryState,
+        targets: &[BatchTarget<'_>],
+        mutation: &FuseMutationOptions<'_>,
+    ) -> Result<Vec<String>, String> {
+        self.check_guards(session, storage, mutation)?;
+        let mut seen = std::collections::HashSet::new();
+        let mut paths = Vec::with_capacity(targets.len());
+        for target in targets {
+            let path = self
+                .publication_locations(
+                    session,
+                    storage,
+                    target.parent,
+                    &target.name,
+                    &target.options,
+                    true,
+                )?
+                .target;
+            if !seen.insert(path.clone()) {
+                return Err("EINVAL: duplicate batch publication destination".into());
+            }
+            if storage
+                .nodes
+                .get(&path)
+                .is_some_and(|node| !matches!(node, MemoryNode::File { .. }))
+            {
+                return Err("EINVAL: batch target must be a regular file".into());
+            }
+            paths.push(path);
+        }
+        Ok(paths)
+    }
+
+    pub(super) async fn publish_files<'a>(
+        &'a self,
+        files: Vec<FuseBatchFile<'a>>,
+        mutation: &'a FuseMutationOptions<'a>,
+    ) -> Result<Vec<FuseEntry>, String> {
+        let (targets, sources): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .map(|file| {
+                (
+                    BatchTarget {
+                        parent: file.parent,
+                        name: file.name,
+                        options: FusePublicationOptions {
+                            mutation: FuseMutationOptions {
+                                operation: mutation.operation.clone(),
+                                ..Default::default()
+                            },
+                            expected: file.expected,
+                            mode: file.mode,
+                            max_bytes: file.max_bytes,
+                            atime_ns: file.atime_ns,
+                            mtime_ns: file.mtime_ns,
+                            ..Default::default()
+                        },
+                    },
+                    file.source,
+                )
+            })
+            .unzip();
+        let _operation = {
+            let mut session = self.admit()?;
+            let storage = self
+                .storage
+                .mutation_storage(&mutation.operation, mutation.observations.iter())?;
+            self.batch_locations(&session, &storage, &targets, mutation)?;
+            if targets.is_empty() {
+                return Ok(Vec::new());
+            }
+            let mut pins: Vec<_> = targets.iter().map(|target| target.parent).collect();
+            pins.extend(mutation.entries.iter().map(|binding| binding.parent));
+            for binding in mutation.ancestors {
+                pins.extend([binding.parent, binding.ino]);
+            }
+            self.register_publication(&mut session, &storage, pins)?
+        };
+        // Source state and private allocations retire before the session operation.
+        let mut data = Vec::with_capacity(targets.len());
+        for (target, source) in targets.iter().zip(sources) {
+            let mut chunks = self
+                .collect_publication_source(source, &target.options)
+                .await?;
+            let length = chunks.iter().map(|chunk| chunk.len()).sum();
+            let storage = self
+                .storage
+                .state
+                .read()
+                .map_err(|_| "EIO: storage lock poisoned")?;
+            data.push(joined_chunks(&mut chunks, &storage.ledger, length)?);
+        }
+        let mut session = self.admit()?;
+        let mut storage = self
+            .storage
+            .mutation_storage(&mutation.operation, mutation.observations.iter())?;
+        let paths = self.batch_locations(&session, &storage, &targets, mutation)?;
+        let added_names = paths
+            .iter()
+            .filter(|path| !storage.nodes.contains_key(*path))
+            .count();
+        if added_names
+            > storage
+                .limits
+                .max_entries
+                .saturating_sub(storage.entry_count())
+        {
+            return Err("ENOSPC: batch inode limit exceeded".into());
+        }
+        let mut replaced_links = std::collections::HashMap::new();
+        let mut payload_bytes = 0usize;
+        let mut prepared = Vec::with_capacity(paths.len());
+        for ((path, target), bytes) in paths.iter().zip(targets).zip(data) {
+            if let Some(MemoryNode::File { ino }) = storage.nodes.get(path) {
+                *replaced_links.entry(*ino).or_insert(0usize) += 1;
+            }
+            payload_bytes = payload_bytes
+                .checked_add(bytes.len())
+                .ok_or("ENOSPC: batch byte limit exceeded")?;
+            if bytes.len() > storage.limits.max_file_bytes {
+                return Err("EFBIG: file too large".into());
+            }
+            let times = (
+                target.options.atime_ns.map(timestamp_ms).transpose()?,
+                target.options.mtime_ns.map(timestamp_ms).transpose()?,
+            );
+            prepared.push((
+                bytes,
+                target.options.mode.unwrap_or(0o666),
+                times,
+                storage.reserve_name(path)?,
+                storage.ledger.reserve(0, 0, 1)?,
+            ));
+        }
+        let reclaimable: usize = replaced_links
+            .into_iter()
+            .filter_map(|(ino, count)| {
+                let file = &storage.files[&ino];
+                let links = 1 + storage.extra_links.get(&ino).map_or(0, |links| links.extra);
+                (file.opens == 0 && links == count).then_some(file.data.len())
+            })
+            .sum();
+        if payload_bytes
+            > storage
+                .limits
+                .max_total_bytes
+                .saturating_sub(storage.total_bytes - reclaimable)
+        {
+            return Err("ENOSPC: batch byte limit exceeded".into());
+        }
+        // All checks and reservations precede the first namespace change.
+        mutation.operation.check()?;
+        let mut entries = Vec::with_capacity(paths.len());
+        for (path, (bytes, mode, times, name_charge, inode_charge)) in
+            paths.into_iter().zip(prepared)
+        {
+            let name_charge = name_charge
+                .or(MemoryVfs::unlink_locked(&mut storage, &path))
+                .unwrap();
+            storage.total_bytes += bytes.len();
+            let ino = storage.insert_new_file(
+                path.clone(),
+                bytes,
+                0o100000 | mode,
+                None,
+                name_charge,
+                inode_charge,
+            );
+            storage.files.get_mut(&ino).unwrap().set_times(times);
+            // Fresh regular inodes have neither a pre-existing lookup count nor a device identity.
+            entries.push(
+                self.retain(&mut session, &mut storage, &path)
+                    .expect("retaining freshly installed batch file"),
+            );
+        }
+        self.storage.bump_generation();
+        Ok(entries)
     }
 
     fn commit_publication(
@@ -398,19 +615,7 @@ impl MemoryFuse {
         {
             return Err("ENOSPC: inode limit exceeded".into());
         }
-        // A single owned chunk transfers directly. Multiple chunks need an
-        // admitted contiguous allocation while their source allocations live.
-        let mut stage = if chunks.len() == 1 {
-            chunks.pop().unwrap()
-        } else {
-            let mut data = Allocation::copy(&storage.ledger, &[], length)?;
-            let mut offset = 0;
-            for chunk in chunks.iter() {
-                data[offset..offset + chunk.len()].copy_from_slice(chunk);
-                offset += chunk.len();
-            }
-            data
-        };
+        let mut stage = joined_chunks(chunks, &storage.ledger, length)?;
         let target_charge = storage.reserve_name(&locations.target)?;
         let backup_charge = locations.backup.as_ref().map(|path| storage.reserve_name(path)).transpose()?.flatten();
         let target_inode = if options.preserve_identity { None } else { Some(storage.ledger.reserve(0, 0, 1)?) };

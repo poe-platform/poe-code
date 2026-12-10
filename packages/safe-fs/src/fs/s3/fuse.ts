@@ -391,7 +391,15 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     },
     async lookup(parent, input, controls = {}) { const node = inode(parent), key = childKey(node, name(input)); return run(node, controls, async () => retain(await lookup(key, controls)), undefined, false, entry => { const acquired = nodes.get(entry.ino)!; acquired.references--; retire(acquired); }); },
     async forget(ino, count) { const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.references) throw new FsError('EINVAL'); node.references -= count; retire(node); },
-    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => stat(node, held?.metadata, held?.dirty), held); },
+    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => {
+      // The prefixed root has no parent lookup to load its persisted marker.
+      if (node === rootNode && prefix) {
+        const marker = await head(prefix, controls);
+        if (marker && marker.ContentLength !== 0) throw new FsError('ENOTSUP');
+        node.metadata = marker ?? {};
+      }
+      return stat(node, held?.metadata, held?.dirty);
+    }, held); },
     async getpath(ino, controls = {}) { const node = inode(ino); return run(node, controls, async () => {
       if (node.type !== 'directory') throw new FsError('ENOTDIR'); if (!node.linked) throw new FsError('ENOENT');
       const relative = node.key.slice(prefix.length);
@@ -519,6 +527,11 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       if (!held && !client.capabilities?.conditionalPut) throw new FsError('ENOTSUP');
       return run(node, controls, async () => {
         const update = async () => {
+          if (node === rootNode && prefix) {
+            const marker = await head(prefix, controls);
+            if (marker && marker.ContentLength !== 0) throw new FsError('ENOTSUP');
+            node.metadata = marker ?? {};
+          }
           if (controls.expected !== undefined) {
             const receipt = revisions.get(controls.expected);
             if (held?.dirty || !receipt || receipt.key !== node.key || receipt.etag !== (held?.metadata ?? node.metadata).ETag) throw new FsError('EAGAIN');

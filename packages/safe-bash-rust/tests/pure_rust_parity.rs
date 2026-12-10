@@ -1549,7 +1549,7 @@ fn jq_opens_input_variable_and_program_files_in_path_traversal_order() {
         ),
         (
             "jq . /locked/f",
-            "EACCES: permission denied, lstat '/locked/f'",
+            "EACCES: permission denied, readStream '/locked/f'",
         ),
         (
             "jq . /real",

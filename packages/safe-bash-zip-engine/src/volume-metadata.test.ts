@@ -27,21 +27,22 @@ test("split metadata spills member records and patches without changing volume b
   for(const spool of spools)await spool.close();
 });
 
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { ZipScope } from "./zip/safety.js";
 import { publishZipVolumes } from "./zip/volumes.js";
 
 test("split publication replays async source paths and refuses a late volume alias before staging", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const signal = new AbortController().signal;
-  const scope = new ZipScope({command:"zip",args:[],cwd:"/",env:{},fs:fs.fuse!,signal,stdin:toByteSource(""),stdout:{async write(){}},stderr:{async write(){}}},settings({}));
+  const scope = new ZipScope({command:"zip",args:[],cwd:"/",env:{},fs,signal,stdin:toByteSource(""),stdout:{async write(){}},stderr:{async write(){}}},settings({}));
   let scans=0;
   const paths={async *[Symbol.asyncIterator](){scans++;yield "/work/input";yield "/work/archive.zip";}};
   const parentStat=(await scope.stat("/work"))!;
   await assert.rejects(publishZipVolumes(scope,{output:"/work/archive.zip",parent:"/work",parentName:"/work",existing:undefined,parentStat},[new Uint8Array(1),new Uint8Array(1)],paths,async()=>{assert.fail("must reject aliases before staging");}),/aliases an input volume/);
   assert.equal(scans,2);
-  assert.deepEqual(await fs.readdir("/work"),[]);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"),[]);
   await scope.close();
+  await fs.destroy();
 });

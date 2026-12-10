@@ -307,10 +307,11 @@ export async function splitZipRanges(sourceInput: ZipReadSource, size: number, l
   }
 }
 
-/** All destinations preflight; all volumes staged before the first per-volume publication. */
+/** Check and stage every volume before publishing the complete destination set. */
 export async function publishZipVolumes(scope: ZipScope, publication: ZipPublication, parts: readonly (Uint8Array | ZipVolume)[], inputPaths: Iterable<string> | AsyncIterable<string>, before: (path: string, disk: number) => Promise<void>): Promise<void> {
   const { fs, signal } = scope.context;
-  if (!fs.publish) fail("ZIP split publication requires atomic owned staging");
+  const publishBatch = fs.publishBatch?.bind(fs);
+  if (!publishBatch && !(parts.length === 1 && fs.publish)) fail("ZIP split publication requires atomic volume publication");
   const destinations: ZipPublication[] = [];
   for (let disk = 0; disk < parts.length; disk++) {
     const output = volumeName(publication.output, disk, parts.length);
@@ -343,20 +344,33 @@ export async function publishZipVolumes(scope: ZipScope, publication: ZipPublica
     }
     if (await scope.operation(() => realpathFusePath(fs, publication.parentName, { signal })) !== publication.parent) fail("ZIP split parent changed before publication");
     if (publication.stagingName && await scope.operation(() => realpathFusePath(fs, publication.stagingName!, { signal })) !== publication.stagingParent) fail("ZIP split staging parent changed before publication");
-    for (let index = 0; index < staged.length; index++) {
-      const prepared = destinations[index]!;
-      const parent = await resolveFusePath(fs, prepared.parentName, { signal });
-      try {
-        if (parent.ino !== prepared.parentStat.ino) fail("ZIP split parent changed before publication");
-        let receipt: FuseEntry | undefined;
-        try { await scope.operation(async () => { receipt = await fs.publish!(parent.ino, new TextEncoder().encode(prepared.output.slice(prepared.output.lastIndexOf("/") + 1)), staged[index]!.stream(), {
-          signal, ancestors: parent.ancestors, expected: prepared.existing?.attr.revision ?? null, maxBytes: scope.limits.maxArchiveBytes,
-          ...(prepared.existing?.attr.mode === undefined ? {} : { mode: prepared.existing.attr.mode & 0o7777 }),
-          ...(prepared.mtimeMs === undefined ? {} : { atimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)), mtimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)) }),
-        }); }); }
-        finally { if (receipt) await fs.forget(receipt.ino, 1); }
-      } finally { await parent.forget(); }
-    }
+    const parent = await resolveFusePath(fs, publication.parentName, { signal });
+    try {
+      if (parent.ino !== publication.parentStat.ino) fail("ZIP split parent changed before publication");
+      const encoder = new TextEncoder();
+      const files = destinations.map((prepared, index) => ({
+        parent: parent.ino,
+        name: encoder.encode(prepared.output.slice(prepared.output.lastIndexOf("/") + 1)),
+        source: staged[index]!.stream(),
+        expected: prepared.existing?.attr.revision ?? null,
+        maxBytes: scope.limits.maxArchiveBytes,
+        ...(prepared.existing?.attr.mode === undefined ? {} : { mode: prepared.existing.attr.mode & 0o7777 }),
+        ...(prepared.mtimeMs === undefined ? {} : { atimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)), mtimeNs: BigInt(Math.round(prepared.mtimeMs * 1e6)) }),
+      }));
+      const guard = { signal, ancestors: parent.ancestors };
+      await scope.operation(async () => {
+        let receipts: FuseEntry[];
+        if (publishBatch) {
+          receipts = await publishBatch(files, guard);
+        } else {
+          const { parent, name, source, ...options } = files[0]!;
+          receipts = [await fs.publish!(parent, name, source, { ...options, ...guard })];
+        }
+        const released = await Promise.allSettled(receipts.map(async entry => fs.forget(entry.ino, 1)));
+        const errors = released.filter(result => result.status === "rejected").map(result => result.reason);
+        if (errors.length) throw new AggregateError(errors, "ZIP volume publication cleanup failed");
+      });
+    } finally { await parent.forget(); }
   };
   await stage(0);
 }

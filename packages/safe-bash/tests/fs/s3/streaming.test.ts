@@ -1,3 +1,4 @@
+import { openFuseFile, statFusePath, readFuseFile, readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -5,7 +6,7 @@ import { FsError, isFsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
 import { collectBytes, toByteSource } from "../../../src/contracts/io.js";
 import type { ByteSource } from "../../../src/contracts/io.js";
-import { MockS3Client, S3FileSystem, S3ServiceError, createS3Transport } from "../../../src/fs/s3/index.js";
+import { MockS3Client, createS3FuseFileSystem, S3ServiceError, createS3Transport } from "../../../src/fs/s3/index.js";
 import type { S3StreamGetOutput } from "poe-code/safe-fs";
 import type { S3Transport } from "../../../src/fs/s3/index.js";
 
@@ -23,19 +24,24 @@ async function setup(overrides: Partial<S3Transport> = {}) {
   const client = new MockS3Client({ buckets: ["bucket"] });
   await client.putObject({ Bucket: "bucket", Key: "input", Body: bytes("abcdef") });
   const transport = { ...createS3Transport(client, client.capabilities), ...overrides };
-  return { client, transport, fs: new S3FileSystem({ bucket: "bucket", transport }) };
+  if (overrides.getObjectStream) {
+    const get = overrides.getObjectStream;
+    transport.getObjectStream = async (input, options) => ({
+      ...await client.headObject(input, options), ...await get(input, options),
+    });
+  }
+  return { client, transport, fs: createS3FuseFileSystem({ bucket: "bucket", transport }) };
 }
 
-test("stream discovery requires both negotiated capability and a streaming method", async () => {
+test("native reads fall back to buffered transport without streaming methods", async () => {
   const { client } = await setup();
   const capable = createS3Transport(client, client.capabilities);
   const { getObjectStream: ignoredRead, putObjectStream: ignoredWrite, ...buffered } = capable;
-  const fs = new S3FileSystem({ bucket: "bucket", transport: buffered });
-  assert.equal(fs.readStream, undefined);
-  assert.equal(fs.writeStream, undefined);
-  assert.equal(fs.capabilities.streamingRead, false);
-  assert.equal(fs.capabilities.streamingWrite, false);
-  assert.deepEqual(await fs.readFile("/input"), bytes("abcdef"));
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: buffered });
+  const opened = await openFuseFile(fs, "/input", { flag: "r" });
+  try { assert.equal((await fs.fileInfo!(opened.ino, opened.fh)).seekable, false); }
+  finally { await opened.release(); }
+  assert.deepEqual(await readFuseFile(fs, "/input"), bytes("abcdef"));
 });
 
 test("stream reads pull only on demand, split chunks and release on early return", async () => {
@@ -47,8 +53,8 @@ test("stream reads pull only on demand, split chunks and release on early return
     async return() { returns++; return { done: true, value: undefined }; },
   }; } };
   const { fs } = await setup({ async getObjectStream() { return { ContentLength: 6, Body: body }; } });
-  assert.ok(fs.readStream);
-  const iterator = fs.readStream("/input", { chunkSize: 2 })[Symbol.asyncIterator]();
+
+  const iterator = readFuseFileStream(fs, "/input", { chunkSize: 2 })[Symbol.asyncIterator]();
   assert.equal(pulls, 0);
   const first = await iterator.next();
   assert.deepEqual(first.value, bytes("ab"));
@@ -56,7 +62,7 @@ test("stream reads pull only on demand, split chunks and release on early return
   assert.equal(pulls, 1);
   assert.deepEqual((await iterator.next()).value, bytes("cd"));
   assert.equal(pulls, 1);
-  await iterator.return!();
+  await iterator.return!(undefined);
   await setImmediate();
   assert.equal(returns, 1);
   assert.deepEqual(payload, bytes("abcdef"));
@@ -70,10 +76,10 @@ test("early consumer return does not hang on an uncooperative response return ho
       return() { returned = true; return new Promise(() => {}); },
     }; },
   } }; } });
-  assert.ok(fs.readStream);
-  const iterator = fs.readStream("/input")[Symbol.asyncIterator]();
+
+  const iterator = readFuseFileStream(fs, "/input")[Symbol.asyncIterator]();
   await iterator.next();
-  await iterator.return!();
+  await iterator.return!(undefined);
   await setImmediate();
   assert.equal(returned, true);
 });
@@ -89,11 +95,11 @@ test("abort interrupts stalled response next and observes its late rejection", {
     }; },
   } }; } });
   const controller = new AbortController();
-  assert.ok(fs.readStream);
-  const reading = collectBytes(fs.readStream("/input", { signal: controller.signal }), { maxBytes: 6 });
+
+  const reading = collectBytes(readFuseFileStream(fs, "/input", { signal: controller.signal }), { maxBytes: 6 });
   await entered.promise;
   controller.abort("stop");
-  await assert.rejects(reading, errno("ECANCELED"));
+  await assert.rejects(reading, error => error === controller.signal.reason);
   pending.reject(new Error("late response failure"));
   await setImmediate();
   assert.equal(returned, true);
@@ -105,11 +111,11 @@ test("abort stops awaiting transport and releases an eventual response body", { 
   let destroyed = false;
   const { fs } = await setup({ getObjectStream() { entered.resolve(); return pending.promise; } });
   const controller = new AbortController();
-  assert.ok(fs.readStream);
-  const reading = collectBytes(fs.readStream("/input", { signal: controller.signal }), { maxBytes: 6 });
+
+  const reading = collectBytes(readFuseFileStream(fs, "/input", { signal: controller.signal }), { maxBytes: 6 });
   await entered.promise;
   controller.abort();
-  await assert.rejects(reading, errno("ECANCELED"));
+  await assert.rejects(reading, error => error === controller.signal.reason);
   const body = Object.assign(toByteSource(bytes("abcdef")), { destroy() { destroyed = true; } });
   pending.resolve({ Body: body, ContentLength: 6 });
   await setImmediate();
@@ -126,50 +132,50 @@ for (const variant of ["short", "long", "header", "etag", "text"] as const) {
     const { fs } = await setup({ async getObjectStream() { return {
       ContentLength: variant === "header" ? 7 : 6, Body: body, ...(variant === "etag" ? { ETag: '"wrong"' } : {}),
     }; } });
-    assert.ok(fs.readStream);
-    await assert.rejects(collectBytes(fs.readStream("/input"), { maxBytes: 20 }), errno("EIO"));
+
+    await assert.rejects(collectBytes(readFuseFileStream(fs, "/input"), { maxBytes: 20 }), errno(variant === "etag" ? "EAGAIN" : "EIO"));
     assert.equal(destroyed, true);
   });
 }
 
-test("empty reads still enforce GET authorization; exact empty ranges and EOF do not issue invalid Range", async () => {
+test("empty reads enforce GET authorization and sequential handles reject positioned ranges", async () => {
   let deny = false;
   const client = new MockS3Client({ buckets: ["bucket"], authorize(request) {
     if (deny && request.operation === "getObject") throw new S3ServiceError("AccessDenied", 403);
   } });
-  const fs = new S3FileSystem({ bucket: "bucket", transport: client });
-  await fs.writeFile("/empty", new Uint8Array());
-  assert.ok(fs.readStream);
-  assert.deepEqual(await collectBytes(fs.readStream("/empty"), { maxBytes: 0 }), new Uint8Array());
-  assert.deepEqual(await collectBytes(fs.readStream("/empty", { start: 9 }), { maxBytes: 0 }), new Uint8Array());
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: client });
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+
+  assert.deepEqual(await collectBytes(readFuseFileStream(fs, "/empty"), { maxBytes: 0 }), new Uint8Array());
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/empty", { start: 9 }), { maxBytes: 0 }), errno("ESPIPE"));
   deny = true;
-  await assert.rejects(collectBytes(fs.readStream("/empty"), { maxBytes: 0 }), errno("EACCES"));
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/empty"), { maxBytes: 0 }), errno("EACCES"));
   deny = false;
-  await fs.writeFile("/input", bytes("abc"));
-  assert.deepEqual(await collectBytes(fs.readStream("/input", { start: 9 }), { maxBytes: 0 }), new Uint8Array());
-  assert.deepEqual(await collectBytes(fs.readStream("/input", { start: 1, endExclusive: 1 }), { maxBytes: 0 }), new Uint8Array());
+  await writeFuseFile(fs, "/input", bytes("abc"));
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input", { start: 9 }), { maxBytes: 0 }), errno("ESPIPE"));
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input", { start: 1, endExclusive: 1 }), { maxBytes: 0 }), errno("ESPIPE"));
 });
 
-test("read argument and transfer budgets fail before requesting a body", async () => {
+test("read arguments reject before GET and transfer budgets bound streaming reads", async () => {
   const { client, transport } = await setup();
-  const fs = new S3FileSystem({ bucket: "bucket", transport, maxStreamBytes: 3 });
-  assert.ok(fs.readStream);
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport, maxStreamBytes: 3 });
+
   for (const options of [{ start: -1 }, { endExclusive: -1 }, { start: 3, endExclusive: 2 }, { chunkSize: 0 }, { start: 1.5 }]) {
-    await assert.rejects(collectBytes(fs.readStream("/input", options), { maxBytes: 6 }), errno("EINVAL"));
+    await assert.rejects(collectBytes(readFuseFileStream(fs, "/input", options), { maxBytes: 6 }), errno("EINVAL"));
   }
-  await assert.rejects(collectBytes(fs.readStream("/input"), { maxBytes: 6 }), errno("EFBIG"));
   assert.equal(client.requests.some(request => request.operation === "getObject"), false);
-  assert.deepEqual(await collectBytes(fs.readStream("/input", { start: 2, endExclusive: 5 }), { maxBytes: 3 }), bytes("cde"));
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input"), { maxBytes: 6 }), errno("EFBIG"));
+  assert.deepEqual(await collectBytes(readFuseFileStream(fs, "/input", { endExclusive: 3, chunkSize: 1 }), { maxBytes: 3 }), bytes("abc"));
 });
 
 test("stream source snapshots reject a concurrent object replacement before GET", async () => {
   const { client, transport } = await setup();
-  const fs = new S3FileSystem({ bucket: "bucket", transport: { ...transport, async getObjectStream(input, options) {
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: { ...transport, async getObjectStream(input, options) {
     await client.putObject({ Bucket: "bucket", Key: "input", Body: bytes("newnew") });
     return client.getObjectStream(input, options);
   } } });
-  assert.ok(fs.readStream);
-  await assert.rejects(collectBytes(fs.readStream("/input"), { maxBytes: 6 }), errno("EAGAIN"));
+
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input"), { maxBytes: 6 }), errno("EAGAIN"));
 });
 
 test("stream writes follow transport demand and do not mutate producer chunks", async () => {
@@ -178,7 +184,7 @@ test("stream writes follow transport demand and do not mutate producer chunks", 
   const nextAllowed = deferred<void>();
   const entered = deferred<void>();
   const { client, transport } = await setup();
-  const fs = new S3FileSystem({ bucket: "bucket", transport: { ...transport, async putObjectStream(input, options) {
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: { ...transport, async putObjectStream(input, options) {
     assert.equal(pulls, 0);
     const iterator = input.Body[Symbol.asyncIterator]();
     const first = await iterator.next();
@@ -190,37 +196,38 @@ test("stream writes follow transport demand and do not mutate producer chunks", 
     const second = await iterator.next();
     assert.deepEqual(second.value, bytes("def"));
     assert.equal((await iterator.next()).done, true);
-    await client.putObject({ ...input, Body: bytes("abcdef") }, options);
+    return client.putObject({ ...input, Body: bytes("abcdef") }, options);
   } } });
   const source = (async function* () { pulls++; yield payload; pulls++; yield bytes("def"); })();
-  assert.ok(fs.writeStream);
-  const writing = fs.writeStream("/output", source);
+
+  const writing = fs.publish!(fs.root, bytes("output"), source, { expected: null });
   await entered.promise;
   assert.equal(pulls, 1);
   assert.deepEqual(payload, bytes("abc"));
   nextAllowed.resolve();
-  await writing;
-  assert.deepEqual(await fs.readFile("/output"), bytes("abcdef"));
+  await fs.forget((await writing).ino, 1);
+  assert.deepEqual(await readFuseFile(fs, "/output"), bytes("abcdef"));
 });
 
 test("stream upload limit closes input and preserves an existing object", async () => {
-  const { transport } = await setup();
-  const fs = new S3FileSystem({ bucket: "bucket", transport, maxStreamBytes: 4 });
+  const { client, transport } = await setup();
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport, maxStreamBytes: 4 });
   let closed = false;
   const source = (async function* () { try { yield bytes("abc"); yield bytes("de"); } finally { closed = true; } })();
-  assert.ok(fs.writeStream);
-  await assert.rejects(fs.writeStream("/input", source), errno("EFBIG"));
+
+  await assert.rejects(fs.publish!(fs.root, bytes("input"), source, { expected: (await statFusePath(fs, "/input")).revision! }), errno("EFBIG"));
   assert.equal(closed, true);
-  assert.deepEqual(await fs.readFile("/input"), bytes("abcdef"));
+  assert.deepEqual((await client.getObject({ Bucket: "bucket", Key: "input" })).Body, bytes("abcdef"));
 });
 
-test("stream source failure preserves prior bytes and maps to EIO", async () => {
+test("stream source failure preserves prior bytes and its original reason", async () => {
   const { fs } = await setup();
-  assert.ok(fs.writeStream);
-  await assert.rejects(fs.writeStream("/input", (async function* () {
-    yield bytes("abc"); throw new Error("source broke");
-  })()), errno("EIO"));
-  assert.deepEqual(await fs.readFile("/input"), bytes("abcdef"));
+
+  const reason = new Error("source broke");
+  await assert.rejects(fs.publish!(fs.root, bytes("input"), (async function* () {
+    yield bytes("abc"); throw reason;
+  })(), { expected: (await statFusePath(fs, "/input")).revision! }), error => error === reason);
+  assert.deepEqual(await readFuseFile(fs, "/input"), bytes("abcdef"));
 });
 
 test("abort interrupts a stalled upload source without publishing partial data", { timeout: 2000 }, async () => {
@@ -233,22 +240,49 @@ test("abort interrupts a stalled upload source without publishing partial data",
     async return() { returned = true; return { done: true, value: undefined }; },
   }; } };
   const controller = new AbortController();
-  assert.ok(fs.writeStream);
-  const writing = fs.writeStream("/input", source, { signal: controller.signal });
+
+  const writing = fs.publish!(fs.root, bytes("input"), source, { expected: (await statFusePath(fs, "/input")).revision!, signal: controller.signal });
   await entered.promise;
   controller.abort();
-  await assert.rejects(writing, errno("ECANCELED"));
+  await assert.rejects(writing, error => error === controller.signal.reason);
   pending.reject(new Error("late source rejection"));
   await setImmediate();
   assert.equal(returned, true);
-  assert.deepEqual(await fs.readFile("/input"), bytes("abcdef"));
+  assert.deepEqual(await readFuseFile(fs, "/input"), bytes("abcdef"));
 });
+
+for (const failure of ["partial", "swallowed source error"] as const) {
+  test(`publication rejects transport success after ${failure}`, async () => {
+    const reason = new Error("producer failed");
+    const { fs } = await setup({ async putObjectStream(input) {
+      const iterator = input.Body[Symbol.asyncIterator]();
+      await iterator.next();
+      if (failure === "swallowed source error") {
+        try { await iterator.next(); } catch { /* The transport swallowed the producer failure. */ }
+      }
+      return { ETag: '"claimed-success"' };
+    } });
+    let closed = false;
+    const source = (async function* () {
+      try {
+        yield bytes("first");
+        if (failure === "swallowed source error") throw reason;
+        yield bytes("second");
+      } finally { closed = true; }
+    })();
+    await assert.rejects(fs.publish!(fs.root, bytes("input"), source,
+      { expected: (await statFusePath(fs, "/input")).revision! }),
+    error => failure === "swallowed source error" ? error === reason : isFsError(error, "EIO"));
+    assert.equal(closed, true);
+    assert.deepEqual(await readFuseFile(fs, "/input"), bytes("abcdef"));
+  });
+}
 
 test("early transport success without consuming the stream is not reported as a completed write", async () => {
   const { fs } = await setup({ async putObjectStream() { return {}; } });
-  assert.ok(fs.writeStream);
-  await assert.rejects(fs.writeStream("/input", toByteSource(bytes("replacement"))), errno("EIO"));
-  assert.deepEqual(await fs.readFile("/input"), bytes("abcdef"));
+
+  await assert.rejects(fs.publish!(fs.root, bytes("input"), toByteSource(bytes("replacement")), { expected: (await statFusePath(fs, "/input")).revision! }), errno("EIO"));
+  assert.deepEqual(await readFuseFile(fs, "/input"), bytes("abcdef"));
 });
 
 test("a transport failure cancels a pending producer pull and observes its late failure", { timeout: 2000 }, async () => {
@@ -265,73 +299,80 @@ test("a transport failure cancels a pending producer pull and observes its late 
     next() { entered.resolve(); return pending.promise; },
     async return() { returned = true; return { done: true, value: undefined }; },
   }; } };
-  assert.ok(fs.writeStream);
-  await assert.rejects(fs.writeStream("/input", source), errno("EACCES"));
+
+  await assert.rejects(fs.publish!(fs.root, bytes("input"), source, { expected: (await statFusePath(fs, "/input")).revision! }), errno("EACCES"));
   pending.reject(new Error("late failure"));
   await setImmediate();
   assert.equal(returned, true);
 });
 
-test("exclusive stream conditions are evaluated after upload and preserve a concurrent winner", async () => {
+test("absent-target publication conditions are evaluated after upload and preserve a concurrent winner", async () => {
   const { client, fs } = await setup();
-  assert.ok(fs.writeStream);
-  await assert.rejects(fs.writeStream("/output", (async function* () {
+
+  await assert.rejects(fs.publish!(fs.root, bytes("output"), (async function* () {
     yield bytes("loser");
     await client.putObject({ Bucket: "bucket", Key: "output", Body: bytes("winner") });
-  })(), { flag: "wx" }), errno("EEXIST"));
-  assert.deepEqual(await fs.readFile("/output"), bytes("winner"));
+  })(), { expected: null }), errno("EAGAIN"));
+  assert.deepEqual(await readFuseFile(fs, "/output"), bytes("winner"));
 });
 
 test("pre-aborted stream operations and readonly mutations consume no input", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
-  const fs = new S3FileSystem({ bucket: "bucket", transport: client });
-  const readonly = new S3FileSystem({ bucket: "bucket", transport: client, readOnly: true });
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: client });
+  const readonly = createS3FuseFileSystem({ bucket: "bucket", transport: client, readOnly: true });
   const signal = AbortSignal.abort();
   const source = (async function* () { throw new FsError("EIO", { message: "must not consume" }); })();
-  assert.ok(fs.readStream);
-  assert.ok(fs.writeStream);
-  assert.ok(readonly.writeStream);
-  await assert.rejects(collectBytes(fs.readStream("/input", { signal }), { maxBytes: 0 }), errno("ECANCELED"));
-  await assert.rejects(fs.writeStream("/input", source, { signal }), errno("ECANCELED"));
-  await assert.rejects(readonly.writeStream("/input", source), errno("EROFS"));
+
+  await assert.rejects(collectBytes(readFuseFileStream(fs, "/input", { signal }), { maxBytes: 0 }), error => error === signal.reason);
+  await assert.rejects(fs.publish!(fs.root, bytes("input"), source, { expected: null, signal }), error => error === signal.reason);
+  await assert.rejects(readonly.publish!(readonly.root, bytes("input"), source, { expected: null }), errno("EROFS"));
   assert.equal(client.requests.length, 0);
 });
 
 test("stream append is explicitly bounded and preserves metadata with a conditional write", async () => {
   const client = new MockS3Client({ buckets: ["bucket"] });
-  const fs = new S3FileSystem({ bucket: "bucket", transport: client, maxStreamBytes: 4, maxReadBytes: 8 });
+  const fs = createS3FuseFileSystem({ bucket: "bucket", transport: client, maxStreamBytes: 4, maxReadBytes: 8 });
   await client.putObject({ Bucket: "bucket", Key: "input", Body: bytes("ab"), Metadata: { custom: "retained" } });
-  assert.ok(fs.writeStream);
-  await fs.writeStream("/input", toByteSource(bytes("cd")), { flag: "a" });
-  assert.deepEqual(await fs.readFile("/input"), bytes("abcd"));
-  await assert.rejects(fs.writeStream("/input", toByteSource(bytes("e")), { flag: "a" }), errno("EFBIG"));
+
+  await writeFuseFile(fs, "/input", toByteSource(bytes("cd")), { flag: "a" });
+  assert.deepEqual(await readFuseFile(fs, "/input"), bytes("abcd"));
+  await assert.rejects(writeFuseFile(fs, "/input", toByteSource(bytes("e")), { flag: "a" }), errno("EFBIG"));
   assert.equal((await client.headObject({ Bucket: "bucket", Key: "input" })).Metadata?.custom, "retained");
 });
 
 test("stream flags cover empty replacement, new append, exclusive append and concurrent append conflicts", async () => {
   const { client, fs } = await setup();
-  assert.ok(fs.writeStream);
-  await fs.writeStream("/empty", toByteSource(new Uint8Array()), { flag: "wx" });
-  assert.deepEqual(await fs.readFile("/empty"), new Uint8Array());
-  await fs.writeStream("/append", toByteSource(bytes("a")), { flag: "a", mode: 0o600 });
-  await fs.writeStream("/exclusive", toByteSource(bytes("b")), { flag: "ax" });
-  await assert.rejects(fs.writeStream("/exclusive", toByteSource(bytes("c")), { flag: "ax" }), errno("EEXIST"));
-  await assert.rejects(fs.writeStream("/append", (async function* () {
+
+  await writeFuseFile(fs, "/empty", toByteSource(new Uint8Array()), { flag: "wx" });
+  assert.deepEqual(await readFuseFile(fs, "/empty"), new Uint8Array());
+  await writeFuseFile(fs, "/append", toByteSource(bytes("a")), { flag: "a", mode: 0o600 });
+  await writeFuseFile(fs, "/exclusive", toByteSource(bytes("b")), { flag: "ax" });
+  await assert.rejects(writeFuseFile(fs, "/exclusive", toByteSource(bytes("c")), { flag: "ax" }), errno("EEXIST"));
+  await assert.rejects(writeFuseFile(fs, "/append", (async function* () {
     yield bytes("loser");
     await client.putObject({ Bucket: "bucket", Key: "append", Body: bytes("winner") });
   })(), { flag: "a" }), errno("EAGAIN"));
-  assert.deepEqual(await fs.readFile("/append"), bytes("winner"));
-  await fs.writeStream("/input", toByteSource(new Uint8Array()));
-  assert.deepEqual(await fs.readFile("/input"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, "/append"), bytes("winner"));
+  await writeFuseFile(fs, "/input", toByteSource(new Uint8Array()));
+  assert.deepEqual(await readFuseFile(fs, "/input"), new Uint8Array());
 });
 
-test("deterministic range boundaries preserve the exclusive endpoint and chunk budget", async () => {
+test("buffered handle ranges preserve boundaries and one-byte reads", async () => {
   const { fs } = await setup();
-  assert.ok(fs.readStream);
-  for (let start = 0; start <= 8; start++) {
-    for (let endExclusive = start; endExclusive <= 9; endExclusive++) {
-      const actual = await collectBytes(fs.readStream("/input", { start, endExclusive, chunkSize: 1 }), { maxBytes: 6 });
-      assert.deepEqual(actual, bytes("abcdef").slice(start, endExclusive), `${start}:${endExclusive}`);
+  const opened = await openFuseFile(fs, "/input", { flag: "r", access: "readwrite" });
+  try {
+    assert.equal((await fs.fileInfo!(opened.ino, opened.fh)).seekable, true);
+    for (let start = 0; start <= 8; start++) {
+      for (let endExclusive = start; endExclusive <= 9; endExclusive++) {
+        const actual: number[] = [];
+        for (let position = start; position < endExclusive; position++) {
+          const chunk = await fs.read(opened.ino, opened.fh, BigInt(position), 1);
+          assert.ok(chunk.length <= 1);
+          if (!chunk.length) break;
+          actual.push(...chunk);
+        }
+        assert.deepEqual(new Uint8Array(actual), bytes("abcdef").slice(start, endExclusive), `${start}:${endExclusive}`);
+      }
     }
-  }
+  } finally { await opened.release(); }
 });

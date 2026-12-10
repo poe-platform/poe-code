@@ -1,24 +1,25 @@
+import { renameFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { isFsError } from "../../../src/contracts/errors.js";
 import {
-  createS3Transport, MockS3Client, S3FileSystem, S3RenameError, S3ServiceError,
+  createS3Transport, MockS3Client, createS3FuseFileSystem, S3RenameError, S3ServiceError,
 } from "../../../src/fs/s3/index.js";
-import type { MockS3Request, S3FileSystemOptions, S3TransportCapabilities } from "../../../src/fs/s3/index.js";
+import type { MockS3Request, S3FuseOptions, S3TransportCapabilities } from "../../../src/fs/s3/index.js";
 
 const bucket = "rename-policy";
 const bytes = (value: string) => new TextEncoder().encode(value);
 const settings = { timeout: 5_000 };
 
 async function fixture(initial: Record<string, string>, capabilities: S3TransportCapabilities,
-  options: Partial<Omit<S3FileSystemOptions, "transport" | "bucket">> = {}) {
+  options: Partial<Omit<S3FuseOptions, "transport" | "bucket">> = {}) {
   let before: (request: MockS3Request) => Promise<void> = async () => {};
   const client = new MockS3Client({ buckets: [bucket], pageSize: 2,
     now: () => new Date(1_700_000_000_000), authorize: request => before(request) });
   for (const [Key, value] of Object.entries(initial)) await client.putObject({ Bucket: bucket, Key, Body: bytes(value) });
   const transport = createS3Transport(client, capabilities);
-  const fs = new S3FileSystem({ bucket, transport, pageSize: 2, ...options });
+  const fs = createS3FuseFileSystem({ bucket, transport, pageSize: 2, ...options });
   const seededRequests = client.requests.length;
   return {
     fs, client, transport, seededRequests,
@@ -61,8 +62,9 @@ function partial(phase: "copy" | "delete", code: string, copied: string[], delet
 for (const capabilities of [{ conditionalDelete: true }, { conditionalCopy: false, conditionalDelete: true }]) {
   test(`minimum mutation capabilities preflight ${JSON.stringify(capabilities)}`, settings, async () => {
     const setup = await fixture({ source: "original", target: "keep" }, capabilities);
-    await assert.rejects(setup.fs.rename("/source", "/target"), error => isFsError(error, "ENOTSUP"));
-    assert.equal(setup.client.requests.length, setup.seededRequests);
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), error => isFsError(error, "ENOTSUP"));
+    assert.equal(setup.client.requests.slice(setup.seededRequests).some(request =>
+      ["getObject", "putObject", "copyObject", "deleteObject"].includes(request.operation)), false);
     assert.deepEqual(await setup.state(), { source: "original", target: "keep" });
   });
 }
@@ -77,16 +79,18 @@ test("no destination guard capability must not clobber concurrent create", setti
     }
     if (request.operation === "putObject" || request.operation === "deleteObject") mutations++;
   });
-  await assert.rejects(setup.fs.rename("/source", "/target"), error => isFsError(error, "ENOTSUP"));
+  await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), error => isFsError(error, "ENOTSUP"));
   assert.equal(mutations, 0);
-  assert.equal(setup.client.requests.length, setup.seededRequests);
+  assert.equal(setup.client.requests.slice(setup.seededRequests).some(request =>
+      ["getObject", "putObject", "copyObject", "deleteObject"].includes(request.operation)), false);
   assert.deepEqual(await setup.state(), { source: "original" });
 });
 
-test("conditional PUT without conditional current-object deletion rejects before host calls", settings, async () => {
+test("conditional PUT without conditional current-object deletion rejects before body or mutation calls", settings, async () => {
   const setup = await fixture({ source: "original", target: "keep" }, { conditionalPut: true });
-  await assert.rejects(setup.fs.rename("/source", "/target"), error => isFsError(error, "ENOTSUP"));
-  assert.equal(setup.client.requests.length, setup.seededRequests);
+  await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), error => isFsError(error, "ENOTSUP"));
+  assert.equal(setup.client.requests.slice(setup.seededRequests).some(request =>
+      ["getObject", "putObject", "copyObject", "deleteObject"].includes(request.operation)), false);
   assert.deepEqual(await setup.state(), { source: "original", target: "keep" });
 });
 
@@ -105,8 +109,7 @@ for (const streaming of [false, true]) {
       const requestStart = setup.client.requests.length;
       setup.transport.copyObject = async () => { throw new Error("must not invent conditional CopyObject support"); };
       if (streaming) setup.transport.getObject = async () => { throw new Error("streaming rename must not download through buffered getObject"); };
-      await setup.fs.rename("/source", "/target");
-      assert.equal(setup.fs.capabilities.atomicRename, false);
+      await renameFusePath(setup.fs, "/source", "/target");
       assert.equal(setup.transport.capabilities?.conditionalCopy, false);
       const mutations = setup.client.requests.slice(requestStart).filter(request => ["putObject", "copyObject", "deleteObject"].includes(request.operation));
       assert.deepEqual(mutations.map(request => request.operation), ["putObject", "deleteObject"]);
@@ -123,7 +126,7 @@ for (const streaming of [false, true]) {
       assert.equal(deletion.IfMatch, source.ETag);
       assert.deepEqual(await setup.state(), { target: "original", unrelated: "keep" });
       assert.equal((await setup.client.headObject({ Bucket: bucket, Key: "target" })).Metadata?.custom, "preserved");
-      assert.equal((await setup.fs.stat("/target")).mtimeMs, 123);
+      assert.equal((await statFusePath(setup.fs, "/target")).mtimeNs, 123000000n);
     });
 
     test(`${label} PUT destination ${existing ? "replacement" : "creation"} race retains both writers`, settings, async () => {
@@ -135,7 +138,7 @@ for (const streaming of [false, true]) {
           await setup.put("target", "concurrent writer");
         }
       });
-      await assert.rejects(setup.fs.rename("/source", "/target"), partial("copy", "EAGAIN", [], []));
+      await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("copy", "EAGAIN", [], []));
       assert.equal(setup.client.requests.some(request => request.operation === "deleteObject"), false);
       assert.deepEqual(await setup.state(), { source: "original", target: "concurrent writer" });
     });
@@ -150,7 +153,7 @@ for (const streaming of [false, true]) {
         await setup.put("source", "new bytes");
       }
     });
-    await assert.rejects(setup.fs.rename("/source", "/target"), partial("copy", "EAGAIN", [], []));
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("copy", "EAGAIN", [], []));
     assert.deepEqual(await setup.state(), { source: "new bytes" });
   });
 
@@ -163,7 +166,7 @@ for (const streaming of [false, true]) {
         await setup.put("source", "new bytes");
       }
     });
-    await assert.rejects(setup.fs.rename("/source", "/target"), partial("delete", "EAGAIN", ["target"], []));
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("delete", "EAGAIN", ["target"], []));
     assert.deepEqual(await setup.state(), { source: "new bytes", target: "original" });
   });
 
@@ -172,7 +175,7 @@ for (const streaming of [false, true]) {
     setup.before(async request => {
       if (request.operation === "deleteObject") throw new S3ServiceError("AccessDenied", 403);
     });
-    await assert.rejects(setup.fs.rename("/source", "/target"), partial("delete", "EACCES", ["target"], []));
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("delete", "EACCES", ["target"], []));
     assert.deepEqual(await setup.state(), { source: "original", target: "original" });
   });
 
@@ -191,7 +194,7 @@ for (const streaming of [false, true]) {
         throw new S3ServiceError("RequestTimeout", 408);
       };
     }
-    await assert.rejects(setup.fs.rename("/source", "/target"), partial("copy", "ETIMEDOUT", [], []));
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("copy", "ETIMEDOUT", [], []));
     assert.deepEqual(await setup.state(), { source: "original", target: "original" });
     assert.equal(setup.client.requests.some(request => request.operation === "deleteObject"), false);
   });
@@ -199,7 +202,7 @@ for (const streaming of [false, true]) {
   test(`${label} PUT directory size preflight rejects before publishing any earlier child`, settings, async () => {
     const setup = await fixture({ "source/": "", "source/a": "A", "source/z": "oversized" }, capabilities,
       { maxReadBytes: 2, maxStreamBytes: 2 });
-    await assert.rejects(setup.fs.rename("/source", "/target"), error => isFsError(error, "EFBIG"));
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), error => isFsError(error, "EFBIG"));
     assert.equal(setup.client.requests.slice(setup.seededRequests).some(request =>
       ["putObject", "copyObject", "deleteObject", "getObject"].includes(request.operation)), false);
     assert.deepEqual(await setup.state(), { "source/": "", "source/a": "A", "source/z": "oversized" });
@@ -208,7 +211,7 @@ for (const streaming of [false, true]) {
   test(`${label} PUT supports absent conditionalCopy advertisement without upgrading it`, settings, async () => {
     const { conditionalCopy: ignoredCopy, ...withoutCopy } = capabilities;
     const setup = await fixture({ source: "original" }, withoutCopy);
-    await setup.fs.rename("/source", "/target");
+    await renameFusePath(setup.fs, "/source", "/target");
     assert.equal(setup.transport.capabilities?.conditionalCopy, undefined);
     assert.deepEqual(await setup.state(), { target: "original" });
   });
@@ -232,10 +235,9 @@ for (const mode of ["copy", "buffered PUT", "streaming PUT"]) {
         assert.deepEqual(replacement.Metadata, { incarnation: "new" });
       }
     });
-    await setup.fs.rename("/source", "/target");
+    await renameFusePath(setup.fs, "/source", "/target");
     assert.deepEqual(await setup.state(), { target: "original" });
     assert.deepEqual((await setup.client.headObject({ Bucket: bucket, Key: "target" })).Metadata, {});
-    assert.equal(setup.fs.capabilities.atomicRename, false);
   });
 
   test(`LIMIT ${mode}: a new source child survives successful enumerated-key rename`, settings, async () => {
@@ -247,9 +249,9 @@ for (const mode of ["copy", "buffered PUT", "streaming PUT"]) {
         await setup.put("source/new", "concurrent writer");
       }
     });
-    await setup.fs.rename("/source", "/target");
+    await renameFusePath(setup.fs, "/source", "/target");
     assert.deepEqual(await setup.state(), { "source/new": "concurrent writer", "target/": "", "target/alpha": "A", "target/beta": "B", unrelated: "keep" });
-    assert.equal((await setup.fs.stat("/source")).type, "directory");
+    assert.equal((await statFusePath(setup.fs, "/source")).type, "directory");
     const mutations = setup.client.requests.slice(setup.seededRequests).filter(request =>
       ["putObject", "copyObject", "deleteObject"].includes(request.operation));
     const firstDelete = mutations.findIndex(request => request.operation === "deleteObject");
@@ -274,7 +276,7 @@ test("streaming PUT fallback abort closes a stalled source and never deletes or 
     }; },
   } });
   const controller = new AbortController();
-  const operation = setup.fs.rename("/source", "/target", { signal: controller.signal });
+  const operation = renameFusePath(setup.fs, "/source", "/target", { signal: controller.signal });
   await ready;
   controller.abort();
   await assert.rejects(operation, partial("copy", "ECANCELED", [], []));
@@ -294,7 +296,7 @@ test("streaming PUT fallback rejects success without full body consumption and c
     return { ...output, Body: Object.assign(output.Body, { destroy() { destroyed = true; } }) };
   };
   setup.transport.putObjectStream = async () => ({});
-  await assert.rejects(setup.fs.rename("/source", "/target"), partial("copy", "EIO", [], []));
+  await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("copy", "EIO", [], []));
   assert.equal(destroyed, true);
   assert.deepEqual(await setup.state(), { source: "original" });
 });
@@ -316,7 +318,7 @@ for (const streaming of [false, true]) {
         return output;
       };
     }
-    await assert.rejects(setup.fs.rename("/source", "/target"), partial("copy", "ENOTSUP", [], []));
+    await assert.rejects(renameFusePath(setup.fs, "/source", "/target"), partial("copy", "EAGAIN", [], []));
     assert.equal(setup.client.requests.slice(setup.seededRequests).some(request =>
       ["putObject", "copyObject", "deleteObject"].includes(request.operation)), false);
     assert.deepEqual(await setup.state(), { source: "original" });

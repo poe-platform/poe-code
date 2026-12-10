@@ -376,7 +376,13 @@ export class FileSystemBridge<Binary extends Uint8Array> {
   }
 
   async rename(source: unknown, destination: unknown): Promise<void> {
-    await this.#call([source, destination], (signal, resolved, fs) => renameFusePath(fs, resolved[0]!, resolved[1]!, signal), undefined, [0, 1]);
+    try {
+      await this.#call([source, destination], (signal, resolved, fs) => renameFusePath(fs, resolved[0]!, resolved[1]!, signal), undefined, [0, 1]);
+    } catch (error) {
+      if (error instanceof FsError && !(this.#signal?.aborted && error === this.#signal.reason))
+        throw toFsError(error, { syscall: "rename", path: typeof source === "string" ? source : this.#path(source), dest: typeof destination === "string" ? destination : this.#path(destination) });
+      throw error;
+    }
   }
 
   async copyFile(source: unknown, destination: unknown, mode = 0): Promise<void> {
@@ -414,6 +420,10 @@ export class FileSystemBridge<Binary extends Uint8Array> {
           if (failure?.status === 'rejected') throw failure.reason;
         }, failed);
       }
+    }).catch(error => {
+      if (error instanceof FsError && !(this.#signal?.aborted && error === this.#signal.reason))
+        throw toFsError(error, { syscall: "copyFile", path: typeof source === "string" ? source : this.#path(source), dest: typeof destination === "string" ? destination : this.#path(destination) });
+      throw error;
     });
   }
 

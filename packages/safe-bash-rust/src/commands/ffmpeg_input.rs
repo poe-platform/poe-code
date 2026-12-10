@@ -51,7 +51,7 @@ pub(super) fn concat_bytes(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &c
                 })
         ).map_err(|e| Error {
             status: 254,
-            message: format!("{}, readFile '{full}'", e.split_once(", ").map_or(e.as_str(), |(reason, _)| reason)),
+            message: super::media_path_error(e, "readFile", &full),
         })?;
         for chunk in &mut part {
             let chunk = chunk?;
@@ -115,10 +115,7 @@ impl Reader<'_, '_> {
                     ..Default::default()
                 })).map_err(|e| Error {
                 status: 254,
-                message: format!(
-                    "{}, readFile '{full}'",
-                    e.split_once(", ").map_or(e.as_str(), |(reason, _)| reason)
-                ),
+                message: super::media_path_error(e, "readFile", &full),
             })?
         };
         if bytes.len() > limit {

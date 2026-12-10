@@ -1,3 +1,4 @@
+import { copyFuseStat } from "../fuse-stat.js";
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
@@ -224,14 +225,26 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       if (node) retire(node);
     }
   };
+  const mountStat = (mount: Mount, route: Route | undefined, source: FuseStat): FuseStat => {
+    const stat = copyFuseStat(source);
+    return {
+      ...stat,
+      conditionalRemoval: stat.conditionalRemoval === true && conditionalRemovalMounts.has(mount),
+      treeRemoval: stat.treeRemoval === true && !mount.readOnly && !route,
+      recursiveRemoval: stat.recursiveRemoval === true && !mount.readOnly && !route,
+      ...(!mount.core.publish ? { atomicPublication: false } : {}),
+      ...(mount.readOnly ? { snapshotRmdir: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false } : {}),
+    };
+  };
   const publish = (mount: Mount, backing: FuseInode | undefined, route: Route | undefined, attr: FuseStat, acquired: boolean, boundary: Node | "self" = mountRoots.get(mount)!): FuseEntry => {
+    const snapshot = mountStat(mount, route, attr);
     const domain = boundary === "self" || boundary.boundary === boundary && boundary.mount === mount
       && boundary.backing === backing && boundary.route === route ? "self" : boundary;
     const existing = (backing === undefined ? synthetic.get(route!) : identities.get(mount)?.get(backing)?.get(route))?.get(domain);
-    const node = existing ?? allocate(mount, attr.type, backing, route, domain === "self" ? undefined : domain);
+    const node = existing ?? allocate(mount, snapshot.type, backing, route, domain === "self" ? undefined : domain);
     if (node.references === Number.MAX_SAFE_INTEGER || acquired && node.backingReferences === Number.MAX_SAFE_INTEGER) fail("ENOSPC");
     node.references++; if (acquired) node.backingReferences++;
-    return { ino: node.token, attr: { ...attr, conditionalRemoval: attr.conditionalRemoval === true && conditionalRemovalMounts.has(mount), treeRemoval: attr.treeRemoval === true && !mount.readOnly && !route, recursiveRemoval: attr.recursiveRemoval === true && !mount.readOnly && !route, ...(!mount.core.publish ? {atomicPublication:false} : {}), ...(mount.readOnly ? {snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) }, boundary: node.boundary.token };
+    return { ino: node.token, attr: snapshot, boundary: node.boundary.token };
   };
   const boundaryOf = (parent: Node, entry: FuseEntry): Node | "self" => {
     if (entry.boundary === undefined) return parent.boundary;
@@ -824,7 +837,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
           options.signal?.throwIfAborted();
           const attr = node.backing === undefined ? virtualStat : await dispatch(node.mount.core, node.mount.core.getattr!, options, node.backing, held?.backing, options);
           options.signal?.throwIfAborted();
-          return { ...attr, conditionalRemoval: (attr as FuseStat).conditionalRemoval === true && conditionalRemovalMounts.has(node.mount), treeRemoval: (attr as FuseStat).treeRemoval === true && !node.mount.readOnly && !node.route, recursiveRemoval: (attr as FuseStat).recursiveRemoval === true && !node.mount.readOnly && !node.route, ...(!node.mount.core.publish ? {atomicPublication:false} : {}), ...(node.mount.readOnly ? {snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false} : {}) };
+          return mountStat(node.mount, node.route, attr);
         }, node, held);
       });
     },

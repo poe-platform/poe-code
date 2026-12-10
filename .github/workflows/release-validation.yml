@@ -73,7 +73,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             out/rust-mcp-target/release
-            out/rust-mcp-target/wasm32-unknown-unknown/release
+            out/rust-mcp-target/*/release
           key: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.runtime.outputs.rust }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.runtime.outputs.rust }}-
       - name: Build workspace and CLI outputs
@@ -90,7 +90,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             out/rust-mcp-target/release
-            out/rust-mcp-target/wasm32-unknown-unknown/release
+            out/rust-mcp-target/*/release
           key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Save workspace build cache
         if: always() && !inputs.cold_cache && steps.build-cache.outputs.cache-hit != 'true'

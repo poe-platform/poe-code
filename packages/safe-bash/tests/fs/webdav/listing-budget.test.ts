@@ -1,6 +1,7 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { multistatus, resource, xmlResponse } from "./mock.js";
 
 function listing(count: number): string {
@@ -11,22 +12,22 @@ function listing(count: number): string {
 test("root plus 256 locally namespaced DAV children fit the advertised listing budget", async () => {
   const body = listing(256);
   assert.ok(Buffer.byteLength(body) < 2 * 1024 * 1024);
-  const fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: async () => xmlResponse(body) });
-  const entries = await fs.readdir("/");
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (_url: string, init: RequestInit) => xmlResponse(new Headers(init.headers).get("Depth") === "0" ? multistatus(resource("/dav/", true)) : body) });
+  const entries = await readFuseDirectory(fs, "/");
   assert.equal(entries.length, 256);
   assert.ok(entries.every((entry) => entry.type === "file"));
-  const options = { baseUrl: "https://example.test/dav/", fetch: async () => xmlResponse(body), maxXmlBytes: Buffer.byteLength(body), maxEntries: 257 };
-  assert.equal((await new WebDavFileSystem(options).readdir("/")).length, 256);
-  await assert.rejects(new WebDavFileSystem({ ...options, maxEntries: 256 }).readdir("/"), { code: "EFBIG" });
-  await assert.rejects(new WebDavFileSystem({ ...options, maxXmlBytes: options.maxXmlBytes - 1 }).readdir("/"), { code: "EFBIG" });
+  const options = { baseUrl: "https://example.test/dav/", fetch: async (_url: string, init: RequestInit) => xmlResponse(new Headers(init.headers).get("Depth") === "0" ? multistatus(resource("/dav/", true)) : body), maxXmlBytes: Buffer.byteLength(body), maxEntries: 257 };
+  assert.equal((await readFuseDirectory(createWebDavFuseFileSystem(options), "/")).length, 256);
+  await assert.rejects(readFuseDirectory(createWebDavFuseFileSystem({ ...options, maxEntries: 256 }), "/"), { code: "EFBIG" });
+  await assert.rejects(readFuseDirectory(createWebDavFuseFileSystem({ ...options, maxXmlBytes: options.maxXmlBytes - 1 }), "/"), { code: "EFBIG" });
 });
 
 test("metadata-rich listings retain XML structural admission when byte and entry budgets permit them", async () => {
   const body = listing(12_000);
   const maxXmlBytes = Buffer.byteLength(body);
-  const options = { baseUrl: "https://example.test/dav/", fetch: async () => xmlResponse(body), maxXmlBytes, maxEntries: 12_001 };
-  assert.equal((await new WebDavFileSystem(options).readdir("/")).length, 12_000);
-  await assert.rejects(new WebDavFileSystem({ ...options, xmlLimits: { maxContentNodes: 100_000 } }).readdir("/"), { code: "EFBIG", message: /XML content node limit exceeded/ });
+  const options = { baseUrl: "https://example.test/dav/", fetch: async (_url: string, init: RequestInit) => xmlResponse(new Headers(init.headers).get("Depth") === "0" ? multistatus(resource("/dav/", true)) : body), maxXmlBytes, maxEntries: 12_001 };
+  assert.equal((await readFuseDirectory(createWebDavFuseFileSystem(options), "/")).length, 12_000);
+  await assert.rejects(readFuseDirectory(createWebDavFuseFileSystem({ ...options, xmlLimits: { maxContentNodes: 100_000 } }), "/"), { code: "EFBIG", message: /XML content node limit exceeded/ });
 });
 
 test("minimal listings retain XML structural admission independently of byte and entry budgets", async () => {
@@ -39,7 +40,7 @@ test("minimal listings retain XML structural admission independently of byte and
   }));
   const maxXmlBytes = Buffer.byteLength(body);
   assert.ok(maxXmlBytes > 2 * 1024 * 1024);
-  const options = { baseUrl: "https://example.test/dav/", fetch: async () => xmlResponse(body), maxXmlBytes, maxEntries: 12_001 };
-  assert.equal((await new WebDavFileSystem(options).readdir("/")).length, 12_000);
-  await assert.rejects(new WebDavFileSystem({ ...options, xmlLimits: { maxContentNodes: 100_000 } }).readdir("/"), { code: "EFBIG", message: /XML content node limit exceeded/ });
+  const options = { baseUrl: "https://example.test/dav/", fetch: async (_url: string, init: RequestInit) => xmlResponse(new Headers(init.headers).get("Depth") === "0" ? multistatus(resource("/dav/", true)) : body), maxXmlBytes, maxEntries: 12_001 };
+  assert.equal((await readFuseDirectory(createWebDavFuseFileSystem(options), "/")).length, 12_000);
+  await assert.rejects(readFuseDirectory(createWebDavFuseFileSystem({ ...options, xmlLimits: { maxContentNodes: 100_000 } }), "/"), { code: "EFBIG", message: /XML content node limit exceeded/ });
 });

@@ -63,6 +63,15 @@ The worker still needs the wheel or installed library files for Python imports.
 A compatible wheel alone does not establish that a library's native
 loading, FFI or filesystem operations work on every executor.
 
+For a worker with a bundled interpreter, import `pythonExecutorCommands` from
+`/commands/python/executor` to omit the default command runtime and its document
+engines. Its options are the same explicit executor options shown above.
+The host's `loadRuntime` can preload bundled wheels with Pyodide's `loadPackage`
+before returning the interpreter; serve those wheel URLs from the bundle's
+static assets. These libraries are then available through ordinary Python
+imports without configuring runtime installation requirements. Pin the bundle
+to the interpreter's Python and Wasm ABI, including transitive dependencies.
+
 `provisioning` accepts these controls. The full types are exported from
 `/commands/python`.
 

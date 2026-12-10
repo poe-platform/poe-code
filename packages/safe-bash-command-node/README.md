@@ -38,7 +38,7 @@ shell.use(nodeCommands({ libraries: [pdfLib, docx], replace: true }));
 // import { Document, Packer } from 'docx';
 ```
 
-The companion exports `baseline` for the complete curated set and individual PDF, DOCX, PowerPoint, React/icon and ZIP selections. Only registered names resolve; duplicate shared dependencies are reused and conflicting registrations fail at setup. Each library exports a map from package names to async loaders returning `{ source, names }`, where `source` is guest CommonJS code and `names` lists its named exports for ESM. Host loaders never receive guest state or execute the supplied source. Source bytes count against the command budget.
+The companion exports `baseline` for the complete curated set and individual PDF, DOCX, PowerPoint, React/icon and ZIP selections. Only registered names resolve; duplicate shared dependencies are reused and conflicting registrations fail at setup. Each library exports a map from package names to async loaders returning `{ source, names }`, where `source` is guest CommonJS code and `names` lists its named exports for ESM. Host loaders never receive guest state or execute the supplied source. Source bytes count against the command budget. Pending consumer loaders stop blocking the invocation on cancellation, cleanup or deadline; late loader results are ignored.
 
 The docx selection supports streamed template patching, including placeholders split across text runs and image replacement in the document body, headers and footers. SVG replacements include explicit PNG fallbacks and preserve template dimensions and links. The 31-byte read-chunk stress workflow uses `limits.operations: 10000`; larger chunks reduce scheduling overhead.
 

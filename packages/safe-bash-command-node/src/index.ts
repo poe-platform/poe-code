@@ -1,6 +1,6 @@
 import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
-import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
+import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, listenForAbort } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
@@ -90,7 +90,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (loadedLibraries.has(name)) return loadedLibraries.get(name)!;
       const loader = libraries.get(name);
       if (!loader) throw Object.assign(new Error(`Cannot find module '${name}'`), { code: 'MODULE_NOT_FOUND' });
-      const library = await loader();
+      let stopListening: (() => void) | undefined;
+      let library: Awaited<ReturnType<NodeLibrary[string]>>;
+      try {
+        library = await new Promise<Awaited<ReturnType<NodeLibrary[string]>>>((resolve, reject) => {
+          stopListening = listenForAbort(signal, () => reject(signal.reason));
+          Promise.resolve().then(() => { check(); return loader(); }).then(resolve, reject);
+        });
+      } finally { stopListening?.(); }
       check();
       sourceBytes += encoder.encode(library.source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');

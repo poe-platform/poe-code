@@ -942,3 +942,16 @@ support from import-only smoke tests or substitute APIs.
 - PNGJS 7.0.0 remains unsupported: it requests zlib strategy 3, and its synchronous
   reader accesses private native zlib handles. These are not silently shimmed.
   No new baseline libraries, npm publication or deployed-worker claim.
+
+- Callback promisification and Fast CSV support are verified on remote main as
+  1cb05bca46. Found a consumer-bundle lifecycle defect: an unresolved host loader
+  blocked both CJS require and ESM import beyond cancellation and the deadline.
+- Pending loaders now use the existing abort subscription and release the wait on
+  caller cancellation, shell cleanup or deadline. Listeners retire on settlement;
+  late results never evaluate in the cancelled guest. Tests cover all three paths
+  for CJS/ESM, retained-file cleanup, late rejection and a fresh next invocation.
+- Verification passes 316 units, 77 integrations, 18 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Actual workerd includes
+  both cancelled-loader entry modes alongside all prior document/compiler/CSS/CSV
+  probes: 25,063,568 JS bytes, 7,426,042 compressed bytes, five WASM modules.
+  Main CI is still running or pending; no release/publication is claimed.

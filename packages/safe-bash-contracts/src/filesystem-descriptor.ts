@@ -1,5 +1,5 @@
 import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FsOptions, OpenFuseFileOptions } from "@poe-code/safe-fs/runtime-core";
+import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FsOptions, OpenFuseFileOptions, FuseReleaseOptions } from "@poe-code/safe-fs/runtime-core";
 import { assertCountedFileOutput, budgetedFileOutput, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
 import { addAbortSignalWaiter, isManagedAbortSignal, removeAbortSignalWaiter } from "./runtime-control.js";
 
@@ -18,7 +18,7 @@ export interface CommandFileDescriptor {
   setattr(changes: FuseAttributes, options?: FsOptions): Promise<FuseStat>;
   flush(options?: FsOptions): Promise<void>;
   fsync(dataOnly: boolean, options?: FsOptions): Promise<void>;
-  release(): Promise<void>;
+  release(options?: FuseReleaseOptions): Promise<void>;
   acknowledgeReleaseFailure(reason: unknown): boolean;
 }
 
@@ -45,7 +45,7 @@ export async function openCommandFile(
   const settleAcquisition = (): void => { acquiring = false; acquisitionSettled?.(); };
   let scope: AbortSignal | undefined;
   const callerSignals = new WeakMap<AbortSignal, AbortSignal>();
-  const release = (): Promise<void> => {
+  const release = (options?: FuseReleaseOptions): Promise<void> => {
     accepting = false;
     if (acquiring) acquisitionController.abort(new FsError("EBADF", { syscall: "open", path, message: "file descriptor is closed" }));
     closing ??= (async () => {
@@ -57,7 +57,7 @@ export async function openCommandFile(
       const retained = file;
       file = undefined;
       try {
-        await retained?.release();
+        await retained?.release(options);
         if (acquisitionCleanupFailures.length === 1) throw acquisitionCleanupFailures[0];
         if (acquisitionCleanupFailures.length > 1) throw new AggregateError(acquisitionCleanupFailures, "File acquisition cleanup failed");
       }
@@ -71,7 +71,7 @@ export async function openCommandFile(
     void closing.catch(() => {});
     return closing;
   };
-  const aborted = (): void => { void release().catch(() => {}); };
+  const aborted = (): void => { void release({ discard: true }).catch(() => {}); };
   const check = (signal?: AbortSignal): void => {
     context.signal.throwIfAborted();
     scope?.throwIfAborted();
@@ -103,7 +103,7 @@ export async function openCommandFile(
   };
   try {
     if (context.descriptorCleanup !== "caller") context.registerCleanup?.(async () => {
-      try { await release(); }
+      try { await release({ discard: true }); }
       catch (reason) {
         if (!closeFailure?.drained || !closeFailure.acknowledged || !Object.is(reason, closeFailure.reason)) {
           if (cleanupFailurePrioritySignal === undefined) check();
@@ -196,7 +196,7 @@ export async function openCommandFile(
   } catch (error) {
     settleAcquisition();
     await cleanup?.remove().catch(() => {});
-    try { await release(); }
+    try { await release({ discard: true }); }
     catch (reason) {
       // No descriptor reached the caller, so its cleanup cannot report this failure.
       if (context.descriptorCleanup === "caller") context.registerCleanup?.(async () => {

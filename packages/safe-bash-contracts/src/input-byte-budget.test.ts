@@ -1,3 +1,4 @@
+import { writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InputByteBudget } from "./io.js";
@@ -32,14 +33,14 @@ test("input budget yields under frozen clocks and observes timer aborts", async 
   }
 });
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { scopeFuseFileSystem, readFuseFile, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments } from "./command.js";
 
 test("command input budgeting never overrides methods on a scoped filesystem proxy", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/in", new Uint8Array([65]));
-  const fs = new Proxy(memory.fuse!, {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/in", new Uint8Array([65]));
+  const fs = new Proxy(memory, {
     set(target, property, value) { return Reflect.set(target, property, value, target); },
   });
   const originalRead = fs.read;
@@ -56,15 +57,15 @@ test("command input budgeting never overrides methods on a scoped filesystem pro
 
 
 test("host input ceilings account retained reads together with buffered files and stdin", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", Uint8Array.of(65, 66));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", Uint8Array.of(65, 66));
   const observed: number[] = [];
   const budget = new InputByteBudget(Infinity, { maxBytes: 5, check(total) {
     observed.push(total);
     if (total > 5) throw new Error("host input exceeded");
   } });
   await assert.rejects(budget.run({
-    command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs,
     stdin: (async function* () { yield Uint8Array.of(67, 68); })(),
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
     signal: new AbortController().signal,
@@ -88,9 +89,9 @@ test("host budget failures survive command error handlers", async () => {
 
 for (const reason of [false, null, new Error("cancelled")]) {
   test(`input budget preserves retained filesystem cleanup after abort: ${String(reason)}`, async () => {
-    const memory = createMemoryFileSystem();
+    const memory = createMemoryFuseFileSystem();
     const controller = new AbortController();
-    const fs = scopeFuseFileSystem(memory.fuse!, () => {}, controller.signal);
+    const fs = scopeFuseFileSystem(memory, () => {}, controller.signal);
     let cleanupError: unknown;
     await assert.rejects(new InputByteBudget(1).run({
       command: "probe", args: createCommandArguments([]).args, cwd: "/", env: {}, fs,
@@ -104,27 +105,27 @@ for (const reason of [false, null, new Error("cancelled")]) {
       return { exitCode: 0 };
     }), error => error === reason);
     assert.equal(cleanupError, undefined);
-    await assert.rejects(memory.lstat("/stage"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(memory, "/stage"), { code: "ENOENT" });
     await fs.destroy();
   });
 }
 
 for (const explicit of [false, true]) {
   test(`native input budgeting closes only its owned acquisitions (explicit destroy ${explicit})`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in", Uint8Array.of(65));
-    const backing = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", Uint8Array.of(65));
+    const backing = fs;
     let released = 0, forgotten = 0;
-    Object.defineProperty(fs, "fuse", { value: {
+    const instrumented = {
       ...backing,
       async release(...args: Parameters<typeof backing.release>) { released++; await backing.release(...args); },
       async forget(...args: Parameters<typeof backing.forget>) { forgotten += args[1]; await backing.forget(...args); },
       async destroy() { assert.fail("input budgeting destroyed its borrowed backend"); },
-    } });
+    };
     const other = await backing.lookup(backing.root, new TextEncoder().encode("in"));
     let savedRead: (() => Promise<Uint8Array>) | undefined;
     await new InputByteBudget(1).run({
-      command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "probe", args: [], cwd: "/", env: {}, fs: instrumented, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     }, async limited => {
       const core = limited.fs;
@@ -144,10 +145,10 @@ for (const explicit of [false, true]) {
 }
 
 test("native input budgeting preserves an unmodified backend receiver", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", Uint8Array.of(65));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", Uint8Array.of(65));
   await new InputByteBudget(1).run({
-    command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
   }, async limited => {
     const core = limited.fs;
@@ -160,16 +161,16 @@ test("native input budgeting preserves an unmodified backend receiver", async ()
 });
 
 test("native input cleanup preserves a falsy initiating failure", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", Uint8Array.of(65));
-  const backing = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", Uint8Array.of(65));
+  const backing = fs;
   const cleanupFailure = new Error("cleanup response lost");
-  Object.defineProperty(fs, "fuse", { value: {
+  const instrumented = {
     ...backing,
     async release(...args: Parameters<typeof backing.release>) { await backing.release(...args); throw cleanupFailure; },
-  } });
+  };
   await assert.rejects(new InputByteBudget().run({
-    command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "probe", args: [], cwd: "/", env: {}, fs: instrumented, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
   }, async limited => {
     const core = limited.fs;
@@ -180,8 +181,8 @@ test("native input cleanup preserves a falsy initiating failure", async () => {
 });
 
 for (const registered of [false, true]) test(`input budget drains nested filesystem owners before closing (registered ${registered})`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", Uint8Array.of(65));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", Uint8Array.of(65));
   const callbacks: Array<() => void | Promise<void>> = [];
   let entered!: () => void;
   let finish!: () => void;
@@ -189,7 +190,7 @@ for (const registered of [false, true]) test(`input budget drains nested filesys
   const released = new Promise<void>(resolve => { finish = resolve; });
   let cleaned = 0;
   const work = new InputByteBudget().run({
-    command: "probe", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "probe", args: [], cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
     ...(registered ? { registerCleanup: (close: () => void | Promise<void>) => { callbacks.push(close); } } : {}),
   }, async limited => {
@@ -205,15 +206,15 @@ for (const registered of [false, true]) test(`input budget drains nested filesys
   try { if (registered) await Promise.all(callbacks.map(close => close())); }
   finally { finish(); await work; }
   assert.equal(cleaned, 2);
-  assert.deepEqual(await fs.readFile("/in"), Uint8Array.of(65));
+  assert.deepEqual(await readFuseFile(fs, "/in"), Uint8Array.of(65));
 });
 
 for (const host of [false, true]) test(`native reads admit only remaining input plus one overflow byte (host ${host})`, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/in", Uint8Array.of(65, 66));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/in", Uint8Array.of(65, 66));
   const sizes: number[] = [];
-  const read = memory.fuse!.read.bind(memory.fuse!);
-  memory.fuse!.read = async (ino, handle, offset, maximum, controls) => {
+  const read = memory.read.bind(memory);
+  memory.read = async (ino, handle, offset, maximum, controls) => {
     sizes.push(maximum);
     return read(ino, handle, offset, maximum, controls);
   };
@@ -222,7 +223,7 @@ for (const host of [false, true]) test(`native reads admit only remaining input 
     maxBytes: 3, check(total) { if (total > 3) throw failure; },
   } : undefined);
   await assert.rejects(budget.run({
-    command: "probe", args: [], cwd: "/", env: {}, fs: memory.fuse!, signal: new AbortController().signal,
+    command: "probe", args: [], cwd: "/", env: {}, fs: memory, signal: new AbortController().signal,
     stdin: (async function* () { yield Uint8Array.of(67, 68); })(),
     stdout: { async write() {} }, stderr: { async write() {} },
   }, async limited => {

@@ -1,19 +1,20 @@
+import { writeFuseFile, readFuseFile, mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { openCommandFile } from "./filesystem-descriptor.js";
 import { bindFileOutputBudget, budgetedFileOutput } from "./filesystem-output-budget.js";
 
 for (const name of [Uint8Array.of(255), Uint8Array.of(255, 49), Uint8Array.of(49)]) {
   test(`descriptor budget detection preserves native symlink target bytes ${name}`, async () => {
     const encoder = new TextEncoder();
-    const memory = new MemoryFileSystem();
-    await memory.mkdir("/dev/fd", { recursive: true });
-    await memory.writeFile("/dev/fd/backing", encoder.encode("original"));
-    await memory.symlink("/dev/fd/backing", "/link");
+    const memory = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/dev/fd", { recursive: true });
+    await writeFuseFile(memory, "/dev/fd/backing", encoder.encode("original"));
+    await symlinkFusePath(memory, "/dev/fd/backing", "/link");
     const nativeTarget = new Uint8Array([...encoder.encode("/dev/fd/"), ...name]);
     let targetLookups = 0;
-    const fs = new Proxy(memory.fuse!, {
+    const fs = new Proxy(memory, {
       get(target, key) {
         if (key === budgetedFileOutput) return (path: string) => path === "/dev/fd/1";
         if (key === "readlink") return async () => nativeTarget;
@@ -40,7 +41,7 @@ for (const name of [Uint8Array.of(255), Uint8Array.of(255, 49), Uint8Array.of(49
       assert.equal(await descriptor.write(0n, encoder.encode("changed!")), 8);
       assert.equal(budgetedBytes, name[0] === 49 ? 0 : 8);
       assert.equal(targetLookups, 1);
-      assert.deepEqual(await memory.readFile("/dev/fd/backing"), encoder.encode("changed!"));
+      assert.deepEqual(await readFuseFile(memory, "/dev/fd/backing"), encoder.encode("changed!"));
     } finally {
       await descriptor.release();
       await fs.destroy();

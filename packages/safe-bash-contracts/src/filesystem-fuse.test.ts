@@ -1,45 +1,46 @@
+import { writeFuseFile, readFuseFile, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { openCommandFile } from "./filesystem-descriptor.js";
 import { openFileOutput } from "./filesystem-output.js";
 
 test("command redirection keeps each open offset on its retained inode", async () => {
-  const backing = new MemoryFileSystem();
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const fs = backing;
   const context = { fs, signal: new AbortController().signal };
   const first = await openFileOutput(context, "/file", { flag: "w" });
   const second = await openFileOutput(context, "/file", { flag: "a" });
   try {
     await first.sink.write(Uint8Array.of(1, 2));
     await second.sink.write(Uint8Array.of(3));
-    await backing.rename("/file", "/moved");
-    await backing.writeFile("/file", Uint8Array.of(9));
+    await renameFusePath(backing, "/file", "/moved");
+    await writeFuseFile(backing, "/file", Uint8Array.of(9));
     await first.sink.write(Uint8Array.of(4));
     await first.finish();
     await second.finish();
-    assert.deepEqual(await backing.readFile("/moved"), Uint8Array.of(1, 2, 4));
-    assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(backing, "/moved"), Uint8Array.of(1, 2, 4));
+    assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(9));
   } finally { await first.abort("cleanup"); await second.abort("cleanup"); await fs.destroy(); }
 });
 
 test("command file ownership uses the inode core across rename and replacement", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1, 2, 3));
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1, 2, 3));
+  const fs = backing;
   const cleanups: (() => void | Promise<void>)[] = [];
   const context = { fs, signal: new AbortController().signal,
     registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
   const reader = await openCommandFile(context, "/file", { flag: "r" });
   const writer = await openCommandFile(context, "/file", { flag: "r", access: "readwrite" });
   try {
-    await backing.rename("/file", "/moved");
-    await backing.writeFile("/file", Uint8Array.of(9));
+    await renameFusePath(backing, "/file", "/moved");
+    await writeFuseFile(backing, "/file", Uint8Array.of(9));
     assert.equal(await writer.write(1n, Uint8Array.of(4)), 1);
     assert.deepEqual(await reader.read(0n, 3), Uint8Array.of(1, 4, 3));
     assert.equal((await reader.getattr()).size, 3n);
     await assert.rejects(reader.write(0n, Uint8Array.of(8)), { code: "EBADF" });
-    assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(9));
   } finally {
     for (const cleanup of cleanups) await cleanup();
     await fs.destroy();
@@ -47,9 +48,9 @@ test("command file ownership uses the inode core across rename and replacement",
 });
 
 test("command file cleanup is registered before acquisition and releases after cancellation", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const core = backing;
   const controller = new AbortController();
   let cleanup: (() => void | Promise<void>) | undefined;
   let released = 0;
@@ -74,9 +75,9 @@ test("command file cleanup is registered before acquisition and releases after c
 for (const route of ["descriptor", "caller", "output", "independent-output"] as const) {
   for (const [primary, secondary] of [[new Error("acquisition"), new Error("release")], [false, undefined], [undefined, false], [-0, null]]) {
     test(`${route} acquisition preserves ${String(primary)} and reports cleanup ${String(secondary)}`, async () => {
-      const backing = new MemoryFileSystem();
-      await backing.writeFile("/file", Uint8Array.of(1));
-      const core = backing.fuse!;
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/file", Uint8Array.of(1));
+      const core = backing;
       const cleanups: (() => void | Promise<void>)[] = [];
       let releases = 0;
       const fs = { ...core,
@@ -108,9 +109,9 @@ for (const route of ["descriptor", "caller", "output", "independent-output"] as 
 }
 
 test("successful caller-owned descriptors leave cleanup with their caller", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const core = backing;
   const cleanups: (() => void | Promise<void>)[] = [];
   let releases = 0;
   const fs = { ...core, async release(...args: Parameters<typeof core.release>) {
@@ -127,9 +128,9 @@ test("successful caller-owned descriptors leave cleanup with their caller", asyn
 });
 
 for (const separatePriority of [false, true]) test(`caller acquisition cleanup retains cancellation priority (separate=${separatePriority})`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const core = backing;
   const controller = new AbortController(), priority = new AbortController();
   const cleanups: (() => void | Promise<void>)[] = [];
   let releases = 0;
@@ -152,9 +153,9 @@ for (const separatePriority of [false, true]) test(`caller acquisition cleanup r
 });
 
 for (const exists of [false, true]) test(`command file cleanup closes admission during lookup (exists=${exists})`, async () => {
-  const backing = new MemoryFileSystem();
-  if (exists) await backing.writeFile("/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  if (exists) await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const core = backing;
   const controller = new AbortController();
   let cleanup!: () => void | Promise<void>;
   let entered!: () => void, resume!: () => void;

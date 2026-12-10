@@ -49,7 +49,7 @@ fn yq_security_validates_operations_before_execution() {
                 assert_eq!(
                     run_fuse_future(read_fuse_file(
                         &fs.fuse(),
-                        (&format!("/{path}")).as_bytes(),
+                        format!("/{path}").as_bytes(),
                         &Default::default()
                     ))
                     .unwrap(),

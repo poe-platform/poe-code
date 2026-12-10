@@ -41,7 +41,7 @@ fn aac_stream_copy_preserves_priming_on_every_mapped_track() {
         assert!(!result.used_typescript_bridge);
         let bytes = run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/{output}")).as_bytes(),
+            format!("/{output}").as_bytes(),
             &Default::default(),
         ))
         .unwrap();

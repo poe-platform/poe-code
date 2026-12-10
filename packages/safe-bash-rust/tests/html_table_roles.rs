@@ -146,13 +146,13 @@ fn native_raw_pandoc_exports_ignore_data_cell_scope() {
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/scope.{format}")).as_bytes(),
+                format!("/scope.{format}").as_bytes(),
                 &Default::default()
             ))
             .unwrap(),
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/plain.{format}")).as_bytes(),
+                format!("/plain.{format}").as_bytes(),
                 &Default::default()
             ))
             .unwrap()

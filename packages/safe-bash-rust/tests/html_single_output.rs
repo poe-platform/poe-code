@@ -53,7 +53,7 @@ fn single_html_output_names_match_poppler() {
         actual.retain(|name| {
             !stat_fuse_path(
                 &fs.fuse(),
-                (&format!("/{name}")).as_bytes(),
+                format!("/{name}").as_bytes(),
                 &Default::default(),
             )
             .is_ok_and(|stat| stat.metadata.kind == safe_bash_rust::VfsEntryKind::Directory)
@@ -69,7 +69,7 @@ fn single_html_output_names_match_poppler() {
             String::from_utf8(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/{name}")).as_bytes(),
+                    format!("/{name}").as_bytes(),
                     &Default::default(),
                 ))
                 .unwrap(),
@@ -83,7 +83,7 @@ fn single_html_output_names_match_poppler() {
             let companion = String::from_utf8(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/{}", names[1])).as_bytes(),
+                    format!("/{}", names[1]).as_bytes(),
                     &Default::default(),
                 ))
                 .unwrap(),

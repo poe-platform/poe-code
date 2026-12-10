@@ -185,7 +185,7 @@ fn pandoc_public_commands_use_complete_portable_files() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         let bytes = run_fuse_future(read_fuse_file(
             &fs.fuse(),
-            (&format!("/output.{format}")).as_bytes(),
+            format!("/output.{format}").as_bytes(),
             &Default::default(),
         ))
         .unwrap();

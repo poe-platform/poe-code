@@ -243,7 +243,7 @@ fn odt_embeds_single_multiple_and_repeated_images() {
                 packaged.content,
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/{source}")).as_bytes(),
+                    format!("/{source}").as_bytes(),
                     &Default::default()
                 ))
                 .unwrap()

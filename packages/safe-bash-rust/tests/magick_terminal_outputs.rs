@@ -60,7 +60,7 @@ fn terminal_registers_and_null_do_not_publish_files() {
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/work/{destination}")).as_bytes(),
+                format!("/work/{destination}").as_bytes(),
                 &Default::default()
             ))
             .unwrap(),
@@ -96,7 +96,7 @@ fn terminal_registers_and_null_do_not_publish_files() {
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/work/{destination}")).as_bytes(),
+                format!("/work/{destination}").as_bytes(),
                 &Default::default()
             ))
             .unwrap(),

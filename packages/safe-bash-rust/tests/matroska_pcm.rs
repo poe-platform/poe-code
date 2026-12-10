@@ -100,7 +100,7 @@ fn wav_stream_copy_to_matroska_preserves_pcm_description_and_samples() {
             assert!(!result.used_typescript_bridge);
             let output = run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/{destination}")).as_bytes(),
+                format!("/{destination}").as_bytes(),
                 &Default::default(),
             ))
             .unwrap();

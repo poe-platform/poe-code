@@ -118,7 +118,7 @@ fn gif_conversion_and_write_keep_every_page() {
                 pages(
                     &run_fuse_future(read_fuse_file(
                         &fs.fuse(),
-                        (&format!("/out.{format}")).as_bytes(),
+                        format!("/out.{format}").as_bytes(),
                         &Default::default()
                     ))
                     .unwrap(),
@@ -222,7 +222,7 @@ fn split_destinations_still_write_one_image_per_file() {
             assert!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/page.{format}")).as_bytes(),
+                    format!("/page.{format}").as_bytes(),
                     &Default::default()
                 ))
                 .is_err()

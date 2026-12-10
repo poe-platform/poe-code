@@ -77,7 +77,7 @@ fn separate_preserves_stack_order_alpha_samples_and_split_files() {
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/channel-{index}.rgb")).as_bytes(),
+                format!("/channel-{index}.rgb").as_bytes(),
                 &Default::default()
             ))
             .unwrap(),

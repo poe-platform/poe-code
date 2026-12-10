@@ -488,7 +488,7 @@ fn mutation_admission_checks_permissions_cancellation_and_limits_without_effects
         assert!(
             stat_fuse_path(
                 &storage.fuse(),
-                (&format!("/{name}")).as_bytes(),
+                format!("/{name}").as_bytes(),
                 &ResolveFusePathOptions {
                     follow_final: false,
                     ..Default::default()

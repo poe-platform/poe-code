@@ -203,7 +203,7 @@ fn native_magick_qoi_destinations_preserve_pixels_and_existing_files_on_error() 
             assert!(!result.used_typescript_bridge);
             let original = run_fuse_future(read_fuse_file(
                 &fs.fuse(),
-                (&format!("/work/{path}")).as_bytes(),
+                format!("/work/{path}").as_bytes(),
                 &Default::default(),
             ))
             .unwrap();
@@ -232,7 +232,7 @@ fn native_magick_qoi_destinations_preserve_pixels_and_existing_files_on_error() 
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
-                    (&format!("/work/{path}")).as_bytes(),
+                    format!("/work/{path}").as_bytes(),
                     &Default::default()
                 ))
                 .unwrap(),

@@ -255,7 +255,7 @@ impl Snapshots {
         files.sort_unstable_by_key(|(_, (order, _))| *order);
         for (path, (_, bytes)) in files {
             if let Err(e) =
-                super::publish_media_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, &path), &bytes, false)
+                super::publish_magick_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, &path), &bytes)
             {
                 return super::err_out(&format!("shell: line 1: {e}\n"), 1);
             }

@@ -680,7 +680,6 @@ fn publish_media_output(
     budget: &crate::ExecutionBudget,
     path: &str,
     bytes: &[u8],
-    preserve_identity: bool,
 ) -> Result<(), String> {
     use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
     use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
@@ -694,7 +693,6 @@ fn publish_media_output(
         mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
         expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
         mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
-        preserve_identity: preserve_identity && target.entry.is_some(),
         max_bytes: Some(budget.limits.max_output_bytes as u64),
         ..Default::default()
     };
@@ -704,30 +702,61 @@ fn publish_media_output(
     result.and(cleanup)
 }
 
+fn publish_magick_output(
+    fs: &dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+    path: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
+    use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, resolve_fuse_publication_target, run_fuse_future};
+    let mut resolution = budget.fuse_path_options(path)?;
+    let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)?;
+    let parent = fs.getattr(target.parent, None, &resolution.operation)?;
+    if parent.metadata.mode & 0o300 != 0o300 {
+        return Err(format!("EACCES: permission denied, writeFile '{path}'"));
+    }
+    // Select the original output contract before attempting a mutation. A
+    // checked publication failure must never become an unchecked overwrite.
+    if parent.atomic_publication {
+        target.forget()?;
+        return publish_media_output(fs, budget, path, bytes);
+    }
+    budget.add_output_bytes(bytes.len())?;
+    // The resolved parent remains pinned, including when a final symlink led
+    // here. A replacement symlink must not redirect the ordinary output.
+    resolution.root = Some(target.parent);
+    resolution.follow_final = false;
+    let mut output = run_fuse_future(FuseOutputStream::open(fs, &target.name, OpenFuseOutputOptions {
+        resolution, ..Default::default()
+    }))?;
+    let stat = &output.file().path.entry.stat.metadata;
+    let result = if stat.kind == crate::vfs::VfsEntryKind::File && stat.mode & 0o170000 == 0o100000 {
+        output.push(bytes)
+    } else {
+        Err("ENOTSUP: special inode image publication unavailable".into())
+    };
+    let result = run_fuse_future(output.finish(result));
+    let cleanup = target.forget();
+    result.and(cleanup)
+}
+
 fn write_regular_output(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, cwd: &str, name: &str, bytes: &[u8]) -> bool {
-    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
-    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+    use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, run_fuse_future};
     let path = crate::vfs::path::absolute_operand(cwd, name);
     (|| -> Result<(), String> {
         let mut resolution = budget.fuse_path_options(&path)?;
         resolution.follow_final = false;
-        let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)?;
-        if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
-            return Err("EINVAL: PDF output requires a regular file".into());
-        }
         budget.add_output_bytes(bytes.len())?;
-        let options = FusePublicationOptions {
-            mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
-            expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
-            mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
-            max_bytes: Some(budget.limits.max_output_bytes as u64),
-            preserve_identity: target.entry.is_some(),
-            ..Default::default()
+        let mut output = run_fuse_future(FuseOutputStream::open(fs, &crate::vfs::stream_string_to_bytes(&path), OpenFuseOutputOptions {
+            resolution, ..Default::default()
+        }))?;
+        let stat = &output.file().path.entry.stat.metadata;
+        let result = if stat.kind == crate::vfs::VfsEntryKind::File && stat.mode & 0o170000 == 0o100000 {
+            output.push(bytes)
+        } else {
+            Err("EINVAL: PDF output requires a regular file".into())
         };
-        let result = run_fuse_future(fs.publish(target.parent, &target.name,
-            Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
-        let cleanup = target.forget();
-        result.and(cleanup)
+        run_fuse_future(output.finish(result))
     })().is_ok()
 }
 
@@ -4725,7 +4754,7 @@ fn write_ffmpeg_output(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate
         };
         return Err(format!("{reason}, writeFile '{path}'"));
     }
-    crate::commands::archive::publish_media_output(fs, budget, path, bytes, true)
+    crate::commands::write_operand(fs, budget, path, bytes, crate::vfs::fuse::FuseCreateFlag::Write)
 }
 
 struct Hls<'a> {
@@ -5493,7 +5522,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         } else if (movie_output || subtitle_output || audio_output || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null"))) && remux_inputs {
             match mp4::mux::remux(sources,remux,0,&mut resources){Ok(b)=>Some(b),Err(e)=>{
                 let raw_copy_error=sources.iter().any(|s|matches!(s,MediaInput::Bytes("aiff",_))) && (e.contains("muxer supports only codec") || e=="QuickTime IMA stream copy requires AIFF output") && muxer.is_some_and(|f|ffmpeg_pcm::Format::parse(f).is_some());
-                if raw_copy_error && !stdout {if let Err(e)=crate::commands::archive::publish_media_output(fs, budget, &out_full, &[], true) {return err_out(&format!("ffmpeg: {e}\n"),1);}}
+                if raw_copy_error && !stdout {if let Err(e)=crate::commands::write_operand(fs, budget, &out_full, &[], crate::vfs::fuse::FuseCreateFlag::Write) {return err_out(&format!("ffmpeg: {e}\n"),1);}}
                 return err_out(&format!("ffmpeg: {e}\n"),if raw_copy_error || e.starts_with("Invalid stream specifier") || e.starts_with("Invalid value specified for fps_mode") || e.starts_with("Invalid framerate") || e.contains("This is contradictory") {234}else if e=="Automatic encoder selection failed" || e.starts_with("Unknown encoder") {8}else if e==jacosub::HEADER_ERROR {244}else if e==sami::TIMESTAMP_ERROR {176}else if e=="Subtitle frame rate out of range" {222}else if e=="Invalid subtitle frame rate" {234}else if e=="Invalid data found when processing input" {183}else if e==mp4::mux::AUDIO_COPY_FILTER_ERROR || e==lrc::MATROSKA_CODEC_ERROR {218}else if e==ffmpeg_pcm::STREAMS_ERROR || e==lrc::NO_STREAM || e==lrc::COPY_WEBVTT || e==lrc::MUX_ERROR || e==lrc::DURATION_ERROR {234}else{1})}}
         } else {None};
         if output.is_none() && sources.iter().any(|source| matches!(source, MediaInput::Bytes(format, _) if ffmpeg_pcm::Format::parse(format).is_some())) {
@@ -5737,7 +5766,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 (cid + 1) * 1000
             ));
         }
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, ffmeta.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, ffmeta.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         return ok_out("");
     }
     if matches!(muxer, Some("dash" | "hls")) {
@@ -5745,11 +5774,11 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     }
     if out_lower.ends_with(".vtt") {
         let vtt = format!("WEBVTT\n\n{}", doc.subtitles.replace(',', "."));
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, vtt.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, vtt.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         return ok_out("");
     }
     if out_lower.ends_with(".srt") {
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, doc.subtitles.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, doc.subtitles.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         return ok_out("");
     }
     if out_lower.ends_with(".png") {
@@ -5765,10 +5794,10 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             for idx in 1..=(doc.nb_frames as usize) {
                 let Some(name) = format_printf_num(&out_rel, idx, Some('0')) else { return err_out("ffmpeg: image sequence filename is too long\n", 1); };
                 let p = crate::vfs::path::absolute_operand(cwd, &name);
-                if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &p, &bytes, true) { return err_out(&format!("{error}\n"), 1); }
+                if let Err(error) = crate::commands::write_operand(fs, budget, &p, &bytes, crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
             }
         } else {
-            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &bytes, true) { return err_out(&format!("{error}\n"), 1); }
+            if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &bytes, crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         }
         return ok_out("");
     }
@@ -5783,7 +5812,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         doc.codec_name = "h264".to_string();
         doc.format_name = "mp4".to_string();
     }
-    if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &doc.serialize(), true) { return err_out(&format!("{error}\n"), 1); }
+    if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &doc.serialize(), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
     ok_out("")
 }
 
@@ -6393,7 +6422,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             };
             let dest = format!("{}/{stem}.{requested_ext}", outdir.trim_end_matches('/'));
             for output in outputs {
-                if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dest, &output.bytes, true) {
+                if let Err(error) = crate::commands::write_operand(fs, budget, &dest, &output.bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
                     return err_out(&format!("Error: conversion failed: {error}\n"), 1);
                 }
             }
@@ -6452,7 +6481,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
                     },
                     None => dest.clone(),
                 };
-                if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dest, &output.bytes, true) {
+                if let Err(error) = crate::commands::write_operand(fs, budget, &dest, &output.bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
                     return err_out(&format!("Error: conversion failed: {error}\n"), 1);
                 }
                 stdout_msg.push_str(&format!("convert {f} -> {dest} using filter : {filter_name}\n"));
@@ -6613,7 +6642,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             && !output.starts_with(b"\xef\xbb\xbf") {
             output.splice(..0, [0xef, 0xbb, 0xbf]);
         }
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dest, &output, true) {
+        if let Err(error) = crate::commands::write_operand(fs, budget, &dest, &output, crate::vfs::fuse::FuseCreateFlag::Write) {
             if target_ext == "pdf" {
                 return err_out("Error: conversion failed: cannot write PDF\n", 1);
             }
@@ -10858,7 +10887,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     } else {
         let dst = crate::vfs::path::absolute_operand(cwd, &out_target);
         if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-            || crate::commands::archive::publish_media_output(fs, budget, &dst, rendered.as_bytes(), true).is_err()
+            || crate::commands::write_operand(fs, budget, &dst, rendered.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {
             return err_out(
                 if quiet {
@@ -11366,7 +11395,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         image_files.push((out_path, rendered.into_bytes()));
         for (name, bytes) in image_files {
             let path = crate::vfs::path::absolute_operand(cwd, &name);
-            if publish_media_output(fs, budget, &path, &bytes, false)
+            if publish_media_output(fs, budget, &path, &bytes)
                 .is_err()
             {
                 return err_out(&format!("I/O Error: Couldn't open html file '{name}'\n"), 0);
@@ -11925,7 +11954,7 @@ fn cmd_pdftoppm(
             }
             let dst = crate::vfs::path::absolute_operand(cwd, &dst_rel);
             if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-                || crate::commands::archive::publish_media_output(fs, budget, &dst, &ser, true).is_err()
+                || crate::commands::write_operand(fs, budget, &dst, &ser, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
             {
                 return err_out(&format!("Error opening output file {dst_rel}\n"), 2);
             }
@@ -12103,7 +12132,7 @@ fn cmd_pdftoppm(
         let target = format!("{stem}.svg");
         let dst = crate::vfs::path::absolute_operand(cwd, &target);
         if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-            || crate::commands::archive::publish_media_output(fs, budget, &dst, &output, true).is_err()
+            || crate::commands::write_operand(fs, budget, &dst, &output, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {
             return err_out(&format!("Error opening output file {target}\n"), 2);
         }
@@ -12174,7 +12203,7 @@ fn cmd_pdftoppm(
         };
         let dst = crate::vfs::path::absolute_operand(cwd, &target);
         if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-            || crate::commands::archive::publish_media_output(fs, budget, &dst, &output, true).is_err()
+            || crate::commands::write_operand(fs, budget, &dst, &output, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {
             return err_out(&format!("Error opening output file {target}\n"), 2);
         }
@@ -12226,7 +12255,7 @@ fn cmd_pdftoppm(
         outputs.push((*pno, rel_dst, dst, bytes));
     }
     for (pno, rel_dst, dst, bytes) in outputs {
-        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) || crate::commands::archive::publish_media_output(fs, budget, &dst, &bytes, true).is_err()
+        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory) || crate::commands::write_operand(fs, budget, &dst, &bytes, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {
             let (code, message) = if is_cairo {
                 (2, format!("Error opening output file {rel_dst}\n"))
@@ -12506,7 +12535,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             }
             for (name, data) in outputs {
                 let path = crate::vfs::path::absolute_operand(cwd, &name);
-                let result = publish_media_output(fs, budget, &path, &data, false);
+                let result = publish_media_output(fs, budget, &path, &data);
                 if result.is_err() {
                     return BuiltinOutcome {
                         stdout: out,
@@ -12577,7 +12606,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             cs: "sRGB".to_string(),
             exif: BTreeMap::new(),
         };
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full_out, &write_image_bytes(&im), true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &full_out, &write_image_bytes(&im), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         if print_names {
             out.push_str(&format!("{rel_name}\n"));
         }
@@ -13966,7 +13995,7 @@ fn cmd_magick(
                 }
                 continue;
             }
-            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &dst_full, &write_image_bytes(&meta), true) { return err_out(&format!("{error}\n"), 1); }
+            if let Err(error) = crate::commands::write_operand(fs, budget, &dst_full, &write_image_bytes(&meta), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         }
         return ok_out("");
     }
@@ -14058,10 +14087,10 @@ fn cmd_magick(
                 images: vec![(meta.w, meta.h, meta.fmt.clone())],
                 urls: Vec::new(),
             });
-            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &pdf.serialize(), true) { return err_out(&format!("{error}\n"), 1); }
+            if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &pdf.serialize(), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         } else {
             meta.fmt = format_from_path(&out_full).to_string();
-            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &write_image_bytes(&meta), true) { return err_out(&format!("{error}\n"), 1); }
+            if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &write_image_bytes(&meta), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         }
     }
     ok_out("")
@@ -14117,7 +14146,7 @@ fn cmd_composite(cmd: &str, args: &[String], cwd: &str, fs: &dyn crate::vfs::fus
         "__COMPOSITE__".to_string(),
         format!("{overlay_rel}:{}", args.join(",")),
     );
-    if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &write_image_bytes(&base_meta), true) { return err_out(&format!("{error}\n"), 1); }
+    if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &write_image_bytes(&base_meta), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
     ok_out("")
 }
 
@@ -14384,7 +14413,7 @@ fn cmd_montage(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
         cs: "sRGB".to_string(),
         exif: BTreeMap::new(),
     };
-    if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &write_image_bytes(&out_meta), true) { return err_out(&format!("{error}\n"), 1); }
+    if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &write_image_bytes(&out_meta), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
     ok_out("")
 }
 
@@ -14655,7 +14684,7 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             };
         }
         let out_full = crate::vfs::path::absolute_operand(cwd, clean_out);
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &out_full, &encoded, true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &out_full, &encoded, crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
     }
     BuiltinOutcome {
         stdout: String::new(),
@@ -15420,7 +15449,7 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSyste
         } else {
             write_image_bytes(&meta)
         };
-        match crate::commands::archive::publish_media_output(fs, budget, &crate::vfs::path::absolute_operand(cwd, &dst), &encoded, true) {
+        match crate::commands::write_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, &dst), &encoded, crate::vfs::fuse::FuseCreateFlag::Write) {
             Ok(()) => out.push_str(&format!("{f}\n  {dst}\n")),
             Err(reason) => err_out_str.push_str(&format!("Error: {f}: {reason}\n")),
         }
@@ -15740,24 +15769,14 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     if writing_mode {
         let mut created = 0usize;
         let create = |path: &str, bytes: &[u8]| -> Result<(), String> {
-            use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
-            use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
-            let mut resolution = budget.fuse_path_options(path)?;
-            resolution.follow_final = false;
-            let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)?;
-            if target.entry.is_some() {
-                return Err(format!("EAGAIN: resource temporarily unavailable, fileStaging '{path}'"));
-            }
-            budget.add_output_bytes(bytes.len())?;
-            let options = FusePublicationOptions {
-                mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
-                max_bytes: Some(budget.limits.max_output_bytes as u64),
-                ..Default::default()
-            };
-            let result = run_fuse_future(fs.publish(target.parent, &target.name,
-                Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
-            let cleanup = target.forget();
-            result.and(cleanup)
+            crate::commands::write_operand(fs, budget, path, bytes, crate::vfs::fuse::FuseCreateFlag::WriteExclusive)
+                .map_err(|error| {
+                    if error.starts_with("EEXIST:") {
+                        format!("EAGAIN: resource temporarily unavailable, fileStaging '{path}'")
+                    } else {
+                        error
+                    }
+                })
         };
         let mut updated = 0usize;
         let mut unchanged = 0usize;
@@ -16435,7 +16454,7 @@ fn cmd_svgo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         ok_out(&result)
     } else {
         let full = crate::vfs::path::absolute_operand(cwd, &target);
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full, result.as_bytes(), true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &full, result.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
         ok_out("")
     }
 }
@@ -17098,7 +17117,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             return err_out("sox: Output must be WAV (.wav)\n", 1);
         }
         let full = crate::vfs::path::absolute_operand(cwd, &output.0);
-        if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full, &wav_bytes, true) { return err_out(&format!("{error}\n"), 1); }
+        if let Err(error) = crate::commands::write_operand(fs, budget, &full, &wav_bytes, crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
     }
     BuiltinOutcome {
         stdout,
@@ -17467,7 +17486,7 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 return err_out("Failed to create file: \nNo such file or directory\n", 1);
             }
             let full = crate::vfs::path::absolute_operand(cwd, &name);
-            if let Err(error) = crate::commands::archive::publish_media_output(fs, budget, &full, &rendered, true) {
+            if let Err(error) = crate::commands::write_operand(fs, budget, &full, &rendered, crate::vfs::fuse::FuseCreateFlag::Write) {
                 let message = match error.split_once(':').map(|(code, _)| code) {
                     Some("EISDIR") => {
                         format!("EISDIR: illegal operation on a directory, writeFile '{full}'")
@@ -17483,6 +17502,10 @@ fn cmd_qrencode(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     }
     ok_out(&crate::vfs::bytes_to_stream_string(&stdout_bytes))
 }
+
+#[cfg(all(test, target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[path = "media_real_tests.rs"]
+mod media_real_tests;
 
 #[cfg(test)]
 mod media_unit_tests {

@@ -183,7 +183,7 @@ fn cmd_graphviz(
         ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes))
     } else {
         let full = crate::vfs::path::absolute_operand(cwd, &outfile);
-        match crate::commands::archive::publish_media_output(fs, budget, &full, &out_bytes, true) {
+        match crate::commands::write_operand(fs, budget, &full, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
             Ok(()) => ok_out(""),
             Err(error) => err_out(&format!("{name}: {error}\n"), 1),
         }

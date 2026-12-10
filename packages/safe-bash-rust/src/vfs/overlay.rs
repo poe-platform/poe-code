@@ -1640,6 +1640,31 @@ mod tests {
         }
     }
     #[test]
+    fn guarded_removal_and_rename_validate_before_hiding_their_own_bindings() {
+        for high in [false, true] {
+            for rename in [false, true] {
+                let lower = MemoryVfs::new();
+                let upper = MemoryVfs::new();
+                seed_file(if high { &upper } else { &lower }, "/file", b"source").unwrap();
+                let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+                let source = resolve_fuse_publication_target(&fs, b"/file", &Default::default()).unwrap();
+                let entries = [source.entry_binding().unwrap()];
+                let mutation = FuseMutationOptions { entries: &entries, ancestors: &source.ancestors, ..Default::default() };
+                if rename {
+                    run_fuse_future(fs.rename(source.parent, &source.name, fs.root(), b"moved",
+                        &FuseRenameOptions { mutation, ..Default::default() })).unwrap();
+                    assert_eq!(run_fuse_future(read_fuse_file(&fs, b"/moved", &Default::default())).unwrap(), b"source");
+                } else {
+                    run_fuse_future(fs.unlink(source.parent, &source.name,
+                        &FuseRemoveOptions { mutation, expected: source.expected_revision().unwrap(), ..Default::default() })).unwrap();
+                }
+                assert!(stat_fuse_path(&fs, b"/file", &Default::default()).is_err());
+                if !high { assert_eq!(contents(&lower, "/file").unwrap(), b"source"); }
+            }
+        }
+    }
+
+    #[test]
     fn directory_guards_track_their_layers_and_whiteouts_without_unrelated_changes() {
         let lower = MemoryVfs::new();
         let upper = MemoryVfs::new();

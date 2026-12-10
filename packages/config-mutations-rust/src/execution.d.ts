@@ -1,18 +1,7 @@
+import type {FuseFileSystem} from '@poe-code/safe-fs/contracts';
 import type {ConfigObject,PathMapper} from './index.js';
 export type ValueResolver<T>=T|((options:MutationOptions)=>T);
 export interface MutationOptions{[key:string]:unknown;}
-export interface FileSystem{
- readFile(path:string,encoding:'utf8'):Promise<string>;
- writeFile(path:string,content:string,options?:{encoding:'utf8';flag?:string}):Promise<void>;
- mkdir(path:string,options?:{recursive:boolean}):Promise<unknown>;
- rename(oldPath:string,newPath:string):Promise<void>;
- unlink(path:string):Promise<void>;
- rm?(path:string,options?:{recursive?:boolean;force?:boolean}):Promise<void>;
- stat(path:string):Promise<{mode?:number}>;
- lstat(path:string):Promise<{isSymbolicLink():boolean}>;
- readdir(path:string):Promise<string[]>;
- chmod?(path:string,mode:number):Promise<void>;
-}
 export interface MutationDetails{kind:string;label:string;targetPath?:string;}
 export interface MutationOutcome{changed:boolean;effect:'none'|'mkdir'|'delete'|'chmod'|'copy'|'write';detail?:'create'|'update'|'delete'|'noop'|'backup'|'restore';}
 export interface MutationObservers{
@@ -22,7 +11,7 @@ export interface MutationObservers{
 }
 export interface MutationContext{
  paths?:Pick<typeof import("node:path"),"join"|"resolve"|"relative"|"isAbsolute"|"dirname"|"basename">&{readonly sep:string};
- fs:FileSystem;
+ fs:FuseFileSystem;
  homeDir:string;
  dryRun?:boolean;
  observers?:MutationObservers;

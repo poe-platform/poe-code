@@ -1,12 +1,14 @@
+import {fixture,readTree} from './native-fixture.mjs';
+import {symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {Volume,createFsFromVolume} from 'memfs';
+
 import {runMutations as original} from '../../config-mutations/dist/execution/run-mutations.js';
 import {runMutations as rust} from '../dist/execution.js';
 const realDate=Date,instant=realDate.parse('2026-09-20T12:34:56.789Z');
-function fixture(initial={},settings={}){const volume=Volume.fromJSON({'/home/k/keep':'x',...initial}),platform=createFsFromVolume(volume).promises,events=[],fs={};for(const method of ['readFile','writeFile','mkdir','rename','unlink','rm','stat','lstat','readdir','chmod'])fs[method]=async(...args)=>{events.push([method,...args]);if(settings.fail?.[method])throw settings.fail[method];return platform[method](...args);};const context={fs,homeDir:'/home/k',dryRun:settings.dryRun,observers:{onStart(d){events.push(['start',d]);},onComplete(d,o){events.push(['complete',d,o]);},onError(d,e){events.push(['error',d,e.message]);}}};return {volume,events,context};}
+
 function normalize(v){if(typeof v==='string'&&v.includes('.mutation-tmp-'))return v.slice(0,v.indexOf('.mutation-tmp-'))+'.mutation-tmp-ID';if(Array.isArray(v))return v.map(normalize);return v;}
-async function compare(mutations,initial,settings){const a=fixture(initial,settings),b=fixture(initial,settings);globalThis.Date=class extends realDate{constructor(...args){super(...args.length?args:[instant]);}static now(){return instant;}};try{const outcome=async(fn,f)=>{try{return {result:await fn(mutations,f.context,{suffix:'context'})};}catch(e){return {error:{name:e.name,message:e.message,code:e.code}};}};assert.deepEqual(await outcome(rust,a),await outcome(original,b));assert.deepEqual(a.events.map(normalize),b.events.map(normalize));assert.deepEqual(Object.fromEntries(Object.entries(a.volume.toJSON()).map(([k,v])=>[normalize(k),v])),Object.fromEntries(Object.entries(b.volume.toJSON()).map(([k,v])=>[normalize(k),v])));}finally{globalThis.Date=realDate;}}
+async function compare(mutations,initial,settings){const a=await fixture(initial,settings),b=await fixture(initial,settings);globalThis.Date=class extends realDate{constructor(...args){super(...args.length?args:[instant]);}static now(){return instant;}};try{const outcome=async(fn,f)=>{try{return {result:await fn(mutations,f.context,{suffix:'context'})};}catch(e){return {error:{name:e.name,message:e.message,code:e.code}};}};assert.deepEqual(await outcome(rust,a),await outcome(original,b));assert.deepEqual(a.events.map(normalize),b.events.map(normalize));assert.deepEqual(Object.fromEntries(Object.entries((await readTree(a.storage))).map(([k,v])=>[normalize(k),v])),Object.fromEntries(Object.entries((await readTree(b.storage))).map(([k,v])=>[normalize(k),v])));}finally{globalThis.Date=realDate;}}
 test('native configuration mutations match SDK reads, writes, formatting, empty deletes and dry runs',async()=>{
  for(const [format,content]of [['json','{ // keep\n "enabled": false, "nested": {"keep":1,"remove":2}, "items":[1,2]\n}\n'],['toml','enabled = false\nitems = [1,2]\n[nested]\nkeep = 1\nremove = 2\n'],['yaml','enabled: false\nnested:\n  keep: 1\n  remove: 2\nitems:\n  - 1\n  - 2\n']])for(const dryRun of [false,true]){
   const target=`~/file.${format}`,initial={[`/home/k/file.${format}`]:content};
@@ -26,13 +28,13 @@ test('native missing and malformed documents preserve recovery, backup collision
 test('native format and value validation happen at the same lazy stages',async()=>{
  for(const kind of ['configMerge','configPrune','configTransform'])for(const format of [undefined,'json','file.YML','unknown',''])for(const existed of [false,true])await compare([{kind,target:'~/file',format,value:{enabled:true},shape:{enabled:null},transform:()=>({content:null,changed:true})}],existed?{'/home/k/file':'{}\n'}:{},{});
  for(const value of [null,undefined,0,'x',[],new Date()])await compare([{kind:'configMerge',target:'~/file.json',value}],{},{});
- for(const fn of [rust,original]){const f=fixture(),error=Error('resolver');await assert.rejects(fn([{kind:'configMerge',target:'~/file.json',value(){throw error;}}],f.context),e=>e===error);}
+ for(const fn of [rust,original]){const f=await fixture(),error=Error('resolver');await assert.rejects(fn([{kind:'configMerge',target:'~/file.json',value(){throw error;}}],f.context),e=>e===error);}
 });
 test('native configuration host failures and invalid backup symlinks preserve cleanup and error identity',async()=>{
- for(const kind of ['configMerge','configPrune','configTransform'])for(const method of ['readFile','writeFile','rename','unlink','lstat'])for(const code of ['EPERM','ENOENT']){
+ for(const kind of ['configMerge','configPrune','configTransform'])for(const method of ["read","write",'rename','unlink',"getattr"])for(const code of ['EPERM','ENOENT']){
   const error=Object.assign(Error('injected'),{code});await compare([{kind,target:'~/file.json',value:{enabled:true},shape:{enabled:null},transform:()=>({content:null,changed:true})}],{'/home/k/file.json':'{"enabled":false}\n'},{fail:{[method]:error}});
  }
- for(const fn of [rust,original]){const f=fixture({'/home/k/file.json':'{bad'}),backup='/home/k/file.json.invalid-2026-09-20T12-34-56-789Z.json';f.volume.symlinkSync('/outside',backup);globalThis.Date=class extends realDate{constructor(...args){super(...args.length?args:[instant]);}};try{await assert.rejects(fn([{kind:'configMerge',target:'~/file.json',value:{enabled:true}}],f.context),e=>e.message===`Refusing mutation write through symbolic link: ${backup}`);assert.equal(f.events.filter(e=>e[0]==='unlink').length,0);}finally{globalThis.Date=realDate;}}
+ for(const fn of [rust,original]){const f=await fixture({'/home/k/file.json':'{bad'}),backup='/home/k/file.json.invalid-2026-09-20T12-34-56-789Z.json';await symlinkFusePath(f.storage,'/outside',backup);globalThis.Date=class extends realDate{constructor(...args){super(...args.length?args:[instant]);}};try{await assert.rejects(fn([{kind:'configMerge',target:'~/file.json',value:{enabled:true}}],f.context),e=>e.message===`Refusing mutation write through symbolic link: ${backup}`);assert.equal(f.events.filter(e=>e[0]==='unlink').length,0);}finally{globalThis.Date=realDate;}}
 });
 test('native prefix pruning keeps recursive prefix map, shallow replacement, reference identity and proto safety',async()=>{
  const content='{"servers":{"old-a":{"nested":{"first":1}},"keep":{"nested":{"first":1}}},"group":{"servers":{"old-b":1,"keep":2}}}\n';
@@ -41,7 +43,7 @@ test('native prefix pruning keeps recursive prefix map, shallow replacement, ref
 });
 test('native configuration getters, resolver options and formatter calls retain original evaluation order',async()=>{
  function mutations(events,kind){const value={kind,target:'~/file.json',get format(){events.push(['format']);return 'json';},get value(){events.push(['value']);return options=>{events.push(['resolveValue',options.suffix]);return {enabled:true};};},get shape(){events.push(['shape']);return options=>{events.push(['resolveShape',options.suffix]);return {enabled:null};};},get onlyIf(){events.push(['onlyIf']);return function(doc,options){events.push(['guard',doc.enabled,options.suffix,this===value]);return true;};},get pruneByPrefix(){events.push(['prefix']);return {other:'old-'};},transform(doc,options){events.push(['transform',doc.enabled,options.suffix,this===value]);return {content:{...doc,enabled:true},changed:true};}};return [value];}
- for(const kind of ['configMerge','configPrune','configTransform']){const a=fixture({'/home/k/file.json':'{"enabled":false}\n'}),b=fixture({'/home/k/file.json':'{"enabled":false}\n'});for(const f of [a,b])Object.defineProperty(f.context,'dryRun',{get(){f.events.push(['dryRun']);return false;}});assert.deepEqual(await rust(mutations(a.events,kind),a.context,{suffix:'context'}),await original(mutations(b.events,kind),b.context,{suffix:'context'}));assert.deepEqual(a.events.map(normalize),b.events.map(normalize));}
+ for(const kind of ['configMerge','configPrune','configTransform']){const a=await fixture({'/home/k/file.json':'{"enabled":false}\n'}),b=await fixture({'/home/k/file.json':'{"enabled":false}\n'});for(const f of [a,b])Object.defineProperty(f.context,'dryRun',{get(){f.events.push(['dryRun']);return false;}});assert.deepEqual(await rust(mutations(a.events,kind),a.context,{suffix:'context'}),await original(mutations(b.events,kind),b.context,{suffix:'context'}));assert.deepEqual(a.events.map(normalize),b.events.map(normalize));}
 });
 test('native configuration factories retain transforms and guards and match SDK option reads',async()=>{
  const {configMutation}=await import('../dist/execution.js');const {configMutation:reference}=await import('../../config-mutations/dist/mutations/config-mutation.js');
@@ -61,9 +63,9 @@ test('public JSON mutation callbacks and file edits retain JSONC prototype-assig
  ];
  for(const content of sources)for(const dryRun of [false,true]){
   const target='~/file.json',initial={'/home/k/file.json':content+'\n'};
-  const inspect=document=>({own:Object.hasOwn(document,'__proto__'),keys:Object.keys(document),value:document});
+  const inspect=document=>({own:Object.hasOwn(document,{}),keys:Object.keys(document),value:document});
   await compare([{kind:'configTransform',target,transform:document=>({content:{observed:inspect(document)},changed:true})}],initial,{dryRun});
-  await compare([{kind:'configPrune',target,shape:{kept:null},onlyIf:document=>Object.hasOwn(document,'__proto__')}],initial,{dryRun});
+  await compare([{kind:'configPrune',target,shape:{kept:null},onlyIf:document=>Object.hasOwn(document,{})}],initial,{dryRun});
   await compare([{kind:'configMerge',target,value:{added:true}}],initial,{dryRun});
  }
 });

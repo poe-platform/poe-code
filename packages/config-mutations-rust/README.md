@@ -1,7 +1,7 @@
 # config-mutations-rust
 
-Read and update JSONC, TOML or YAML configuration with no npm runtime dependencies.
-This private additive rewrite leaves your existing configuration integrations intact.
+Read and update JSONC, TOML or YAML configuration through native FUSE storage.
+This private Rust implementation shares the `FuseFileSystem` contract with the TypeScript configuration package. Injected cores remain caller-owned.
 
 ```ts
 import {jsonFormat,modifyAtPath} from '@poe-code/config-mutations-rust/json';
@@ -108,21 +108,23 @@ platform requests and preserves host error tokens. Terminal states release owned
 buffers immediately. This is an internal foundation
 for the remaining handlers; it is not a new public npm API.
 
-The root SDK also exposes raw `renderTemplate`, filesystem read/existence helpers,
+The root SDK also exposes `createConfigTransaction` for staging and committing
+configuration changes, raw `renderTemplate`, filesystem read/existence helpers,
 `isConfigObject`, `isNotFound` and filename-safe timestamps. Filesystem helpers
 remain host adapters over your injected filesystem; own Rust formats timestamps.
 The `./testing` API supplies `createMockFs` and parse/serialize helpers for each
-format. Its mutable `files` record and `directories` Set stay in memory; Rust
-owns admission, exclusive-write collisions, stat modes and filesystem errors.
-It preserves the SDK's path expansion, Uint8Array reads and Buffer/view writes, and supports
-running the complete mutation API without disk fixtures.
+format. `await createMockFs(...)` seeds native memory storage. Read its content
+with the shared native helpers and destroy the returned core when finished.
+The complete mutation API runs without disk fixtures.
 
 ```ts
 import {createMockFs,parseJson} from '@poe-code/config-mutations-rust/testing';
-const fs=createMockFs({'~/agent.json':'{"enabled":false}\n'});
+import {readFuseFile} from '@poe-code/safe-fs/runtime-core';
+const fs=await createMockFs({'~/agent.json':'{"enabled":false}\n'});
 await runMutations([configMutation.merge({target:'~/agent.json',value:{enabled:true}})],
   {fs,homeDir:'/home/test'});
-const enabled=parseJson(fs.getContent('~/agent.json')!).enabled;
+const enabled=parseJson(new TextDecoder().decode(await readFuseFile(fs, '/home/test/agent.json'))).enabled;
+await fs.destroy();
 ```
 
 It is not integrated into applications. JSON nesting is bounded to 512

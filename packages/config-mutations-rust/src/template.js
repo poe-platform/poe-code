@@ -1,3 +1,4 @@
+import {readFuseFile} from '@poe-code/safe-fs/runtime-core';
 import {native} from './native.js';
 import {createTemplateEngine} from './design/engine.js';
 import {jsonFormat} from './json-config.js';
@@ -24,7 +25,7 @@ export async function applyTemplate(mutation,context,options,prepareTarget){
    // Execution uses the design engine's HTML default, matching the current SDK.
    case 'render':rendered=engine.renderTemplate(template,view);response={kind:'rendered',content:rendered};break;
    case 'parseRendered':{let patch;try{patch=format.parse(rendered);}catch(error){const failure=machine.respond({kind:'invalidTemplate',id:`${mutation.templateId}`,error:`${error}`});throw Error(failure.error,{cause:error});}interpret=configRequests(mutation,context,options,prepared.raw,prepared.target,{format,patch});response={kind:'unit'};break;}
-   case 'readFile':{try{response={kind:'content',content:await context.fs.readFile(prepared.target,'utf8')};}catch(error){if(!isNotFound(error))throw error;response={kind:'missing'};}break;}
+   case 'readFile':{try{response={kind:'content',content:new TextDecoder("utf-8",{ignoreBOM:true}).decode(await readFuseFile(context.fs,prepared.target))};}catch(error){if(!isNotFound(error))throw error;response={kind:'missing'};}break;}
    case 'dryRun':response={kind:'dryRun',flag:!!context.dryRun};break;
    case 'writeAtomically':await writeAtomically(context,prepared.target,request.content);response={kind:'unit'};break;
    default:throw Error(`Unknown template mutation request: ${request.kind}`);

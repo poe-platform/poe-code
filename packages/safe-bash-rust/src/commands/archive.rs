@@ -3432,8 +3432,8 @@ struct DirectoryMetadata<'a> {
 impl DirectoryMetadata<'_> {
     fn restore(mut self, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, _path: &str) -> Result<(), String> {
         run_fuse_future(fs.setattr(self.authority.entry.ino, &FuseAttributes {
-            mode: Some(self.mode), atime_ns: self.times.0.map(|ms| (ms * 1_000_000.) as i128),
-            mtime_ns: self.times.1.map(|ms| (ms * 1_000_000.) as i128), ..Default::default()
+            mode: Some(self.mode), atime_ns: self.times.0.and_then(milliseconds_to_nanoseconds),
+            mtime_ns: self.times.1.and_then(milliseconds_to_nanoseconds), ..Default::default()
         }, None, &FuseSetattrOptions {
             mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &self.authority.ancestors, ..Default::default() },
             ..Default::default()
@@ -5410,7 +5410,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,
-                                mode: Some(entry.mode & permission_mask), atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
+                                mode: Some(entry.mode & permission_mask), atime_ns: times.0.and_then(milliseconds_to_nanoseconds), mtime_ns: times.1.and_then(milliseconds_to_nanoseconds),
                                 max_bytes: Some(entry.content.len() as u64), ..Default::default()
                             };
                             budget.add_output_bytes(entry.content.len())?;
@@ -9517,7 +9517,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,
-                                mode: Some(entry.mode & 0o777), atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
+                                mode: Some(entry.mode & 0o777), atime_ns: times.0.and_then(milliseconds_to_nanoseconds), mtime_ns: times.1.and_then(milliseconds_to_nanoseconds),
                                 max_bytes: Some(data.len() as u64), ..Default::default()
                             };
                             budget.add_output_bytes(data.len())?;
@@ -9550,7 +9550,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
                                 expected: stamp.expected_revision()?,
-                                mode: None, atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
+                                mode: None, atime_ns: times.0.and_then(milliseconds_to_nanoseconds), mtime_ns: times.1.and_then(milliseconds_to_nanoseconds),
                                 max_bytes: Some(target.len() as u64), ..Default::default()
                             };
 
@@ -13767,6 +13767,14 @@ mod tests {
         seed_file(&vfs.fuse(), "/src/hello.txt", b"archive parity payload\n")
             .unwrap();
 
+        let mtime_ns = 1_742_049_000_001_000_000;
+        run_fuse_future(crate::vfs::fuse_runtime::setattr_fuse_path(
+            &vfs.fuse(),
+            b"/src/hello.txt",
+            &FuseAttributes { mtime_ns: Some(mtime_ns), ..Default::default() },
+            &Default::default(),
+        )).unwrap();
+
         for (flag, ext, magic) in [
             ("-j", "bz2", &[0x42u8, 0x5a, 0x68][..]),
             ("-J", "xz", &[0xfdu8, 0x37, 0x7a, 0x58, 0x5a, 0x00][..]),
@@ -13791,9 +13799,11 @@ mod tests {
                 "/",
                 &vfs.fuse(), &ExecutionBudget::default(),
             );
-            assert_eq!(extract.exit_code, 0);
+            assert_eq!(extract.exit_code, 0, "{}", extract.stderr);
+            let extracted = format!("{out_dir}/hello.txt");
+            assert_eq!(stat_fuse_path(&vfs.fuse(), extracted.as_bytes(), &Default::default()).unwrap().mtime_ns, Some(mtime_ns));
             assert_eq!(
-                collect_operand(&vfs.fuse(), &ExecutionBudget::default(), &format!("{out_dir}/hello.txt")).unwrap(),
+                collect_operand(&vfs.fuse(), &ExecutionBudget::default(), &extracted).unwrap(),
                 b"archive parity payload\n"
             );
         }

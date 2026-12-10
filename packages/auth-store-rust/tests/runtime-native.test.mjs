@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCredentialStoreBindings } from "../dist/runtime.js";
 const native = createRequire(import.meta.url)("../dist/auth-store-rust.node");
-test("shared credential host creates independent usable binding families from one native core", async () => {
+test("shared credential host creates independent usable binding families from one native core", async (t) => {
   const a = createCredentialStoreBindings(native),
     b = createCredentialStoreBindings(native);
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
   const input = {
     fs,
     filePath: "/shared.enc",

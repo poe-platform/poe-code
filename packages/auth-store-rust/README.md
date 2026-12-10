@@ -23,6 +23,10 @@ await store.set("my-secret");
 const secret = await store.get();
 ```
 
+Node stores open the host filesystem only for an operation and close it afterward.
+An injected native FUSE filesystem remains owned by the caller, including when
+used for transaction locks.
+
 For browsers and Workers, provide an AES-256-GCM key with encrypt/decrypt usages
 and a filesystem supporting exclusive creation and atomic rename:
 

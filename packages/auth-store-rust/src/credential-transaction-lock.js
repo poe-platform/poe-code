@@ -1,3 +1,4 @@
+import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, statFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 function hasOwnErrorCode(error, code) { return error instanceof Error && Object.hasOwn(error, "code") && error.code === code; }
@@ -34,7 +35,7 @@ export function createCredentialLockBindings(native) {
     const deadline = performance.now() + timeoutMs;
     const directory = path.resolve(lockDirectory);
     await assertLockDirectoryPath(fs, directory, native);
-    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+    await mkdirFusePath(fs, directory, { recursive: true, mode: 0o700 });
     await assertLockDirectoryPath(fs, directory, native);
     const name = `${process.pid}-${randomUUID()}.claim`;
     const claimPath = path.join(directory, name);
@@ -43,7 +44,7 @@ export function createCredentialLockBindings(native) {
     let outcome;
     try {
         try {
-            await fs.writeFile(claimPath, JSON.stringify({ ticket: null }), { encoding: "utf8", flag: "wx", mode: 0o600 });
+            await writeFuseFile(fs, claimPath, new TextEncoder().encode(JSON.stringify({ ticket: null })), { flag: "wx", mode: 0o600 });
         }
         catch (error) {
             lifecycle.claimFailed(hasOwnErrorCode(error, "EEXIST"));
@@ -53,13 +54,13 @@ export function createCredentialLockBindings(native) {
         const ticket = unwrap(native.lockNextTicket(existing));
         lifecycle.beginPublication();
         try {
-            await fs.writeFile(temporaryPath, JSON.stringify({ ticket }), { encoding: "utf8", flag: "wx", mode: 0o600 });
+            await writeFuseFile(fs, temporaryPath, new TextEncoder().encode(JSON.stringify({ ticket })), { flag: "wx", mode: 0o600 });
         }
         catch (error) {
             lifecycle.publicationFailed(hasOwnErrorCode(error, "EEXIST"));
             throw error;
         }
-        await fs.rename(temporaryPath, claimPath);
+        await renameFusePath(fs, temporaryPath, claimPath);
         lifecycle.published();
         for (;;) {
             options.signal?.throwIfAborted();
@@ -85,7 +86,7 @@ export function createCredentialLockBindings(native) {
     for (const artifact of lifecycle.cleanupTargets()) {
         const target = artifact === "temporary" ? temporaryPath : claimPath;
         try {
-            await fs.unlink(target);
+            await removeFusePath(fs, target);
         }
         catch (error) {
             if (!hasOwnErrorCode(error, "ENOENT"))
@@ -101,7 +102,7 @@ export function createCredentialLockBindings(native) {
 }
 async function assertNoSymbolicLink(fs, target) {
     try {
-        if ((await fs.lstat(target)).isSymbolicLink())
+        if ((await statFusePath(fs, target, { followFinal: false })).type === "symlink")
             throw new Error("Refusing secret-store transaction lock through symbolic link");
     }
     catch (error) {
@@ -115,7 +116,8 @@ async function assertLockDirectoryPath(fs, directory, native) {
 }
 async function readClaims(fs, directory, ownName, native) {
     const claims = [];
-    for (const name of await fs.readdir(directory)) {
+    for (const entry of await readFuseDirectory(fs, directory)) {
+        const name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name);
         const pid = unwrap(native.lockOwner(name, ownName));
         if (pid === null) continue;
         const target = path.join(directory, name);
@@ -129,7 +131,7 @@ async function readClaims(fs, directory, ownName, native) {
         }
         if (!alive) {
             try {
-                await fs.unlink(target);
+                await removeFusePath(fs, target);
             }
             catch (error) {
                 if (!hasOwnErrorCode(error, "ENOENT"))
@@ -140,7 +142,7 @@ async function readClaims(fs, directory, ownName, native) {
         let ticket = null;
         let raw;
         try {
-            raw = await fs.readFile(target, "utf8");
+            raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, target));
         }
         catch (error) {
             if (hasOwnErrorCode(error, "ENOENT"))

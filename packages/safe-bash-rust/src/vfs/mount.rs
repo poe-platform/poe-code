@@ -1083,13 +1083,29 @@ mod tests {
         .unwrap();
         assert_eq!(contents(&m1, "/f1.txt").unwrap(), b"m1-val");
         assert_eq!(contents(&m2, "/f2.txt").unwrap(), b"m2-val");
+        // Native memory roots expose their devices even when mounted below /.
+        assert_eq!(
+            read_fuse_directory(&m1.fuse(), b"/", &Default::default())
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect::<Vec<_>>(),
+            [b"dev".to_vec(), b"f1.txt".to_vec()]
+        );
         assert_eq!(
             read_fuse_directory(&fs, b"/mnt/a", &Default::default())
                 .unwrap()
                 .into_iter()
                 .map(|entry| entry.name)
                 .collect::<Vec<_>>(),
-            [b"b".to_vec(), b"f1.txt".to_vec()]
+            [b"b".to_vec(), b"dev".to_vec(), b"f1.txt".to_vec()]
+        );
+        assert_eq!(
+            stat_fuse_path(&fs, b"/mnt/a/dev/null", &Default::default())
+                .unwrap()
+                .metadata
+                .kind,
+            crate::vfs::VfsEntryKind::Character
         );
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs, b"/mnt/a/b/f2.txt", &Default::default())).unwrap(),

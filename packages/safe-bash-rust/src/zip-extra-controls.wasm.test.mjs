@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -42,36 +44,36 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [filters, names] of [
   ["-i 'folder/data'", []],
   ["-x 'folder/data'", ["data", "binary"]],
 ]) test(`${runtime} zip junks filter paths before matching source names: ${filters}`, {skip: !WebAssembly.Suspending}, async () => {
-  const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/folder");
-  await fs.writeFile("/folder/data", Buffer.from("payload"));
-  await fs.writeFile("/binary", Buffer.from("binary"));
-  const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
+  const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/folder");
+  await writeFuseFile(fs, "/folder/data", Buffer.from("payload"));
+  await writeFuseFile(fs, "/binary", Buffer.from("binary"));
+  const shell = runtime === "TypeScript" ? new Shell({fs: fs}).use(agentCommands())
     : new RustWasmBash({fs, cwd: "/", forceNative: true});
   try {
     const result = await shell.exec(`zip -qrj output.zip folder binary ${filters}`);
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(entries(await fs.readFile("/output.zip")).map(entry => entry.name), names);
-    assert.equal(Buffer.from(await fs.readFile("/folder/data")).toString(), "payload");
-    assert.equal(Buffer.from(await fs.readFile("/binary")).toString(), "binary");
+    assert.deepEqual(entries(await readFuseFile(fs, "/output.zip")).map(entry => entry.name), names);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/folder/data")).toString(), "payload");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/binary")).toString(), "binary");
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 
 for (const runtime of ["TypeScript", "Rust"]) for (const owner of [{uid: 0, gid: 0}, {uid: 501, gid: 20}, {}, {uid: 501}, {gid: 20}]) {
   for (const options of ["", "-X", "-X -X-"]) test(`${runtime} ZIP source owner ${JSON.stringify(owner)} ${options}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/source", Buffer.from("original"));
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/source", Buffer.from("original"));
     const withOwner = stat => {
       const value = {...stat};
       delete value.uid; delete value.gid;
       return {...value, ...owner};
     };
-    const source = await memory.fuse.lookup(memory.fuse.root, new TextEncoder().encode("source"));
-    const fs = new Proxy(runtime === "TypeScript" ? memory.fuse : memory, {get(target, property) {
+    const source = await memory.lookup(memory.root, new TextEncoder().encode("source"));
+    const fs = new Proxy(memory, {get(target, property) {
       if (property === "lookup") return async (...args) => {
         const entry = await target.lookup(...args);
         return entry.ino === source.ino ? {...entry, attr: withOwner(entry.attr)} : entry;
@@ -80,18 +82,6 @@ for (const runtime of ["TypeScript", "Rust"]) for (const owner of [{uid: 0, gid:
         const stat = await target.getattr(...args);
         return args[0] === source.ino ? withOwner(stat) : stat;
       };
-      if (property === "stat" || property === "lstat") return async (...args) => {
-        const stat = await target[property](...args);
-        return args[0] === "/source" ? withOwner(stat) : stat;
-      };
-      if (property === "openReadFile") return async (...args) => {
-        const handle = await target.openReadFile(...args);
-        return args[0] !== "/source" ? handle : new Proxy(handle, {get(reader, key) {
-          if (key === "stat") return async (...options) => withOwner(await reader.stat(...options));
-          const member = Reflect.get(reader, key, reader);
-          return typeof member === "function" ? member.bind(reader) : member;
-        }});
-      };
       const value = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
     }});
@@ -99,10 +89,10 @@ for (const runtime of ["TypeScript", "Rust"]) for (const owner of [{uid: 0, gid:
       : new RustWasmBash({fs, cwd: "/", forceNative: true});
     try {
       for (const payload of ["original", "replacement"]) {
-        await memory.writeFile("/source", Buffer.from(payload));
+        await writeFuseFile(memory, "/source", Buffer.from(payload));
         const result = await shell.exec(`zip -q ${options} sample.zip source`);
         assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-        const [entry] = entries(await memory.readFile("/sample.zip"));
+        const [entry] = entries(await readFuseFile(memory, "/sample.zip"));
         for (const record of [entry.local, entry.central]) {
           const ids = record.get(0x7875);
           if (options === "-X" || owner.uid === undefined || owner.gid === undefined) assert.equal(ids, undefined);
@@ -119,29 +109,29 @@ for (const runtime of ["TypeScript", "Rust"]) for (const owner of [{uid: 0, gid:
         assert.equal(restored.stdout, payload);
       }
       if (runtime === "Rust") assert.equal(shell._companion, null);
-    } finally {await shell.dispose(); await memory.fuse.forget(source.ino, 1);}
+    } finally {await shell.dispose(); await memory.forget(source.ino, 1);}
   });
 }
 
 for (const runtime of ["TypeScript", "Rust"]) for (const [options, stripped] of [
   ["-X", true], ["-X-", false], ["-X -X-", false], ["-X- -X", true], ["-qX-", false], ["-X -fz", true],
 ]) test(`${runtime} zip extra controls ${options}`, {skip: !WebAssembly.Suspending}, async () => {
-  const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-  const fs = createMemoryFileSystem();
-  const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
+  const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+  const fs = createMemoryFuseFileSystem();
+  const shell = runtime === "TypeScript" ? new Shell({fs: fs}).use(agentCommands())
     : new RustWasmBash({fs, cwd: "/", forceNative: true});
   try {
     for (const name of ["keep", "fold"]) {
-      await fs.writeFile(`/${name}`, Buffer.from(name));
-      await fs.utimes(`/${name}`, 1730619001000, 1730619001000);
+      await writeFuseFile(fs, `/${name}`, Buffer.from(name));
+      await setattrFusePath(fs, `/${name}`, { atimeNs: 1730619001000000000n, mtimeNs: 1730619001000000000n });
     }
     const initial = await shell.exec("zip -q sample.zip keep");
     assert.equal(initial.exitCode, 0, initial.stderr);
-    const unchanged = entries(await fs.readFile("/sample.zip"))[0];
+    const unchanged = entries(await readFuseFile(fs, "/sample.zip"))[0];
     const result = await shell.exec(`zip -q ${options} sample.zip fold`);
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(result.stderr, "");
-    const [keep, fold] = entries(await fs.readFile("/sample.zip"));
+    const [keep, fold] = entries(await readFuseFile(fs, "/sample.zip"));
     if (options.includes("-fz")) {keep.local.delete(1); keep.central.delete(1);}
     assert.deepEqual(keep, unchanged);
     assert.equal(fold.name, "fold");

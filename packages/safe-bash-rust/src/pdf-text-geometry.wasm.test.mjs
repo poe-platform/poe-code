@@ -1,6 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {
   PdfDocument,
   cosArray,
@@ -29,13 +31,13 @@ function input(rotation = 0, shifted = false) {
   return doc.save();
 }
 async function run(runtime, pdf, flags) {
-  const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
+  const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
   const shell = memory
-    ? new Shell({ fs: memory.fuse }).use(agentCommands())
+    ? new Shell({ fs: memory }).use(agentCommands())
     : new RustWasmBash({ cwd: "/", forceNative: true });
   const fs = memory ?? shell.fs;
   try {
-    await fs.writeFile("/in.pdf", pdf);
+    await writeFuseFile(fs, "/in.pdf", pdf);
     const result = await shell.exec(`pdftotext -f 2 -l 2 ${flags} /in.pdf -`);
     if (runtime === "Rust") assert.equal(shell._companion, null);
     return result;
@@ -227,19 +229,19 @@ for (const runtime of ["TypeScript", "Rust"])
     `${runtime} text geometry validates input, limits and output publication`,
     { skip: !WebAssembly.Suspending },
     async () => {
-      const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
+      const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory.fuse }).use(agentCommands())
+        ? new Shell({ fs: memory }).use(agentCommands())
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {
-        await fs.writeFile("/in.pdf", input());
-        await fs.writeFile("/out.html", new TextEncoder().encode("keep"));
+        await writeFuseFile(fs, "/in.pdf", input());
+        await writeFuseFile(fs, "/out.html", new TextEncoder().encode("keep"));
         for (const flags of ["-r NaN", "-r Infinity", "-x NaN", "-W Infinity", "-f 3"]) {
           const result = await shell.exec(`pdftotext -bbox ${flags} /in.pdf /out.html`);
           assert.notEqual(result.exitCode, 0);
           assert.notEqual(result.stderr, "");
-          assert.equal(new TextDecoder().decode(await fs.readFile("/out.html")), "keep");
+          assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.html")), "keep");
         }
         const write = await shell.exec("pdftotext -bbox /in.pdf /missing/out.html");
         assert.notEqual(write.exitCode, 0);
@@ -252,7 +254,7 @@ for (const runtime of ["TypeScript", "Rust"])
         } catch (error) {
           assert.equal(error.name, "ShellLimitError");
         }
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.html")), "keep");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.html")), "keep");
         const full = await shell.exec("pdftotext -bbox /in.pdf -");
         assert.equal(full.exitCode, 0, full.stderr);
         try {
@@ -263,14 +265,14 @@ for (const runtime of ["TypeScript", "Rust"])
         } catch (error) {
           assert.equal(error.name, "ShellLimitError");
         }
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.html")), "keep");
-        await fs.writeFile(
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.html")), "keep");
+        await writeFuseFile(fs,
           "/bad.pdf",
           new TextEncoder().encode("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n")
         );
         const malformed = await shell.exec("pdftotext -bbox /bad.pdf /out.html");
         assert.notEqual(malformed.exitCode, 0);
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.html")), "keep");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.html")), "keep");
         if (runtime === "Rust") assert.equal(shell._companion, null);
       } finally {
         await shell.dispose();

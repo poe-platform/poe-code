@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,7 +12,7 @@ for (const kind of ["table", "stream", "incremental", "unindexed", "linearized"]
     const bash = await createRustWasmBash({ forceNative: true, cwd: "/" });
     try {
       for (const prefixed of [false, true]) {
-        await bash.fs.writeFile("/in.pdf", prefixed ? bytes : bytes.subarray(14));
+        await writeFuseFile(bash.fs, "/in.pdf", prefixed ? bytes : bytes.subarray(14));
         const checked = await bash.exec("qpdf /in.pdf --check");
         assert.equal(checked.exitCode, 0, checked.stderr); assert.equal(checked.stderr, "");
         const pages = await bash.exec("qpdf /in.pdf --show-npages");

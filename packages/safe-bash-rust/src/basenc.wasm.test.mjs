@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -29,8 +30,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} Z85 rejects NUL e
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     for (const item of decodeCases) {
@@ -47,8 +48,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} basenc GNU usage 
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     for (const item of usageCases) await t.test(item.args.join(" ") || "missing encoding", async () => {
@@ -72,8 +73,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} accepts unique ba
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     for (const item of cases) {

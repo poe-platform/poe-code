@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {createCipheriv, createDecipheriv, createHmac, pbkdf2Sync, randomBytes} from "node:crypto";
 import test from "node:test";
@@ -20,7 +21,7 @@ test("native GPG symmetric output uses fresh entropy and the existing AES-GCM en
     for (const output of ["/first", "/second"]) {
       const result = await shell.exec(`gpg --batch --passphrase '${password}' -c -o ${output} /input`);
       assert.equal(result.exitCode, 0, result.stderr);
-      results.push(Buffer.from(await shell.fs.readFile(output)));
+      results.push(Buffer.from(await readFuseFile(shell.fs, output)));
     }
     assert.notDeepEqual(results[0].subarray(8, 24), results[1].subarray(8, 24));
     assert.notDeepEqual(results[0].subarray(24, 36), results[1].subarray(24, 36));
@@ -43,7 +44,7 @@ test("native GPG decrypts independently generated binary and armored AES-GCM env
     for (const input of ["/binary", "/armored"]) {
       const result = await shell.exec(`gpg --batch --passphrase '${password}' -d -o /output ${input}`);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(Buffer.from(await shell.fs.readFile("/output")), plaintext);
+      assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/output")), plaintext);
     }
   } finally { await shell.dispose(); }
 });
@@ -53,12 +54,12 @@ test("native GPG rejects changed nonces without replacing existing output", asyn
   try {
     const encrypted = await shell.exec(`gpg --batch --passphrase '${password}' -c -o /encrypted /input`);
     assert.equal(encrypted.exitCode, 0, encrypted.stderr);
-    const bytes = await shell.fs.readFile("/encrypted");
+    const bytes = await readFuseFile(shell.fs, "/encrypted");
     bytes[24] ^= 1;
-    await shell.fs.writeFile("/encrypted", bytes);
+    await writeFuseFile(shell.fs, "/encrypted", bytes);
     const result = await shell.exec(`gpg --batch --passphrase '${password}' -d -o /output /encrypted`);
     assert.equal(result.exitCode, 2);
-    assert.equal(shell.readText("/output"), "preserve");
+    assert.equal(Buffer.from(await readFuseFile(shell.fs, "/output")).toString(), "preserve");
   } finally { await shell.dispose(); }
 });
 
@@ -69,7 +70,7 @@ test("native GPG preserves existing output when host entropy is unavailable", as
     const result = await shell.exec(`gpg --batch --passphrase '${password}' -c -o /output /input`);
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /entropy/);
-    assert.equal(shell.readText("/output"), "preserve");
+    assert.equal(Buffer.from(await readFuseFile(shell.fs, "/output")).toString(), "preserve");
   } finally { await shell.dispose(); }
 });
 
@@ -85,14 +86,14 @@ test("native GPG retains read compatibility with its former fixed-header CTR for
   try {
     const result = await shell.exec(`gpg --batch --passphrase '${password}' -d -o /output /legacy`);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(Buffer.from(await shell.fs.readFile("/output")), plaintext);
+    assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/output")), plaintext);
     for (const offset of [8, 24, 36, bytes.length - 1]) {
       const altered = Buffer.from(bytes);
       altered[offset] ^= 1;
-      await shell.fs.writeFile("/legacy", altered);
+      await writeFuseFile(shell.fs, "/legacy", altered);
       const rejected = await shell.exec(`gpg --batch --passphrase '${password}' -d -o /output /legacy`);
       assert.equal(rejected.exitCode, 2);
-      assert.deepEqual(Buffer.from(await shell.fs.readFile("/output")), plaintext);
+      assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/output")), plaintext);
     }
   } finally { await shell.dispose(); }
 });
@@ -104,17 +105,17 @@ test("native GPG AES-GCM authenticates empty, partial-block and large binary mes
     for (const length of [0, 1, 15, 16, 17, 65537]) {
       const message = Buffer.from(Uint8Array.from({length}, (_, index) => index * 197 + 11));
       const bytes = envelope(message);
-      await shell.fs.writeFile("/encrypted", bytes);
+      await writeFuseFile(shell.fs, "/encrypted", bytes);
       const result = await shell.exec(`gpg --batch --passphrase '${password}' -d -o /output /encrypted`);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(Buffer.from(await shell.fs.readFile("/output")), message);
+      assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/output")), message);
       for (const offset of [8, 24, bytes.length - 1]) {
         const altered = Buffer.from(bytes);
         altered[offset] ^= 1;
-        await shell.fs.writeFile("/encrypted", altered);
+        await writeFuseFile(shell.fs, "/encrypted", altered);
         const rejected = await shell.exec(`gpg --batch --passphrase '${password}' -d -o /output /encrypted`);
         assert.equal(rejected.exitCode, 2);
-        assert.deepEqual(Buffer.from(await shell.fs.readFile("/output")), message);
+        assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/output")), message);
       }
     }
   } finally { await shell.dispose(); }

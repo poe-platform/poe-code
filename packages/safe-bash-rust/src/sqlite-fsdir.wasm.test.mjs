@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {spawnSync} from "node:child_process";
@@ -21,8 +22,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} public shell fsdi
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     const setup = await shell.exec("mkdir -p /work/data/sub; printf 'abc\\n' > /work/data/row.txt; printf '\\000\\377\\200' > /work/data/sub/bin; touch /work/data/empty; ln -s row.txt /work/data/link; ln -s . /work/data/loop; ln -s absent /work/data/dangling");

@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -13,7 +14,7 @@ test("Pandoc inline HTML follows shared parser and writer fixtures in Wasm", asy
   const bash = await createRustWasmBash({forceNative: true, cwd: "/"});
   try {
     for (const fixture of fixtures) {
-      await bash.fs.writeFile("/input", fixture.source);
+      await writeFuseFile(bash.fs, "/input", Buffer.from(fixture.source));
       const result = await bash.exec(`pandoc -f ${fixture.from} -t ${fixture.to} ${(fixture.args ?? []).join(" ")} /input`);
       if (fixture.error) {assert.notEqual(result.exitCode, 0, fixture.name); assert.equal(result.stdout, ""); continue;}
       assert.equal(result.exitCode, 0, `${fixture.name}: ${result.stderr}`);
@@ -21,10 +22,10 @@ test("Pandoc inline HTML follows shared parser and writer fixtures in Wasm", asy
       else if (fixture.raw) assert.deepEqual(rawInlines(JSON.parse(result.stdout)), fixture.raw, fixture.name);
       else assert.equal(result.stdout, fixture.output, fixture.name);
     }
-    await bash.fs.writeFile("/saved.txt", "KEEP");
-    await bash.fs.writeFile("/input", "before\n\n- a<!-- hidden -->b");
+    await writeFuseFile(bash.fs, "/saved.txt", Buffer.from("KEEP"));
+    await writeFuseFile(bash.fs, "/input", Buffer.from("before\n\n- a<!-- hidden -->b"));
     const result = await bash.exec("pandoc -f markdown -t plain /input -o /saved.txt");
     assert.notEqual(result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await bash.fs.readFile("/saved.txt")), "KEEP");
+    assert.equal(new TextDecoder().decode(await readFuseFile(bash.fs, "/saved.txt")), "KEEP");
   } finally {await bash.dispose();}
 });

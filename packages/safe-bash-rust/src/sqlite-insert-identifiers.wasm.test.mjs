@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -10,9 +12,9 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 decodes I
     fs = shell.fs;
   }
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    fs = createMemoryFileSystem();
-    shell = new Shell({fs: fs.fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    fs = createMemoryFuseFileSystem();
+    shell = new Shell({fs: fs}).use(agentCommands());
   }
   try {
     for (const [index, c] of cases.entries()) {
@@ -20,7 +22,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 decodes I
       for (const [stdin, stdout] of [[c.setup, ""], [c.reopen, c.stdout]]) {
         const result = await shell.exec(`sqlite3 ${path}`, {stdin});
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""], c.name);
-        const bytes = await fs.readFile(path);
+        const bytes = await readFuseFile(fs, path);
         assert.equal(new TextDecoder().decode(bytes.subarray(0, 16)), "SQLite format 3\0");
       }
     }

@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -17,11 +18,11 @@ for (const fixture of fixtures) test(`qpdf catalog behavior matches JavaScript: 
     if (fixture.outputPages !== undefined) {
       const output = await shell.exec("qpdf out.pdf --show-npages");
       assert.deepEqual([output.exitCode, output.stdout, output.stderr], [0, `${fixture.outputPages}\n`, ""]);
-    } else assert.deepEqual(await shell.fs.readFile("/out.pdf"), new TextEncoder().encode("original"));
+    } else assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), new TextEncoder().encode("original"));
     if (fixture.replacementPages !== undefined) {
       const output = await shell.exec("qpdf in.pdf --show-npages");
       assert.deepEqual([output.exitCode, output.stdout, output.stderr], [0, `${fixture.replacementPages}\n`, ""]);
-    } else assert.deepEqual(await shell.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    } else assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
     if (fixture.stderr && (fixture.corpus === "strict-catalogs" && (fixture.flags.startsWith("--show") || fixture.flags === "--check") || fixture.flags === "--show-npages")) {
       const limit = result.stdoutBytes.length + Buffer.byteLength(result.stderr);
       const exact = await shell.exec(command, {limits: {maxOutputBytes: limit}});

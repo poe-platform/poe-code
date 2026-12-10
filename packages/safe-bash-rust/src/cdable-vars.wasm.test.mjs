@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -109,8 +110,8 @@ const cases = [
 ];
 for (const runtime of ["TypeScript", "Rust"]) for (const [source, stdout, stderr, exitCode] of cases) {
   test(`${runtime} directory variable: ${source}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, cwd: "/"}).use(agentCommands())
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFuseFileSystem(), cwd: "/"}).use(agentCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       const result = await shell.exec(`mkdir -p /work/target /work/local /work/search/alias /work/search/relative; echo x > /work/file; cd /work; ${source}`);

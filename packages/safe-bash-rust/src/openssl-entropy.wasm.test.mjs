@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {createDecipheriv, pbkdf2Sync} from "node:crypto";
 import test from "node:test";
@@ -63,7 +64,7 @@ test("native OpenSSL rand obtains bounded host entropy for binary, hex, and Base
     }
     const large = await shell.exec("openssl rand -out /random 65537");
     assert.equal(large.exitCode, 0, large.stderr);
-    assert.deepEqual(await shell.fs.readFile("/random"), new Uint8Array(65537).fill(0x5a));
+    assert.deepEqual(await readFuseFile(shell.fs, "/random"), new Uint8Array(65537).fill(0x5a));
     assert.deepEqual(sizes, [32, 32, 32, 65536, 1]);
     const empty = await shell.exec("openssl rand 0");
     assert.equal(empty.exitCode, 0, empty.stderr);
@@ -84,7 +85,7 @@ test("native OpenSSL AES salts come from host entropy and retain independent dec
     for (let i = 1; i <= 2; i++) {
       const result = await shell.exec("openssl enc -aes-256-cbc -pbkdf2 -iter 2 -k password -in /message -out /encrypted");
       assert.equal(result.exitCode, 0, result.stderr);
-      const encrypted = Buffer.from(await shell.fs.readFile("/encrypted"));
+      const encrypted = Buffer.from(await readFuseFile(shell.fs, "/encrypted"));
       assert.equal(encrypted.subarray(0, 8).toString(), "Salted__");
       assert.deepEqual(encrypted.subarray(8, 16), Buffer.alloc(8, i));
       const key = pbkdf2Sync("password", encrypted.subarray(8, 16), 2, 48, "sha256");
@@ -107,7 +108,7 @@ test("native OpenSSL entropy failures preserve output files and explicit salts r
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, /entropy/);
-      assert.equal(shell.readText("/out"), "preserve");
+      assert.equal(Buffer.from(await readFuseFile(shell.fs, "/out")).toString(), "preserve");
     }
     assert.equal(random.mock.callCount(), 2);
     let chunks = 0;
@@ -119,7 +120,7 @@ test("native OpenSSL entropy failures preserve output files and explicit salts r
     assert.equal(partial.exitCode, 1);
     assert.equal(partial.stdout, "");
     assert.match(partial.stderr, /entropy/);
-    assert.equal(shell.readText("/out"), "preserve");
+    assert.equal(Buffer.from(await readFuseFile(shell.fs, "/out")).toString(), "preserve");
     assert.equal(chunks, 2);
     for (const flags of ["-nosalt", "-S 0102030405060708"]) {
       const result = await shell.exec(`openssl enc -aes-256-cbc -pbkdf2 -iter 2 -k password ${flags} -in /message -out /out`);

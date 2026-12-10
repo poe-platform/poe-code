@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -14,7 +15,7 @@ test("reference links match native Pandoc fixtures", async () => {
   const bash = await createRustWasmBash({forceNative: true, cwd: "/"});
   try {
     for (const fixture of fixtures) {
-      await bash.fs.writeFile("/input.md", fixture.source);
+      await writeFuseFile(bash.fs, "/input.md", Buffer.from(fixture.source));
       const result = await bash.exec("pandoc -f markdown -t json /input.md");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(targets(JSON.parse(result.stdout)), fixture.targets, fixture.name);
@@ -28,7 +29,7 @@ test("reference links match native Pandoc fixtures", async () => {
 test("duplicate precedence follows the reader dialect", async () => {
   const bash = await createRustWasmBash({forceNative: true, cwd: "/"});
   try {
-    await bash.fs.writeFile("/input.md", "[a][id]\n\n[id]: /first\n[id]: /second");
+    await writeFuseFile(bash.fs, "/input.md", Buffer.from("[a][id]\n\n[id]: /first\n[id]: /second"));
     for (const from of ["markdown", "markdown_strict", "markdown_phpextra", "markdown_mmd", "gfm", "commonmark", "commonmark_x"]) {
       const result = await bash.exec(`pandoc -f ${from} -t json /input.md`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -40,7 +41,7 @@ test("duplicate precedence follows the reader dialect", async () => {
 test("definitions follow combined and file-scope inputs", async () => {
   const bash = await createRustWasmBash({forceNative: true, cwd: "/"});
   try {
-    await bash.fs.writeFile("/a.md", "[a][id]"); await bash.fs.writeFile("/b.md", "[id]: /target");
+    await writeFuseFile(bash.fs, "/a.md", Buffer.from("[a][id]")); await writeFuseFile(bash.fs, "/b.md", Buffer.from("[id]: /target"));
     for (const [flag, expected] of [["", "a\n"], ["--file-scope", "[a][id]\n"]]) {
       const result = await bash.exec(`pandoc -f markdown -t plain /a.md /b.md ${flag}`);
       assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, expected);

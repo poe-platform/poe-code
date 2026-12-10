@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
@@ -8,8 +9,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite implicit r
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({ cwd: "/", forceNative: true });
   else {
-    const { Shell, agentCommands, createMemoryFileSystem } = await import("@poe-platform/safe-bash");
-    shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
   }
   try {
     for (const c of cases) {

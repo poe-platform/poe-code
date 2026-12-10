@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import additionalCases from "../tests/fixtures/sqlite-concat.json" with { type: "json" };
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,8 +9,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite concat pre
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({ forceNative: true });
   else {
-    const { Shell, agentCommands, createMemoryFileSystem } = await import("@poe-platform/safe-bash");
-    shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
   }
   try {
     for (const item of [...cases, ...additionalCases]) {

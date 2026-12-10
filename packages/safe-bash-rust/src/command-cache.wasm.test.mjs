@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, removeFusePath, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -312,20 +314,20 @@ const cases = [
 
 for (const runtime of ["TypeScript", "Rust"]) for (const fixture of cases) {
   test(`${runtime} command cache: ${fixture.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const fs = createMemoryFileSystem();
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const fs = createMemoryFuseFileSystem();
     for (const directory of ["work", "alt"]) {
-      await fs.mkdir(`/${directory}`);
-      await fs.writeFile(`/${directory}/tool`, Buffer.from(`#!/bin/bash\nprintf '${directory}\\n'\n`), {mode: 0o755});
+      await mkdirFusePath(fs, `/${directory}`);
+      await writeFuseFile(fs, `/${directory}/tool`, Buffer.from(`#!/bin/bash\nprintf '${directory}\\n'\n`), {mode: 0o755});
     }
-    await fs.symlink("tool", "/work/link");
-    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse, cwd: "/work"}).use(agentCommands())
+    await symlinkFusePath(fs, "tool", "/work/link");
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs, cwd: "/work"}).use(agentCommands())
       : new RustWasmBash({fs, cwd: "/work", forceNative: true});
     shell.use({name: "host-mutations", setup(host) {
-      host.commands.register({name: "remove", async execute() {await fs.rm("/work/tool"); return {exitCode: 0};}});
-      host.commands.register({name: "revoke", async execute() {await fs.chmod("/work/tool", 0o644); return {exitCode: 0};}});
+      host.commands.register({name: "remove", async execute() {await removeFusePath(fs, "/work/tool"); return {exitCode: 0};}});
+      host.commands.register({name: "revoke", async execute() {await setattrFusePath(fs, "/work/tool", { mode: 0o644 }); return {exitCode: 0};}});
       host.commands.register({name: "restore", async execute() {
-        await fs.writeFile("/work/tool", Buffer.from("#!/bin/bash\nprintf 'work\\n'\n"), {mode: 0o755});
+        await writeFuseFile(fs, "/work/tool", Buffer.from("#!/bin/bash\nprintf 'work\\n'\n"), {mode: 0o755});
         return {exitCode: 0};
       }});
     }});
@@ -341,18 +343,14 @@ for (const runtime of ["TypeScript", "Rust"]) for (const fixture of cases) {
 
 for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} discovery does not report a file when stat is denied`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, FsError} = await import("@poe-platform/safe-bash");
-    const backing = createMemoryFileSystem();
-    await backing.mkdir("/work");
-    await backing.writeFile("/work/tool", Buffer.from("true\n"), {mode: 0o755});
-    const fs = new Proxy(runtime === "TypeScript" ? backing.fuse : backing, {get(target, key) {
+    const { Shell, FsError } = await import("@poe-platform/safe-bash");
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/work");
+    await writeFuseFile(backing, "/work/tool", Buffer.from("true\n"), {mode: 0o755});
+    const fs = new Proxy(backing, {get(target, key) {
       if (key === "lookup") return async (...args) => {
         if (new TextDecoder().decode(args[1]) === "tool") throw new FsError("EACCES");
         return target.lookup(...args);
-      };
-      if (key === "stat") return async path => {
-        if (path === "/work/tool") throw new FsError("EACCES", {path});
-        return target.stat(path);
       };
       const value = Reflect.get(target, key);
       return typeof value === "function" ? value.bind(target) : value;

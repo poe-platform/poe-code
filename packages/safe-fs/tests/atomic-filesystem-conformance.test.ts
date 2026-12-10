@@ -71,7 +71,7 @@ describe("portable native atomic filesystem conformance", () => {
     expect(disposed).toHaveBeenCalledOnce();
   });
 
-  for (const capability of ["atomicPublication", "preserveIdentityPublication", "conditionalRemoval"] as const) it(`rejects unavailable ${capability}`, async () => {
+  for (const capability of ["atomicPublication", "conditionalRemoval"] as const) it(`rejects unavailable ${capability}`, async () => {
     const suite = createAtomicFileSystemConformance({ createFixture: async () => {
       const current = await fixture(), getattr = current.fs.getattr;
       current.fs.getattr = async (...args) => ({ ...await getattr(...args), [capability]: false });
@@ -80,6 +80,22 @@ describe("portable native atomic filesystem conformance", () => {
       return current;
     } });
     await expect(suite[0]!.run()).rejects.toThrow(`required capability ${capability}`);
+  });
+
+  for (const supports of [false, true]) it(`checks the advertised refusal of identity-preserving publication (implementation supports it: ${supports})`, async () => {
+    const suite = createAtomicFileSystemConformance({ createFixture: async () => {
+      const current = await fixture(), fs = current.fs, lookup = fs.lookup, publish = fs.publish!;
+      fs.lookup = async (...args) => {
+        const result = await lookup(...args);
+        return { ...result, attr: { ...result.attr, preserveIdentityPublication: false } };
+      };
+      fs.publish = (...args) => args[3].preserveIdentity && !supports ? Promise.reject(new FsError("ENOTSUP")) : publish(...args);
+      return current;
+    } });
+    for (const entry of suite.filter(entry => entry.name.includes("retained identity"))) {
+      if (supports) await expect(entry.run()).rejects.toThrow("expected rejection (ENOTSUP)");
+      else await entry.run();
+    }
   });
 
   for (const root of ["", "relative", "/trailing/", "/../escape", "/a//b", "/nul\0"]) it(`rejects unsafe root ${JSON.stringify(root)}`, async () => {

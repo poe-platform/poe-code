@@ -18,10 +18,11 @@ pub fn try_run_text_command(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     match cmd {
-        "sed" => Some(cmd_sed(args, stdin, cwd, env, fs)),
+        "sed" => Some(cmd_sed(args, stdin, cwd, env, fs, budget)),
         "awk" | "gawk" | "mawk" => Some(cmd_awk(
             args,
             super::CommandInput {
@@ -31,14 +32,15 @@ pub fn try_run_text_command(
             cwd,
             env,
             fs,
+            budget,
             &mut super::capture_write,
         )),
-        "diff" => Some(cmd_diff(args, stdin, cwd, fs)),
-        "diff3" => Some(cmd_diff3(args, stdin, cwd, fs)),
-        "patch" => Some(cmd_patch(args, stdin, cwd, fs)),
-        "apply_patch" | "apply-patch" => Some(cmd_apply_patch(args, stdin, cwd, fs)),
-        "cmp" => Some(cmd_cmp(args, stdin, cwd, env, fs)),
-        "wdiff" => Some(cmd_wdiff(args, stdin, cwd, fs)),
+        "diff" => Some(cmd_diff(args, stdin, cwd, fs, budget)),
+        "diff3" => Some(cmd_diff3(args, stdin, cwd, fs, budget)),
+        "patch" => Some(cmd_patch(args, stdin, cwd, fs, budget)),
+        "apply_patch" | "apply-patch" => Some(cmd_apply_patch(args, stdin, cwd, fs, budget)),
+        "cmp" => Some(cmd_cmp(args, stdin, cwd, env, fs, budget)),
+        "wdiff" => Some(cmd_wdiff(args, stdin, cwd, fs, budget)),
         _ => None,
     }
 }

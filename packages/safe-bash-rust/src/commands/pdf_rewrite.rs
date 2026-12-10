@@ -403,6 +403,7 @@ pub(in super::super) fn rewrite(
     } else {vec![]};
     if let Some(update)=edits.update {update.apply(&mut objects,&mut trailer,&mut catalog,&pages,&mut changed,limit)?;}
     let mut info=trailer.get(b"Info");
+    let linearization_marker = edits.linearize.then_some((first_new, 0));
     if edits.linearize {
         changed.insert((first_new,0), format!("<<\n/Linearized 1\n/N {}\n>>", pages.len()).into_bytes());
     }
@@ -565,24 +566,61 @@ pub(in super::super) fn rewrite(
     store(root, &catalog)?;
     let mut containers = BTreeSet::new();
     let mut linearized = edits.linearize;
+    let mut pending = BTreeMap::new();
     for id in objects.xref.keys().copied().collect::<Vec<_>>() {
         let (value, mut c) = objects.object(id).ok_or(INVALID)?;
         c.skip();
         if c.0.starts_with(b"stream") {
             if value.get(b"Type").and_then(Value::word) == Some(b"/ObjStm") { containers.insert(id); }
-        } else if value.get(b"Linearized").is_some() { linearized = true; }
+        } else if value.get(b"Linearized").is_some() {
+            linearized = true;
+            if edits.qpdf { pending.insert(id, 1); }
+        }
     }
+    let decrypt = edits.decrypt && objects.security.is_some();
+    let application = match &trailer { Value::Dict(fields) => fields.as_slice(), _ => &[] };
+    let application = application.iter().filter(|(key, _)| edits.qpdf
+        && !matches!(key.as_ref(), b"Size" | b"Root" | b"Info" | b"Encrypt" | b"ID"
+            | b"Prev" | b"XRefStm" | b"Type" | b"W" | b"Index" | b"Length"
+            | b"Filter" | b"DecodeParms" | b"DL" | b"DocChecksum"));
+    let mut reachable = BTreeSet::new();
+    if edits.qpdf {
+        // Traverse the edited graph, including aliases and application trailer roots.
+        // A replaced attachment's old stream must not survive merely through xref.
+        super::pdf_copy::count(&Value::Ref(root), &mut pending, 1);
+        if let Some(value) = info { super::pdf_copy::count(value, &mut pending, 1); }
+        if let Some(value) = trailer.get(b"ID").filter(|_| !decrypt) {
+            super::pdf_copy::count(value, &mut pending, 1);
+        }
+        for (_, value) in application.clone() {
+            super::pdf_copy::count(value, &mut pending, 1);
+        }
+        if let Some(id) = linearization_marker { pending.insert(id, 1); }
+        while let Some((id, _)) = pending.pop_first() {
+            if reachable.contains(&id) { continue; }
+            let value = if let Some(body) = changed.get(&id) {
+                super::Cursor(body).value(0, &mut objects.tokens, true).ok_or(INVALID)?
+            } else if objects.xref.contains_key(&id) {
+                objects.object(id).ok_or(INVALID)?.0
+            } else {
+                continue;
+            };
+            reachable.insert(id);
+            super::pdf_copy::count(&value, &mut pending, 1);
+        }
+    }
+    let retained = |id: &super::ObjectId| !containers.contains(id)
+        && (!edits.qpdf || reachable.contains(id));
     let next = objects
         .xref
         .keys()
         .chain(changed.keys())
-        .filter(|id| !containers.contains(id))
+        .filter(|id| retained(id))
         .max()
         .ok_or(INVALID)?
         .0
         .checked_add(1)
         .ok_or(TOO_LARGE)?;
-    let decrypt = edits.decrypt && objects.security.is_some();
     let generate = !decrypt && edits.generate_object_streams && edits.split_pages.is_none();
     let mut packed = (generate && !edits.normalize_content && !edits.qdf && !linearized).then(Packed::default);
     let version = if decrypt { "1.7".into() } else { super::header_version(bytes).ok_or(INVALID)? };
@@ -600,7 +638,7 @@ pub(in super::super) fn rewrite(
             .next()
             .map(|(&id, _)| id);
         let id = original.unwrap_or((n, 0));
-        if containers.contains(&id) || original.is_none() && !changed.contains_key(&id) {
+        if !retained(&id) || original.is_none() && !changed.contains_key(&id) {
             continue;
         }
         let start = out.len();
@@ -683,6 +721,13 @@ pub(in super::super) fn rewrite(
             encode(v, &mut trailer_entries)?;
             trailer_entries.push(b'\n');
         }
+    }
+    for (key, value) in application {
+        trailer_entries.push(b'/');
+        trailer_entries.extend_from_slice(key);
+        trailer_entries.push(b' ');
+        encode(value, &mut trailer_entries)?;
+        trailer_entries.push(b'\n');
     }
     if let Some(p) = packed
         && p.count != 0
@@ -817,5 +862,107 @@ impl Packed {
             return Err(TOO_LARGE.into());
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod pruning_tests {
+    use super::{AddAttachment, PageEdits, index, rewrite, write_xref};
+    use std::io::Write;
+
+    fn fixture(shared: bool, trailer_root: bool) -> Vec<u8> {
+        let catalog = format!("<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(two) 5 0 R] >> >> {} >>",
+            if shared { "/Shared 4 0 R" } else { "" });
+        let bodies: [&[u8]; 10] = [
+            catalog.as_bytes(),
+            b"<< /Type /Pages /Count 1 /Kids [6 0 R] >>",
+            b"<< /Title (live metadata) >>",
+            b"<< /Type /EmbeddedFile /Length 3 >>\nstream\nold\nendstream",
+            b"<< /Type /Filespec /F (old.bin) /EF << /F 4 0 R /UF 4 0 R >> >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>",
+            b"<< /Next 8 0 R >>",
+            b"<< /Previous 7 0 R /Payload 9 0 R >>",
+            b"<< /Length 3 >>\nstream\napp\nendstream",
+            b"<< /Length 4 >>\nstream\ndead\nendstream",
+        ];
+        let mut bytes = b"%PDF-1.7\n".to_vec();
+        let mut rows = vec![(0, 0, 65535)];
+        for (index, body) in bodies.iter().enumerate() {
+            rows.push((1, bytes.len(), 0));
+            writeln!(bytes, "{} 0 obj", index + 1).unwrap();
+            bytes.extend_from_slice(body);
+            bytes.extend_from_slice(b"\nendobj\n");
+        }
+        let trailer = if trailer_root {
+            b"/Root 1 0 R\n/Info 3 0 R\n/ApplicationData 7 0 R\n".as_slice()
+        } else {
+            b"/Root 1 0 R\n/Info 3 0 R\n".as_slice()
+        };
+        write_xref(bytes, rows, trailer, 1 << 20).unwrap()
+    }
+
+    #[test]
+    fn replacement_drops_old_filespec_and_only_unreferenced_payloads() {
+        for shared in [false, true] {
+            let input = fixture(shared, false);
+            let output = rewrite(&input, &PageEdits { qpdf: true, ..Default::default() },
+                &[], &[AddAttachment {
+                    path: "replacement".into(), key: "two".into(), filename: "new.bin".into(),
+                    description: String::new(), replace: true,
+                }], &[], |_| Some(b"new".to_vec()), 1 << 20).unwrap();
+            let (mut objects, _) = index(&output, "", true).unwrap();
+            assert!(!objects.xref.contains_key(&(5, 0)));
+            assert_eq!(objects.xref.contains_key(&(4, 0)), shared);
+            if shared { assert_eq!(objects.decoded_stream((4, 0)).unwrap().as_ref(), b"old"); }
+            assert_eq!(objects.decoded_stream((11, 0)).unwrap().as_ref(), b"new");
+            for id in 7..=10 { assert!(!objects.xref.contains_key(&(id, 0))); }
+            assert!(objects.xref.contains_key(&(3, 0)), "live Info must survive");
+        }
+    }
+
+    #[test]
+    fn qpdf_prunes_orphans_but_preserves_trailer_cycles_and_pdftk_objects() {
+        for qpdf in [false, true] {
+            for trailer_root in [false, true] {
+                let input = fixture(false, trailer_root);
+                let output = rewrite(&input, &PageEdits { qpdf, ..Default::default() },
+                    &[], &[], &[], |_| None, 1 << 20).unwrap();
+                let (mut objects, _) = index(&output, "", true).unwrap();
+                assert_eq!(objects.xref.contains_key(&(10, 0)), !qpdf);
+                for id in 7..=9 { assert_eq!(objects.xref.contains_key(&(id, 0)), !qpdf || trailer_root); }
+                if !qpdf || trailer_root { assert_eq!(objects.decoded_stream((9, 0)).unwrap().as_ref(), b"app"); }
+                assert_eq!(objects.decoded_stream((4, 0)).unwrap().as_ref(), b"old");
+                assert!(objects.xref.contains_key(&(3, 0)));
+            }
+        }
+    }
+
+    #[test]
+    fn qpdf_pruning_retains_the_linearization_marker() {
+        let input = fixture(false, false);
+        let output = rewrite(&input, &PageEdits { qpdf: true, linearize: true, ..Default::default() },
+            &[], &[], &[], |_| None, 1 << 20).unwrap();
+        assert!(output.windows(b"/Linearized 1".len()).any(|bytes| bytes == b"/Linearized 1"));
+    }
+
+    #[test]
+    fn application_trailer_payload_survives_two_rewrites_in_each_format() {
+        for (qdf, linearize, generate_object_streams) in [
+            (false, false, false), (true, false, false),
+            (false, true, false), (false, false, true),
+        ] {
+            let edits = PageEdits { qpdf: true, qdf, linearize, generate_object_streams, ..Default::default() };
+            let mut bytes = fixture(false, true);
+            for _ in 0..2 {
+                bytes = rewrite(&bytes, &edits, &[], &[], &[], |_| None, 1 << 20).unwrap();
+                let (mut objects, trailer) = index(&bytes, "", true).unwrap();
+                let root = trailer.get(b"ApplicationData").unwrap();
+                let first = objects.resolve(root).unwrap();
+                let second = objects.resolve(first.get(b"Next").unwrap()).unwrap();
+                assert_eq!(second.get(b"Previous").and_then(super::Value::reference), root.reference());
+                let payload = second.get(b"Payload").and_then(super::Value::reference).unwrap();
+                assert_eq!(objects.decoded_stream(payload).unwrap().as_ref(), b"app");
+            }
+        }
     }
 }

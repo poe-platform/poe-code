@@ -136,6 +136,9 @@ pub(super) fn finish(out: Vec<u8>, rows: Vec<(u8, usize, usize)>, trailer: &[u8]
     for offset in offsets.into_iter().skip(1) { emit(&mut result, format!("{offset:010} 00000 n \n").as_bytes(), limit)?; }
     let mut fields = vec![(b"Size".as_slice().into(), Value::Word(next.to_string().into_bytes().into())), (b"Root".as_slice().into(), root.clone())];
     for key in [b"Info".as_slice(), b"ID"] { if let Some(value) = trailer.get(key) { fields.push((key.into(), value.clone())); } }
+    if let Value::Dict(entries) = &trailer {
+        fields.extend(entries.iter().filter(|(key, _)| !matches!(key.as_ref(), b"Root" | b"Info" | b"Encrypt" | b"ID")).cloned());
+    }
     emit(&mut result, b"trailer ", limit)?;
     node(&Value::Dict(fields), &numbers, &mut result, 0, limit)?;
     emit(&mut result, format!("\nstartxref\n{xref}\n%%EOF\n").as_bytes(), limit)?;

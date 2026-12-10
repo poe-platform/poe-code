@@ -1,3 +1,4 @@
+import { constants } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
 import { openRealFuseFileSystem } from "../src/fs/real/fuse.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
@@ -45,9 +46,9 @@ it("preserves byte names without decoding them to host paths", async () => {
   expect(binding.realRename).toHaveBeenCalledExactlyOnceWith(10, from, 11, to, 1);
 });
 
-it.each([[17, "EEXIST"], [18, "EXDEV"], [95, "ENOTSUP"]] as const)("propagates native errno %s without retrying or unlinking", async (errno, code) => {
+it.each(["EEXIST", "EXDEV", "ENOTSUP"] as const)("propagates native errno %s without retrying or unlinking", async code => {
   const { fs, target, binding } = await fixture();
-  binding.realRename.mockResolvedValue({ errno });
+  binding.realRename.mockResolvedValue({ errno: constants.errno[code] });
   await expect(fs.rename!(fs.root, source, target, destination, { noReplace: true })).rejects.toMatchObject({ code });
   expect(binding.realRename).toHaveBeenCalledExactlyOnceWith(10, source, 11, destination, 1);
   expect(binding.realUnlink).not.toHaveBeenCalled();
@@ -86,7 +87,7 @@ it("keeps a successful rename when cancellation follows the native commit", asyn
 it("preserves cancellation when the native rename fails", async () => {
   const { fs, target, binding } = await fixture();
   const controller = new AbortController();
-  binding.realRename.mockImplementation(async () => { controller.abort(null); return { errno: 17 }; });
+  binding.realRename.mockImplementation(async () => { controller.abort(null); return { errno: constants.errno.EEXIST }; });
   await expect(fs.rename!(fs.root, source, target, destination, { noReplace: true, signal: controller.signal })).rejects.toBe(null);
   expect(binding.realRename).toHaveBeenCalledOnce();
 });

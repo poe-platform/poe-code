@@ -1,4 +1,5 @@
-import { browserLimits, createMemoryFileSystem, supportedCommands, withFileSystemQuota } from "./engine/index.js";
+import { mkdirFusePath, writeFuseFile, statFusePath, readFuseDirectory, readFuseFile, realpathFusePath, removeFusePath } from "./engine/index.js";
+import { browserLimits, createMemoryFuseFileSystem, supportedCommands, createQuotaFuseFileSystem } from "./engine/index.js";
 import { executeInWorker } from "./execution.js";
 import { sampleFiles } from "./samples.js";
 
@@ -124,7 +125,7 @@ function quoteCompletion(value: string, quote: string): string {
 }
 
 export async function createSession(): Promise<PlaygroundSession> {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   let cwd = "/home";
@@ -135,27 +136,27 @@ export async function createSession(): Promise<PlaygroundSession> {
     return result;
   };
   for (const directory of ["/home", "/home/examples", "/home/data", "/home/uploads"]) {
-    await fs.mkdir(directory, { recursive: true });
+    await mkdirFusePath(fs, directory, { recursive: true });
   }
   for (const [path, text] of Object.entries(sampleFiles))
-    await fs.writeFile(path, encoder.encode(text));
+    await writeFuseFile(fs, path, encoder.encode(text));
 
   async function checkCapacity(path: string, size: number): Promise<void> {
-    let previousSize = 0;
-    let links = 1;
+    let previousSize = 0n;
+    let links = 1n;
     try {
-      const stat = await fs.stat(path);
-      previousSize = stat.type === "file" ? stat.size : 0;
-      links = stat.nlink ?? 1;
+      const stat = await statFusePath(fs, path);
+      previousSize = stat.type === "file" ? stat.size : 0n;
+      links = stat.nlink ?? 1n;
     } catch (error) {
       if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
     }
     const total = (await entries()).reduce((sum, entry) => sum + entry.size, 0);
-    if (total + (size - previousSize) * links > MAX_WORKSPACE_BYTES) {
+    if (BigInt(total) + (BigInt(size) - previousSize) * links > BigInt(MAX_WORKSPACE_BYTES)) {
       throw new Error("Workspace must not exceed 16 MiB");
     }
   }
-  const guardedFs = withFileSystemQuota(fs, {
+  const guardedFs = createQuotaFuseFileSystem(fs, {
     maxBytes: MAX_WORKSPACE_BYTES,
     maxScanEntries: Number.MAX_SAFE_INTEGER,
     maxScanDepth: Number.MAX_SAFE_INTEGER
@@ -213,11 +214,12 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
     const pending = ["/"];
     while (pending.length) {
       const directory = pending.pop()!;
-      for (const entry of await fs.readdir(directory)) {
-        const path = `${directory === "/" ? "" : directory}/${entry.name}`;
-        const stat = await fs.lstat(path);
+      for (const entry of await readFuseDirectory(fs, directory)) {
+        const name = decoder.decode(entry.name);
+        const path = `${directory === "/" ? "" : directory}/${name}`;
+        const stat = await statFusePath(fs, path, { followFinal: false });
         const kind = stat.type === "directory" ? "directory" : "file";
-        result.push({ path, name: entry.name, kind, size: kind === "directory" ? 0 : stat.size });
+        result.push({ path, name, kind, size: kind === "directory" ? 0 : Number(stat.size) });
         if (kind === "directory") pending.push(path);
       }
     }
@@ -227,7 +229,7 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
   async function recoverCwd(): Promise<void> {
     while (cwd !== "/") {
       try {
-        if ((await fs.stat(cwd)).type === "directory") return;
+        if ((await statFusePath(fs, cwd)).type === "directory") return;
       } catch {
         cwd = resolvePath(cwd, "..");
         continue;
@@ -243,7 +245,7 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
     run(command) {
       return serial(async () => {
         try {
-          return await executeInWorker(guardedFs.fuse!, command, cwd, help, (nextCwd) => {
+          return await executeInWorker(guardedFs, command, cwd, help, (nextCwd) => {
             cwd = nextCwd;
           });
         } catch (error) {
@@ -259,10 +261,10 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
     },
     entries,
     async readFile(path) {
-      return decoder.decode(await fs.readFile(resolvePath(cwd, path)));
+      return decoder.decode(await readFuseFile(fs, resolvePath(cwd, path)));
     },
     async readBytes(path) {
-      return (await fs.readFile(resolvePath(cwd, path))).slice();
+      return (await readFuseFile(fs, resolvePath(cwd, path))).slice();
     },
     writeFile(path, text) {
       return serial(async () => {
@@ -270,13 +272,13 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
         const data = encoder.encode(text);
         checkFileSize(data.length);
         try {
-          resolved = await fs.realpath(resolved);
+          resolved = await realpathFusePath(fs, resolved);
         } catch (error) {
           if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT")
             throw error;
         }
         await checkCapacity(resolved, data.length);
-        await fs.writeFile(resolved, data);
+        await writeFuseFile(fs, resolved, data);
       });
     },
     remove(path) {
@@ -285,12 +287,12 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
         if (resolved === "/" || resolved === "/home") {
           throw new Error("Cannot remove the workspace root");
         }
-        await fs.rm(resolved, { recursive: true });
+        await removeFusePath(fs, resolved, { recursive: true });
         await recoverCwd();
       });
     },
     async isBinary(path) {
-      const data = await fs.readFile(resolvePath(cwd, path));
+      const data = await readFuseFile(fs, resolvePath(cwd, path));
       try {
         new TextDecoder("utf-8", { fatal: true }).decode(data);
       } catch {
@@ -314,7 +316,7 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
         const directory = current.find((entry) => entry.path === "/home/uploads");
         if (
           (directory && directory.kind !== "directory") ||
-          (await fs.realpath("/home")) !== "/home"
+          (await realpathFusePath(fs, "/home")) !== "/home"
         ) {
           throw new Error("Uploads require a real /home/uploads directory");
         }
@@ -334,15 +336,15 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
           return { path, data };
         });
         if (!prepared.length) return [];
-        await fs.mkdir("/home/uploads", { recursive: true });
+        await mkdirFusePath(fs, "/home/uploads", { recursive: true });
         const created: string[] = [];
         try {
           for (const file of prepared) {
-            await fs.writeFile(file.path, file.data, { flag: "wx" });
+            await writeFuseFile(fs, file.path, file.data, { flag: "wx" });
             created.push(file.path);
           }
         } catch (error) {
-          for (const path of created) await fs.rm(path);
+          for (const path of created) await removeFusePath(fs, path);
           throw error;
         }
         return created;
@@ -368,9 +370,10 @@ Regex searches and [[ =~ ]] run in Web Workers. Network/OS commands remain unava
       const name = token.value.slice(slash + 1);
       try {
         const resolved = resolvePath(cwd, directory || ".");
-        for (const entry of await fs.readdir(resolved)) {
-          if (!entry.name.startsWith(name) || (name === "" && entry.name.startsWith("."))) continue;
-          const value = directory + entry.name + (entry.type === "directory" ? "/" : "");
+        for (const entry of await readFuseDirectory(fs, resolved)) {
+          const entryName = decoder.decode(entry.name);
+          if (!entryName.startsWith(name) || (name === "" && entryName.startsWith("."))) continue;
+          const value = directory + entryName + (entry.type === "directory" ? "/" : "");
           candidates.add(prefix + quoteCompletion(value, token.quote));
         }
       } catch {

@@ -71,9 +71,9 @@ describe("real safe-bash browser kernel", () => {
   afterEach(() => expect(activeWorkers.size).toBe(0));
 
   async function fixture() {
-    const fs = kernel.createMemoryFileSystem();
-    await fs.mkdir("/home");
-    const shell = new kernel.Shell({ fs: fs.fuse!, cwd: "/home", limits: kernel.browserLimits }).use(
+    const fs = kernel.createMemoryFuseFileSystem();
+    await kernel.mkdirFusePath(fs, "/home");
+    const shell = new kernel.Shell({ fs: fs, cwd: "/home", limits: kernel.browserLimits }).use(
       kernel.browserCommands()
     );
     return { fs, shell };
@@ -103,16 +103,13 @@ describe("real safe-bash browser kernel", () => {
   it("executes actual shell scripts, pipelines, expansions, and virtual file changes", async () => {
     const { fs, shell } = await fixture();
     try {
-      await fs.writeFile(
-        "/home/run.sh",
-        new TextEncoder().encode(
+      await kernel.writeFuseFile(fs, "/home/run.sh", new TextEncoder().encode(
           "for word in banana apple banana; do echo $word; done | sort | uniq > result.txt\ncat result.txt"
-        )
-      );
+        ));
       const result = await shell.exec("sh run.sh");
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe("apple\nbanana\n");
-      expect(new TextDecoder().decode(await fs.readFile("/home/result.txt"))).toBe(result.stdout);
+      expect(new TextDecoder().decode(await kernel.readFuseFile(fs, "/home/result.txt"))).toBe(result.stdout);
       expect(
         (await shell.exec("mkdir docs; cd docs; printf '%s\\n' \"$(pwd)\"; echo $((2 + 3))")).stdout
       ).toBe("/home/docs\n5\n");
@@ -215,9 +212,9 @@ describe("real safe-bash browser kernel", () => {
     const { fs, shell } = await fixture();
     try {
       expect((await shell.exec("printf hello | gzip > broken.gz")).exitCode).toBe(0);
-      const bytes = await fs.readFile("/home/broken.gz");
+      const bytes = await kernel.readFuseFile(fs, "/home/broken.gz");
       bytes[bytes.length - 8] ^= 1;
-      await fs.writeFile("/home/broken.gz", bytes);
+      await kernel.writeFuseFile(fs, "/home/broken.gz", bytes);
       const result = await shell.exec("gunzip -c broken.gz");
       expect(result.exitCode).not.toBe(0);
       expect(result.stderr).toContain("CRC");
@@ -344,7 +341,7 @@ describe("real safe-bash browser kernel", () => {
 
   it.each([false, true])("preserves native session callbacks with a root observer: %s", async (observeRoot) => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const roots: unknown[] = [];
     const sessions: unknown[] = [];
     const results: unknown[] = [];
@@ -377,9 +374,9 @@ describe("real safe-bash browser kernel", () => {
     { name: "early exit", source: "cd /home/sub; exit 7" },
     { name: "uncached source", source: `${" ".repeat(16385)}cd /` }
   ])("observes current callbacks across fresh and warmed execution: $name", async ({ source }) => {
-    const fs = kernel.createMemoryFileSystem();
-    await fs.mkdir("/home/sub", { recursive: true });
-    const shell = new kernel.Shell({ fs: fs.fuse!, cwd: "/home" });
+    const fs = kernel.createMemoryFuseFileSystem();
+    await kernel.mkdirFusePath(fs, "/home/sub", { recursive: true });
+    const shell = new kernel.Shell({ fs: fs, cwd: "/home" });
     const earlier: unknown[] = [];
     try {
       const freshRoots: unknown[] = [], freshPaths: string[] = [];
@@ -409,7 +406,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("reports final root state after EXIT traps and awaited native callbacks", async () => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const events: unknown[] = [];
     try {
       const result = await shell.exec("trap 'cd /' EXIT; cd sub", {
@@ -427,9 +424,9 @@ describe("real safe-bash browser kernel", () => {
   });
 
   it.each(["onCwd", "onRootState"] as const)("observes warmed calls with only %s", async (observer) => {
-    const fs = kernel.createMemoryFileSystem();
-    await fs.mkdir("/home");
-    const shell = new kernel.Shell({ fs: fs.fuse!, cwd: "/home" });
+    const fs = kernel.createMemoryFuseFileSystem();
+    await kernel.mkdirFusePath(fs, "/home");
+    const shell = new kernel.Shell({ fs: fs, cwd: "/home" });
     const events: unknown[] = [];
     try {
       await shell.exec("");
@@ -443,7 +440,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("observes cwd after restoring a session with tracked arrays", async () => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const roots: unknown[] = [], sessions: unknown[] = [], paths: string[] = [];
     try {
       const saved = await shell.exec("declare -a values=(one two); cd sub", {
@@ -469,7 +466,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("reports the final root cwd exactly once when exit skips later commands", async () => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const states: Readonly<{ cwd: string }>[] = [];
     try {
       const result = await shell.exec("cd sub; exit 7; cd /", {
@@ -485,7 +482,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("does not report child shell, subshell, or pipeline cwd as root state", async () => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const states: Readonly<{ cwd: string }>[] = [];
     try {
       const result = await shell.exec("cd sub; (cd /); sh -c 'cd /'; cd / | cat", {
@@ -500,7 +497,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("reports root state before a budget failure settles", async () => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const states: Readonly<{ cwd: string }>[] = [];
     try {
       await expect(
@@ -517,7 +514,7 @@ describe("real safe-bash browser kernel", () => {
 
   it("keeps root cwd on errexit and scheduled cancellation", async () => {
     const { fs, shell } = await fixture();
-    await fs.mkdir("/home/sub");
+    await kernel.mkdirFusePath(fs, "/home/sub");
     const states: Readonly<{ cwd: string }>[] = [];
     try {
       expect(
@@ -553,18 +550,18 @@ describe("real safe-bash browser kernel", () => {
     const bytes = new Uint8Array(limit).fill(120);
     bytes[limit - 1] = 10;
     try {
-      await fs.writeFile("/home/boundary.txt", bytes);
+      await kernel.writeFuseFile(fs, "/home/boundary.txt", bytes);
       await expect(shell.exec("sort -o budgeted.txt boundary.txt"))
         .rejects.toMatchObject({ limit: "maxOutputBytes" });
       const limits = { maxOutputBytes: limit + 2 };
       const boundary = await shell.exec("sort -o sorted.txt boundary.txt", { limits });
       expect(boundary).toMatchObject({ exitCode: 0, stderr: "" });
-      expect((await fs.stat("/home/sorted.txt")).size).toBe(limit);
-      await fs.writeFile("/home/oversized.txt", new Uint8Array(limit + 1).fill(120));
+      expect((await kernel.statFusePath(fs, "/home/sorted.txt")).size).toBe(BigInt(limit));
+      await kernel.writeFuseFile(fs, "/home/oversized.txt", new Uint8Array(limit + 1).fill(120));
       const oversized = await shell.exec("sort -o overflow.txt oversized.txt", { limits });
       expect(oversized.exitCode).toBe(0);
       expect(oversized.stderr).toBe("");
-      expect((await fs.stat("/home/overflow.txt")).size).toBe(limit + 2);
+      expect((await kernel.statFusePath(fs, "/home/overflow.txt")).size).toBe(BigInt(limit + 2));
     } finally {
       await shell.dispose();
     }

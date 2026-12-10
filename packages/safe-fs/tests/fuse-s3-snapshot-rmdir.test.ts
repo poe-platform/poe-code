@@ -53,3 +53,35 @@ it("S3 marker removal preserves a child arriving after the emptiness snapshot", 
     expect(await statFusePath(storage, "/empty")).toMatchObject({ implicitDirectory: true });
   } finally { await storage.destroy(); }
 });
+
+it("S3 marker removal requires the marker in its completed listing", async () => {
+  const transport = new MockS3Client({ buckets: ["test"] });
+  await transport.putObject({ Bucket: "test", Key: "empty/", Body: new Uint8Array() });
+  const storage = createS3FuseFileSystem({ transport, bucket: "test" });
+  vi.spyOn(transport, "listObjectsV2").mockResolvedValue({ Contents: [], IsTruncated: false });
+  const remove = vi.spyOn(transport, "deleteObject");
+  try {
+    await expect(rmdirFusePath(storage, "/empty")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(remove).not.toHaveBeenCalled();
+    await expect(transport.headObject({ Bucket: "test", Key: "empty/" })).resolves.toMatchObject({ ContentLength: 0 });
+  } finally { await storage.destroy(); }
+});
+
+it("S3 marker removal bounds empty listing pages before deletion", async () => {
+  const transport = new MockS3Client({ buckets: ["test"] });
+  await transport.putObject({ Bucket: "test", Key: "empty/", Body: new Uint8Array() });
+  const storage = createS3FuseFileSystem({ transport, bucket: "test", maxListEntries: 1 });
+  let pages = 0;
+  vi.spyOn(transport, "listObjectsV2").mockImplementation(async () => {
+    // Bound the failing implementation as well as the fixed one.
+    if (++pages > 2) throw new Error("listing exceeded its page budget");
+    return { Contents: [], IsTruncated: true, NextContinuationToken: String(pages) };
+  });
+  const remove = vi.spyOn(transport, "deleteObject");
+  try {
+    await expect(rmdirFusePath(storage, "/empty")).rejects.toMatchObject({ code: "EFBIG" });
+    expect(pages).toBe(2);
+    expect(remove).not.toHaveBeenCalled();
+    await expect(transport.headObject({ Bucket: "test", Key: "empty/" })).resolves.toMatchObject({ ContentLength: 0 });
+  } finally { await storage.destroy(); }
+});

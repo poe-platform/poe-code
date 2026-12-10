@@ -179,7 +179,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   };
   const listing = async (key: string, controls: FsOptions, delimiter?: string, inspection?: 'first' | 'empty') => {
     const contents: S3ObjectSummary[] = [], prefixes: string[] = [], seen = new Set<string>();
-    let token: string | undefined;
+    let token: string | undefined, pages = 0;
     do {
       const removal = removalBudget(controls);
       const pageSize = Math.min(inspection === 'first' ? 1 : inspection === 'empty' ? 2 : options.pageSize ?? 1000,
@@ -200,7 +200,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         if (!delimiter || typeof item.Prefix !== 'string' || !item.Prefix.startsWith(key) || !item.Prefix.endsWith('/') || item.Prefix === key) throw new FsError('EIO');
         prefixes.push(item.Prefix);
       }
-      if (contents.length + prefixes.length > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
+      if (++pages > (options.maxListEntries ?? Infinity) || contents.length + prefixes.length > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
       if (inspection !== 'first' && typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');
       if (inspection === 'first' || !page.IsTruncated
         || inspection === 'empty' && (contents.some(item => item.Key !== key) || prefixes.length)) break;
@@ -363,7 +363,11 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     writable();
     const found = await lookup(key, controls);
     if (found.type !== (directory ? 'directory' : 'file')) throw new FsError(directory ? 'ENOTDIR' : 'EISDIR');
-    if (directory) { const children = await listing(found.key, controls, '/', 'empty'); if (children.contents.some(item => item.Key !== found.key) || children.prefixes.length) throw new FsError('ENOTEMPTY'); }
+    if (directory) {
+      const children = await listing(found.key, controls, '/', 'empty');
+      if (children.contents.some(item => item.Key !== found.key) || children.prefixes.length) throw new FsError('ENOTEMPTY');
+      if (!children.contents.some(item => item.Key === found.key)) throw new FsError('ENOENT');
+    }
     const match = receipt === undefined ? undefined : revisions.get(receipt);
     if (receipt !== undefined && (!match || match.key !== found.key || match.etag !== found.metadata.ETag)) throw new FsError('EAGAIN');
     if (match && !client.capabilities?.conditionalDelete) throw new FsError('ENOTSUP');

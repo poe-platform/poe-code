@@ -2513,9 +2513,6 @@
     "tests/contracts/io.stress.test.ts": {
       "tests/contracts/io.stress.test.ts": "de0d76cc3a5a4cc5694ca4921cb35576877ac77f5f8bb5287e589e3ac1c43373"
     },
-    "tests/contracts/missing-target.test.ts": {
-      "tests/contracts/missing-target.test.ts": "f3594ae2218b6f6bade2f400b60f9c41e778137769f591d82534ebd9416e625e"
-    },
     "tests/contracts/pipe-endpoint-lifetime.test.ts": {
       "tests/contracts/pipe-endpoint-lifetime.test.ts": "8184220f60d2a9000bdd75cf61e815aa22e2f1d2ebdd0bc66f8bc2ac74417e5c"
     },

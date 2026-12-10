@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // On demand: node packages/safe-bash-rust/tests/sqlite-import-scale.mjs
 // Build the current WASM runtime first with this package's scripts/build-wasm.mjs.
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ for (const size of [2000, 4000, 8000, 20000]) {
   const shell = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
     const csv = Array.from({ length: size }, (_, i) => `"é😀",${i}\r\n`).join("");
-    await shell.fs.writeFile("/input", csv);
+    await writeFuseFile(shell.fs, "/input", new TextEncoder().encode(csv));
     await shell.exec("true");
     const start = performance.now();
     const result = await shell.exec("sqlite3 :memory: 'CREATE TABLE t(x,y);\n.import --csv /input t\nSELECT count(*),min(y+0),max(y+0) FROM t;'");

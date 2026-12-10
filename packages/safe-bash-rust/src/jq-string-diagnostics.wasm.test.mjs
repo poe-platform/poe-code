@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -5,9 +6,9 @@ import {RustWasmBash} from "./index.js";
 for (const runtime of ["TypeScript", "Rust"]) for (const name of ["startswith", "endswith"]) {
   for (const [input, argument] of [['123', '"1"'], ['"123"', '3'], ['null', '"a"'], ['"a"', 'null']]) {
     test(`${runtime} jq ${input} | ${name}(${argument})`, {skip: !WebAssembly.Suspending}, async () => {
-      const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+      const { Shell } = await import("@poe-platform/safe-bash");
       const {jqCommands} = await import("safe-bash-command-jq");
-      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse}).use(jqCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFuseFileSystem()}).use(jqCommands())
         : new RustWasmBash({cwd: "/", forceNative: true});
       try {
         for (const nullInput of [false, true]) {

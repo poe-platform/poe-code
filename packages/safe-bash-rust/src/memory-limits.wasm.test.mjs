@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RustWasmBash, createRustWasmBash } from "./index.js";
 
-test("Wasm memory quotas admit initialization and seeds before publishing a session", () => {
+test("Wasm memory quotas admit initialization and seeds before publishing a session", async () => {
   for (const memoryFsOptions of [{maxMetadataUnits: 8}, {maxRetainedBytes: 39}]) {
     assert.throws(() => new RustWasmBash({memoryFsOptions}), {code: "ENOSPC"});
   }
@@ -15,28 +16,30 @@ test("Wasm memory quotas admit initialization and seeds before publishing a sess
   assert.throws(() => new RustWasmBash({memoryFsOptions: {maxFileBytes: 0}, files: {"/a": "x"}}), {code: "EFBIG"});
   const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 11, maxRetainedBytes: 43}, files: {"/a": "x"}});
   try {
-    assert.equal(new TextDecoder().decode(bash.readFile("/a")), "x");
-    assert.throws(() => bash.writeFile("/b", ""), {code: "ENOSPC"});
-    assert.throws(() => bash.mkdirAll("/new"), {code: "ENOSPC"});
+    assert.equal(bash.execSync("cat /a").stdout, "x");
+    await assert.rejects(writeFuseFile(bash.fs, "/b", new Uint8Array()), {code: "ENOSPC"});
+    await assert.rejects(mkdirFusePath(bash.fs, "/new", {recursive:true}), {code: "ENOSPC"});
   } finally { bash.dispose(); }
 });
 
 test("Wasm overlay upper preserves configured metadata quota", async () => {
   const bash = new RustWasmBash({profile: "overlay-cow-fs", memoryFsOptions: {maxMetadataUnits: 11}});
   try {
-    for (const name of ["a", "b", "c", "d", "e"]) await bash.fs.mkdir(`/${name}`);
-    await assert.rejects(bash.fs.mkdir("/f"), {code: "ENOSPC"});
+    for (const name of ["a", "b", "c", "d", "e"]) await mkdirFusePath(bash.fs, `/${name}`);
+    await assert.rejects(mkdirFusePath(bash.fs, "/f"), {code: "ENOSPC"});
   } finally { bash.dispose(); }
 });
 
 test("Wasm handle admission refunds capacity on close", async () => {
   const bash = new RustWasmBash({memoryFsOptions: {maxMetadataUnits: 12}, files: {"/a": "data"}});
   try {
-    const first = await bash.fs.openReadFile("/a");
-    await assert.rejects(bash.fs.openReadFile("/a"), {code: "ENOSPC"});
-    await first.close();
-    const next = await bash.fs.openReadFile("/a");
-    await next.close();
+    const entry = await bash.fs.lookup(bash.fs.root, Buffer.from("a"));
+    const first = await bash.fs.open(entry.ino, {access:"read"});
+    await assert.rejects(bash.fs.open(entry.ino, {access:"read"}), {code: "ENOSPC"});
+    await bash.fs.release(entry.ino, first);
+    const next = await bash.fs.open(entry.ino, {access:"read"});
+    await bash.fs.release(entry.ino, next);
+    await bash.fs.forget(entry.ino, 1);
   } finally { bash.dispose(); }
 });
 
@@ -95,7 +98,7 @@ test("WASM Bash forceNative enforces memoryFsOptions quotas and execution limits
     memoryFsOptions: { maxFileBytes: 32, maxMetadataUnits: 16 },
     limits: { maxLoopIterations: 25 },
   });
-  await bash.fs.mkdir("/work", { recursive: true });
+  await mkdirFusePath(bash.fs, "/work", { recursive: true });
 
   const bigWrite = await bash.exec("head -c 64 /dev/zero > /work/too_big.bin; echo ec=$?");
   assert.match(bigWrite.stdout, /ec=[1-9]/);
@@ -104,7 +107,7 @@ test("WASM Bash forceNative enforces memoryFsOptions quotas and execution limits
 });
 
 
-test("Wasm memory options reject malformed records without invoking accessors", () => {
+test("Wasm memory options reject malformed records without invoking accessors", async () => {
   let reads = 0;
   const accessor = Object.defineProperty({}, "maxBytes", {get() { reads++; return 0; }});
   const unknownAccessor = Object.defineProperty({}, "unknown", {get() { reads++; return 0; }});
@@ -123,6 +126,6 @@ test("Wasm memory options reject malformed records without invoking accessors", 
     }
   }
   const shell = new RustWasmBash({memoryFsOptions: Object.assign(Object.create(null), {maxBytes: 0})});
-  try { assert.throws(() => shell.writeFile("/a", "x"), {code: "ENOSPC"}); }
+  try { await assert.rejects(writeFuseFile(shell.fs, "/a", Buffer.from("x")), {code: "ENOSPC"}); }
   finally { shell.dispose(); }
 });

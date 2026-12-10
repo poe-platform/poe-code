@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -259,16 +261,16 @@ const cases = [
 ];
 for (const runtime of ["TypeScript", "Rust"]) for (const middleware of [false, true]) for (const entry of cases) {
   test(`${runtime} readonly declaration discard${middleware ? " through middleware" : ""}: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell,createMemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-    const fs=createMemoryFileSystem();
+    const { Shell, agentCommands }=await import("@poe-platform/safe-bash");
+    const fs=createMemoryFuseFileSystem();
     if (entry.stdin && entry.name !== "standard-input-script") {
-      await fs.mkdir("/dev");
-      await fs.writeFile("/dev/stdin",new TextEncoder().encode(entry.stdin));
+      await mkdirFusePath(fs, "/dev");
+      await writeFuseFile(fs, "/dev/stdin",new TextEncoder().encode(entry.stdin));
     }
     const extensions=[arraysExtension()];
     if (entry.name === "pipeline") extensions.push(readExtension());
     if (entry.name.includes("exit-trap")) extensions.push(trapExtension());
-    const shell=runtime === "TypeScript" ? new Shell({fs: fs.fuse,extensions}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
+    const shell=runtime === "TypeScript" ? new Shell({fs: fs,extensions}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
     if (middleware) shell.use((_context, next) => next());
     try {
       const r=await shell.exec(entry.source,{stdin:entry.stdin,env:{LC_ALL:"C"}});

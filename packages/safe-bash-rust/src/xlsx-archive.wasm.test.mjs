@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -25,23 +27,23 @@ const inputs = [
 for (const runtime of ["TypeScript", "Rust"]) {
   for (const [name, bytes] of inputs) {
     test(`${runtime} XLSX archive: ${name}`, {skip: !WebAssembly.Suspending}, async () => {
-      const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-      const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-      const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+      const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+      const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+      const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
       const fs = memory ?? shell.fs;
       const valid = name === "streamed workbook";
       try {
-        await fs.writeFile("/input.xlsx", bytes);
+        await writeFuseFile(fs, "/input.xlsx", bytes);
         for (const command of ["ssconvert /input.xlsx /output.csv", "pandoc -f xlsx -t json /input.xlsx -o /output.csv", "in2csv /input.xlsx"]) {
-          await fs.writeFile("/output.csv", new TextEncoder().encode("saved export"));
+          await writeFuseFile(fs, "/output.csv", new TextEncoder().encode("saved export"));
           const result = await shell.exec(command);
           if (valid) {
             assert.equal(result.exitCode, 0, result.stderr);
-            const output = command.startsWith("in2csv") ? result.stdout : Buffer.from(await fs.readFile("/output.csv")).toString();
+            const output = command.startsWith("in2csv") ? result.stdout : Buffer.from(await readFuseFile(fs, "/output.csv")).toString();
             assert.ok(output.includes("café"), command);
           } else {
             assert.notEqual(result.exitCode, 0, command);
-            assert.equal(Buffer.from(await fs.readFile("/output.csv")).toString(), "saved export");
+            assert.equal(Buffer.from(await readFuseFile(fs, "/output.csv")).toString(), "saved export");
           }
         }
         if (runtime === "Rust") { assert.equal(shell._companion, null); assert.equal(shell.forceNative, true); }

@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -20,15 +22,15 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const file of [false, true]) {
   for (const delimiter of [10, 58, 0]) for (const flags of ["", "-n2", "-n3", "-N2"]) {
     test(`${runtime} Bash 5.3 malformed prefix, delimiter=${delimiter}, ${flags}, file=${file}`, {skip: !WebAssembly.Suspending}, async () => {
-      const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-      const memory = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/", env: {LC_ALL: "C.UTF-8"}}).use(agentCommands())
+      const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+      const memory = createMemoryFuseFileSystem();
+      const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/", env: {LC_ALL: "C.UTF-8"}}).use(agentCommands())
         : new RustWasmBash({cwd: "/", env: {LC_ALL: "C.UTF-8"}, forceNative: true});
       try {
         const bytes = Uint8Array.from([97, 195, delimiter, 98, delimiter, 90, delimiter]);
         const delim = delimiter === 10 ? "" : delimiter === 0 ? "-d ''" : "-d ':'";
         for (const size of file ? [bytes.length] : [1, 2, 7]) {
-          if (file) await (runtime === "TypeScript" ? memory : shell.fs).writeFile("/input", bytes);
+          if (file) await writeFuseFile((runtime === "TypeScript" ? memory : shell.fs), "/input", bytes);
           const stdin = {async *[Symbol.asyncIterator]() {
             for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
           }};
@@ -48,14 +50,14 @@ for (const runtime of ["TypeScript", "Rust"]) for (const file of [false, true]) 
 for (const runtime of ["TypeScript", "Rust"]) for (const locale of ["C", "en_US.UTF-8"]) {
   for (const file of [false, true]) for (const [name, hex, flags, c, utf8, utf8File = utf8] of cases) {
     test(`${runtime} read ${name}, ${locale}, file=${file}`, {skip: !WebAssembly.Suspending}, async () => {
-      const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-      const memory = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs: memory.fuse, cwd: "/", env: {LC_ALL: locale}}).use(agentCommands())
+      const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+      const memory = createMemoryFuseFileSystem();
+      const shell = runtime === "TypeScript" ? new Shell({fs: memory, cwd: "/", env: {LC_ALL: locale}}).use(agentCommands())
         : new RustWasmBash({cwd: "/", env: {LC_ALL: locale}, forceNative: true});
       try {
         const bytes = Buffer.from(hex, "hex");
         for (const size of file ? [bytes.length] : [1, 2, 7]) {
-          if (file) await (runtime === "TypeScript" ? memory : shell.fs).writeFile("/input", bytes);
+          if (file) await writeFuseFile((runtime === "TypeScript" ? memory : shell.fs), "/input", bytes);
           const stdin = {async *[Symbol.asyncIterator]() {
             for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
           }};

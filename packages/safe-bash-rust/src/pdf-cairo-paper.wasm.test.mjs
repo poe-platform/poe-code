@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {PdfDocument, cosArray, cosNumber, cosStream, cosDict, cosName, dictSet, decodePng} from "@poe-code/pdf-ast";
@@ -15,17 +17,17 @@ for (const runtime of ["TypeScript", "Rust"]) {
     ["-e", [[144, 216]]],
     ["-o -e", []],
   ]) test(`${runtime} Cairo PDF page sizes and selection: ${flags}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(); doc.setTitle("Paper selection");
       for (const [index, size] of [[216, 144], [144, 216], [144, 144]].entries()) doc.addPage(size).drawText(`PAGE-${index + 1}`, {x: 20, y: 50, size: 10});
-      await fs.writeFile("/in.pdf", doc.save());
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const result = await shell.exec(`TMPDIR=/scratch pdftocairo -pdf ${flags} /in.pdf /out.pdf`);
       assert.equal(result.exitCode, 0, result.stderr);
-      const output = PdfDocument.load(await fs.readFile("/out.pdf"));
+      const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
       assert.equal(output.getPageCount(), sizes.length);
       assert.deepEqual(sizes.map((_, i) => output.getPage(i).getSize()), sizes.map(([width, height]) => ({width, height})));
       assert.equal(output.getMetadata().title, "Paper selection");
@@ -39,12 +41,12 @@ for (const runtime of ["TypeScript", "Rust"]) {
   });
 
   test(`${runtime} Cairo PDF rejects invalid paper options without replacing output`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
-      const doc = PdfDocument.create(); doc.addPage([100, 100]); await fs.writeFile("/in.pdf", doc.save());
+      const doc = PdfDocument.create(); doc.addPage([100, 100]); await writeFuseFile(fs, "/in.pdf", doc.save());
       for (const [flags, message] of [
         ["-paperw 300", "Error: both -paperw and -paperh must be specified.\n"],
         ["-paperh 400", "Error: both -paperw and -paperh must be specified.\n"],
@@ -52,28 +54,28 @@ for (const runtime of ["TypeScript", "Rust"]) {
         ["-paper a4", "Invalid paper size\n"],
         ["-paper A4 -origpagesizes", "Error: -origpagesizes and -paper may not be used together.\n"],
       ]) {
-        await fs.writeFile("/out.pdf", new TextEncoder().encode("keep output"));
+        await writeFuseFile(fs, "/out.pdf", new TextEncoder().encode("keep output"));
         const result = await shell.exec(`TMPDIR=/scratch pdftocairo -pdf ${flags} /in.pdf /out.pdf`);
         assert.equal(result.exitCode, 99, flags); assert.equal(result.stderr, message);
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.pdf")), "keep output");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.pdf")), "keep output");
       }
     } finally {await shell.dispose();}
   });
 
   for (const rotation of [0, 90, 180, 270]) test(`${runtime} Cairo PDF preserves artwork at shifted origin with rotation ${rotation}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
       dictSet(page.pageDict, "MediaBox", cosArray([30, 30, 230, 230].map(n => cosNumber(n)))); page.setRotation(rotation);
       page.setRawContentStream("1 0 0 1 30 30 cm 1 0 0 rg 0 100 100 100 re f 0 1 0 rg 100 100 100 100 re f 0 0 1 rg 0 0 100 100 re f 0 0 0 rg 100 0 100 100 re f");
-      await fs.writeFile("/in.pdf", doc.save());
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       for (const size of [100, 300]) {
         const result = await shell.exec(`TMPDIR=/scratch pdftocairo -pdf -paperw ${size} -paperh ${size} /in.pdf /out.pdf`);
         assert.equal(result.exitCode, 0, result.stderr);
-        const output = PdfDocument.load(await fs.readFile("/out.pdf"));
+        const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
         assert.deepEqual(output.getPage(0).getSize(), {width: size, height: size});
         assert.equal(output.getPage(0).getRotation(), rotation);
         // A common reader checks the written PDF rather than each runtime's own renderer.
@@ -89,9 +91,9 @@ for (const runtime of ["TypeScript", "Rust"]) {
   });
 
   test(`${runtime} Cairo PDF keeps image resources and shared content arrays through crop and stdout`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
       const doc = PdfDocument.create();
@@ -104,10 +106,10 @@ for (const runtime of ["TypeScript", "Rust"]) {
         dictSet(page.pageDict, "Resources", cosDict({XObject: cosDict({Im1: image})}));
         dictSet(page.pageDict, "Contents", shared);
       }
-      await fs.writeFile("/in.pdf", doc.save());
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const result = await shell.exec("TMPDIR=/scratch pdftocairo -pdf -f 2 -l 2 -r 144 -W 100 -H 100 /in.pdf - > /out.pdf");
       assert.equal(result.exitCode, 0, result.stderr);
-      const output = PdfDocument.load(await fs.readFile("/out.pdf"));
+      const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
       assert.equal(output.getPageCount(), 1);
       assert.deepEqual(output.getPage(0).getSize(), {width: 200, height: 200});
       const png = decodePng(output.getPage(0).renderToPng({scale: 1}));
@@ -115,10 +117,10 @@ for (const runtime of ["TypeScript", "Rust"]) {
       assert.deepEqual(pixel(60, 60), [255, 0, 0]);
       assert.deepEqual(pixel(140, 140), [255, 0, 0]);
       assert.deepEqual(pixel(10, 10), [255, 255, 255]);
-      assert.deepEqual(Buffer.from(await fs.readFile("/in.pdf")), Buffer.from(doc.save()));
-      await fs.writeFile("/out.pdf", new TextEncoder().encode("keep output"));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.pdf")), Buffer.from(doc.save()));
+      await writeFuseFile(fs, "/out.pdf", new TextEncoder().encode("keep output"));
       await assert.rejects(shell.exec("TMPDIR=/scratch pdftocairo -pdf -paperw 300 -paperh 300 /in.pdf /out.pdf", {limits: {maxOutputBytes: 1}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
-      assert.equal(new TextDecoder().decode(await fs.readFile("/out.pdf")), "keep output");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.pdf")), "keep output");
       const missing = await shell.exec("TMPDIR=/scratch pdftocairo -pdf -q /in.pdf /missing/out.pdf");
       assert.equal(missing.exitCode, 2); assert.equal(missing.stderr, "Error opening output file /missing/out.pdf\n");
     } finally {await shell.dispose();}

@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -12,6 +13,6 @@ for (const fixture of fixtures) test(`qpdf trailer inspection matches JavaScript
     const result = await shell.exec(`qpdf in.pdf ${fixture.flags}`);
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
       [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")]);
-    assert.deepEqual(await shell.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await shell.dispose();}
 });

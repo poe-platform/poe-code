@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -8,11 +9,11 @@ const input = readFileSync(new URL("../tests/fixtures/blend-modes.pdf", import.m
 test("Wasm PDF blend modes cover paints, opacity, q/Q and Form scopes", async () => {
   const bash = new RustWasmBash();
   try {
-    await bash.fs.writeFile("/input.pdf", input);
+    await writeFuseFile(bash.fs, "/input.pdf", input);
     for (const command of ["pdftoppm", "pdftocairo"]) {
       const result = await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`);
       assert.equal(result.exitCode, 0, result.stderr);
-      const png = decodePng(await bash.fs.readFile("/page.png"));
+      const png = decodePng(await readFuseFile(bash.fs, "/page.png"));
       for (const [row, blend] of [[0,0,255], [0,0,0], [255,0,255], [255,0,255]].entries()) {
         const y = 85 - row * 20;
         for (const [column, x] of [8,28,48,68,84,108,128,148,168,188].entries()) {
@@ -29,11 +30,11 @@ test("Wasm invalid blend modes preserve existing output", async () => {
   const bash = new RustWasmBash();
   try {
     for (const value of ["/Unknown ", "123456789", "[]       ", "[/Bad]   ", "null     ", "9 0 R    ", "[/Bad 1] "]) {
-      await bash.fs.writeFile("/input.pdf", Buffer.from(input.toString("latin1").replace("/BM /Multiply", `/BM ${value}`), "latin1"));
+      await writeFuseFile(bash.fs, "/input.pdf", Buffer.from(input.toString("latin1").replace("/BM /Multiply", `/BM ${value}`), "latin1"));
       for (const command of ["pdftoppm", "pdftocairo"]) {
-        await bash.fs.writeFile("/page.png", Buffer.from("existing"));
+        await writeFuseFile(bash.fs, "/page.png", Buffer.from("existing"));
         assert.notEqual((await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`)).exitCode, 0);
-        assert.equal(Buffer.from(await bash.fs.readFile("/page.png")).toString(), "existing");
+        assert.equal(Buffer.from(await readFuseFile(bash.fs, "/page.png")).toString(), "existing");
       }
     }
   } finally { await bash.dispose(); }
@@ -42,11 +43,11 @@ test("Wasm invalid blend modes preserve existing output", async () => {
 test("Wasm accepts blend-mode arrays", async () => {
   const bash = new RustWasmBash();
   try {
-    await bash.fs.writeFile("/input.pdf", Buffer.from(input.toString("latin1").replace("/BM /Difference", "/BM [/Multiply]"), "latin1"));
+    await writeFuseFile(bash.fs, "/input.pdf", Buffer.from(input.toString("latin1").replace("/BM /Difference", "/BM [/Multiply]"), "latin1"));
     for (const command of ["pdftoppm", "pdftocairo"]) {
       const result = await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`);
       assert.equal(result.exitCode, 0, result.stderr);
-      const png = decodePng(await bash.fs.readFile("/page.png"));
+      const png = decodePng(await readFuseFile(bash.fs, "/page.png"));
       assert.deepEqual([...png.data.slice((25*200+8)*4, (25*200+8)*4+3)], [0,0,0]);
     }
   } finally { await bash.dispose(); }

@@ -1,14 +1,16 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {Shell, agentCommands, createMemoryFileSystem} from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {RustWasmBash} from "./index.js";
 
 const commands = "cat du base32 base64 basename chmod cksum comm cp cut dirname env expand fold head join ln ls md5sum mkdir mktemp mv nl od paste readlink realpath rm rmdir seq sha1sum sha224sum sha256sum sha384sum sha512sum sort split stat tac tail tee touch tr unexpand uniq wc".split(" ");
 for (const runtime of ["TypeScript", "Rust"]) {
   for (const command of commands) test(`${runtime} ${command} information does not access files or stdin`, {skip: !WebAssembly.Suspending}, async () => {
     const calls = [];
-    const memory = createMemoryFileSystem();
-    const fs = new Proxy(runtime === "TypeScript" ? memory.fuse : memory, {get(target, key) {
+    const memory = createMemoryFuseFileSystem();
+    const fs = new Proxy(memory, {get(target, key) {
       if (key === "capabilities") return {readOnly: true};
       const member = Reflect.get(target, key);
       if (typeof member === "function") return (...args) => {
@@ -32,9 +34,9 @@ for (const runtime of ["TypeScript", "Rust"]) {
     } finally {await shell.dispose();}
   });
   test(`${runtime} information preserves option parsing and ordinary filesystem failures`, {skip: !WebAssembly.Suspending}, async () => {
-    const memory = createMemoryFileSystem(), calls = [];
-    await memory.writeFile("/--help", new TextEncoder().encode("literal\n"));
-    const fs = new Proxy(runtime === "TypeScript" ? memory.fuse : memory, {get(target, key) {
+    const memory = createMemoryFuseFileSystem(), calls = [];
+    await writeFuseFile(memory, "/--help", new TextEncoder().encode("literal\n"));
+    const fs = new Proxy(memory, {get(target, key) {
       if (key === "capabilities") return {readOnly: true};
       const member = Reflect.get(target, key);
       if (typeof member === "function") return (...args) => {
@@ -62,8 +64,8 @@ for (const runtime of ["TypeScript", "Rust"]) {
         catch (error) { assert.match(String(error), /unavailable filesystem/); }
       }
       assert.ok(calls.length > 0, "ordinary operations must still access the filesystem");
-      assert.equal(new TextDecoder().decode(await memory.readFile("/--help")), "literal\n");
-      assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["--help"]);
+      assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/--help")), "literal\n");
+      assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)), ["--help"]);
       if (runtime === "Rust") assert.equal(shell._companion, null);
     } finally {await shell.dispose();}
   });

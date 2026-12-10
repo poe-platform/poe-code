@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -9,7 +10,7 @@ for (const name of ["unicode-attributes", "input-normalization", "smart", "smart
     const bash = await createRustWasmBash({forceNative: true, cwd: "/"});
     try {
       for (const fixture of fixtures) {
-        await bash.fs.writeFile("/input.md", fixture.source);
+        await writeFuseFile(bash.fs, "/input.md", Buffer.from(fixture.source));
         const result = await bash.exec(`pandoc -f ${fixture.from} -t json /input.md`);
         assert.equal(result.exitCode, 0, result.stderr);
         const document = JSON.parse(result.stdout);

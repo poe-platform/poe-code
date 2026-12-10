@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {createRequire} from "node:module";
@@ -16,9 +18,9 @@ for (const runtime of ["TypeScript", "Rust"]) {
       shell = new RustWasmBash({cwd: "/", forceNative: true});
       fs = shell.fs;
     } else {
-      const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-      fs = createMemoryFileSystem();
-      shell = new Shell({fs: fs.fuse}).use(agentCommands());
+      const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+      fs = createMemoryFuseFileSystem();
+      shell = new Shell({fs: fs}).use(agentCommands());
     }
     const restored = new sqlite.oo1.DB();
     try {
@@ -27,7 +29,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
         const original = new sqlite.oo1.DB();
         try {
           original.exec(source);
-          await fs.writeFile("/source.db", sqlite.capi.sqlite3_js_db_export(original));
+          await writeFuseFile(fs, "/source.db", sqlite.capi.sqlite3_js_db_export(original));
         } finally {original.close();}
         source = "";
         database = "/source.db";

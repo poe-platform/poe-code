@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -6,8 +7,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite missing FR
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     for (const sql of ["SELECT * FROM absent;", "SELECT count(*) FROM absent;", "SELECT 1 FROM absent WHERE 0;", "SELECT * FROM (SELECT * FROM absent);", "CREATE TABLE present(x); SELECT * FROM present JOIN absent;", "CREATE VIEW v AS SELECT * FROM absent; SELECT * FROM v;"]) {

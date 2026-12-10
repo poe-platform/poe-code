@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -10,15 +12,15 @@ const expected = [["", "", ""], ["", "B2", ""], ["", "", ""], ["", "", ""], ["",
 for (const runtime of ["TypeScript", "Rust"]) {
 for (const command of ["ssconvert", "pandoc", "in2csv"]) {
   test(`${runtime} ${command} XLSX conversion preserves sparse row coordinates`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs:memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd:"/", forceNative:true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs:memory}).use(agentCommands()) : new RustWasmBash({cwd:"/", forceNative:true});
     const fs = memory ?? shell.fs;
     try {
-      await fs.writeFile("/input.xlsx", workbook);
+      await writeFuseFile(fs, "/input.xlsx", workbook);
       const result = await shell.exec(command === "ssconvert" ? "ssconvert /input.xlsx /output.csv" : command === "in2csv" ? "in2csv /input.xlsx > /output.csv" : "pandoc -f xlsx -t json /input.xlsx -o /output.csv");
       assert.equal(result.exitCode, 0, result.stderr);
-      const output = Buffer.from(await fs.readFile("/output.csv")).toString();
+      const output = Buffer.from(await readFuseFile(fs, "/output.csv")).toString();
       if (command === "ssconvert") assert.equal(output, expected.map(row => row.join(",") + "\n").join(""));
       else if (command === "in2csv") assert.equal(output, [["a", "b", "c"], ...expected.slice(1)].map(row => row.join(",") + "\n").join(""));
       else {

@@ -1,7 +1,9 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
 const cases = [
   ["<r><!--memo--></r>", "count(/r[.//. = \"memo\"])", "1"],
@@ -21,16 +23,16 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const input of ["stdin", "file"]) {
   for (const [xml, query, expected] of cases) {
     test(`${runtime} ${input}: ${xml} ${query}`, { skip: !WebAssembly.Suspending }, async () => {
-      const fs = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({ fs: fs.fuse }).use(agentCommands())
+      const fs = createMemoryFuseFileSystem();
+      const shell = runtime === "TypeScript" ? new Shell({ fs: fs }).use(agentCommands())
         : new RustWasmBash({ fs, forceNative: true });
       try {
-        await fs.writeFile("/document.xml", new TextEncoder().encode(xml));
+        await writeFuseFile(fs, "/document.xml", new TextEncoder().encode(xml));
         const result = await shell.exec(`xmllint --xpath '${query}' ${input === "file" ? "/document.xml" : "-"}`, input === "stdin" ? { stdin: xml } : {});
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, "");
         assert.equal(result.stdout, expected + "\n");
-        assert.equal(new TextDecoder().decode(await fs.readFile("/document.xml")), xml);
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/document.xml")), xml);
         if (runtime === "Rust") assert.equal(shell._companion, null);
       } finally { await shell.dispose(); }
     });

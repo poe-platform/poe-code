@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import cases from "../../safe-bash-command-sqlite3/src/cte-view-cases.json" with {type: "json"};
@@ -7,8 +8,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 evaluates
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     const failures = [];
@@ -28,8 +29,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 clears vi
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   try {
     for (const [sql, stdout, error] of [

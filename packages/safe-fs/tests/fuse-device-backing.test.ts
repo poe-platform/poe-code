@@ -20,6 +20,8 @@ it.each(["all", "null", "provided-descriptors", "default-descriptors"] as const)
     expect(await readFuseFile(backing, "/dev/new")).toEqual(Uint8Array.of(3));
     const parent = await resolveFusePath(view, "/dev");
     try {
+      expect(parent.attr).toMatchObject({treeRemoval:false,recursiveRemoval:false});
+      expect(await view.getattr(parent.ino)).toMatchObject({treeRemoval:false,recursiveRemoval:false});
       for (const name of selection.endsWith("descriptors") ? ["fd", "stdin", "stdout", "stderr"] : selection === "all" ? ["null", "zero", "random", "urandom"] : ["null"]) {
         await expect(view.unlink!(parent.ino, new TextEncoder().encode(name))).rejects.toMatchObject({code:"EBUSY"});
       }

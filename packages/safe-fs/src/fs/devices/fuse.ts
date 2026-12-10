@@ -182,7 +182,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         node.entryBoundaries.add(held);
       }
     }
-    return { ino: node.token, attr: entry.attr, ...(boundary === undefined ? {} : { boundary }) };
+    return { ino: node.token, attr: node.deviceDirectory ? {...entry.attr,treeRemoval:false,recursiveRemoval:false} : entry.attr, ...(boundary === undefined ? {} : { boundary }) };
   };
   const virtualEntry = async (node: Node, options: FsOptions): Promise<FuseEntry> => {
     const acquiring = (async () => node === root ? await dispatch(backing!.getattr!, options, backing!.root, undefined, options)
@@ -717,7 +717,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const attr = node.backing !== undefined ? await dispatch(backing!.getattr!, options, node.backing, held?.backing, options)
         : held?.descriptor ? await held.descriptor.getattr(options)
         : node.source ? await node.source.getattr(options) : virtualStat(node, core);
-      return node.kind === "backing" ? attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
+      return node.kind === "backing" ? node.deviceDirectory ? {...attr,treeRemoval:false,recursiveRemoval:false} : attr : {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}};
     },
     async access(ino, mask, options = {}) {
       if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") fail("EINVAL");

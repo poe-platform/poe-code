@@ -357,7 +357,7 @@ test('device forwarding permits owned tree cleanup without admitting reserved de
   assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: ['/temporary'] }), true);
   await service.dispatch({ op: 'rmtree', args: ['/temporary'] });
   await assert.rejects(statFusePath(backing, '/temporary', { followFinal: false }), { code: 'ENOENT' });
-  for (const [path, code] of [['/dev', 'ENOTSUP'], ['/dev/null', 'ENOTDIR']]) {
+  for (const [path, code] of [['/dev', 'EBUSY'], ['/dev/null', 'ENOTDIR']]) {
     assert.equal(await service.dispatch({ op: 'rmtreeSupported', args: [path] }), false);
     await assert.rejects(service.dispatch({ op: 'rmtree', args: [path] }), { code });
   }

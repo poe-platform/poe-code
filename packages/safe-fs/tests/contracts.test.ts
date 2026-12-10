@@ -143,8 +143,13 @@ it("retains hardlink identity and metadata through read-only, mount and overlay 
   } finally { await viaOverlay.forget(); await alias.forget(); await original.forget(); }
 });
 
-it("compares retained S3 aliases without claiming identity across independent cores", async () => {
+it.each(["owned", "opaque"] as const)("compares retained S3 aliases across independent cores with %s storage proofs", async mode => {
   const transport = new MockS3Client({ buckets: ["test"] });
+  if (mode === "opaque") {
+    const head = transport.headObject.bind(transport);
+    // A remote response carries metadata, but not the store's private ownership proof.
+    vi.spyOn(transport, "headObject").mockImplementation(async (...args) => structuredClone(await head(...args)));
+  }
   const root = own(createS3FuseFileSystem({ transport, bucket: "test" }));
   const prefixed = own(createS3FuseFileSystem({ transport, bucket: "test", prefix: "dir" }));
   const wrapped = own(createReadOnlyFuseFileSystem(prefixed));
@@ -159,8 +164,8 @@ it("compares retained S3 aliases without claiming identity across independent co
   const local = await resolveFusePath(memory, "/file");
   try {
     expect(await compareFuseInodes(prefixed, alias.ino, wrapped, view.ino, {})).toBe(true);
-    expect(await compareFuseInodes(root, original.ino, wrapped, view.ino, {})).toBeUndefined();
-    expect(await compareFuseInodes(memory, local.ino, wrapped, view.ino, {})).toBeUndefined();
+    expect(await compareFuseInodes(root, original.ino, wrapped, view.ino, {})).toBe(mode === "owned" ? true : undefined);
+    expect(await compareFuseInodes(memory, local.ino, wrapped, view.ino, {})).toBe(mode === "owned" ? false : undefined);
     await expect(wrapped.unlink!(wrapped.root, new TextEncoder().encode("file"))).rejects.toMatchObject({ code: "EROFS" });
   } finally { await local.forget(); await view.forget(); await alias.forget(); await original.forget(); }
 });

@@ -24,8 +24,13 @@ describe("Node provider policy", () => {
     expect(new FsError("EOPNOTSUPP").errno).toBe(new FsError("ENOTSUP").errno);
   });
 
-  it("compares retained S3 inodes through a read-only view without claiming separation from memory", async () => {
+  it.each(["owned", "opaque"] as const)("compares retained S3 inodes through a read-only view with %s storage proofs", async mode => {
     const transport = new MockS3Client({ buckets: ["test"] });
+    if (mode === "opaque") {
+      const head = transport.headObject.bind(transport);
+      // Serialization preserves public metadata without carrying private ownership proof.
+      vi.spyOn(transport, "headObject").mockImplementation(async (...args) => structuredClone(await head(...args)));
+    }
     const s3 = createS3FuseFileSystem({ bucket: "test", transport });
     const memory = createMemoryFuseFileSystem();
     const view = createReadOnlyFuseFileSystem(s3);
@@ -36,7 +41,7 @@ describe("Node provider policy", () => {
     const alias = await resolveFusePath(view, "/file");
     const other = await resolveFusePath(memory, "/file");
     expect(await compareFuseInodes(s3, original.ino, view, alias.ino, {})).toBe(true);
-    expect(await compareFuseInodes(s3, original.ino, memory, other.ino, {})).toBeUndefined();
+    expect(await compareFuseInodes(s3, original.ino, memory, other.ino, {})).toBe(mode === "owned" ? false : undefined);
     await expect(compareFuseInodes(memory, original.ino, view, alias.ino, {})).rejects.toMatchObject({ code: "EBADF" });
     await expect(compareFuseInodes(s3, { ...original.ino }, view, alias.ino, {})).rejects.toMatchObject({ code: "EBADF" });
     await alias.forget();

@@ -352,7 +352,7 @@ function assertRuntimePathInsideCwdSync(cwd: string, targetPath: string, fieldNa
 
 function isPathInsideOrEqual(rootPath: string, targetPath: string): boolean {
   const relativePath = path.relative(rootPath, targetPath);
-  return relativePath === "" || (!relativePath.startsWith("..") && !path.isAbsolute(relativePath));
+  return relativePath === "" || (relativePath !== ".." && !relativePath.startsWith(".." + path.sep) && !path.isAbsolute(relativePath));
 }
 
 function parseSharedRuntimeFields(record: Record<string, unknown>): SharedRuntimeFields {

@@ -119,3 +119,14 @@ it("resolves an absolute symlink that stays within the Docker runtime cwd", asyn
     buildContext: "/repo/source"
   });
 });
+
+it("accepts directory names beginning with two dots inside the runtime root", async () => {
+  const fs = await createMemFs({ "/repo/..build/Dockerfile": "FROM scratch" });
+  await expect(
+    resolveRuntime({
+      cwd: "/repo",
+      fs,
+      config: { runtime: parseRuntime({ type: "docker", dockerfile: "..build/Dockerfile", build_context: "..build" }) }
+    })
+  ).resolves.toMatchObject({ dockerfilePath: "/repo/..build/Dockerfile", buildContext: "/repo/..build" });
+});

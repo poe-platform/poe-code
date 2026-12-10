@@ -40,3 +40,13 @@ it("confines native Docker inputs to the retained runtime root", async () => {
       .rejects.toThrow("runtime.dockerfile must remain inside runtime cwd /repo");
   } finally { await fs.destroy(); }
 });
+
+it("accepts directory names beginning with two dots inside the runtime root", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/repo/..build", { recursive: true });
+  await writeFuseFile(fs, "/repo/..build/Dockerfile", new TextEncoder().encode("FROM scratch"));
+  try {
+    await expect(resolveRuntime({ cwd: "/repo", fs, config: { runtime: parseRuntime({ type: "docker", dockerfile: "..build/Dockerfile", build_context: "..build" }) } }))
+      .resolves.toMatchObject({ dockerfilePath: "/repo/..build/Dockerfile", buildContext: "/repo/..build" });
+  } finally { await fs.destroy(); }
+});

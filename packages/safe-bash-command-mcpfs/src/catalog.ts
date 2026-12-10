@@ -109,7 +109,10 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
         charge(skill);
         if (skillUris.has(skill.uri)) throw new Error("Duplicate MCP skill URI");
         skillUris.add(skill.uri);
-        if (skill.resources === "dynamic") dynamic.push(skill.uri.slice(0, -"/SKILL.md".length));
+        if (skill.resources === "dynamic") {
+          const directory = skill.uri.slice(0, -"/SKILL.md".length);
+          charge(directory); dynamic.push(directory);
+        }
         else manifests.set(skill.uri.slice(0, -"SKILL.md".length), new Set(skill.resources.map(file => file.uri)));
         for (const file of skill.resources === "dynamic" ? [{ uri: skill.uri }] : skill.resources) {
           const previous = files.get(file.uri);
@@ -126,12 +129,12 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
           const uri = dynamic.pop()!;
           if (visited.has(uri)) continue;
           if ([...manifests.keys()].some(root => `${uri}/`.startsWith(root))) continue;
-          visited.add(uri); charge(uri);
+          visited.add(uri);
           await each(async cursor => {
             const page = await client.readResourceDirectory({ uri, ...(cursor === undefined ? {} : { cursor }) }, { signal: options.signal });
             return { values: page.resources, nextCursor: page.nextCursor };
           }, child => {
-            if (child.mimeType === "inode/directory") dynamic.push(child.uri);
+            if (child.mimeType === "inode/directory") { charge(child.uri); dynamic.push(child.uri); }
             else { resource(child); skillFiles.add(child.uri); }
           });
         }

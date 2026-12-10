@@ -145,3 +145,30 @@ it("charges merged directory paths independently without damaging the named view
   expect(await readFuseDirectory(fs, "/a/resources")).toHaveLength(1);
   await fs.destroy();
 });
+
+it("charges queued directory names before accepting another remote page", async () => {
+  const f = fixture(), cursors: unknown[] = [];
+  const fetch: HttpTransportFetch = async (url, init) => {
+    const request = init?.body && JSON.parse(String(init.body));
+    if (request?.method === "resources/directory/read") {
+      cursors.push(request.params.cursor);
+      return Response.json({ jsonrpc: "2.0", id: request.id, result: {
+        resultType: "complete", ttlMs: 100, cacheScope: "private",
+        resources: request.params.cursor ? [] : [{ uri: `skill://demo/${"x".repeat(4096)}`, name: "directory", mimeType: "inode/directory" }],
+        ...(request.params.cursor ? {} : { nextCursor: "next" })
+      } });
+    }
+    const response = await f.fetch(url, init);
+    if (!response.ok) return response;
+    const payload = await response.json();
+    if (payload.result.capabilities) payload.result.capabilities.extensions["io.modelcontextprotocol/skills"].directoryRead = true;
+    if (payload.result.skills) payload.result.skills[0].resources = "dynamic";
+    return Response.json(payload);
+  };
+  const fs = createMcpFileSystem({ servers: [server], fetch, limits: { maxCatalogBytes: 2048 } });
+  try {
+    await expect(readFuseDirectory(fs, "/a/skills")).rejects.toMatchObject({ code: "ENOSPC" });
+    expect(cursors).toEqual([undefined]);
+    expect(await readFuseDirectory(fs, "/a/tools")).toHaveLength(1);
+  } finally { await fs.destroy(); }
+});

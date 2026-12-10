@@ -1,25 +1,27 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { type FuseFileSystem, createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {LuaStorage} from "./lua-storage.js";
 import {LuaProgram} from "./lua-program.js";
 
-async function usingProgram(run: (program: LuaProgram, heap: LuaStorage, fs: MemoryFileSystem) => Promise<void>, signal?: AbortSignal) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
+afterEach(() => vi.restoreAllMocks());
+
+async function usingProgram(run: (program: LuaProgram, heap: LuaStorage, fs: FuseFileSystem) => Promise<void>, signal?: AbortSignal) {
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   const program = new LuaProgram(storage, heap, units => context.cooperate(units));
   try {await run(program, heap, fs);}
   finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 
 it("retains independently growing function bodies and supports forward-jump patching after spill", async () => {
   await usingProgram(async (program, _heap, fs) => {
-    const nativeFs = fs.fuse!;
-    vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole payload forbidden"));
-    const open = vi.spyOn(nativeFs, "createAnonymous");
+    vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole payload forbidden"));
+    const open = vi.spyOn(fs, "createAnonymous");
     const first = await program.create({parameters: 1, vararg: false, registers: 4});
     const second = await program.create({parameters: 2, vararg: true, registers: 8});
     for (let i = 0; i < 700; i++) {

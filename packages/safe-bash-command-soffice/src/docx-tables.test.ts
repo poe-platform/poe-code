@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeJpegImage, decodePngImage } from "@poe-code/image-ast";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -15,14 +15,14 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       : [["Name", "Count"], ["Alpha", "Seven"]];
     let reference: unknown;
     for (const mode of ["sync", "async", "command"]) {
-      const files = new Map([["/doc.docx", new Uint8Array(input)]]), fs = new MemoryFileSystem();
-      await fs.mkdir("/scratch");
-      await fs.writeFile("/doc.docx", input);
+      const files = new Map([["/doc.docx", new Uint8Array(input)]]), fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/doc.docx", input);
       const args = ["--convert-to", "pdf", "/doc.docx"];
       const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: { TMPDIR: "/scratch" }, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: { TMPDIR: "/scratch" }, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
+      const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
       assert.equal(pdf.pageCount, fixture === "overflow" ? 2 : 1);
       const pages = Array.from({ length: pdf.pageCount }, (_, i) => pdf.getPage(i).evaluateDisplayList());
       const geometry = pages.map(page => ({ glyphs: page.glyphs.map(g => [g.unicode, g.matrix[4], g.baselineY, g.fontSize, g.fontName]), paths: page.paths }));
@@ -55,8 +55,8 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
           start += paragraph.length;
         }
       }
-      assert.deepEqual(new Uint8Array(mode === "command" ? await fs.readFile("/doc.docx") : files.get("/doc.docx")!), new Uint8Array(input));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(new Uint8Array(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx")!), new Uint8Array(input));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     }
   });
 }
@@ -76,16 +76,16 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     ? encodePng({width: 1, height: 1, data})
     : encodeJpegImage({format: "jpeg", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false, width: 1, height: 1, data});
   const input = createStoredZipArchive(entries), previous = encode("existing PDF");
-  const files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = new MemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/doc.docx", input); await fs.writeFile("/doc.pdf", previous);
+  const files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const args = ["--convert-to", "pdf", "/doc.docx"];
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {TMPDIR: "/scratch"}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   const valid = picture === "png" || picture === "jpeg";
   assert.equal(result.exitCode, valid ? 0 : 1);
-  const output = mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!;
+  const output = mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!;
   if (valid) {
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, 1);
@@ -104,7 +104,7 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     // Rasterizers may include the final pixel along each image edge.
     assert.ok(red >= 144 * 72 && red <= 145 * 73);
   } else assert.deepEqual(output, previous);
-  assert.deepEqual(mode === "command" ? await fs.readFile("/doc.docx") : files.get("/doc.docx"), input);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["doc.docx", "doc.pdf", "scratch"]);
+  assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf", "scratch"]);
 });

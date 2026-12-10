@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice chart2/qa/extras/chart2dump/data/normal_column_chart.ods.
@@ -51,14 +51,14 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file", "command"]) {
     drawText.mock.resetCalls();
-    const files = new Map([[`/chart.${extension}`, input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile(`/chart.${extension}`, input);
+    const files = new Map([[`/chart.${extension}`, input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, `/chart.${extension}`, input);
     const args = ["--headless", "--convert-to", "pdf", `/chart.${extension}`];
     let stderr = "";
     const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, ...io
-    }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+      filesystem:filesystem, ...io
+    }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     const labels = drawText.mock.calls.map(call => String(call.arguments[0]).trim());
@@ -70,7 +70,7 @@ for (const exporter of ["ods", "xlsx", "libreoffice"]) for (const type of export
       assert.ok(call, `axis contains ${label}`);
       assert.ok(call.arguments[1]!.x! >= 0, `${label} must fit inside the chart, x=${call.arguments[1]!.x}`);
     }
-    const output = route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf");
+    const output = route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf");
     assert.ok(PdfDocument.load(output).extractText().includes("4,399,120 Ft"), "table cells retain their currency format");
     if (reference) assert.deepEqual(output, reference);
     reference = output;

@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readOdf } from "@poe-code/spreadsheet-format-ods/odf";
 import { readXlsx } from "@poe-code/spreadsheet-format-xlsx/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -24,19 +24,19 @@ for (const percentage of [true, false]) it(`preserves the full workbook and ${pe
   let reference: Uint8Array | undefined;
   for (const route of ["async", "command"]) {
     const previous = new TextEncoder().encode("existing XLSX output");
-    const files = new Map([["/input.ods", input], ["/out/input.xlsx", previous]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
-    await fs.mkdir("/out", { recursive: true });
-    await fs.writeFile("/out/input.xlsx", previous);
+    const files = new Map([["/input.ods", input], ["/out/input.xlsx", previous]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
+    await mkdirFusePath(fs, "/out", { recursive: true });
+    await writeFuseFile(fs, "/out/input.xlsx", previous);
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "async" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
+    const output = route === "async" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
     if (reference) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(reference), "both APIs export identical workbook contents");
     reference = output;
     const reopened = await readXlsx(output, context);
@@ -57,7 +57,7 @@ for (const percentage of [true, false]) it(`preserves the full workbook and ${pe
     assert.equal(chart.includes('<c:overlap val="100"'), percentage);
     for (const row of [11, 12, 13, 14]) assert.ok(chart.includes(`'Mo_példa_06_a'!$E$${row}:$G$${row}`));
     assert.ok(chart.includes('<a:pattFill prst="lgGrid"'));
-    assert.ok(Buffer.from(route === "async" ? files.get("/input.ods")! : await fs.readFile("/input.ods")).equals(input));
+    assert.ok(Buffer.from(route === "async" ? files.get("/input.ods")! : await readFuseFile(fs, "/input.ods")).equals(input));
   }
 });
 
@@ -68,23 +68,23 @@ it("keeps unsupported hatch failures atomic through both APIs", async () => {
   const input = createStoredZipArchive(Object.fromEntries(entries));
   for (const existing of [false, true]) for (const route of ["async", "command"]) {
     const previous = new TextEncoder().encode("existing XLSX output");
-    const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
     if (existing) {
       files.set("/out/input.xlsx", previous);
-      await fs.mkdir("/out", { recursive: true });
-      await fs.writeFile("/out/input.xlsx", previous);
+      await mkdirFusePath(fs, "/out", { recursive: true });
+      await writeFuseFile(fs, "/out/input.xlsx", previous);
     }
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 1);
     assert.ok(("stderr" in result ? result.stderr : stderr).includes("unsupported chart hatch"));
-    assert.deepEqual(route === "async" ? files.get("/out/input.xlsx") : await fs.readFile("/out/input.xlsx").catch(() => undefined), existing ? previous : undefined);
-    assert.ok(Buffer.from(route === "async" ? files.get("/input.ods")! : await fs.readFile("/input.ods")).equals(input));
+    assert.deepEqual(route === "async" ? files.get("/out/input.xlsx") : await readFuseFile(fs, "/out/input.xlsx").catch(() => undefined), existing ? previous : undefined);
+    assert.ok(Buffer.from(route === "async" ? files.get("/input.ods")! : await readFuseFile(fs, "/input.ods")).equals(input));
   }
 });

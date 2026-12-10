@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseMp4, probeMp4, serializeMp4 } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -41,13 +41,13 @@ for (const [name, bytes, expected] of [
 
   for (const input of ["file", "stdin"] as const) for (const selection of [[], ["-select_streams", "v"]]) {
     it(`reports referenced timecodes through the direct command (${name}, ${input}, ${selection.join(" ")})`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.mp4", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.mp4", bytes);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(["-v", "error", ...selection,
           "-show_entries", "stream_tags=timecode", "-of", "json", input === "stdin" ? "pipe:0" : "input.mp4"]),
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (input === "stdin") yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/xlsx/textbox-CharKerningSpace.xlsx at
@@ -24,17 +24,17 @@ for (const route of ["bytes", "file"]) for (const control of [false, true]) {
   for (const format of ["pdf", "xlsx"]) for (const existing of [false, true]) {
     it(`rejects unsupported XLSX text boxes without publishing ${format} (${route}, control=${control}, existing=${existing})`, async () => {
       const input = fixture(control), outputPath = `/out/input.${format}`, previous = encode("keep existing output");
-      const files = new Map([["/input.xlsx", input]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", input);
-      await filesystem.mkdir("/out", { recursive: true });
+      const files = new Map([["/input.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.xlsx", input);
+      await mkdirFusePath(filesystem, "/out", { recursive: true });
       if (existing) {
         files.set(outputPath, previous);
-        await filesystem.writeFile(outputPath, previous);
+        await writeFuseFile(filesystem, outputPath, previous);
       }
       let stderr = "";
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       const result = route === "bytes" ? await runSofficeCli(args, files)
-        : await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+        : await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.equal(result.exitCode, 1, "must reject instead of silently losing the AVAIL text box and outline");
       const diagnostic = "stderr" in result ? result.stderr : stderr;
@@ -44,24 +44,24 @@ for (const route of ["bytes", "file"]) for (const control of [false, true]) {
         assert.deepEqual(files.get(outputPath), existing ? previous : undefined);
         assert.deepEqual(files.get("/input.xlsx"), input);
       } else {
-        assert.deepEqual((await filesystem.readdir("/out")).map(entry => entry.name), existing ? [`input.${format}`] : []);
-        if (existing) assert.deepEqual(await filesystem.readFile(outputPath), previous);
-        assert.deepEqual(await filesystem.readFile("/input.xlsx"), input);
+        assert.deepEqual((await readFuseDirectory(filesystem, "/out")).map(entry => new TextDecoder().decode(entry.name)), existing ? [`input.${format}`] : []);
+        if (existing) assert.deepEqual(await readFuseFile(filesystem, outputPath), previous);
+        assert.deepEqual(await readFuseFile(filesystem, "/input.xlsx"), input);
       }
     });
   }
 }
 
 for (const route of ["bytes", "file"]) it(`prints the cell control and skips unused tabs after removing the drawing (${route})`, async () => {
-  const input = fixture(true, false), files = new Map([["/input.xlsx", input]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.xlsx", input);
+  const input = fixture(true, false), files = new Map([["/input.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.xlsx", input);
   let stderr = "";
   const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
   const result = route === "bytes" ? await runSofficeCli(args, files)
-    : await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+    : await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-  const pdf = PdfDocument.load(route === "bytes" ? files.get("/input.pdf")! : await filesystem.readFile("/input.pdf"));
+  const pdf = PdfDocument.load(route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(filesystem, "/input.pdf"));
   assert.equal(pdf.pageCount, 1, "two genuinely blank tabs must remain skipped");
   assert.equal(pdf.extractText().trim(), "CELL CONTROL");
   assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), "CELL CONTROL", "cell glyphs must actually be painted");

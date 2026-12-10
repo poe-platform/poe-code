@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -22,10 +22,10 @@ for (const name of ["gainonly", "albumtext", "native-v4", "peakonly", "flat"]) {
       let output = "";
       if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes)!;
       else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.mp3", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.mp3", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {
             for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);

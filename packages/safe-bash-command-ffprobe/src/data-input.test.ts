@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createFfprobeCommand, createInputReader, evalSyncFfprobe } from "./media.js";
 
@@ -9,10 +9,10 @@ const wav = encodeWav({ sampleRate: 8000, channels: [new Float64Array(64), new F
 const input = `data:audio/wav;base64,${Buffer.from(wav).toString("base64")}`;
 
 function context(args: string[] = []) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let output = "", diagnostic = "";
   const command: CommandContext = {
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -43,7 +43,7 @@ for (const length of [12287, 12288, 12289, 24578]) {
 
 it("counts inline and file inputs against one cumulative limit", async () => {
   const run = context();
-  await run.fs.writeFile("/prefix", new Uint8Array(2));
+  await writeFuseFile(run.fs, "/prefix", new Uint8Array(2));
   const admitted: number[] = [];
   const reader = createInputReader({ ...run.command, inputBudget: { maxBytes: 4, check(total) { admitted.push(total); } } }, new MediaBudgetTracker({ maxInputBytes: 4 }));
   await reader("/prefix");

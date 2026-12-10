@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -9,12 +9,12 @@ for (const [fixture, padding] of [
 ] as const) {
   for (const selected of [false, true]) it(`reports AAC initial padding through ffprobe: ${fixture}, selected=${selected}`, async () => {
     const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.mp4`, import.meta.url));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/clip.mp4', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', ...(selected ? ['-show_entries', 'stream=index,initial_padding'] : ['-show_streams']), '-of', 'json', '/clip.mp4']),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

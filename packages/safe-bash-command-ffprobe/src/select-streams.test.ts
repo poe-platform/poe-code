@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { probeMp4 } from '@poe-code/mp4-ast';
@@ -33,16 +34,16 @@ it.each([
 });
 
 it.each(['m:language:eng', 'm:missing', '0', '1'])('filters untagged WAV packets for %s', async selector => {
-  const { MemoryFileSystem } = await import('@poe-code/safe-fs/core');
+
   const { createCommandArguments } = await import('safe-bash-contracts/command');
   const { createFfprobeCommand } = await import('./index.js');
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input.wav', encodeWav({ sampleRate: 8000, channels: [new Float64Array(16)] }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.wav', encodeWav({ sampleRate: 8000, channels: [new Float64Array(16)] }));
   let output = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe',
     ...createCommandArguments(['-v', 'error', '-of', 'json', '-select_streams', selector, '-show_entries', 'packet=size', '/input.wav']),
-    cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: '/', env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write() { throw new Error('unexpected diagnostic'); } }
@@ -70,16 +71,16 @@ for (const selector of ['v', 'v:0', 'a', 'a:0', '0', '1', 'a:1', '99']) {
 }
 
 it.each(['v:0', 'a:0'])('filters command records for %s', async selector => {
-  const { MemoryFileSystem } = await import('@poe-code/safe-fs/core');
+
   const { createCommandArguments } = await import('safe-bash-contracts/command');
   const { createFfprobeCommand } = await import('./media.js');
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input.mp4', bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.mp4', bytes);
   let output = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe',
     ...createCommandArguments(['-v', 'error', '-select_streams', selector, '-show_packets', '-show_frames', '-of', 'json', '/input.mp4']),
-    cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: '/', env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write() { throw new Error('unexpected diagnostic'); } }

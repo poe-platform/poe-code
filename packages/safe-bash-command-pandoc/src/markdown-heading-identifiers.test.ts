@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 
@@ -8,7 +8,7 @@ for (const retained of [false, true]) {
     const input = {bytes: new TextEncoder().encode(text)};
     let output = "";
     if (retained) await convertToOutput([input], {from, to: "json"}, {
-      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     else {

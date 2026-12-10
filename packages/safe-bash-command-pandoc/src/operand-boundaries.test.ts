@@ -1,16 +1,16 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments} from "safe-bash-contracts/command";
 import {createPandocCommand} from "./command.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 
 for (const mode of ["standalone", "command"] as const) {
   async function run(a: string, b: string, operands: string[], flag: string[], to = "plain", stdin = "") {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-    await fs.writeFile("/a.md", new TextEncoder().encode(a)); await fs.writeFile("/b.md", new TextEncoder().encode(b)); await fs.writeFile("/out.txt", new TextEncoder().encode("KEEP"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/a.md", new TextEncoder().encode(a)); await writeFuseFile(fs, "/b.md", new TextEncoder().encode(b)); await writeFuseFile(fs, "/out.txt", new TextEncoder().encode("KEEP"));
     const args = ["-f", "markdown", "-t", to, ...operands, ...flag];
     let stdout = "", stderr = "";
-    const context = {cwd: "/", fs: nativeFs, signal: new AbortController().signal,
+    const context = {cwd: "/", fs, signal: new AbortController().signal,
       stdin: (async function* () {yield new TextEncoder().encode(stdin);})(),
       stdout: {async write(bytes: Uint8Array) {stdout += new TextDecoder().decode(bytes);}},
       stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}},
@@ -35,7 +35,7 @@ for (const mode of ["standalone", "command"] as const) {
       }
       const result = await run("a", "b", ["/a.md", "/missing.md", "-o", "/out.txt"], flag);
       expect(result.exitCode).not.toBe(0);
-      expect(await result.fs.readFile("/out.txt")).toEqual(new TextEncoder().encode("KEEP"));
+      expect(await readFuseFile(result.fs, "/out.txt")).toEqual(new TextEncoder().encode("KEEP"));
     });
     it(`${mode} ${flag.join(" ")} uses the correct list scope`, async () => {
       const result = await run("- a", "- b", ["/a.md", "/b.md"], flag, "json");

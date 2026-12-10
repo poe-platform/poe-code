@@ -1,21 +1,24 @@
-import {expect, it, vi} from "vitest";
-import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory, FuseFileSystem } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
 import {RetainedRtfDefinitions} from "./retained-rtf-definitions.js";
 import {readDocument} from "./index.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 const bytes = (source: string) => Uint8Array.from(source, char => char.charCodeAt(0));
 async function fixture(source: string, run: (definitions: RetainedRtfDefinitions, syntax: RetainedRtfSyntax, context: ExecutionContext, nativeFs: FuseFileSystem) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {yield: async () => {}});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file read forbidden"));
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("read", {yield: async () => {}});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole file read forbidden"));
   try {
-    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
+    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs, directory: "/", cacheBytes: 16384});
     const definitions = new RetainedRtfDefinitions(syntax, storage, context);
-    await run(definitions, syntax, context, nativeFs);
-  } finally {await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+    await run(definitions, syntax, context, fs);
+  } finally {await storage.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 async function groups(syntax: RetainedRtfSyntax) {
   const result: number[] = [];

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -10,13 +10,13 @@ for (const filename of ["/input.qoi", "/input.bin", "-"]) {
       const bytes = Buffer.from("716f696600000001000000010301fe8040200000000000000001", "hex");
       bytes[12] = channels;
       bytes[13] = colorspace;
-      const fs = new MemoryFileSystem();
-      if (filename !== "-") await fs.writeFile(filename, bytes);
+      const fs = createMemoryFuseFileSystem();
+      if (filename !== "-") await writeFuseFile(fs, filename, bytes);
       const args = ["-v", "error", "-show_entries", "stream=codec_name,pix_fmt,color_transfer", "-of", "json", filename];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
         command: "ffprobe", ...createCommandArguments(args),
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (filename === "-") yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

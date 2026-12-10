@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -26,16 +26,16 @@ for (const api of ["sync", "async", "command"]) {
       const args = ["--headless", "--convert-to", "txt:Text", "--outdir", "/out", input];
       let output: Uint8Array;
       if (api === "command") {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile(input, bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, input, bytes);
         const result = await createSofficeCommand().execute({
-          command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+          command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""),
           stdout: { async write() {} },
           stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } }
         });
         assert.equal(result.exitCode, 0);
-        output = await fs.readFile("/out/input.txt");
+        output = await readFuseFile(fs, "/out/input.txt");
       } else {
         const files = new Map([[input, bytes]]);
         const result = api === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);

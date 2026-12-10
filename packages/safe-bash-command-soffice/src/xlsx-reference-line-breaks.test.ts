@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -26,17 +26,17 @@ for (const variant of ["original", "uncached", "changed", "wrapped", "inline-off
   const input = variant === "original" ? original : workbook(text, literal, variant === "wrapped" || variant === "inline-on");
   for (const format of ["csv", "html", "pdf"]) for (const route of format === "pdf" ? ["async", "command"] : ["async", "sync", "command"]) {
     test(`XLSX referenced line breaks: ${variant}, ${format}, ${route}`, async () => {
-      const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
+      const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
       const args = ["--headless", "--convert-to", format, "/input.xlsx"];
       let stderr = "";
       const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "command" ? await fs.readFile(`/input.${format}`) : files.get(`/input.${format}`)!;
-      assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), input);
+      const output = route === "command" ? await readFuseFile(fs, `/input.${format}`) : files.get(`/input.${format}`)!;
+      assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), input);
       const joined = text.replaceAll("\n", "");
       if (format === "csv") assert.equal(new TextDecoder().decode(output), `"${text}",\n,${literal ? `"${text}"` : joined}\n`);
       else if (format === "html") assert.ok(new TextDecoder().decode(output).includes(literal ? text : joined), new TextDecoder().decode(output));

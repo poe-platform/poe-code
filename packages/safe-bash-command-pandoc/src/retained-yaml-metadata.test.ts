@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {BackedJson} from "./backed-json.js";
@@ -11,7 +11,7 @@ async function compare(yaml: string) {
   const metadata = {}, expectedParsed = parseCommonMarkMetadata(yaml, metadata);
   let expectedError: AstError | undefined;
   try {await normalizeDocumentCooperatively({blocks: [], metadata, resources: []}, {}, async () => {});} catch (error) {if (!(error instanceof AstError)) throw error; expectedError = error;}
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1), wire = new PagedStorage(owner, 1);
   let maximum = 0;
   for (const store of [scratch, wire]) {
@@ -30,7 +30,7 @@ async function compare(yaml: string) {
     else await result.validate();
     const copy = new BackedJson(wire, async () => {}); await result.write(copy);
     let copied = ""; for await (const bytes of copy.chunks()) copied += new TextDecoder().decode(bytes); expect(copied).toBe(serialized);
-  } finally {await input.close(); await scratch.close(); await wire.close(); expect(await fs.readdir("/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
+  } finally {await input.close(); await scratch.close(); await wire.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
 }
 it.each([
   "", "null", "scalar", "[one, two]", "{}", "title: hello\nflag: true\nnumber: 12\n",
@@ -55,7 +55,7 @@ it("converts broad metadata and long scalar values", async () => {
 
 it("propagates parser, output and validation failures with exact identity", async () => {
   for (const at of ["scratch", "output", "source", "cancel", "validate"]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1), output = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     const failure = new Error(at); let armed = at === "cancel";
     const cooperate = async () => {if (armed) throw failure;};
@@ -67,6 +67,6 @@ it("propagates parser, output and validation failures with exact identity", asyn
       const action = readRetainedYamlMetadata(source, {start: 0, end: source.length}, scratch, output, cooperate);
       if (at === "validate") {const result = await action; armed = true; await expect(result.validate()).rejects.toBe(failure);}
       else await expect(action).rejects.toBe(failure);
-    } finally {await input.close(); await scratch.close(); await output.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await scratch.close(); await output.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });

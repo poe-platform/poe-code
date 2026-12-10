@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 
@@ -11,16 +11,16 @@ for (const retained of [false, true]) {
       if (result.kind !== "text") throw new Error("Expected plain text");
       return result.text;
     }
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+    const fs = createMemoryFuseFileSystem(); let text = "";
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
     try {
-      await convertToOutput([input], options, {workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {
+      await convertToOutput([input], options, {workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {
         async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}
       }});
       return text;
     } finally {
       const calls = acquire.mock.calls.length; acquire.mockRestore(); expect(calls).toBe(0);
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     }
   }
   it(`${retained ? "retained" : "collected"} reader accepts ordinary writer output with explicit default paragraph direction`, async () => {

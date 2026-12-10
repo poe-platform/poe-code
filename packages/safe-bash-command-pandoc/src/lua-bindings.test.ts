@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {LuaStorage} from "./lua-storage.js";
@@ -9,15 +9,15 @@ import {LuaMachine} from "./lua-machine.js";
 import {LuaBindings} from "./lua-bindings.js";
 
 async function usingBindings(run: (bindings: LuaBindings, program: LuaProgram, heap: LuaStorage, machine: LuaMachine) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:new AbortController().signal},1);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs,cwd:"/",env:{},signal:new AbortController().signal},1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   const program = new LuaProgram(storage,heap,units => context.cooperate(units));
   const frames=new LuaFrames(storage,heap,units => context.cooperate(units));
   const machine=new LuaMachine(program,frames,heap,units => context.cooperate(units));
   try {await run(new LuaBindings(heap,program),program,heap,machine);}
   finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 
 it("resolves local shadowing and reuses registers only after leaving a block", async () => {

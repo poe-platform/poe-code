@@ -1,19 +1,19 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 for (const explicit of [true, false]) for (const route of ["retained", "stream", "stdin"]) for (const writer of ["json", "json=c=1", "default", "csv", "flat", "compact"]) {
   it(`preserves ${explicit ? "explicit" : "automatic"} MP3 ${writer} output via injected ${route} input`, async () => {
     const bytes = new Uint8Array(8340); for (let pos = 0; pos < bytes.length; pos += 417) bytes.set([255, 251, 144, 0], pos);
-    const base = new MemoryFileSystem(); await base.writeFile("/input.mp3", bytes);
+    const base = createMemoryFuseFileSystem(); await writeFuseFile(base, "/input.mp3", bytes);
     const args = [...(explicit ? ["-f", "mp3"] : []), "-of", writer, "-show_format", "-show_streams", "-show_packets", "-show_frames", "-count_packets", "-count_frames", route === "stdin" ? "-" : "/input.mp3"];
     const expected = evalSyncFfprobe(bytes, args, () => bytes);
     let closed = false, output = "", admitted = 0;
     async function* chunks() { const borrowed = new Uint8Array(13); try {
       for (let pos = 0; pos < bytes.length; pos += borrowed.length) { const size = Math.min(borrowed.length, bytes.length - pos); borrowed.set(bytes.subarray(pos, pos + size)); yield borrowed.subarray(0, size); }
     } finally { closed = true; } }
-    const core = base.fuse!;
+    const core = base;
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
 
   const fs = new Proxy(core, { get(target, key) {
@@ -46,12 +46,12 @@ it.each(["file", "stdin", "count-only", "sync"])("reports actual MP3 packet/fram
   bytes.set(new TextEncoder().encode("Info"), 46);
   const args = ["-v", "error", ...(route === "count-only" ? [] : ["-show_packets"]), "-count_packets", "-count_frames",
     "-show_entries", `${route === "count-only" ? "" : "packet=pts,duration,size:"}stream=nb_frames,nb_read_packets,nb_read_frames`, "-of", "json", route === "stdin" ? "-" : "/tone.mp3"];
-  const fs = new MemoryFileSystem(); await fs.writeFile("/tone.mp3", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/tone.mp3", bytes);
   let output = "";
   if (route === "sync") output = evalSyncFfprobe(bytes, args, () => bytes)!;
   else {
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

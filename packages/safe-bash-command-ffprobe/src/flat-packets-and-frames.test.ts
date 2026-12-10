@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -21,11 +21,11 @@ for (const samples of [8, 528]) for (const target of ["/input.wav", "-"]) {
           const parent = writer.endsWith("=0") ? "" : (combined ? "packets_and_frames" : section + "s") + sep;
           return `${parent}${section}${sep}${index}${sep}pts=${pts}\n`;
         })).join("");
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.wav", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.wav", bytes);
         let stdout = "", stderr = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -42,13 +42,13 @@ for (const samples of [8, 528]) for (const target of ["/input.wav", "-"]) {
 
 it("retains decoder delay and flush order in combined FLAT output", async () => {
   const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.mp4", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.mp4", bytes);
   let output = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-select_streams", "v:0", "-of", "flat",
       "-show_entries", "packet=pts:frame=pts", "/input.mp4"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

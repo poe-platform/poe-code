@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -18,13 +18,13 @@ for (const explicit of [false, true]) {
     [["-unit", "-prefix", "-byte_binary_prefix", "-sexagesimal"], "sample_rate=8 KHz\nduration=0:00:00.256000\nsize=4.068359 Kibyte\n"]
   ] as const) {
     it(`formats the presentation preset (explicit=${explicit}, flags=${flags.join(" ")})`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/large.wav", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/large.wav", bytes);
       const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), ...flags,
         "-of", "default=nw=1", "-show_entries", "stream=sample_rate,duration:format=size", "/large.wav"];
       let output = "", error = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

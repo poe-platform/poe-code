@@ -1,5 +1,5 @@
 import {expect,it,vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import runtime from "./fengari.generated.js";
 import {ExecutionContext} from "./execution.js";
@@ -19,8 +19,8 @@ import {LuaCompiler} from "./lua-compiler.js";
 
 async function execute(source: string,options: {string?:boolean;pages?:number;table?:boolean;signal?: AbortSignal; beforeRun?():void;
   native?(heap: LuaStorage,prototype: number,args: LuaArguments,context: LuaNativeContext):ReturnType<LuaNative>}={}):Promise<unknown[]> {
-  const fs=new MemoryFileSystem(), nativeFs = fs.fuse!, execution=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
-  const storage=new PagedStorage({fs: nativeFs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.pages ?? (options.table?64:1));
+  const fs=createMemoryFuseFileSystem(), execution=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
+  const storage=new PagedStorage({fs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.pages ?? (options.table?64:1));
   const cooperate=(units?:number)=>execution.cooperate(units), heap=new LuaStorage(storage,cooperate), program=new LuaProgram(storage,heap,cooperate);
   const syntax=new LuaSyntax(heap), lexer=new LuaLexer((async function*(){yield new TextEncoder().encode(source);})(),heap,cooperate);
   try {
@@ -47,7 +47,7 @@ async function execute(source: string,options: {string?:boolean;pages?:number;ta
       } else values.push(value);
     }
     return values;
-  } finally {await lexer.close(); await storage.close(); await execution.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await lexer.close(); await storage.close(); await execution.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 function native(source:string):unknown[] {
   const compiler=runtime as typeof import("fengari"), state=compiler.lauxlib.luaL_newstate(), bytes=new TextEncoder().encode(source);

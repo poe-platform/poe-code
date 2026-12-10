@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 async function run(bytes: Uint8Array, args: string[], mode = "success") {
-  const base = new MemoryFileSystem(); await base.writeFile("/audio.wav", bytes);
+  const base = createMemoryFuseFileSystem(); await writeFuseFile(base, "/audio.wav", bytes);
   let reads = 0, closed = 0, output = "", diagnostic = "";
   const controller = new AbortController();
-  const core = base.fuse!;
+  const core = base;
   const fs = new Proxy(core, { get(target, key) {
     if (key === "read") return async (...args: Parameters<typeof core.read>) => {
       reads++; expect(args[3]).toBeLessThanOrEqual(16384);

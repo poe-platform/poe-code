@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -23,18 +23,18 @@ for (const [fixture, enabled, maximum, tolerance, circular] of [
   const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
   let reference: Uint8Array | undefined;
   for (const route of ["async", "command", "sync"]) {
-    const files = new Map([["/input.ods", input], ["/out/input.xlsx", sentinel]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
-    await fs.mkdir("/out");
-    await fs.writeFile("/out/input.xlsx", sentinel);
+    const files = new Map([["/input.ods", input], ["/out/input.xlsx", sentinel]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
+    await mkdirFusePath(fs, "/out");
+    await writeFuseFile(fs, "/out/input.xlsx", sentinel);
     let stderr = "";
     const result = await (route === "command" ? createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
-    const output = route === "command" ? await fs.readFile("/out/input.xlsx") : files.get("/out/input.xlsx")!;
-    assert.deepEqual(route === "command" ? await fs.readFile("/input.ods") : files.get("/input.ods"), before);
+    const output = route === "command" ? await readFuseFile(fs, "/out/input.xlsx") : files.get("/out/input.xlsx")!;
+    assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.ods") : files.get("/input.ods"), before);
     if (route === "sync") {
       assert.notEqual(result.exitCode, 0);
       assert.ok("stderr" in result && result.stderr.includes("requires the asynchronous runSofficeCli API"));

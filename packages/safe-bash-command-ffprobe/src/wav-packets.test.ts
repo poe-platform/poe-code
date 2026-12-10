@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -15,10 +15,10 @@ for (const declaredSize of [0, 8, 16, 0xffffffff]) {
           const args = ["-v", "error", ...format, ...ignoreLength, "-show_packets", "-show_entries", "packet=pts,duration,size", "-of", "json", target];
           const duration = declaredSize === 8 && ignoreLength[1] !== "1" ? 4 : 8;
           const expected = [{ pts: 0, duration, size: String(duration * 2) }];
-          const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+          const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
           let output = "";
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -35,14 +35,14 @@ for (const declaredSize of [0, 8, 16, 0xffffffff]) {
 
 it.each(["file", "stdin", "count-only"])("reports native WAV packets and counted records for %s", async route => {
   const bytes = encodeWav({ sampleRate: 44100, channels: [new Float64Array(44100)] });
-  const fs = new MemoryFileSystem(); await fs.writeFile("/tone.wav", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/tone.wav", bytes);
   let output = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe",
     ...createCommandArguments(["-v", "error", ...(route === "count-only" ? [] : ["-show_packets"]), "-count_packets", "-count_frames",
       "-show_entries", `${route === "count-only" ? "" : "packet=pts,duration,size:"}stream=nb_frames,nb_read_packets,nb_read_frames`,
       "-of", "json", route === "stdin" ? "-" : "/tone.wav"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }
@@ -66,10 +66,10 @@ for (const section of ["packet", "frame"]) {
     const expected = section === "packet"
       ? [{ flags: "K__", pos: "44", size: "32", stream_index: 0, pts: 0, dts: 0, duration: 16 }]
       : [{ pkt_pos: "44", pkt_size: "32" }];
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
     let output = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -91,10 +91,10 @@ for (const maxSize of [1024, 2049, 0]) {
         const duration = maxSize === 2049 ? 1024 : 512;
         const packets = Array.from({ length: 2048 / duration }, (_, index) => ({ pts: index * duration, duration, size: String(duration * 2) }));
         const expected = { packets, programs: [], stream_groups: [], streams: [{ nb_read_packets: String(packets.length), nb_read_frames: String(packets.length) }] };
-        const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+        const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -112,7 +112,7 @@ it.each(["-1", "1.5", "2147483648", "invalid"])("rejects invalid WAV max_size %s
   let diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-max_size", value, "/input.wav"]),
-    cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() { throw new Error("Unexpected output"); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

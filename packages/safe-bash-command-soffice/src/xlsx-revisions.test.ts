@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -18,19 +18,19 @@ for (const variant of ["", "-edited", "-removed"]) {
       const destination = `/out/input.${format}`, previous = new TextEncoder().encode("existing destination");
       const files = new Map([["/input.xlsx", input]]);
       if (existing) files.set(destination, previous);
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/out");
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/out");
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
       let stderr = "";
       const result = route === "command" ? await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
       if ("stderr" in result) stderr = result.stderr;
-      const output = route === "command" ? (await fs.readdir("/out")).some(entry => entry.name === `input.${format}`) ? await fs.readFile(destination) : undefined : files.get(destination);
-      assert.deepEqual(route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), input);
+      const output = route === "command" ? (await readFuseDirectory(fs, "/out")).some(entry => new TextDecoder().decode(entry.name) === `input.${format}`) ? await readFuseFile(fs, destination) : undefined : files.get(destination);
+      assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), input);
       if (route === "sync" && ["xlsx", "pdf"].includes(format) || format === "xlsx" && variant !== "-removed") {
         assert.equal(result.exitCode, 1, stderr);
         assert.ok(stderr.includes(route === "sync" ? "asynchronous" : "tracked-change history"), stderr);

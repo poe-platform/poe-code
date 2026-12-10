@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -14,16 +14,16 @@ it("exposes native CAF standard and custom info entries as format tags", async (
   } } };
   expect(JSON.parse(evalSyncFfprobe(bytes, [...args.slice(0, -1), "pipe:0"])!)).toEqual(expected);
 
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.caf", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.caf", bytes);
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });
   expect(result.exitCode, diagnostic).toBe(0);
   expect(JSON.parse(output)).toEqual(expected);
-  expect(await fs.readFile("/in.caf")).toEqual(new Uint8Array(bytes));
+  expect(await readFuseFile(fs, "/in.caf")).toEqual(new Uint8Array(bytes));
 });

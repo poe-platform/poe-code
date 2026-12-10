@@ -6,7 +6,7 @@ import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spread
 import { localReferenceRange } from "@poe-code/spreadsheet-engine/formulas/local-references";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -20,16 +20,16 @@ async function convert(input: Uint8Array, route: string) {
     assert.deepEqual(files.get("/input.ods"), input);
     return files.get("/out/input.pdf")!;
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.ods", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
-  assert.deepEqual(await fs.readFile("/input.ods"), input);
-  return fs.readFile("/out/input.pdf");
+  assert.deepEqual(await readFuseFile(fs, "/input.ods"), input);
+  return readFuseFile(fs, "/out/input.pdf");
 }
 
 // LibreOffice core (MPL-2.0), sc/qa/unit/tiledrendering/data/PrintRanges.ods,

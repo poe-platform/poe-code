@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -76,9 +76,9 @@ for (const writer of ["json", "json=c=0", "json=compact=0"]) {
     it.each(cases)(`matches native expanded JSON via ${route}, ${writer}: $name`, async ({ name, selection, expected }) => {
       // The size of a pipe is unavailable; native JSON omits that field.
       if (route === "stdin" && name === "nonempty format") expected = '{\n    "format": {\n\n    }\n}\n';
-      const base = new MemoryFileSystem();
-      await base.writeFile("/input.wav", bytes);
-      const fs = base.fuse!;
+      const base = createMemoryFuseFileSystem();
+      await writeFuseFile(base, "/input.wav", bytes);
+      const fs = base;
       const args = ["-v", "error", ...(route === "explicit" ? ["-f", "wav"] : []), "-of", writer, ...selection, route === "stdin" ? "-" : "/input.wav"];
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({

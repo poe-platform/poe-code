@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import runtime from "./fengari.generated.js";
 import {ExecutionContext} from "./execution.js";
@@ -8,8 +8,8 @@ import {LuaLexer} from "./lua-lexer.js";
 
 const encoder = new TextEncoder();
 async function usingLexer(source: string | AsyncIterable<Uint8Array>, run: (lexer: LuaLexer, heap: LuaStorage) => Promise<void>, signal?: AbortSignal, work?: number) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {...(signal ? {signal} : {}), ...(work === undefined ? {} : {limits: {work}})});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {...(signal ? {signal} : {}), ...(work === undefined ? {} : {limits: {work}})});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
   const heap = new LuaStorage(storage, units => context.cooperate(units));
   const chunks = typeof source === "string" ? (async function* () {
     // Every byte boundary is also a source boundary, including escape sequences.
@@ -18,7 +18,7 @@ async function usingLexer(source: string | AsyncIterable<Uint8Array>, run: (lexe
   const lexer = new LuaLexer(chunks, heap, units => context.cooperate(units));
   try {await run(lexer, heap);}
   finally {await lexer.close(); await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 async function bytes(heap: LuaStorage, value: LuaReference): Promise<number[]> {
   const result: number[] = [];

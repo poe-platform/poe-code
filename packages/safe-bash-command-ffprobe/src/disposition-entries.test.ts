@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -10,12 +10,12 @@ for (const fixture of ["h264-b-frames.mp4", "aac-external.mp4"]) {
   for (const selected of [false, true]) {
     it(`includes zero-valued newer dispositions for ${fixture} in ${selected ? "selected" : "ordinary"} output`, async () => {
       const disposition = { non_diegetic: 0, captions: 0, descriptions: 0, metadata: 0, dependent: 0, still_image: 0, multilayer: 0 };
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/clip.mp4", readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url)));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/clip.mp4", readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url)));
       const args = ["-v", "error", ...(selected ? ["-show_entries", `stream_disposition=${Object.keys(disposition).join(",")}`] : ["-show_streams"]), "-of", "json", "/clip.mp4"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -45,10 +45,10 @@ for (const mode of ["file", "stdin", "sync"]) {
     let output = "", diagnostic = "";
     if (mode === "sync") output = evalSyncFfprobe(bytes, args)!;
     else {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/clip.mp4", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/clip.mp4", bytes);
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

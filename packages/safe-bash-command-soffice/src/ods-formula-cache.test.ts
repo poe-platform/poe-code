@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { parseSimpleSeparatedRows } from "@poe-code/spreadsheet-format-csv/sync-table";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string caches while calculating missing compatible results (${route})`, async () => {
@@ -19,14 +19,14 @@ for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string cac
     <table:table-row><table:table-cell table:formula="of:=[.A6]+[.A5]" office:value-type="float" office:value="6"/></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
   const files = new Map([["/cache.ods", source]]);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/cache.ods", source);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/cache.ods", source);
   const args = ["--convert-to", "pdf", "/cache.ods"];
   const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+    filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(result.exitCode, 0);
-  const lines = PdfDocument.load(route === "bytes" ? files.get("/cache.pdf")! : await filesystem.readFile("/cache.pdf")).extractPages().flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text)));
+  const lines = PdfDocument.load(route === "bytes" ? files.get("/cache.pdf")! : await readFuseFile(filesystem, "/cache.pdf")).extractPages().flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text)));
   for (const expected of ["1", "cached text", "42", "12345", "5", "4", "9"]) assert.ok(lines.includes(expected), JSON.stringify(lines));
 });
 
@@ -35,15 +35,15 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice's date function
   // 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0).
   const source = await readFile(new URL("./fixtures/date-time-functions.ods", import.meta.url));
   const files = new Map([["/dates.ods", source as Uint8Array]]);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/dates.ods", source);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/dates.ods", source);
   for (const target of ["csv", "pdf"]) {
     const args = ["--convert-to", target, "/dates.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
-    if (route === "file") files.set(`/dates.${target}`, await filesystem.readFile(`/dates.${target}`));
+    if (route === "file") files.set(`/dates.${target}`, await readFuseFile(filesystem, `/dates.${target}`));
   }
   const csv = new TextDecoder().decode(files.get("/dates.csv"));
   const expected = await readFile(new URL("./fixtures/date-time-functions.csv", import.meta.url), "utf8");
@@ -98,17 +98,17 @@ for (const route of ["bytes", "file"]) for (const variant of ["original", "edite
     }).join("<table:table-cell ");
     parts.set("content.xml", new TextEncoder().encode(xml));
     const source = createStoredZipArchive(Object.fromEntries(parts));
-    const files = new Map([["/labels.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/labels.ods", source);
+    const files = new Map([["/labels.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/labels.ods", source);
     const expected = variant === "original" ? ["0", "5", "5", "0", "0"] : ["2", "5", "7", "10", "0.4"];
     for (const target of ["csv", "pdf", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1"]) {
       const args = ["--headless", "--convert-to", target, "/labels.ods"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
       const path = target.startsWith("csv:") ? "/labels-column.csv" : `/labels.${target}`;
-      const output = route === "bytes" ? files.get(path)! : await filesystem.readFile(path);
+      const output = route === "bytes" ? files.get(path)! : await readFuseFile(filesystem, path);
       const expectedRows = [expected, ["10", "5", "15", "50", "2"], ["24", "6", "30", "144", "4"], ["21", "7", "28", "147", "3"], ["40", "8", "48", "320", "5"]];
       if (target.startsWith("csv")) assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ",")!.slice(1, 6), expectedRows);
       else {
@@ -135,16 +135,16 @@ for (const route of ["bytes", "file"]) for (const paragraph of ["", "<text:p/>"]
       <table:table-cell table:formula="of:=IF(1;&quot;&quot;;&quot;wrong&quot;)" office:value-type="string" office:string-value=""/>
       <table:table-cell office:value-type="string"><text:p>end</text:p></table:table-cell>
       </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`) });
-    const files = new Map([["/empty.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/empty.ods", source);
+    const files = new Map([["/empty.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/empty.ods", source);
     for (const target of ["csv", "pdf"]) {
       const args = ["--convert-to", target, "/empty.ods"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
       if ("stderr" in result) assert.equal(result.stderr, "");
-      const output = route === "bytes" ? files.get(`/empty.${target}`)! : await filesystem.readFile(`/empty.${target}`);
+      const output = route === "bytes" ? files.get(`/empty.${target}`)! : await readFuseFile(filesystem, `/empty.${target}`);
       if (target === "csv") assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["3", "", "", "end"]]);
       else assert.deepEqual(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), "3end");
     }
@@ -161,15 +161,15 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice error caches wi
     ${rows}<table:table-row><table:table-cell table:formula="of:=IF(1;&quot;&quot;;&quot;wrong&quot;)" office:value-type="string" office:string-value=""><text:p/></table:table-cell></table:table-row>
     <table:table-row><table:table-cell office:value-type="string" office:string-value="#NAME?"><text:p>#NAME?</text:p></table:table-cell></table:table-row>
     </table:table></office:spreadsheet></office:body></office:document-content>`) });
-  const files = new Map([["/errors.ods", source]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/errors.ods", source);
+  const files = new Map([["/errors.ods", source]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/errors.ods", source);
   for (const target of ["csv", "pdf", "xlsx"]) {
     const args = ["--headless", "--convert-to", target, "/errors.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
-    const output = route === "bytes" ? files.get(`/errors.${target}`)! : await filesystem.readFile(`/errors.${target}`);
+    const output = route === "bytes" ? files.get(`/errors.${target}`)! : await readFuseFile(filesystem, `/errors.${target}`);
     if (target === "csv") assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["#NAME?"], ["#DIV/0!"], ["#REF!"], [""], ["#NAME?"]]);
     else if (target === "pdf") assert.equal(PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), "#NAME?#DIV/0!#REF!#NAME?");
     else {
@@ -183,5 +183,5 @@ for (const route of ["bytes", "file"]) it(`preserves LibreOffice error caches wi
       assert.ok(!xml.split('<c r="A5"')[1]!.split("</c>")[0]!.includes('t="e"'));
     }
   }
-  assert.deepEqual(route === "bytes" ? files.get("/errors.ods") : await filesystem.readFile("/errors.ods"), source);
+  assert.deepEqual(route === "bytes" ? files.get("/errors.ods") : await readFuseFile(filesystem, "/errors.ods"), source);
 });

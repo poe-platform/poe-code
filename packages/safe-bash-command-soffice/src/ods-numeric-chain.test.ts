@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createStoredZipArchive, createSofficeCommand, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -20,20 +20,20 @@ for (const variant of ["original", "edited", "uncached", "edited-uncached"]) {
       const before = Buffer.from(source);
       const values = variant.startsWith("edited") ? [2, 10, 13, 7, 13] : [4, 20, 23, 9, 23];
       for (const route of ["map", "file", "command"]) {
-        const files = new Map<string, Uint8Array>([["/input.ods", source]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ods", source);
+        const files = new Map<string, Uint8Array>([["/input.ods", source]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.ods", source);
         const format = target === "all-csv" ? "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1" : target;
         const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
         let stderr = "";
         const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
         const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-          ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+          ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         assert.equal("stderr" in result ? result.stderr : stderr, "");
         const path = target === "all-csv" ? "/out/input-Munkalap1.csv" : `/out/input.${target}`;
-        const output = route === "map" ? files.get(path)! : await fs.readFile(path);
+        const output = route === "map" ? files.get(path)! : await readFuseFile(fs, path);
         assert.deepEqual(source, before);
         if (target === "pdf") {
           const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;

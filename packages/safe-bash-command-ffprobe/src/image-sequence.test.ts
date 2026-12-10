@@ -1,20 +1,23 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
 const png = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aE1sAAAAASUVORK5CYII=", "base64"));
 
 async function run(names: string[], target: string, extra: string[] = [], maxInputBytes?: number, mtimes?: number[]) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [index, name] of names.entries()) {
-    await fs.writeFile(`/${name}`, png);
-    if (mtimes) await fs.utimes(`/${name}`, mtimes[index]!, mtimes[index]!);
+    await writeFuseFile(fs, `/${name}`, png);
+    if (mtimes) {
+      const timeNs = BigInt(mtimes[index]!) * 1_000_000n;
+      await setattrFusePath(fs, `/${name}`, { atimeNs: timeNs, mtimeNs: timeNs });
+    }
   }
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand({ limits: { maxInputBytes } }).execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", ...extra, "-show_packets", "-show_entries", "packet=pts,pts_time:packet_tags", "-of", "json", target]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

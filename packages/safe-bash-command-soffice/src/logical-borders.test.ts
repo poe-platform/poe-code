@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { metadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
@@ -34,18 +34,18 @@ for (const kind of ["physical", "logical", "xls"]) for (const format of ["pdf", 
     t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
     const input = await fixture(kind), path = `/input.${kind === "xls" ? "xls" : "xlsx"}`, output = `/out/input.${format}`;
     const args = ["--convert-to", format, "--outdir", "/out", path];
-    const files = new Map([[path, input]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, input);
+    const files = new Map([[path, input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, input);
     const buffered = await runSofficeCli(args, files);
     assert.equal(buffered.exitCode, 0, buffered.stderr);
     assert.equal(buffered.stderr, "");
     let stderr = "";
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: context.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(command.exitCode, 0, stderr);
     assert.equal(stderr, "");
     const bytes = files.get(output)!;
-    assert.deepEqual(await fs.readFile(output), bytes);
+    assert.deepEqual(await readFuseFile(fs, output), bytes);
     if (format === "xlsx") {
       const book = await readXlsx(bytes, context);
       const border = metadataNode(book.sheets[0]!.cells[0]!.style?.gnumeric)!.children.find(n => n.name === "StyleBorder");

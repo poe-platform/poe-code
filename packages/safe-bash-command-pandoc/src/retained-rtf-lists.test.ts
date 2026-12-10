@@ -1,23 +1,26 @@
-import {expect, it, vi} from "vitest";
-import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory, FuseFileSystem } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedRtfSyntax} from "./retained-rtf-syntax.js";
 import {RetainedRtfLists} from "./retained-rtf-lists.js";
 import {readDocument} from "./index.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 const bytes = (source: string) => Uint8Array.from(source, char => char.charCodeAt(0));
 async function fixture(source: string, run: (lists: RetainedRtfLists, syntax: RetainedRtfSyntax) => Promise<void>, prepare?: (context: ExecutionContext, nativeFs: FuseFileSystem) => void) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("read", {yield: async () => {}});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole file reads forbidden"));
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("read", {yield: async () => {}});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole file reads forbidden"));
   try {
-    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs: nativeFs, directory: "/", cacheBytes: 16384});
+    const syntax = await RetainedRtfSyntax.acquire({bytes: bytes(source)}, context, {fs, directory: "/", cacheBytes: 16384});
     const lists = new RetainedRtfLists(syntax, storage, context);
-    prepare?.(context, nativeFs);
+    prepare?.(context, fs);
     for await (const node of syntax.children(syntax.root)) if ((await syntax.token(node)).kind === "group") await lists.read(node);
     await run(lists, syntax);
-  } finally {await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await storage.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 const table = (level: string) => String.raw`{\*\listtable{\list{\listlevel` + level + String.raw`}\listid7}}`;
 const override = String.raw`{\*\listoverridetable{\listoverride\listid7\listoverridecount0\ls2}}`;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -11,9 +11,9 @@ for (const route of ["map", "sync", "file", "command"]) {
     for (const option of ["--unsupported-qa-option", "-unsupported", "--headles", "--headless=true"]) {
       for (const position of [0, 6]) {
         const files = new Map([["/input.csv", input.slice()], ["/out/input.txt", saved.slice()]]);
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/out");
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/out");
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["--headless", "--convert-to", "txt", "--outdir", "/out", "/input.csv"];
         args.splice(position, 0, option);
         let stderr = "", stdout = "";
@@ -23,16 +23,16 @@ for (const route of ["map", "sync", "file", "command"]) {
         };
         const result = route === "map" ? await runSofficeCli(args, files)
           : route === "sync" ? runSofficeCliSync(args, files)
-          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         assert.equal(result.exitCode, 1, option);
         assert.equal("stderr" in result ? result.stderr : stderr, `Error in option: ${option}\n`);
         assert.equal("stdout" in result ? result.stdout : stdout, "");
         assert.deepEqual(files.get("/input.csv"), input);
         assert.deepEqual(files.get("/out/input.txt"), saved);
-        assert.deepEqual(await fs.readFile("/input.csv"), input);
-        assert.deepEqual(await fs.readFile("/out/input.txt"), saved);
+        assert.deepEqual(await readFuseFile(fs, "/input.csv"), input);
+        assert.deepEqual(await readFuseFile(fs, "/out/input.txt"), saved);
       }
     }
   });

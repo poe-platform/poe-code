@@ -1,8 +1,12 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput, writeDocument} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import type {Attr, Block, Inline} from "./ast-types.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 const a: Attr = ["", [], []];
 const s = (c: string): Inline => ({t: "Str", c});
 const p = (...c: Inline[]): Block => ({t: "Para", c});
@@ -11,15 +15,15 @@ async function parity(blocks: readonly Block[]) {
   if (wire.kind !== "text") throw new Error("Expected text");
   const input = {bytes: new TextEncoder().encode(wire.text)};
   const expected = await convert([input], {from: "json", to: "odt"}, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, working = {fs: nativeFs, directory: "/", cacheBytes: 16384}, chunks: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), working = {fs, directory: "/", cacheBytes: 16384}, chunks: Uint8Array[] = [];
   const context = {workingFiles: working, output: {async write(bytes: Uint8Array) {chunks.push(bytes.slice()); await Promise.resolve();}, async close() {}, async abort() {}}};
-  const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
+  const readFile = vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-file reads forbidden"));
   const acquire = vi.spyOn(ExecutionContext.prototype,"acquire").mockRejectedValue(new Error("Collector forbidden"));
   let actual: unknown;
   try {await convertToOutput([input],{from:"json",to:"odt"},context);}
   catch(error) {actual=error;}
   finally {try {expect(acquire).not.toHaveBeenCalled();} finally {acquire.mockRestore();}}
-  expect(readFile).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
+  expect(readFile).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   if (expected instanceof Error) expect(actual).toMatchObject({code: (expected as {code?: string}).code, message: expected.message});
   else {
     expect(actual).toBeUndefined(); const result = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0)); let offset = 0;

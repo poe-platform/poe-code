@@ -1,20 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
 for (const stdin of [false, true]) {
   it(`reports native uncompressed RGB NUT metadata and packet timestamps (stdin=${stdin})`, async () => {
     const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/rgb.nut', import.meta.url));
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/clip.nut', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/clip.nut', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_packets', '-show_entries',
         'stream=codec_name,pix_fmt,width,height,avg_frame_rate:packet=pts,size',
         '-of', 'json', stdin ? '-' : '/clip.nut']),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

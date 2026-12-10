@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect,it } from 'vitest';
 import { createSyntheticMp4,probeMp4 } from '@poe-code/mp4-ast';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, formatFfprobeResult } from './media.js';
 
@@ -9,13 +9,13 @@ for (const channels of [1, 2]) for (const route of ['file', 'stdin', 'stream']) 
   const bytes = channels === 1
     ? readFileSync(new URL('../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4', import.meta.url))
     : createSyntheticMp4({ frameCount: 4, includeAudio: true, channels });
-  const base = new MemoryFileSystem();
-  await base.writeFile('/input.mp4', bytes);
-  const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, '/input.mp4', bytes);
+  const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
         if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
     const value = Reflect.get(target, key, target);
     return typeof value === 'function' ? value.bind(target) : value;
-  } }) : base.fuse!;
+  } }) : base;
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe', ...createCommandArguments([
@@ -36,9 +36,9 @@ for (const channels of [1, 2]) for (const route of ['file', 'stdin', 'stream']) 
 });
 
 for(const fragmented of [false,true])for(const route of ['explicit','automatic','stdin','stream'])for(const selected of [false,true])for(const mixed of [false,true])it(`native MP4 frame source ${route}, fragmented=${fragmented},selected=${selected},mixed=${mixed}`,async()=>{
-  const bytes=createSyntheticMp4({frameCount:4,includeAudio:true,channels:1,fragmented}),expected=probeMp4(bytes,{showFrames:true,showPackets:mixed}),base=new MemoryFileSystem();await base.writeFile('/input.mp4',bytes);
+  const bytes=createSyntheticMp4({frameCount:4,includeAudio:true,channels:1,fragmented}),expected=probeMp4(bytes,{showFrames:true,showPackets:mixed}),base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.mp4',bytes);
   let closed=0,output='',diagnostic='';
-  const core = base.fuse!;
+  const core = base;
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
 
   const fs = new Proxy(core, { get(target, key) {
@@ -65,7 +65,7 @@ for(const fragmented of [false,true])for(const route of ['explicit','automatic',
     packets: parsed.packets_and_frames.filter((row: { type: string }) => row.type === 'packet').map(({ type: _type, ...row }: Record<string, unknown>) => row),
     frames: parsed.packets_and_frames.filter((row: { type: string }) => row.type === 'frame').map(({ type: _type, ...row }: Record<string, unknown>) => row)
   } : parsed;
-  expect(records).toEqual({...(mixed?{packets:expected.packets}:{}),frames:selected?expected.frames?.map(({stream_index,pts,pkt_size})=>({stream_index,pts,pkt_size})):JSON.parse(JSON.stringify(expected.frames))});expect(closed).toBe(1);expect((await base.readdir('/')).map(e=>e.name)).toEqual(['input.mp4']);
+  expect(records).toEqual({...(mixed?{packets:expected.packets}:{}),frames:selected?expected.frames?.map(({stream_index,pts,pkt_size})=>({stream_index,pts,pkt_size})):JSON.parse(JSON.stringify(expected.frames))});expect(closed).toBe(1);expect((await readFuseDirectory(base, '/')).map(e=>new TextDecoder().decode(e.name))).toEqual(['input.mp4']);
 });
 
 for(const writer of ['default','csv','compact','flat'])it(`formats selected frame fields with ${writer}`,()=>{
@@ -78,14 +78,14 @@ for(const writer of ['default','csv','compact','flat'])it(`formats selected fram
 
 for (const mixed of [false, true]) it(`emits B-frames in presentation order, mixed=${mixed}`, async () => {
   const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/h264-b-frames.mp4', import.meta.url));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input.mp4', bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.mp4', bytes);
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe',
     ...createCommandArguments(['-v', 'error', '-select_streams', 'v:0', '-show_frames',
       ...(mixed ? ['-show_packets'] : []), '-show_entries', 'frame=pts' + (mixed ? ':packet=pts' : ''), '-of', 'json', '/input.mp4']),
-    cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
+    cwd: '/', env: {}, fs, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });
@@ -107,14 +107,14 @@ for (const mixed of [false, true]) it(`emits B-frames in presentation order, mix
 
 for (const fixture of ['packet-positions-faststart.mp4', 'packet-positions-interleaved.mp4', 'h264-b-frames.mp4']) it(`reports decoded frame DTS for ${fixture}`, async () => {
   const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input.mp4', bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.mp4', bytes);
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
     command: 'ffprobe',
     ...createCommandArguments(['-v', 'error', '-select_streams', 'v:0', '-show_frames',
       '-show_entries', 'frame=media_type,pts,pkt_dts,pkt_dts_time', '-of', 'json', '/input.mp4']),
-    cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
+    cwd: '/', env: {}, fs, signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });

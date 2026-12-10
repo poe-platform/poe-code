@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -12,19 +12,19 @@ for (const route of ["async", "command"]) it(`prints preserved XLSX font charset
     const destination = `/out/input.${format}`;
     const sentinel = new TextEncoder().encode("existing output");
     const files = new Map([["/input.xlsx", input], [destination, sentinel]]);
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/out");
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/out");
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, success ? 0 : 1, "stderr" in result ? result.stderr : stderr);
-    assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
-    const output = route === "async" ? files.get(destination)! : await fs.readFile(destination);
+    assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
+    const output = route === "async" ? files.get(destination)! : await readFuseFile(fs, destination);
     if (!success) assert.deepEqual(output, sentinel);
     return output;
   }

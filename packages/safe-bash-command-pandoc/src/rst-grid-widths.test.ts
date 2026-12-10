@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 
@@ -31,7 +31,7 @@ it.each([
       for (const width of expected) expect(text).toContain(`<col style="width: ${Math.trunc(width * 100)}%" />`);
       let retained = "";
       await convertToOutput([{bytes: new TextEncoder().encode(json)}], {from: "json", to}, {
-        workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+        workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
         output: {async write(chunk) {retained += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}
       });
       expect(retained).toBe(text);

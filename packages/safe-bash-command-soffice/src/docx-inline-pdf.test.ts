@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument, encodePng, dictGet } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -24,14 +24,14 @@ it(`preserves DOCX inline PDF glyphs and layout (plain=${plain}, overflow=${over
     `<w:p><w:r><w:br/></w:r>${paragraph}<w:r><w:br/><w:br/><w:t>Tail</w:t><w:cr/></w:r></w:p><w:p/><w:p><w:r><w:t>Last</w:t></w:r></w:p></w:body></w:document>`) });
   let reference: unknown;
   for (const mode of ["async", "command", "sync"] as const) {
-    const files = new Map([["/doc.docx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/doc.docx", input);
+    const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/doc.docx", input);
     const args = ["--convert-to", "pdf", "/doc.docx"];
     const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0, mode);
-    const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
+    const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
     assert.equal(pdf.pageCount, overflow ? 2 : 1, mode);
     const pages = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs);
     const glyphs = pages.flat().filter(glyph => glyph.unicode.trim());
@@ -49,7 +49,7 @@ it(`preserves DOCX inline PDF glyphs and layout (plain=${plain}, overflow=${over
     })));
     if (reference) assert.deepEqual(positions, reference, mode);
     else reference = positions;
-    assert.deepEqual(mode === "command" ? await fs.readFile("/doc.docx") : files.get("/doc.docx"), input);
+    assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
   }
 });
 
@@ -63,14 +63,14 @@ it(`preserves DOCX inline fonts around ${boundary} boundaries (${mode})`, async 
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
     "word/media/image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})
   });
-  const files = new Map([["/doc.docx", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/doc.docx", input);
+  const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
-  const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
+  const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
   assert.equal(pdf.pageCount, boundary === "page" ? 2 : 1);
   const pages = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList());
   assert.deepEqual(pages.flatMap(page => page.glyphs).map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, glyph.baselineY]), [
@@ -91,14 +91,14 @@ it(`preserves explicit Unicode advances across DOCX font transitions (${mode})`,
   ] as const;
   const paragraph = runs.map(([properties, text]) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body><w:p>${paragraph}</w:p></w:body></w:document>`)});
-  const files = new Map([["/doc.docx", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/doc.docx", input);
+  const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.docx", input);
   const args = ["--convert-to", "pdf", "/doc.docx"];
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
-    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
   assert.equal(result.exitCode, 0);
-  const pdf = PdfDocument.load(mode === "command" ? await fs.readFile("/doc.pdf") : files.get("/doc.pdf")!);
+  const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), runs.map(run => run[1]).join(""));

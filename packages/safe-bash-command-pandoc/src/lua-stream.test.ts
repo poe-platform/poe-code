@@ -1,7 +1,11 @@
-import {expect, it, vi} from "vitest";
+import * as fuse from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
 import {convert} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import {createLuaFilterCapability} from "./lua-filters.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 const encoder = new TextEncoder();
 const options = {from: "commonmark", to: "html", filters: [{kind: "lua" as const, path: "/filter.lua"}]};
@@ -56,17 +60,17 @@ it("closes a streamed filter when cancellation arrives during a read", async () 
 });
 
 it("uses the supplied safe-fs stream for command filter files", async () => {
-  const {MemoryFileSystem} = await import("@poe-code/safe-fs/fs/memory");
+
   const {createPandocCommand} = await import("./command.js");
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  await fs.writeFile("/filter.lua", encoder.encode('function Str(el) el.text = string.upper(el.text); return el end'));
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file reading is forbidden"));
-  const read = vi.spyOn(nativeFs, "read");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/filter.lua", encoder.encode('function Str(el) el.text = string.upper(el.text); return el end'));
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("whole-file reading is forbidden"));
+  const read = vi.spyOn(fs, "read");
   let stdout = "";
   const stderr = vi.fn(async () => {});
   await expect(createPandocCommand().execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "-L", "/filter.lua"],
-    cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: (async function* () {yield encoder.encode("Hello");})(),
     stdout: {async write(bytes) {stdout += new TextDecoder().decode(bytes);}}, stderr: {write: stderr}
   })).resolves.toEqual({exitCode: 0});

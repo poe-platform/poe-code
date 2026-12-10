@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -31,16 +31,16 @@ for (const [display, print, visible] of [["always", true, true], ["printer", tru
     const input = fixture(display, print);
     let reference: Uint8Array | undefined;
     for (const route of ["bytes", "retained"]) {
-      const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.ods", input);
+      const files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.ods", input);
       const retained = filesystem;
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem:retained.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        filesystem:retained, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "bytes" ? files.get("/out/input.pdf")! : await filesystem.readFile("/out/input.pdf");
+      const output = route === "bytes" ? files.get("/out/input.pdf")! : await readFuseFile(filesystem, "/out/input.pdf");
       const pdf = PdfDocument.load(output);
       assert.equal(pdf.pageCount, 1);
       assert.ok(pdf.extractText().includes("Retained cell"));
@@ -60,7 +60,7 @@ for (const [display, print, visible] of [["always", true, true], ["printer", tru
         assert.ok(Array.from({ length: picture.width * picture.height }, (_, i) => i * 4).some(i =>
           pixels[i + 2]! > pixels[i + 1]! + 25 && pixels[i + 1]! > pixels[i]! + 20 && pixels[i + 3]! > 100), "inherited blue outline");
       }
-      assert.deepEqual(await filesystem.readFile("/input.ods"), input, "source drawing records remain untouched");
+      assert.deepEqual(await readFuseFile(filesystem, "/input.ods"), input, "source drawing records remain untouched");
       if (reference) assert.deepEqual(output, reference, "both command routes render identically");
       reference = output;
     }

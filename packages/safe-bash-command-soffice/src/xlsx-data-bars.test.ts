@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -44,11 +44,11 @@ for (const name of ["data-bars", "data-bars-only", "data-bars-classic", "data-ba
         assert.ok(pixels[0]! < pixels[(gradient.width - 1) * 4]!, "gradient fades toward white");
       }
     }
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.xlsx", input);
-    const fileResult = await runSofficeFileCli(["--convert-to", "pdf", "/input.xlsx"], { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.xlsx", input);
+    const fileResult = await runSofficeFileCli(["--convert-to", "pdf", "/input.xlsx"], { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(fileResult.exitCode, 0);
-    assert.deepEqual(await filesystem.readFile("/input.pdf"), output);
+    assert.deepEqual(await readFuseFile(filesystem, "/input.pdf"), output);
     const csv = await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files);
     assert.equal(csv.exitCode, 0, csv.stderr);
     assert.equal(new TextDecoder().decode(files.get("/input.csv")!), ",,,,,,,,,\n,,,,,,,,,\n,1,,1,,1,,1,,1\n,2,,2,,2,,2,,2\n,3,,3,,3,,3,,3\n");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -12,15 +12,15 @@ it("merges original XLSX containsText and x14 rules by priority with byte/file p
   const input = await readFile(new URL("./fixtures/conditional_fmt_checkpriority.xlsx", import.meta.url));
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map<string, Uint8Array>([["/input.xlsx", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.xlsx", input);
+    const files = new Map<string, Uint8Array>([["/input.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.xlsx", input);
     for (const target of ["pdf", "csv"]) {
       const args = ["--headless", "--convert-to", target, "/input.xlsx"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
-      const output = route === "bytes" ? files.get(`/input.${target}`)! : await filesystem.readFile(`/input.${target}`);
+      const output = route === "bytes" ? files.get(`/input.${target}`)! : await readFuseFile(filesystem, `/input.${target}`);
       if (target === "csv") {
         assert.equal(new TextDecoder().decode(output), "ABC\n\nBAC\n");
         continue;
@@ -37,7 +37,7 @@ it("merges original XLSX containsText and x14 rules by priority with byte/file p
       if (reference) assert.deepEqual(output, reference);
       reference = output;
     }
-    assert.ok(input.equals(route === "bytes" ? files.get("/input.xlsx")! : await filesystem.readFile("/input.xlsx")));
+    assert.ok(input.equals(route === "bytes" ? files.get("/input.xlsx")! : await readFuseFile(filesystem, "/input.xlsx")));
   }
 });
 
@@ -59,15 +59,15 @@ for (const stop of [false, true]) it(`relocates case-insensitive containsText fo
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
   let reference: Uint8Array | undefined;
   for (const route of ["bytes", "file"]) {
-    const files = new Map([["/input.xlsx", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.xlsx", input);
+    const files = new Map([["/input.xlsx", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.xlsx", input);
     for (const target of ["pdf", "csv"]) {
       const args = ["--convert-to", target, "/input.xlsx"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : undefined);
-      const output = route === "bytes" ? files.get(`/input.${target}`)! : await filesystem.readFile(`/input.${target}`);
+      const output = route === "bytes" ? files.get(`/input.${target}`)! : await readFuseFile(filesystem, `/input.${target}`);
       if (target === "csv") {
         assert.equal(new TextDecoder().decode(output), "1,prefix BaC suffix\n2,no match\n3,bac\n4,bac\n");
         continue;

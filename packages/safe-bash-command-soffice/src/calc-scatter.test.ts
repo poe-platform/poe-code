@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
@@ -22,15 +22,15 @@ for (const route of ["bytes", "filesystem"]) for (const lastX of [3, 9]) {
       if (this.width < 500) labels.push(args[0]);
       return drawText.apply(this, args);
     });
-    const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.ods", source);
+    const files = new Map([["/chart.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/chart.ods", source);
     let stderr = "";
     const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf"));
     assert.equal(pdf.getPageCount(), 2, "stored chart placement must retain horizontal pagination");
     for (let i = 0; i < 2; i++) assert.equal(pdf.getPage(i).evaluateDisplayList().images.length, 1);
     assert.ok(labels.includes("2.00E+000"), "X axis uses its explicit scientific format");
@@ -126,15 +126,15 @@ for (const route of ["bytes", "filesystem"]) for (const middleX of [2, 9]) {
       return drawText.apply(this, args);
     });
     const source = createStoredZipArchive(Object.fromEntries(entries));
-    const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/chart.ods", source);
+    const files = new Map([["/chart.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/chart.ods", source);
     let stderr = "";
     const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf"));
     assert.equal(pdf.pageCount, 2);
     assert.ok(labels.includes("200%") && labels.includes("2.00 "), `axis number formats are retained: ${JSON.stringify(labels)}`);
     assert.equal(markers.length, 4, "three plot markers and one legend marker");
@@ -207,15 +207,15 @@ for (const curves of [true, false]) for (const lastX of [7, 10]) {
     const source = createStoredZipArchive(Object.fromEntries(entries));
     let reference: Uint8Array | undefined;
     for (const route of ["bytes", "filesystem"]) {
-      const files = new Map([["/chart.ods", source]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/chart.ods", source);
+      const files = new Map([["/chart.ods", source]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/chart.ods", source);
       let stderr = "";
       const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
       const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-        filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+        filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "bytes" ? files.get("/chart.pdf")! : await filesystem.readFile("/chart.pdf");
+      const output = route === "bytes" ? files.get("/chart.pdf")! : await readFuseFile(filesystem, "/chart.pdf");
       if (reference) assert.deepEqual(output, reference, "both APIs render identical output");
       reference = output;
       const pdf = PdfDocument.load(output);

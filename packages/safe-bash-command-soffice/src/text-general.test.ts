@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -46,16 +46,16 @@ for (const cached of [false, true]) for (const pattern of ["General", "0.0000000
       let reference: Uint8Array | undefined;
       for (const route of ["async", "command"]) {
         const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
-        const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.xlsx", input);
+        const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.xlsx", input);
         let stderr = "";
         const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-          command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+          command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
         });
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-        const output = route === "async" ? files.get(path)! : await fs.readFile(path);
-        assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
+        const output = route === "async" ? files.get(path)! : await readFuseFile(fs, path);
+        assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
         if (reference) assert.deepEqual(extension === "xlsx" ? readZipArchiveEntries(output) : output,
           extension === "xlsx" ? readZipArchiveEntries(reference) : reference);
         reference = output;

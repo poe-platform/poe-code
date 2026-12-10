@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -30,16 +30,16 @@ it("prints crossed ODS series and legend through both APIs, retaining the single
     let reference: Uint8Array | undefined;
     for (const route of ["async", "command", "sync"]) {
       drawings.length = 0;
-      const files = new Map([["/input.ods", input], ["/out/input.pdf", sentinel]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
-      await fs.mkdir("/out", { recursive: true });
-      await fs.writeFile("/out/input.pdf", sentinel);
+      const files = new Map([["/input.ods", input], ["/out/input.pdf", sentinel]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
+      await mkdirFusePath(fs, "/out", { recursive: true });
+      await writeFuseFile(fs, "/out/input.pdf", sentinel);
       let stderr = "";
       const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
       });
-      const output = route === "command" ? await fs.readFile("/out/input.pdf") : files.get("/out/input.pdf")!;
+      const output = route === "command" ? await readFuseFile(fs, "/out/input.pdf") : files.get("/out/input.pdf")!;
       if (style === "unsupported" || route === "sync") {
         assert.equal(result.exitCode, 1);
         assert.deepEqual(output, sentinel);

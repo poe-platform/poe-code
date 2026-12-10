@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -14,11 +14,11 @@ for (const trailing of [false, true]) {
       streams: [{ sample_rate: "8000", duration_ts: trailing ? 16 : 8, nb_frames: "8" }]
     };
     expect(JSON.parse(evalSyncFfprobe(undefined, args, () => bytes)!)).toMatchObject(expected);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.caf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.caf", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } }

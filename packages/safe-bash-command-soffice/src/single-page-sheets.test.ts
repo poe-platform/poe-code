@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createStoredZipArchive, createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -18,24 +18,24 @@ for (const route of ["map", "sync", "file", "command"]) {
   it(`rejects SinglePageSheets without publishing output (${route})`, async () => {
     for (const [extension, input] of Object.entries(inputs)) {
       for (const existing of [false, true]) {
-        const path = `/input.${extension}`, files = new Map([[path, input]]), fs = new MemoryFileSystem();
+        const path = `/input.${extension}`, files = new Map([[path, input]]), fs = createMemoryFuseFileSystem();
         if (existing) files.set("/input.pdf", saved);
-        for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+        for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
         const args = ["--headless", "--convert-to", 'pdf:calc_pdf_Export:{"SinglePageSheets":{"type":"boolean","value":"true"}}', path];
         let stderr = "";
         const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
         const result = route === "map" ? await runSofficeCli(args, files)
           : route === "sync" ? runSofficeCliSync(args, files)
-          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         assert.equal(result.exitCode, 1, `${extension}: ${route}`);
         assert.match("stderr" in result ? result.stderr : stderr, /SinglePageSheets.*not supported/);
         assert.deepEqual(files.get(path), input);
-        assert.deepEqual(await fs.readFile(path), input);
+        assert.deepEqual(await readFuseFile(fs, path), input);
         assert.deepEqual(files.get("/input.pdf"), existing ? saved : undefined);
-        assert.equal((await fs.readdir("/")).some(entry => entry.name === "input.pdf"), existing);
-        if (existing) assert.deepEqual(await fs.readFile("/input.pdf"), saved);
+        assert.equal((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "input.pdf"), existing);
+        if (existing) assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
       }
     }
   });

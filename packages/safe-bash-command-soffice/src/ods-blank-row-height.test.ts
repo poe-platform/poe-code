@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readOdf } from "@poe-code/spreadsheet-format-ods/odf";
@@ -32,15 +32,15 @@ for (const font of ["default", "row", "column", "cell", "implicit"] as const) fo
     for (const [from, to, rows] of [[0, 1, 1], [1, 2, 3], [2, 3, 3]])
       assert.ok(Math.abs(Math.abs(positions[to!]! - positions[from!]!) - expected * rows!) < 0.01, `${font}: ${positions}`);
     for (const route of ["retained", "command"]) {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", input);
       const output = { async write() {} };
       const result = route === "retained"
-        ? await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: output, stderr: output })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        ? await runSofficeFileCli(args, { filesystem:fs, stdout: output, stderr: output })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: output, stderr: output });
       assert.equal(result.exitCode, 0);
-      assert.deepEqual(await fs.readFile("/input.pdf"), pdf);
-      assert.deepEqual(await fs.readFile("/input.ods"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), pdf);
+      assert.deepEqual(await readFuseFile(fs, "/input.ods"), input);
     }
     const saved = new TextEncoder().encode("existing destination"); files.set("/input.pdf", saved);
     assert.notEqual(runSofficeCliSync(args, files).exitCode, 0);
@@ -80,16 +80,16 @@ it("preserves PDF destinations on cancellation and output limits", async () => {
   assert.deepEqual(files.get("/input.pdf"), saved);
   assert.deepEqual(files.get("/input.ods"), input);
   for (const route of ["retained", "command"]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input); await fs.writeFile("/input.pdf", saved);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input); await writeFuseFile(fs, "/input.pdf", saved);
     const output = { async write() {} };
     if (route === "retained") {
-      await assert.rejects(runSofficeFileCli(args, { filesystem:fs.fuse!, limits, stdout: output, stderr: output }), /limit/i);
+      await assert.rejects(runSofficeFileCli(args, { filesystem:fs, limits, stdout: output, stderr: output }), /limit/i);
     } else {
-      await assert.rejects(async () => createSofficeCommand({ limits }).execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      await assert.rejects(async () => createSofficeCommand({ limits }).execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: output, stderr: output }), /limit/i);
     }
-    assert.deepEqual(await fs.readFile("/input.pdf"), saved);
-    assert.deepEqual(await fs.readFile("/input.ods"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), input);
   }
 });

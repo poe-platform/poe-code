@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -16,21 +16,21 @@ it("preserves XLSX per-side borders and color-only changes through CLI and SDK",
     }).map(([path, text]) => [path, new TextEncoder().encode(text)])));
     let expected: Uint8Array | undefined;
     for (const route of ["sync", "async", "file", "command"]) {
-      const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
+      const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
       const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
       const stderr = { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } };
       const stdout = { async write() {} };
-      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout, stderr }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
+      const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, stdout, stderr }) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr });
       assert.equal(result.exitCode, 0);
-      const output = ["file", "command"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;
+      const output = ["file", "command"].includes(route) ? await readFuseFile(fs, "/input.html") : files.get("/input.html")!;
       const html = new TextDecoder().decode(output);
       const borders = `border-top:1px solid #0000FF;border-bottom:2px solid #${color.startsWith("rgb") ? "FF0000" : "000000"};border-left:1px dashed #000000;border-right:3px double #7F7F7F`;
       assert.ok(html.includes(`background-color:#ABCDEF;text-align:center;${borders}">Subtotal</td><td></td>`), html);
       assert.ok(html.includes(`<td style="${borders}"></td>`), "blank styled cells retain inherited borders");
       if (expected) assert.deepEqual(output, expected);
       expected = output;
-      assert.deepEqual(["file", "command"].includes(route) ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx"), input);
+      assert.deepEqual(["file", "command"].includes(route) ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), input);
     }
     outputs.push(new TextDecoder().decode(expected));
   }

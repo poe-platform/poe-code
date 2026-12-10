@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -28,16 +28,16 @@ async function convert(input: Uint8Array, route: string) {
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
   let output: Uint8Array;
   if (route === "retained") {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     let stderr = "";
-    const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
-    output = await fs.readFile("/out/input.pdf");
-    assert.deepEqual(await fs.readFile("/input.xlsx"), input);
+    output = await readFuseFile(fs, "/out/input.pdf");
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), input);
   } else {
     const files = new Map([["/input.xlsx", input]]);
     const result = await runSofficeCli(args, files);

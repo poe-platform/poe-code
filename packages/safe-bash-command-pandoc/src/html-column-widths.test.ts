@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert} from "./index.js";
 
 for (const retained of [false, true]) it.each([
@@ -10,7 +10,7 @@ for (const retained of [false, true]) it.each([
   ['', [null, null]],
   ['<col width="20%">', [0.2, null]]
 ])(`preserves HTML column widths through JSON and HTML5 (retained=${retained}): %s`, async (columns, widths) => {
-  const context = retained ? {workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384}} : {};
+  const context = retained ? {workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384}} : {};
   const input = `<table><colgroup>${columns}</colgroup><tr><td>Left</td><td>Right</td></tr></table>`;
   const expected = widths.map(width => [{t: "AlignDefault"}, width === null ? {t: "ColWidthDefault"} : {t: "ColWidth", c: width}]);
   const json = await convert([{bytes: new TextEncoder().encode(input)}], {from: "html", to: "json"}, context);
@@ -33,7 +33,7 @@ for (const retained of [false, true]) it.each([
   ["<p>One</p><p>Two</p>", '<colgroup><col width="20%"><col width="80%"></colgroup>', [0.2, 0.8]],
   ["<ul><li>One</li></ul>", "", [0.5, 0.5]]
 ])(`infers widths for complex HTML cells only without column specs (retained=${retained}): %s %s`, async (cell, columns, widths) => {
-  const context = retained ? {workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384}} : {};
+  const context = retained ? {workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384}} : {};
   const input = `<table>${columns}<tr><td>${cell}</td><td>Right</td></tr></table>`;
   const expected = widths.map(width => [{t: "AlignDefault"}, width === null ? {t: "ColWidthDefault"} : {t: "ColWidth", c: width}]);
   const json = await convert([{bytes: new TextEncoder().encode(input)}], {from: "html", to: "json"}, context);

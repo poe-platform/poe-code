@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -21,15 +21,15 @@ for (const populated of [false, true]) for (const route of ["bytes", "file"]) {
         </table:table></office:spreadsheet></office:body></office:document-content>`));
       input = createStoredZipArchive(Object.fromEntries(parts));
     }
-    const files = new Map([["/input.ods", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.ods", input);
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "bytes" ? files.get("/out/input.xlsx")! : await filesystem.readFile("/out/input.xlsx");
+    const output = route === "bytes" ? files.get("/out/input.xlsx")! : await readFuseFile(filesystem, "/out/input.xlsx");
     const xml = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!));
     const headerFooter = xml.children.find(node => node.localName === "headerFooter")!;
     assert.deepEqual(headerFooter.children.map(node => [node.localName, node.text]), [["oddHeader", "&C&A"], ["oddFooter", "&CPage &P"]]);

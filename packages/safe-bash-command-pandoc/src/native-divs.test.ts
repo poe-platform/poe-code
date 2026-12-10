@@ -1,6 +1,6 @@
 import type {Block} from "./ast-types.js";
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 
@@ -13,13 +13,13 @@ it.each(["markdown", "md", "gfm+native_divs"])("preserves native div attributes 
   const input = {bytes: new TextEncoder().encode(source)};
   const result = await convert([input], {from, to: "json"}, {});
   expect(result.kind === "text" && JSON.parse(result.text).blocks).toEqual(expected);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+  const fs = createMemoryFuseFileSystem(); let text = "";
   await convertToOutput([input], {from, to: "json"}, {
-    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).blocks).toEqual(expected);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["markdown-native_divs", "gfm", "commonmark"])("keeps divs raw with %s", async from => {
@@ -61,13 +61,13 @@ it.each(["markdown", "md", "gfm+native_divs", "commonmark_x+native_divs", "markd
   const expected = [{t: "RawBlock", c: ["html", source]}];
   const result = await convert([input], {from, to: "json"}, {});
   expect(result.kind === "text" && JSON.parse(result.text).blocks).toEqual(expected);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+  const fs = createMemoryFuseFileSystem(); let text = "";
   await convertToOutput([input], {from, to: "json"}, {
-    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).blocks).toEqual(expected);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["docx", "pdf"])("rejects malformed div markup instead of publishing an empty %s", async to => {
@@ -112,13 +112,13 @@ it.each(["markdown", "gfm+native_divs"])("preserves native containers around cod
   const input = {bytes: new TextEncoder().encode(source)};
   const result = await convert([input], {from, to: "json"}, {});
   expect(result.kind === "text" && JSON.parse(result.text).blocks).toEqual(expected);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!; let text = "";
+  const fs = createMemoryFuseFileSystem(); let text = "";
   await convertToOutput([input], {from, to: "json"}, {
-    workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs, directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(text).blocks).toEqual(expected);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it.each(["markdown-native_divs", "gfm", "commonmark"])("leaves multiline divs raw with %s", async from => {

@@ -1,6 +1,6 @@
 import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
@@ -12,7 +12,7 @@ async function run(route: "stdin" | "file", options: { maxInput?: number; source
   view.setUint16(22, 2, true); view.setUint32(24, 8000, true); view.setUint32(28, 32000, true);
   view.setUint16(32, 4, true); view.setUint16(34, 16, true); view.setUint32(40, payload, true);
   if (options.malformed) head.fill(0, 0, 4);
-  const controller = new AbortController(), base = new MemoryFileSystem();
+  const controller = new AbortController(), base = createMemoryFuseFileSystem();
   let closed = false, reads = 0, output = "", diagnostic = "", admitted = 0;
   async function* source() {
     try {
@@ -24,9 +24,9 @@ async function run(route: "stdin" | "file", options: { maxInput?: number; source
       }
     } finally { closed = true; }
   }
-  if (route === "file") await base.writeFile("/input.wav", new Uint8Array());
+  if (route === "file") await writeFuseFile(base, "/input.wav", new Uint8Array());
   const sources = new Map<FuseFileHandle, AsyncGenerator<Uint8Array>>();
-  const fs = new Proxy(base.fuse!, { get(target, key) {
+  const fs = new Proxy(base, { get(target, key) {
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
       const info = await target.fileInfo!(...args); return sources.has(args[1]) ? { ...info, seekable: false } : info;
     };

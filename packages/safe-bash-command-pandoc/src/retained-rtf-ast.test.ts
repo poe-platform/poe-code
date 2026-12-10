@@ -1,15 +1,18 @@
-import {expect, it, vi} from "vitest";
-import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory, FuseFileSystem } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedJson} from "./backed-json.js";
 import {RetainedRtfAst} from "./retained-rtf-ast.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 async function fixture(run: (ast: RetainedRtfAst, output: BackedJson, nativeFs: FuseFileSystem) => Promise<void>, cooperate: () => Promise<void> = async () => {}) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(owner, 1), target = new PagedStorage(owner, 1);
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole reads forbidden"));
-  try {await run(new RetainedRtfAst(storage, cooperate), new BackedJson(target, cooperate), nativeFs);}
-  finally {await storage.close(); await target.close(); expect(await fs.readdir("/")).toEqual([]);}
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole reads forbidden"));
+  try {await run(new RetainedRtfAst(storage, cooperate), new BackedJson(target, cooperate), fs);}
+  finally {await storage.close(); await target.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 async function json(tree: BackedJson): Promise<unknown> {
   let text = ""; for await (const bytes of tree.chunks()) text += new TextDecoder().decode(bytes); return JSON.parse(text);
@@ -160,7 +163,7 @@ it("checks cancellation before queuing a wide retained subtree", async () => {
 });
 
 it("walks leaf values without spilling a separate leave continuation for each leaf", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const ast = new RetainedRtfAst(storage, async () => {});
   try {
     const root = await ast.array();
@@ -174,12 +177,12 @@ it("walks leaf values without spilling a separate leave continuation for each le
     // The immediate parent cursor is resident; leaf siblings use their own links.
     expect(storage.allocate(0)).toBe(extent);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 
 it("walks deep containers with one backed continuation per ancestor", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const ast = new RetainedRtfAst(storage, async () => {});
   try {
     let root = await ast.value(null);
@@ -196,18 +199,18 @@ it("walks deep containers with one backed continuation per ancestor", async () =
     await ast.walk(root, async (_node, depth, leaving) => {expect(depth).toBe(0); skipped.push(leaving); return false;});
     expect(skipped).toEqual([false, true]);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("walks wide leaf collections without writing sibling continuations to backing pages", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   let reads = 0, writes = 0;
-  const nativeRead = nativeFs.read.bind(nativeFs);
-  const nativeWrite = nativeFs.write!.bind(nativeFs);
+  const nativeRead = fs.read.bind(fs);
+  const nativeWrite = fs.write!.bind(fs);
 
-  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
-  vi.spyOn(nativeFs, "write").mockImplementation(async (...args) => {writes++; return nativeWrite(...args);});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {writes++; return nativeWrite(...args);});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const ast = new RetainedRtfAst(storage, async () => {});
   try {
     const root = await ast.array();
@@ -223,7 +226,7 @@ it("walks wide leaf collections without writing sibling continuations to backing
     expect(storage.allocate(0)).toBe(extent);
     expect(reads).toBeLessThanOrEqual(8);
     expect(writes).toBeLessThanOrEqual(2);
-    const target = new PagedStorage({fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+    const target = new PagedStorage({fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal}, 1);
     try {
       reads = 0; writes = 0;
       const output = new BackedJson(target, async () => {});
@@ -234,7 +237,7 @@ it("walks wide leaf collections without writing sibling continuations to backing
       expect(writes).toBeLessThanOrEqual(2);
     } finally {await target.close();}
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("resumes sibling cursors after nested walks, shared subtrees and preorder edits", async () => {

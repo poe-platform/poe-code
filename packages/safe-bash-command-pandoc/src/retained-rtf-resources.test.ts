@@ -1,7 +1,7 @@
 import {createLuaFilterCapability} from "./lua-filters.js";
 import {createJsonFilterCapability} from "./json-filters.js";
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {Volume} from "memfs";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
@@ -27,14 +27,14 @@ async function parity(urls: string[], lossy = false, metadata = false, extra: Co
   const input = {source: "source.json", base: "/doc", bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: metadata ? {images: {t: "MetaInlines", c: urls.map(image)}} : {}, blocks: metadata ? [] : [{t: "Para", c: urls.map(image)}]}))};
   const expectedHost = host(), actualHost = host(), options = {from: "json", to: "rtf", lossy, ...additional};
   const expected = await convert([input], options, {resourceFiles: expectedHost.fs, resourceCwd: "/cwd", ...extra}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, close = vi.fn(async () => {}), abort = vi.fn(async () => {}); let output = "";
+  const fs = createMemoryFuseFileSystem(), close = vi.fn(async () => {}), abort = vi.fn(async () => {}); let output = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   let actual: unknown;
   try {
-    actual = await convertToOutput([input], options, {resourceFiles: actualHost.fs, resourceCwd: "/cwd", ...extra, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {await Promise.resolve(); output += new TextDecoder().decode(bytes);}, close, abort}}).then(summary => ({text: output, diagnostics: summary.diagnostics})).catch(error => error);
+    actual = await convertToOutput([input], options, {resourceFiles: actualHost.fs, resourceCwd: "/cwd", ...extra, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write(bytes) {await Promise.resolve(); output += new TextDecoder().decode(bytes);}, close, abort}}).then(summary => ({text: output, diagnostics: summary.diagnostics})).catch(error => error);
     expect(acquire).not.toHaveBeenCalled();
   } finally {acquire.mockRestore();}
-  expect(actualHost.readFile).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
+  expect(actualHost.readFile).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   if (expected instanceof Error) {expect(actual).toMatchObject({code: (expected as {code?: string}).code, message: expected.message}); expect(close).not.toHaveBeenCalled();}
   else {expect(actual).toEqual({text: expected.text, diagnostics: expected.diagnostics}); expect(close).toHaveBeenCalledOnce();}
   return {...actualHost, actual, expected};
@@ -52,7 +52,7 @@ it("preserves data URI decoding and repeated embedded images", async () => {
 it("preserves explicit resource resolvers", async () => {await parity(["opaque://picture"], false, false, {resources: {async resolve() {return picture;}}});});
 
 it.each(["source", "cancel", "sink"])("cleans up streamed pictures on %s failure", async mode => {
-  const resources = host(), fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController();
+  const resources = host(), fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = {base: "/doc", bytes: new TextEncoder().encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [{t: "Para", c: [image("p%20x.jpg")]}]}))};
   const original = resources.readStream.getMockImplementation()!;
   resources.readStream.mockImplementation(async function* (path) {
@@ -63,8 +63,8 @@ it.each(["source", "cancel", "sink"])("cleans up streamed pictures on %s failure
     }
   });
   const close = vi.fn(async () => {});
-  await expect(convertToOutput([input], {from: "json", to: "rtf"}, {resourceFiles: resources.fs, signal: controller.signal, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: {async write() {if (mode === "sink") throw new Error("Sink failed");}, close, async abort() {}}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
-  expect(close).not.toHaveBeenCalled(); expect(resources.readFile).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
+  await expect(convertToOutput([input], {from: "json", to: "rtf"}, {resourceFiles: resources.fs, signal: controller.signal, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: {async write() {if (mode === "sink") throw new Error("Sink failed");}, close, async abort() {}}})).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
+  expect(close).not.toHaveBeenCalled(); expect(resources.readFile).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("spools a data URI larger than scalar and resource buffers", async () => {
@@ -102,14 +102,14 @@ it.each(["rtf", "odt", "html5"].flatMap(to => [false, true].map(lua => ({to, lua
   const inputs = [{bytes: new Uint8Array()}, {bytes: new TextEncoder().encode("== [[File:p%20x.jpg|first]] =="), source: "/doc/one.wiki", base: "/doc"}, {bytes: new Uint8Array()}, {bytes: new TextEncoder().encode("== [[File:fallback.jpg|second]] =="), source: "/cwd/two.wiki", base: "/cwd"}];
   const filters = lua ? createLuaFilterCapability({readStream: () => [new TextEncoder().encode("function Image(el) return el end")]}) : undefined;
   const options = {from: "mediawiki", to, lossy: true, metadataJson: [{title: "example"}], metadataFiles: [{bytes: new TextEncoder().encode('{"author":"author"}')}], ...(lua ? {filters: [{kind: "lua" as const, path: "/filter.lua"}]} : {}), fileScope: true, shiftHeadingLevelBy: -1, ...(to === "html5" ? {embedResources: true} : {})};
-  const expectedHost = host(), actualHost = host(), fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const expectedHost = host(), actualHost = host(), fs = createMemoryFuseFileSystem();
   const expected: number[] = [], actual: number[] = [];
   const output = (target: number[]) => ({async write(bytes: Uint8Array) {target.push(...bytes);}, async close() {}, async abort() {}});
   await convert(inputs, options, {...(filters ? {filters} : {}), resourceFiles: expectedHost.fs, resourceCwd: "/missing", output: output(expected)});
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole source forbidden"));
-  try {await convertToOutput(inputs, options, {...(filters ? {filters} : {}), resourceFiles: actualHost.fs, resourceCwd: "/missing", workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: output(actual)});}
+  try {await convertToOutput(inputs, options, {...(filters ? {filters} : {}), resourceFiles: actualHost.fs, resourceCwd: "/missing", workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: output(actual)});}
   finally {acquire.mockRestore();}
   expect(actual).toEqual(expected);
   expect(actualHost.readStream.mock.calls.map(call => call[0])).toEqual(["/doc/p x.jpg", "/cwd/fallback.jpg"]);
-  expect(actualHost.readFile).not.toHaveBeenCalled(); expect(await fs.readdir("/")).toEqual([]);
+  expect(actualHost.readFile).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

@@ -1,12 +1,12 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedText} from "./backed-text.js";
 import {BackedTextSet} from "./backed-text-set.js";
 
 it("indexes long text and resolves colliding hashes without collecting keys", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {}), set = new BackedTextSet(storage, text);
   try {
     for (const value of ["costarring", "liquid", "a".repeat(20000), "a".repeat(19999) + "b", "", "\ud800"]) {
@@ -22,12 +22,12 @@ it("indexes long text and resolves colliding hashes without collecting keys", as
     expect(await set.has(await text.from(["liquid"]))).toBe(true);
     expect(await set.has(await text.from(["missing"]))).toBe(false);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 
 it("interns replayable keys without duplicate storage, including equal-length hash collisions", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {}), set = new BackedTextSet(storage, text);
   let started = 0, closed = 0;
   const source = (value: string, size: number) => async function* () {
@@ -52,11 +52,11 @@ it("interns replayable keys without duplicate storage, including equal-length ha
     await expect(set.intern(async function* () {yield "not complete"; throw new Error("Source failed");})).rejects.toThrow("Source failed");
     expect(storage.allocate(0)).toBe(extent);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("iterates unique strings in insertion order, including additions during iteration", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const set = new BackedTextSet(storage, new BackedText(storage, async () => {}));
   try {
     for (const value of ["", "6Y9t8bYY", "a6ocHS7q", "\ud800", "x".repeat(20000)]) await set.add(value);
@@ -72,5 +72,5 @@ it("iterates unique strings in insertion order, including additions during itera
     }
     expect(seen).toEqual(["", "6Y9t8bYY", "a6ocHS7q", "\ud800", "x".repeat(20000), "discovered"]);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

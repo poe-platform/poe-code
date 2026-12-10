@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
@@ -30,18 +30,18 @@ it("honors XLSX gapWidth across all async routes without changing column values 
     let reference: Uint8Array | undefined;
     for (const route of ["map", "retained", "command"]) {
       rectangles.mock.resetCalls();
-      const files = new Map([["/chart.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/chart.xlsx", input);
+      const files = new Map([["/chart.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/chart.xlsx", input);
       const args = ["--headless", "--convert-to", "pdf", "/chart.xlsx"];
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "map" ? await runSofficeCli(args, files)
-        : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
-      const output = route === "map" ? files.get("/chart.pdf")! : await fs.readFile("/chart.pdf");
+      const output = route === "map" ? files.get("/chart.pdf")! : await readFuseFile(fs, "/chart.pdf");
       assert.ok(PdfDocument.load(output).pageCount > 0);
       if (reference) assert.deepEqual(output, reference, `${route} agrees with Map output`);
       reference = output;
@@ -58,7 +58,7 @@ it("honors XLSX gapWidth across all async routes without changing column values 
       if (geometry) assert.deepEqual(unchanged, geometry);
       geometry = unchanged;
       assert.deepEqual(files.get("/chart.xlsx"), input);
-      assert.deepEqual(await fs.readFile("/chart.xlsx"), input);
+      assert.deepEqual(await readFuseFile(fs, "/chart.xlsx"), input);
     }
     if (previous) assert.notDeepEqual(reference, previous, "changing the authored gap changes the PDF");
     previous = reference;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -35,18 +35,18 @@ for (const frenchNumeric of [false, true]) for (const english of [false, true]) 
       mimetype: encoder.encode("application/vnd.oasis.opendocument.spreadsheet") });
     const month = english ? "March" : "március", lcid = english ? "409" : "40E";
     for (const format of frenchNumeric ? [shown, "html", "pdf", "xlsx"] : ["csv", shown, "html", "pdf", "xlsx"]) {
-      const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
+      const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const extension = format.split(":")[0]!;
       const destination = `/out/input${format === shown ? "-Sheet1" : ""}.${extension}`;
-      const output = route === "buffered" ? files.get(destination)! : await fs.readFile(destination);
+      const output = route === "buffered" ? files.get(destination)! : await readFuseFile(fs, destination);
       if (extension === "csv") {
         const rows = decoder.decode(output).split("\n").map(row => row.replaceAll("\r", "").split(","));
         assert.equal(rows[1]![5]!.replaceAll('"', ""), format === shown ? `2024. ${month} 5.` : english ? "03/05/2024" : "2024.03.05.");
@@ -74,7 +74,7 @@ for (const frenchNumeric of [false, true]) for (const english of [false, true]) 
         assert.ok(decoder.decode(reopened.get("/reopened-Sheet1.csv")).includes(`2024. ${month} 5.`));
         assert.ok(decoder.decode(reopened.get("/reopened-Sheet1.csv")).includes("2024.03.05"));
       }
-      assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+      assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
       const sentinel = encoder.encode("existing destination");
       const syncFiles = new Map([["/input.ods", input], [destination, sentinel]]);
       const sync = runSofficeCliSync(args, syncFiles);

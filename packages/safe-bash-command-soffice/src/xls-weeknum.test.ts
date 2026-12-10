@@ -6,7 +6,7 @@ import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readCfb, readBiffRecords } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries, createStoredZipArchive } from "./index.js";
@@ -61,17 +61,17 @@ for (const variant of ["original", "edited", "dirty", "uncached"]) for (const fo
     }
     let reference: Uint8Array | undefined;
     for (const route of ["buffered", "command"]) {
-      const files = new Map([[filename, input]]), fs = new MemoryFileSystem();
-      await fs.writeFile(filename, input);
+      const files = new Map([[filename, input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, filename, input);
       const args = ["--convert-to", format, "--outdir", "/out", filename];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: context.signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: context.signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
-      const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+      const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
       if (reference) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
         format === "xlsx" ? readZipArchiveEntries(reference) : reference);
       reference = output;

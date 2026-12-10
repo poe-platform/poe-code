@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { aiffAst } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
@@ -24,15 +24,15 @@ for (const offset of [false, true]) for (const soundFirst of [false, true]) {
 
   for (const input of ["/in.aiff", "pipe:0", "pipe:", "-"]) for (const command of ["ffmpeg", "ffprobe"]) {
     it(`${command} handles ${input} with soundFirst=${soundFirst}, offset=${offset}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.aiff", bytes);
-      await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.aiff", bytes);
+      await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
       const args = command === "ffmpeg"
         ? ["-y", "-v", "error", "-i", input, "-f", "s16le", "/out.raw"]
         : ["-v", "error", "-show_streams", "-of", "json", input];
       let stdout = "", stderr = "";
       const result = await (command === "ffmpeg" ? createFfmpegCommand() : createFfprobeCommand()).execute({
-        command, ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command, ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () { yield bytes; })(),
         stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
         stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
@@ -46,7 +46,7 @@ for (const offset of [false, true]) for (const soundFirst of [false, true]) {
       }
       if (rejected) expect(stderr).toContain("file is not seekable");
       if (command === "ffmpeg") {
-        expect(Buffer.from(await fs.readFile("/out.raw"))).toEqual(rejected ? Buffer.from("KEEP") : Buffer.from(samples).swap16());
+        expect(Buffer.from(await readFuseFile(fs, "/out.raw"))).toEqual(rejected ? Buffer.from("KEEP") : Buffer.from(samples).swap16());
       } else if (!rejected) {
         expect(JSON.parse(stdout).streams[0]).toMatchObject({ codec_name: "pcm_s16be", nb_frames: "9" });
       }

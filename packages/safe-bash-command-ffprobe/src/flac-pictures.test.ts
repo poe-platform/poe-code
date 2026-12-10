@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { writeAudioMetadata } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -13,13 +13,13 @@ for (const count of [0, 1, 2]) for (const route of ["file", "stdin"]) for (const
     const bytes = writeAudioMetadata(header, { title: "Recording" }, { pictures: Array.from({ length: count }, (_, index) => ({
       type: 3, mime: "image/png", description: `Cover ${index}`, data: art
     })) });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.flac", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.flac", bytes);
     for (const selection of [[], ["-select_streams", "v:0"]]) {
       const args = [...(explicit ? ["-f", "flac"] : []), "-v", "quiet", "-show_streams", "-show_format", "-of", "json", ...selection, route === "file" ? "/input.flac" : "-"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {
           const borrowed = new Uint8Array(7);

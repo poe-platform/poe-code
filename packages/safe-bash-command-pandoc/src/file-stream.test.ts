@@ -1,10 +1,12 @@
-import {expect, it, vi} from "vitest";
-import {FsError} from "@poe-code/safe-fs/core";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, FsError } from "@poe-code/safe-fs/core";
 import {parseConversionArgs} from "./cli.js";
 import {convert} from "./engine.js";
 import {createPandocCommand} from "./command.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
+
+afterEach(() => vi.restoreAllMocks());
 
 const encoder = new TextEncoder();
 
@@ -24,19 +26,19 @@ it("accepts a stream-only file capability and opens operands lazily", async () =
 });
 
 it.each(["command", "standalone"])("uses injected streams for document files, defaults, metadata and includes (%s)", async mode => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   for (const [path, text] of Object.entries({
     "/document.md": "Hello *world*",
     "/defaults.yaml": "from: commonmark\nto: html\ninput-files: [document.md]\nmetadata-file: [meta.json]\ninclude-before-body: [before.html]\n",
     "/meta.json": '{"title":"Streamed"}',
     "/before.html": "<aside>Before</aside>"
-  })) await fs.writeFile(path, encoder.encode(text));
-  const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file access is forbidden"));
-  const lookup = vi.spyOn(nativeFs, "lookup");
+  })) await writeFuseFile(fs, path, encoder.encode(text));
+  const readFile = vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("whole-file access is forbidden"));
+  const lookup = vi.spyOn(fs, "lookup");
   let output = "";
   const stderr = vi.fn(async () => {});
   const context = {
-    command: "pandoc", args: ["--defaults", "defaults.yaml"], cwd: "/", env: {}, fs: nativeFs,
+    command: "pandoc", args: ["--defaults", "defaults.yaml"], cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: {async write(bytes: Uint8Array) {output += new TextDecoder().decode(bytes);}},
     stderr: {write: stderr}
@@ -53,24 +55,24 @@ it.each(["command", "standalone"])("uses injected streams for document files, de
 });
 
 it("closes a remote source at the input limit without pulling its tail", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const closed = vi.fn();
   const tail = vi.fn();
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("no whole-file capability"));
-  await fs.writeFile("/remote.md", encoder.encode("abcdef"));
-  const release = nativeFs.release.bind(nativeFs);
-  vi.spyOn(nativeFs, "read").mockImplementation(async (_ino, _fh, offset, size) => {
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("no whole-file capability"));
+  await writeFuseFile(fs, "/remote.md", encoder.encode("abcdef"));
+  const release = fs.release.bind(fs);
+  vi.spyOn(fs, "read").mockImplementation(async (_ino, _fh, offset, size) => {
     expect(size).toBeLessThanOrEqual(65536);
     if (offset === 0n) return encoder.encode("abc");
     if (offset === 3n) return encoder.encode("def");
     tail(); return encoder.encode("never read");
   });
-  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {closed(); await release(...args);});
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => {closed(); await release(...args);});
   const stdout = vi.fn(async () => {});
   let error = "";
   await expect(createPandocCommand({limits: {inputBytes: 4}}).execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "remote.md"],
-    cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: {write: stdout}, stderr: {async write(bytes) {error += new TextDecoder().decode(bytes);}}
   })).resolves.toEqual({exitCode: 7});
   expect(error).toContain("E_LIMIT");
@@ -80,12 +82,12 @@ it("closes a remote source at the input limit without pulling its tail", async (
 });
 
 it("counts each streamed file byte once against the shell input budget", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  await fs.writeFile("/document.md", encoder.encode("Hello"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/document.md", encoder.encode("Hello"));
   const check = vi.fn();
   const result = await createPandocCommand().execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "document.md"],
-    cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     inputBudget: {maxBytes: 5, check},
     stdout: {async write() {}}, stderr: {async write() {}}
   });
@@ -94,16 +96,16 @@ it("counts each streamed file byte once against the shell input budget", async (
 });
 
 it("uses the same injected stream authority for external image resources", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-  await fs.writeFile("/document.md", encoder.encode("![pixel](pixel.svg)"));
-  await fs.writeFile("/pixel.svg", encoder.encode('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'));
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("no whole-file access"));
-  const lookup = vi.spyOn(nativeFs, "lookup");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/document.md", encoder.encode("![pixel](pixel.svg)"));
+  await writeFuseFile(fs, "/pixel.svg", encoder.encode('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'));
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("no whole-file access"));
+  const lookup = vi.spyOn(fs, "lookup");
   let output = "";
   const stderr = vi.fn(async () => {});
   const result = await createPandocCommand().execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "--embed-resources", "document.md"],
-    cwd: "/", env: {}, fs: nativeFs, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}}, stderr: {write: stderr}
   });
   expect(stderr).not.toHaveBeenCalled();
@@ -126,21 +128,21 @@ it("owns streamed bytes before a remote reader reuses its buffer", async () => {
 });
 
 it("closes a remote document stream when its next pull cancels the command", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new Error("cancel remote read");
   const closed = vi.fn();
-  await fs.writeFile("/remote.md", encoder.encode("first"));
-  const release = nativeFs.release.bind(nativeFs);
-  vi.spyOn(nativeFs, "read").mockImplementation(async (_ino, _fh, offset) => {
+  await writeFuseFile(fs, "/remote.md", encoder.encode("first"));
+  const release = fs.release.bind(fs);
+  vi.spyOn(fs, "read").mockImplementation(async (_ino, _fh, offset) => {
     if (offset === 0n) return encoder.encode("first");
     controller.abort(reason); throw reason;
   });
-  vi.spyOn(nativeFs, "release").mockImplementation(async (...args) => {closed(); await release(...args);});
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => {closed(); await release(...args);});
   const stdout = vi.fn(async () => {});
   await expect(createPandocCommand().execute({
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "remote.md"],
-    cwd: "/", env: {}, fs: nativeFs, signal: controller.signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs, signal: controller.signal, stdin: (async function* () {})(),
     stdout: {write: stdout}, stderr: {async write() {}}
   })).rejects.toBe(reason);
   expect(closed).toHaveBeenCalledOnce();
@@ -148,10 +150,10 @@ it("closes a remote document stream when its next pull cancels the command", asy
 });
 
 it.each(["command", "standalone"])("refuses unsupported native reads without a pathname fallback (%s)", async mode => {
-  const memory = new MemoryFileSystem(), fs = memory.fuse!;
-  await memory.writeFile("/document.md", encoder.encode("Hello"));
-  const readFile = vi.spyOn(memory, "readFile").mockRejectedValue(new Error("whole-file fallback forbidden"));
-  vi.spyOn(fs, "read").mockRejectedValue(new FsError("ENOTSUP"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/document.md", encoder.encode("Hello"));
+  const readFile = vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("whole-file fallback forbidden"));
+  const read = vi.spyOn(fs, "read").mockRejectedValue(new FsError("ENOTSUP"));
   const stdout = vi.fn(async () => {});
   const context = {
     command: "pandoc", args: ["-f", "commonmark", "-t", "html", "document.md"], cwd: "/", env: {}, fs,
@@ -159,5 +161,6 @@ it.each(["command", "standalone"])("refuses unsupported native reads without a p
   };
   const result = mode === "command" ? await createPandocCommand().execute(context) : await createStandalonePandocCommand().execute(context);
   expect(result).toEqual({exitCode: 9});
+  expect(read).toHaveBeenCalledOnce();
   expect(stdout).not.toHaveBeenCalled(); expect(readFile).not.toHaveBeenCalled();
 });

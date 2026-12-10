@@ -1,15 +1,15 @@
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedText} from "./backed-text.js";
 import {decodeRetainedYamlBinary, resolveRetainedYamlTimestamp} from "./retained-yaml-special.js";
 
 async function fixture(value: string, run: (text: BackedText, range: Awaited<ReturnType<BackedText["from"]>>) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const text = new BackedText(storage, async () => {});
   try {await run(text, await text.from([value]));}
-  finally {await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  finally {await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each(["", "AA==", "AAA=", "AAAA", "AA", "AAA", "Y W\nJ\rj\tZA==", "A", "A===", "AA=", "AA===", "AAAA=", "AA==AA==", "AA-_", "AA!", "AA\u000b", "YWJj".repeat(4096)])("matches shipped browser YAML binary semantics: %j", async value => {
   let expected: string | undefined;

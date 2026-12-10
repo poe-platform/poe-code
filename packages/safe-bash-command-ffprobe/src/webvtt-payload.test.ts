@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -22,10 +22,10 @@ for (const route of ["file", "stdin", "explicit", "sync", "interval"]) {
       let output = "", error = "";
       if (route === "sync") output = evalSyncFfprobe(undefined, args, () => bytes) ?? "";
       else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/voices.vtt", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/voices.vtt", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

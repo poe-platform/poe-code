@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
 import { probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -61,10 +61,10 @@ for (const labelsFirst of [false, true]) {
 for (const target of ["/input.wav", "-"]) {
   it(`reports labeled WAV cue points through ffprobe ${target}`, async () => {
     const bytes = wav(false), args = ["-v", "quiet", "-show_chapters", "-of", "json", target];
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
     let output = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -105,11 +105,11 @@ for (const titles of [[], ["", "ok"]]) {
       expect((await probeWavStream((async function* () {
         for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
       })(), { seekable: true })).chapters).toEqual(probeChapters);
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
       let output = "";
       const args = ["-v", "error", "-show_chapters", "-of", "json", "/input.wav"];
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

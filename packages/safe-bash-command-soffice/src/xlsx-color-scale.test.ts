@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -29,10 +29,10 @@ for (const fixture of ["cond_format_theme_color3", "color-scale-only", "color-sc
   const glyphs = Array.from({ length: pdf.pageCount }, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat();
   for (const value of ["1", "2", "3"]) assert.equal(glyphs.filter(glyph => glyph.unicode === value).length, 5);
   assert.equal(fills.filter(color => color.join() === "255,255,0").length, 3);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
-  assert.equal((await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/input.pdf"), output);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
+  assert.equal((await runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } })).exitCode, 0);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), output);
   assert.equal((await runSofficeCli(["--convert-to", "csv", "/input.xlsx"], files)).exitCode, 0);
   assert.equal(new TextDecoder().decode(files.get("/input.csv")), ",,,,,,,,,\n,,,,,,,,,\n,1,,1,,1,,1,,1\n,2,,2,,2,,2,,2\n,3,,3,,3,,3,,3\n");
   assert.deepEqual(files.get("/input.xlsx"), input);

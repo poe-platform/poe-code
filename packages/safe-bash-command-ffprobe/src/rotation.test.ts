@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createSyntheticMp4, parseMp4, probeMp4, serializeMp4 } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -26,12 +26,12 @@ for (const { matrix, rotation } of cases) {
   });
 
   it(`reports native rotation ${rotation} through the source-backed command`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/turn.mp4", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/turn.mp4", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments(args),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

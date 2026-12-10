@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { auAst } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -20,12 +20,12 @@ for (const [encoding, codec, hex] of [
   });
 
   it.each(["/in.au", "-"])(`reports AU encoding ${encoding} from %s`, async target => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.au", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.au", bytes);
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments([...args, target]),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

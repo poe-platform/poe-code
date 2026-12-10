@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 
@@ -51,16 +51,16 @@ it.each(fixtures.flatMap((source, index) => (index === 1 ? ["json", "plain", "ht
   } finally {trace.mockRestore();}
   const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
   for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / 64) === 0 || index >= values.length - 24)) {
-    const expectedBytes: number[] = [], actualBytes: number[] = [], fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const expectedBytes: number[] = [], actualBytes: number[] = [], fs = createMemoryFuseFileSystem();
     const expected = await convert([input], options, {limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput([input], options, {limits: {retainedBytes}, workingFiles: {fs, directory: "/", cacheBytes: 16384}, output: sink(actualBytes)}).catch(error => error);
       expect(acquire, String(retainedBytes)).not.toHaveBeenCalled();
       if (expected instanceof Error) expect(actual, String(retainedBytes)).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else {expect(actual, String(retainedBytes)).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}
       expect(actualBytes, String(retainedBytes)).toEqual(expectedBytes);
     } finally {acquire.mockRestore();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });

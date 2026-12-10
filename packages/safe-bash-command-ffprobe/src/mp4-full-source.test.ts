@@ -1,13 +1,13 @@
 import { expect,it } from 'vitest';
 import { createSyntheticMp4,probeMp4 } from '@poe-code/mp4-ast';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, formatFfprobeResult } from './media.js';
 
 for(const writer of ['json','csv','compact','flat','default'])for(const fragmented of [false,true])for(const route of ['explicit','automatic','stdin','stream'])it(`reads MP4 full metadata ${writer}, through caller sources: ${route}, fragmented=${fragmented}`,async()=>{
-  const bytes=createSyntheticMp4({frameCount:8,includeAudio:true,fragmented}),base=new MemoryFileSystem();await base.writeFile('/input.mp4',bytes);
+  const bytes=createSyntheticMp4({frameCount:8,includeAudio:true,fragmented}),base=createMemoryFuseFileSystem();await writeFuseFile(base, '/input.mp4',bytes);
   let closed=0,output='',diagnostic='';
-  const core = base.fuse!;
+  const core = base;
   const inputs = new Set<Awaited<ReturnType<typeof core.open>>>(), active = new Set<Awaited<ReturnType<typeof core.open>>>();
 
   const fs = new Proxy(core, { get(target, key) {
@@ -30,5 +30,5 @@ for(const writer of ['json','csv','compact','flat','default'])for(const fragment
   const result=await createFfprobeCommand().execute({command:'ffprobe',...createCommandArguments(args),cwd:'/',env:{},fs,signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){try{yield bytes;}finally{closed++;}}},stdout:{async write(chunk){expect(closed).toBe(1);output+=new TextDecoder().decode(chunk);}},stderr:{async write(chunk){diagnostic+=new TextDecoder().decode(chunk);}}});
   expect(result.exitCode,diagnostic).toBe(0);
   expect(output).toBe(formatFfprobeResult(probeMp4(bytes,{filename:route==='stdin'?'-':'/input.mp4',showPackets:true,showFrames:true}),{printFormat:writer,showPackets:true,showFrames:true,showStreams:true,showFormat:true,showChapters:true,showPrograms:false,countFrames:true,countPackets:true}));
-  expect(closed).toBe(1);expect((await base.readdir('/')).map(e=>e.name)).toEqual(['input.mp4']);
+  expect(closed).toBe(1);expect((await readFuseDirectory(base, '/')).map(e=>new TextDecoder().decode(e.name))).toEqual(['input.mp4']);
 });

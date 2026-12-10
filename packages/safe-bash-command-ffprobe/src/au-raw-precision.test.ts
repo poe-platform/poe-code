@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -16,8 +16,8 @@ for (const [encoding, codec, sampleFormat, bits, rawBits] of [
     const bytes = new Uint8Array(32 + payloadSize);
     const header = new DataView(bytes.buffer);
     [0x2e736e64, 32, payloadSize, encoding, 8000, 2].forEach((value, index) => header.setUint32(index * 4, value));
-    const fs = new MemoryFileSystem();
-    if (file) await fs.writeFile("/input.au", bytes);
+    const fs = createMemoryFuseFileSystem();
+    if (file) await writeFuseFile(fs, "/input.au", bytes);
     const expected = {
       codec_name: codec, sample_fmt: sampleFormat, bits_per_sample: bits,
       ...(rawBits === undefined ? {} : { bits_per_raw_sample: rawBits })
@@ -26,7 +26,7 @@ for (const [encoding, codec, sampleFormat, bits, rawBits] of [
       const args = ["-v", "error", ...selection, "-of", "json", file ? "/input.au" : "-"];
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

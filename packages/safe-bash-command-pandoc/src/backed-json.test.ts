@@ -1,13 +1,13 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedJson} from "./backed-json.js";
 import {ExecutionContext} from "./execution.js";
 
 it("serializes spilled nested values and streamed strings with exact JSON escaping", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   const string = 'a'.repeat(4095) + '😀\n\u0000"\\\ud800x\udc00' + "é".repeat(20000);
   try {
@@ -29,13 +29,13 @@ it("serializes spilled nested values and streamed strings with exact JSON escapi
     for await (const bytes of tree.chunks()) again += new TextDecoder().decode(bytes);
     expect(again).toBe(output);
   } finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("constructs and traverses deep trees without retaining a traversal stack", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     for (let index = 0; index < 1200; index++) await tree.begin("array");
@@ -45,14 +45,14 @@ it("constructs and traverses deep trees without retaining a traversal stack", as
     for await (const bytes of tree.chunks()) output += new TextDecoder().decode(bytes);
     expect(output).toBe("[".repeat(1200) + '"leaf"' + "]".repeat(1200));
   } finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("observes timer cancellation while serializing a long stored string", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const context = new ExecutionContext("convert", {signal: controller.signal});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -67,13 +67,13 @@ it("observes timer cancellation while serializing a long stored string", async (
     clearTimeout(timer);
     await storage.close(); await context.close();
   }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("navigates and serializes a retained subtree without collecting siblings", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     await tree.value({before: "x".repeat(20000), selected: {nested: [1, "two"]}, after: null});
@@ -94,12 +94,12 @@ it("navigates and serializes a retained subtree without collecting siblings", as
 
 
 it("appends long scalars sequentially without rereading evicted headers per chunk", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   let reads = 0;
-  const nativeRead = nativeFs.read.bind(nativeFs);
+  const nativeRead = fs.read.bind(fs);
 
-  vi.spyOn(nativeFs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  vi.spyOn(fs, "read").mockImplementation(async (...args) => {reads++; return nativeRead(...args);});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const tree = new BackedJson(storage, async () => {});
   try {
     await tree.begin("array");
@@ -116,5 +116,5 @@ it("appends long scalars sequentially without rereading evicted headers per chun
     for await (const chunk of tree.chunks()) count += chunk.length;
     expect(count).toBe(128 * 4096 + 4);
   } finally {await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

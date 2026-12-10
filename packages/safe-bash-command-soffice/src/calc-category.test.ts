@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -19,18 +19,18 @@ it("aligns the original two-level column categories with the one-row control thr
     if (control) entries.set("Object 1/content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("Object 1/content.xml")!)
       .replace("Mo_példa_06_a.E9:Mo_példa_06_a.G10", "Mo_példa_06_a.E10:Mo_példa_06_a.G10")));
     const source = control ? createStoredZipArchive(Object.fromEntries(entries)) : original;
-    const files = new Map([["/input.ods", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", source);
+    const files = new Map([["/input.ods", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", source);
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    const output = route === "buffered" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf");
+    const output = route === "buffered" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf");
     assert.equal(PdfDocument.load(output).pageCount, 2);
     if (reference) assert.ok(Buffer.from(output).equals(reference), `${route}, control=${control}: category levels must not add observation slots`);
     reference = output;

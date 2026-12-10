@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 
@@ -19,7 +19,7 @@ for (const retained of [false, true]) {
     }
     let output = "";
     const result = await convertToOutput([input(blocks)], {from: "json", to}, {
-      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     expect(result.diagnostics).toEqual([]);

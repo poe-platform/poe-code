@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -16,16 +16,16 @@ async function convert(input: Uint8Array, route: string) {
     assert.deepEqual(files.get("/input.ods"), input);
     return files.get("/out/input.pdf")!;
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.ods", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
-  assert.deepEqual(await fs.readFile("/input.ods"), input);
-  return fs.readFile("/out/input.pdf");
+  assert.deepEqual(await readFuseFile(fs, "/input.ods"), input);
+  return readFuseFile(fs, "/out/input.pdf");
 }
 
 // LibreOffice core (MPL-2.0), sc/qa/extras/testdocuments/new_cond_format_api.ods,

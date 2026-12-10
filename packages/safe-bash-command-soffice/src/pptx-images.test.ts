@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeJpegImage, type RgbaImage } from '@poe-code/image-ast';
 import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
 import { PdfDocument, encodePng } from '@poe-code/pdf-ast';
@@ -51,12 +51,12 @@ function deck(problem = '', format = 'png', full = false) {
 for (const mode of ['sync', 'async', 'retained', 'soffice', 'libreoffice'] as const) {
   for (const format of ['png', 'jpeg']) for (const full of [false, true]) it(`preserves ${format} PPTX ${full ? 'full-page' : 'positioned'} images (${mode})`, async () => {
     const input = deck('', format, full), files = new Map([['/deck.pptx', input]]), args = ['--convert-to', 'pdf', '/deck.pptx'];
-    const fs = new MemoryFileSystem(); await fs.writeFile('/deck.pptx', input);
-    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs.fuse!, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'soffice' ? createSofficeCommand() : createLibreofficeCommand()).execute({command: mode, cwd: '/', env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/deck.pptx', input);
+    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'soffice' ? createSofficeCommand() : createLibreofficeCommand()).execute({command: mode, cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(await fs.readFile('/deck.pptx'), input);
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), mode === 'sync' || mode === 'async' ? ['deck.pptx'] : ['deck.pdf', 'deck.pptx']);
-    const bytes = mode !== 'sync' && mode !== 'async' ? await fs.readFile('/deck.pdf') : files.get('/deck.pdf')!;
+    assert.deepEqual(await readFuseFile(fs, '/deck.pptx'), input);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), mode === 'sync' || mode === 'async' ? ['deck.pptx'] : ['deck.pdf', 'deck.pptx']);
+    const bytes = mode !== 'sync' && mode !== 'async' ? await readFuseFile(fs, '/deck.pdf') : files.get('/deck.pdf')!;
     const pdf = PdfDocument.load(bytes);
     assert.equal(pdf.pageCount, full ? 3 : 2);
     assert.equal(pdf.extractText().trim(), '');
@@ -71,24 +71,24 @@ for (const mode of ['sync', 'async', 'retained', 'soffice', 'libreoffice'] as co
   });
   for (const problem of ['missing image', 'missing slide', 'missing relationship', 'malformed XML', 'malformed image', 'malformed JPEG', 'missing JPEG tables']) it(`rejects ${problem} without replacing output (${mode})`, async () => {
     const input = deck(problem), previous = Uint8Array.of(1, 2, 3), files = new Map([['/deck.pptx', input], ['/deck.pdf', previous]]), args = ['--convert-to', 'pdf', '/deck.pptx'];
-    const fs = new MemoryFileSystem(); await fs.writeFile('/deck.pptx', input); await fs.writeFile('/deck.pdf', previous);
-    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs.fuse!, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'soffice' ? createSofficeCommand() : createLibreofficeCommand()).execute({command: mode, cwd: '/', env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/deck.pptx', input); await writeFuseFile(fs, '/deck.pdf', previous);
+    const result = mode === 'sync' ? runSofficeCliSync(args, files) : mode === 'async' ? await runSofficeCli(args, files) : mode === 'retained' ? await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await (mode === 'soffice' ? createSofficeCommand() : createLibreofficeCommand()).execute({command: mode, cwd: '/', env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(''), stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 1);
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['deck.pdf','deck.pptx']);
-    assert.deepEqual(mode !== 'sync' && mode !== 'async' ? await fs.readFile('/deck.pdf') : files.get('/deck.pdf'), previous);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['deck.pdf','deck.pptx']);
+    assert.deepEqual(mode !== 'sync' && mode !== 'async' ? await readFuseFile(fs, '/deck.pdf') : files.get('/deck.pdf'), previous);
   });
 }
 
 for (const mode of ['budget', 'cancel'] as const) it(`preserves output and cleans PPTX backing on ${mode}`, async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error('cancelled');
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error('cancelled');
   const input = deck(), previous = Uint8Array.of(1, 2, 3);
-  await fs.writeFile('/deck.pptx', input); await fs.writeFile('/deck.pdf', previous);
-  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="publish")return async(...args:Parameters<NonNullable<typeof target.publish>>)=>{if(mode==="cancel")controller.abort(failure);return target.publish!(...args);};
+  await writeFuseFile(fs, '/deck.pptx', input); await writeFuseFile(fs, '/deck.pdf', previous);
+  const filesystem = new Proxy(fs, {get(target,key){if(key==="publish")return async(...args:Parameters<NonNullable<typeof target.publish>>)=>{if(mode==="cancel")controller.abort(failure);return target.publish!(...args);};
 const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   await assert.rejects(runSofficeFileCli(['--convert-to', 'pdf', '/deck.pptx'], {
     filesystem:filesystem, signal: controller.signal, limits: mode === 'budget' ? {maxOutputBytes: 10} : {},
     stdout: {async write() {}}, stderr: {async write() {}}
   }), error => mode === 'budget' ? error instanceof RangeError : error === failure);
-  assert.deepEqual(await fs.readFile('/deck.pdf'), previous);
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['deck.pdf', 'deck.pptx']);
+  assert.deepEqual(await readFuseFile(fs, '/deck.pdf'), previous);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['deck.pdf', 'deck.pptx']);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -35,20 +35,20 @@ for (const variant of ["original", "uncached", "short-range", "zero", "zero-poli
     let reference: Uint8Array | undefined;
     for (const route of ["async", "command"]) {
       paths.length = 0;
-      const previous = encode.encode("UNCHANGED"), files = new Map([["/input.xlsx", source], ["/input.pdf", previous], ["/sentinel", previous]]), fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const previous = encode.encode("UNCHANGED"), files = new Map([["/input.xlsx", source], ["/input.pdf", previous], ["/sentinel", previous]]), fs = createMemoryFuseFileSystem();
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
-      const output = route === "async" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+      const output = route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
       if (reference) assert.deepEqual(output, reference); reference = output;
-      assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), source);
-      assert.deepEqual(route === "async" ? files.get("/sentinel") : await fs.readFile("/sentinel"), previous);
+      assert.deepEqual(route === "async" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), source);
+      assert.deepEqual(route === "async" ? files.get("/sentinel") : await readFuseFile(fs, "/sentinel"), previous);
       const expected = variant === "empty" ? 0 : variant === "unpaired" ? 2 : variant.includes("-gap") || variant.includes("-span") ? 3 : variant === "zero" || variant === "zero-policy" ? 5 : 4;
       assert.equal(paths.filter(([segments, options]) => segments.length === 33 && options?.fill).length, expected, "only actual paired points produce markers");
       const segments = paths.filter(([, options]) => options?.strokeWidth === 2.25).flatMap(([segments]) => segments);

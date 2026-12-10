@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { xlsxMetadata } from "./xlsx-parts.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const fixtures = [
@@ -31,13 +31,13 @@ for (const route of ["async", "sync", "file"]) for (const fixture of fixtures) f
     });
     const args = ["--headless", "--convert-to", quoteAll ? "csv:Text - txt - csv (StarCalc):59,39,0,0,0,0,true" : "csv", "/ragged.xlsx"];
     const files = new Map([["/ragged.xlsx", bytes]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/ragged.xlsx", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/ragged.xlsx", bytes);
     const result = await (route === "file"
-      ? runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
+      ? runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } })
       : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
     assert.equal(result.exitCode, 0);
-    const output = route === "file" ? await fs.readFile("/ragged.csv") : files.get("/ragged.csv");
+    const output = route === "file" ? await readFuseFile(fs, "/ragged.csv") : files.get("/ragged.csv");
     assert.equal(new TextDecoder().decode(output), quoteAll ? fixture.quoted : fixture.csv);
   });
 }
@@ -60,15 +60,15 @@ for (const route of ["async", "sync", "file", "command"]) for (const [name, cell
     "xl/worksheets/sheet1.xml": encode(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:C2"/><sheetData><row r="1" spans="1:3"><c r="A1" t="inlineStr"><is><t>formula</t></is></c></row><row r="2" spans="1:3"><c r="A2" t="str"><f>A1</f><v>formula</v></c>${cell}</row></sheetData></worksheet>`)
   });
   const args = ["--headless", "--convert-to", "csv", "/extent.xlsx"];
-  const files = new Map([["/extent.xlsx", bytes]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/extent.xlsx", bytes);
+  const files = new Map([["/extent.xlsx", bytes]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/extent.xlsx", bytes);
   const streams = { stdout: { async write() {} }, stderr: { async write() {} } };
   const result = await (route === "command" ? createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), ...streams
-  }) : route === "file" ? runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
+  }) : route === "file" ? runSofficeFileCli(args, { filesystem:fs, ...streams })
     : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
-  const output = route === "file" || route === "command" ? await fs.readFile("/extent.csv") : files.get("/extent.csv");
+  const output = route === "file" || route === "command" ? await readFuseFile(fs, "/extent.csv") : files.get("/extent.csv");
   assert.equal(new TextDecoder().decode(output), `formula${tail ? ",," : ""}\nformula${tail}\n`);
 });

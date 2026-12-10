@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe, formatFfprobeSourceChunks } from "./media.js";
 
@@ -26,10 +26,10 @@ for (const route of ["file", "stdin", "sync"]) {
       let output = "", diagnostic = "";
       if (route === "sync") output = evalSyncFfprobe(bytes, args)!;
       else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/single.ffmeta", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/single.ffmeta", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

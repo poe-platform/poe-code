@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -14,15 +14,15 @@ for (const route of ["command", "async", "sync"]) it(`${route} imports CSV numbe
   ];
   const bytes = new TextEncoder().encode(rows.map(row => row.join(",")).join("\n"));
   const args = ["--headless", "--convert-to", "xlsx", "/input.csv"];
-  const fs = new MemoryFileSystem(), files = new Map([["/input.csv", bytes]]);
-  await fs.writeFile("/input.csv", bytes);
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.csv", bytes]]);
+  await writeFuseFile(fs, "/input.csv", bytes);
   const result = await (route === "command" ? createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }
   }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
-  const output = route === "command" ? await fs.readFile("/input.xlsx") : files.get("/input.xlsx")!;
+  const output = route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx")!;
   const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!);
   for (const [cell, value] of Object.entries({ B2: "42", B3: "1.5", A4: "-12", B4: "+3", C4: ".5", A5: "1e3", B5: "-2.5E-2", C5: "0", A10: "0".repeat(4095), A11: "7", B11: "8", C11: "9" })) {
     assert.ok(xml.includes(`<c r="${cell}" t="n"><v>${value}</v></c>`), `${cell} must be numeric: ${xml}`);

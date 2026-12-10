@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createStoredZipArchive, runSofficeCli, createSofficeCommand } from "./index.js";
 
@@ -17,16 +17,16 @@ for (const route of ["buffered", "command"]) for (const cached of ["all", "membe
         </table:table></office:spreadsheet></office:body></office:document-content>`)
     });
     const files = new Map([["/input.ods", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", source);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", source);
     const args = ["--convert-to", format, "/input.ods"];
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "command failed");
-    assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await fs.readFile("/input.ods"), source);
-    const output = route === "buffered" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
+    assert.deepEqual(route === "buffered" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), source);
+    const output = route === "buffered" ? files.get(`/input.${format}`)! : await readFuseFile(fs, `/input.${format}`);
     if (format === "csv") assert.equal(new TextDecoder().decode(output), "4,4,\n8,8,\n4,4,\n3,3,\n4,4,TRUE\n");
     else if (format === "xlsx") {
       const sheet = XLSX.read(output, { type: "array" }).Sheets.Test!;

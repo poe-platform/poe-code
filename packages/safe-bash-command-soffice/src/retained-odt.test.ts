@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -16,28 +16,28 @@ const fixtures = [
 ];
 for (const extension of ["odt", "ods", "odp"]) for (const [index, xml] of fixtures.entries()) {
   it(`extracts retained ${extension} text with byte-SDK parity (${index})`, async () => {
-    const fs = new MemoryFileSystem(), path = `/input.${extension}`;
+    const fs = createMemoryFuseFileSystem(), path = `/input.${extension}`;
     const bytes = createStoredZipArchive({ "content.xml": encode(xml) });
-    await fs.writeFile(path, bytes);
+    await writeFuseFile(fs, path, bytes);
     const expected = await runSofficeCli(["--cat", path], new Map([[path, bytes]]));
     const filesystem = fs;
     let stdout = "", stderr = "";
-    const actual = await runSofficeFileCli(["--cat", path], { filesystem:filesystem.fuse!,
+    const actual = await runSofficeFileCli(["--cat", path], { filesystem:filesystem,
       stdout: { async write(bytes) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } } });
     assert.deepEqual({ ...actual, stdout, stderr }, expected);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), [path.slice(1)]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), [path.slice(1)]);
   });
 }
 
 it("spills long OpenDocument paragraphs and block metadata while respecting sink backpressure", async () => {
-  const fs = new MemoryFileSystem(), text = "a".repeat(1100000) + " &amp; &#x" + "0".repeat(20000) + "41;";
+  const fs = createMemoryFuseFileSystem(), text = "a".repeat(1100000) + " &amp; &#x" + "0".repeat(20000) + "41;";
   const xml = `<office><text:p>${text}</text:p>${"<text:p>x</text:p>".repeat(5000)}</office>`;
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) });
-  await fs.writeFile("/input.odt", bytes);
+  await writeFuseFile(fs, "/input.odt", bytes);
   const expected = await runSofficeCli(["--cat", "/input.odt"], new Map([["/input.odt", bytes]]));
   const scratch=new Set<unknown>();let stdout = "", busy = false, opened = 0, closed = 0;
-  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;};
+  const filesystem = new Proxy(fs, {get(target,key){if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{const entry=await target.createAnonymous!(...args);opened++;scratch.add(entry.fh);return entry;};
 if(key==="release")return async(...args:Parameters<typeof target.release>)=>{if(scratch.delete(args[1]))closed++;return target.release(...args);};if(key==="read")return async(...args:Parameters<typeof target.read>)=>{assert.ok(args[3]<=16384);return target.read(...args);};
  if(key==="write")return async(...args:Parameters<NonNullable<typeof target.write>>)=>{assert.ok(args[3].length<=16384);return target.write!(...args);};
 const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
@@ -49,14 +49,14 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
     } }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   assert.equal(result.exitCode, 0); assert.equal(stdout, expected.stdout);
   assert.ok(opened > 0); assert.equal(closed, opened);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.odt"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input.odt"]);
 });
 
 for (const mode of ["output-limit", "cancel", "sink", "malformed"] as const) it(`retires OpenDocument backing on ${mode}`, async () => {
-  const fs = new MemoryFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  await fs.writeFile("/input.odt", mode === "malformed" ? Uint8Array.of(1, 2, 3) : createStoredZipArchive({ "content.xml": encode('<office><text:p>' + "a".repeat(1100000) + '</text:p></office>') }));
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  await writeFuseFile(fs, "/input.odt", mode === "malformed" ? Uint8Array.of(1, 2, 3) : createStoredZipArchive({ "content.xml": encode('<office><text:p>' + "a".repeat(1100000) + '</text:p></office>') }));
   let writes = 0, diagnostic = "";
-  const operation = runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs.fuse!,
+  const operation = runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs,
     signal: controller.signal, limits: mode === "output-limit" ? { maxOutputBytes: 100 } : {},
     inputBudget: { check() { if (mode === "cancel") setTimeout(() => controller.abort(failure), 0); } },
     stdout: { async write() { writes++; if (mode === "sink") throw failure; } },
@@ -64,87 +64,87 @@ for (const mode of ["output-limit", "cancel", "sink", "malformed"] as const) it(
   if (mode === "malformed") { assert.equal((await operation).exitCode, 1); assert.match(diagnostic, /conversion failed/); }
   else await assert.rejects(operation, error => mode === "output-limit" ? error instanceof RangeError : error === failure);
   if (mode !== "sink") assert.equal(writes, 0);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.odt"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input.odt"]);
 });
 
 // ODS HTML uses the spreadsheet reader and is covered by ods-html.test.ts.
 for (const extension of ["odt", "ods", "odp"]) for (const format of extension === "ods" ? ["txt", "md", "docx"] : ["txt", "md", "html", "docx"]) it(`retains ${extension} to ${format} conversion with table and paragraph spacing`, async () => {
-  const fs = new MemoryFileSystem(), path = `/input.${extension}`;
+  const fs = createMemoryFuseFileSystem(), path = `/input.${extension}`;
   const xml = '<office><text:h>Title</text:h><text:p>Body &amp; text</text:p><table:table><table:table-row><table:table-cell>A</table:table-cell><table:table-cell>B</table:table-cell></table:table-row><table:table-row><table:table-cell>C</table:table-cell></table:table-row></table:table><text:p>End</text:p></office>';
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) }), files = new Map([[path, bytes]]);
-  await fs.writeFile(path, bytes);
+  await writeFuseFile(fs, path, bytes);
   const args = ["--convert-to", format, path], expected = await runSofficeCli(args, files);
   const filesystem = fs;
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+  const actual = await runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
-  const output = await fs.readFile(`/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;
+  const output = await readFuseFile(fs, `/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;
   assert.deepEqual(format === "docx" ? readZipArchiveEntries(output) : output,
     format === "docx" ? readZipArchiveEntries(expectedOutput) : expectedOutput);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [`input.${extension}`, `input.${format}`].sort());
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${extension}`, `input.${format}`].sort());
 });
 
 // Independent ZIP/DEFLATE vector generated with Python's zipfile, not the package codec.
 it("extracts a compressed OpenDocument member across many decoder chunks", async () => {
   const bytes = Uint8Array.from(atob("UEsDBBQAAAAIAAAAIQBDSDjbqgAAAGKcAAALAAAAY29udGVudC54bWztyDEKgzAUANCrBARXaSkOGgLtTYrkg0MxQ4Yc34P0vfHlK+I8asm9jr618k7z99f29EnzNB6xvp57cs4555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xzzjnnnHPOOeecc84555xz7l8vL72OvrWSlyviPGq5AVBLAQIUAxQAAAAIAAAAIQBDSDjbqgAAAGKcAAALAAAAAAAAAAAAAACAAQAAAABjb250ZW50LnhtbFBLBQYAAAAAAQABADkAAADTAAAAAAA="), value => value.charCodeAt(0));
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.odt", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.odt", bytes);
   const decoder = new TextDecoder(); let output = "";
-  const result = await runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs.fuse!,
+  const result = await runSofficeFileCli(["--cat", "/input.odt"], { filesystem:fs,
     stdout: { async write(bytes) { output += decoder.decode(bytes, { stream: true }); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   output += decoder.decode();
   assert.equal(result.exitCode, 0); assert.equal(output, "A & B 🙂 ".repeat(2000).trimEnd() + "\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.odt"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input.odt"]);
 });
 
 for (const inputs of [["/bad.odt", "/missing"], ["/missing", "/bad.odt"]]) it(`preserves operand error order: ${inputs.join(", ")}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = createStoredZipArchive({ "content.xml": encode('<office><text:p>&#x110000;</text:p></office>') });
-  await fs.writeFile("/bad.odt", bytes);
+  await writeFuseFile(fs, "/bad.odt", bytes);
   const expected = await runSofficeCli(["--cat", ...inputs], new Map([["/bad.odt", bytes]]));
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(["--cat", ...inputs], { filesystem:fs.fuse!,
+  const actual = await runSofficeFileCli(["--cat", ...inputs], { filesystem:fs,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["bad.odt"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["bad.odt"]);
 });
 
 for (const format of ["html", "docx"]) for (const [index, xml] of [...fixtures, "", undefined].entries()) it(`retains ${format} escaping, title and empty-document behavior (${index})`, async () => {
-  const fs = new MemoryFileSystem(), path = "/input<&.odt", output = `/input<&.${format}`;
+  const fs = createMemoryFuseFileSystem(), path = "/input<&.odt", output = `/input<&.${format}`;
   const bytes = createStoredZipArchive(xml === undefined ? {} : { "content.xml": encode(xml) });
-  await fs.writeFile(path, bytes);
+  await writeFuseFile(fs, path, bytes);
   const files = new Map([[path, bytes]]), args = ["--convert-to", format, path];
   const expected = await runSofficeCli(args, files);
   const filesystem = fs;
   let stdout = "", stderr = "";
-  const actual = await runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+  const actual = await runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
-  assert.deepEqual(format === "docx" ? readZipArchiveEntries(await fs.readFile(output)) : await fs.readFile(output),
+  assert.deepEqual(format === "docx" ? readZipArchiveEntries(await readFuseFile(fs, output)) : await readFuseFile(fs, output),
     format === "docx" ? readZipArchiveEntries(files.get(output)!) : files.get(output));
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [`input<&.${format}`, "input<&.odt"].sort());
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input<&.${format}`, "input<&.odt"].sort());
 });
 
 for (const format of ["html", "docx"]) it(`keeps large escaped ${format} and table metadata contiguous while caller caches spill`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const paragraph = "a".repeat(1100000) + '🙂 < & " '.repeat(500);
   const xml = '<office><text:h>Heading</text:h><text:p>' + paragraph.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + '</text:p><table:table>' + '<table:table-row><table:table-cell>A B</table:table-cell><table:table-cell>C</table:table-cell></table:table-row>'.repeat(1500) + '</table:table><text:p>End</text:p></office>';
   const bytes = createStoredZipArchive({ "content.xml": encode(xml) }), files = new Map([["/input.odt", bytes]]);
-  await fs.writeFile("/input.odt", bytes);
+  await writeFuseFile(fs, "/input.odt", bytes);
   const args = ["--convert-to", format, "/input.odt"], expected = await runSofficeCli(args, files);
   let largest = 0;
-  const filesystem = new Proxy(fs.fuse!, {get(target,key){if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
+  const filesystem = new Proxy(fs, {get(target,key){if(key==="publish")return async(parent:Parameters<NonNullable<typeof target.publish>>[0],name:Uint8Array,chunks:AsyncIterable<Uint8Array>,options:Parameters<NonNullable<typeof target.publish>>[3])=>{
  const source=(async function*(){for await(const bytes of chunks){largest=Math.max(largest,bytes.length);yield bytes;}})();return target.publish!(parent,name,source,options);};
 const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;}});
   const actual = await runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   assert.equal(actual.exitCode, expected.exitCode);
-  const output = await fs.readFile(`/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;
+  const output = await readFuseFile(fs, `/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;
   assert.deepEqual(format === "docx" ? readZipArchiveEntries(output) : output, format === "docx" ? readZipArchiveEntries(expectedOutput) : expectedOutput);
   assert.ok(largest > 0 && largest <= 16384);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [`input.${format}`, "input.odt"].sort());
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${format}`, "input.odt"].sort());
 });

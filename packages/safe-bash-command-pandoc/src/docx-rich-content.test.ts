@@ -3,7 +3,7 @@ import {expect, it} from "vitest";
 import {encode as jpeg} from "jpeg-js";
 import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {SaxesParser} from "saxes";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {toByteSource} from "safe-bash-contracts/io";
 import {createPandocCommand} from "./command.js";
 import {convert, readDocument, writeDocument} from "./engine.js";
@@ -26,19 +26,19 @@ it.each(["Strikeout", "Superscript", "Subscript", "Underline"] as const)("preser
   expect((await readDocument({bytes: result.bytes}, {from: "docx"}, context)).blocks).toEqual(blocks);
 });
 it("resolves local images through the CLI and preserves output when an image limit is exceeded", async () => {
-  const fs = createMemoryFileSystem(), nativeFs = fs.fuse!;
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.md", new TextEncoder().encode("Before ![fruit](fruit.jpg) after."));
-  await fs.writeFile("/work/fruit.jpg", new Uint8Array(jpeg({width: 2, height: 1, data: Buffer.alloc(8, 255)}, 80).data));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.md", new TextEncoder().encode("Before ![fruit](fruit.jpg) after."));
+  await writeFuseFile(fs, "/work/fruit.jpg", new Uint8Array(jpeg({width: 2, height: 1, data: Buffer.alloc(8, 255)}, 80).data));
   const errors: string[] = [];
-  const execution = {command: "pandoc", args: ["input.md", "-o", "output.docx"], cwd: "/work", env: {}, fs: nativeFs,
+  const execution = {command: "pandoc", args: ["input.md", "-o", "output.docx"], cwd: "/work", env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
     stderr: {async write(bytes: Uint8Array) {errors.push(new TextDecoder().decode(bytes));}}};
   expect(await createPandocCommand().execute(execution), errors.join("")).toMatchObject({exitCode: 0});
-  const original = await fs.readFile("/work/output.docx");
+  const original = await readFuseFile(fs, "/work/output.docx");
   expect([...readZipArchiveEntries(original).keys()].some(name => name.startsWith("word/media/"))).toBe(true);
   expect((await createPandocCommand({limits: {images: 0}}).execute(execution)).exitCode).not.toBe(0);
-  expect(await fs.readFile("/work/output.docx")).toEqual(original);
+  expect(await readFuseFile(fs, "/work/output.docx")).toEqual(original);
 });
 it("writes typographic quotation marks in DOCX", async () => {
   const result = await writeDocument({blocks: [{t: "Para", c: [{t: "Quoted", c: ["DoubleQuote", [str("quotation")]]}]}], metadata: {}, resources: []}, {to: "docx"}, context);
@@ -116,25 +116,25 @@ it("coalesces adjacent plain Str and Space inlines into contiguous DOCX text run
 });
 
 it("supports multiple images and lists in DOCX, VFS images in EPUB, mediawiki roundtrip, and BibTeX --bibliography with Lua filters", async () => {
-  const fsMem = createMemoryFileSystem();
-  await fsMem.mkdir("/work");
-  await fsMem.mkdir("/work/images");
+  const fsMem = createMemoryFuseFileSystem();
+  await mkdirFusePath(fsMem, "/work");
+  await mkdirFusePath(fsMem, "/work/images");
   const imgBytes = new Uint8Array(jpeg({width: 2, height: 1, data: Buffer.alloc(8, 255)}, 80).data);
-  await fsMem.writeFile("/work/images/banner.jpg", imgBytes);
-  await fsMem.writeFile("/work/images/sheet.jpg", imgBytes);
-  await fsMem.writeFile("/work/refs.bib", new TextEncoder().encode(`@techreport{arch2026,
+  await writeFuseFile(fsMem, "/work/images/banner.jpg", imgBytes);
+  await writeFuseFile(fsMem, "/work/images/sheet.jpg", imgBytes);
+  await writeFuseFile(fsMem, "/work/refs.bib", new TextEncoder().encode(`@techreport{arch2026,
   author = {Atlas Release Engineering},
   title = {Atlas Release Architecture and Verification Notes},
   institution = {Atlas Demonstration Project},
   year = {2026}
 }
 `));
-  await fsMem.writeFile("/work/filter.lua", new TextEncoder().encode(`function Header(el)
+  await writeFuseFile(fsMem, "/work/filter.lua", new TextEncoder().encode(`function Header(el)
   table.insert(el.classes, "release-section")
   return el
 end
 `));
-  await fsMem.writeFile("/work/report.md", new TextEncoder().encode(`---
+  await writeFuseFile(fsMem, "/work/report.md", new TextEncoder().encode(`---
 title: "Atlas Report"
 bibliography: refs.bib
 ---
@@ -160,7 +160,7 @@ Metrics from source [@arch2026].
       args,
       cwd: "/work",
       env: {},
-      fs: fsMem.fuse!,
+      fs: fsMem,
       signal: new AbortController().signal,
       stdin: toByteSource(""),
       stdout: { async write() {} },
@@ -168,14 +168,14 @@ Metrics from source [@arch2026].
     });
     expect(res, errors.join("")).toEqual({ exitCode: 0 });
   }
-  const html = new TextDecoder().decode(await fsMem.readFile("/work/report.html"));
+  const html = new TextDecoder().decode(await readFuseFile(fsMem, "/work/report.html"));
   expect(html).toContain("Atlas Release Architecture and Verification Notes");
   expect(html).toContain("release-section");
-  const documentXml = new TextDecoder().decode(readZipArchiveEntries(await fsMem.readFile("/work/report.docx")).get("word/document.xml"));
+  const documentXml = new TextDecoder().decode(readZipArchiveEntries(await readFuseFile(fsMem, "/work/report.docx")).get("word/document.xml"));
   expect(documentXml).toContain("<w:drawing ");
   expect(documentXml).toContain(">Banner</w:t>");
   expect(documentXml).toContain(">Sheet</w:t>");
-  const wiki = new TextDecoder().decode(await fsMem.readFile("/work/report.wiki"));
+  const wiki = new TextDecoder().decode(await readFuseFile(fsMem, "/work/report.wiki"));
   expect(wiki).toContain("= Summary =");
   const wikiToHtml = await convert([{ bytes: new TextEncoder().encode(wiki) }], { from: "mediawiki", to: "html" }, context);
   expect(wikiToHtml.kind === "text" && wikiToHtml.text).toContain("<h1");

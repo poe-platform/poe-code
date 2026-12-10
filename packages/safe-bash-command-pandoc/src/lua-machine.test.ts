@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import runtime from "./fengari.generated.js";
 import {ExecutionContext} from "./execution.js";
@@ -21,8 +21,8 @@ const integer = (value: number): StoredLuaValue => ({kind: "integer", value});
 // these small fixtures. Its resident output is not the production compiler for
 // the retained runtime; production compilation still needs bounded storage.
 async function execute(source: string, args: StoredLuaValue[] = [], signal?: AbortSignal, native: boolean | LuaNative = false): Promise<(StoredLuaValue | string)[]> {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal}, 1);
   const cooperate = (units?: number) => context.cooperate(units);
   const heap = new LuaStorage(storage, cooperate), program = new LuaProgram(storage, heap, cooperate);
   const frames = new LuaFrames(storage, heap, cooperate);
@@ -92,7 +92,7 @@ async function execute(source: string, args: StoredLuaValue[] = [], signal?: Abo
   } finally {
     compiler.lua.lua_close(state);
     await storage.close(); await context.close();
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 }
 

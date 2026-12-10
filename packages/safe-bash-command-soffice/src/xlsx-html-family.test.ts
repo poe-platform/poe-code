@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -14,17 +14,17 @@ for (const route of ["command", "async", "sync", "retained"]) it(`preserves defa
       "xl/styles.xml": `<styleSheet><fonts><font><name val="Arial"/><sz val="${size}"/></font><font><name val="${family}"/><sz val="${cellSize}"/><b/><i/><u/><strike/><color rgb="FF123456"/></font><font/></fonts><fills><fill/><fill><patternFill patternType="solid"><fgColor rgb="FFABCDEF"/></patternFill></fill></fills><cellStyleXfs><xf fontId="1" fillId="1"/></cellStyleXfs><cellXfs><xf fontId="0" fillId="0"/><xf xfId="0"/><xf fontId="1" fillId="0"/><xf fontId="2" fillId="0"/></cellXfs></styleSheet>`,
       "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row ht="30"><c t="inlineStr"><is><t>default</t></is></c><c s="1" t="inlineStr"><is><t>inherited</t></is></c><c s="2" t="inlineStr"><is><t>explicit</t></is></c><c s="3" t="inlineStr"><is><t>unspecified</t></is></c></row></sheetData></worksheet>'
     }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
-    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", source);
+    const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", source);
     const args = ["--convert-to", "html", "/input.xlsx"];
     const filesystem = fs;
     let stderr = "";
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
-    const output = ["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;
+    const output = ["command", "retained"].includes(route) ? await readFuseFile(fs, "/input.html") : files.get("/input.html")!;
     const html = new TextDecoder().decode(output);
     assert.ok(html.includes(`<td style="font-size:${size}pt;font-family:&quot;Arial&quot;">default</td>`), html);
     const emphasis = "font-weight:bold;color:#123456;font-style:italic;text-decoration:underline line-through";
@@ -32,7 +32,7 @@ for (const route of ["command", "async", "sync", "retained"]) it(`preserves defa
     assert.ok(html.includes(`<td style="${emphasis};font-size:${cellSize}pt;font-family:&quot;${cssFamily}&quot;">explicit</td>`), html);
     assert.ok(html.includes('<td>unspecified</td>'), html);
     assert.ok(html.includes('<tr style="height:30pt">'), html);
-    assert.deepEqual(await fs.readFile("/input.xlsx"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), source);
     assert.equal(runSofficeCliSync(args, files).exitCode, 0);
     assert.deepEqual(output, files.get("/input.html"));
     outputs.push(html);
@@ -47,23 +47,23 @@ for (const route of ["command", "async", "sync", "retained"]) it(`preserves font
     if (route === "sync" && name.endsWith(".xls")) continue; // XLS import is asynchronous.
     const source = new Uint8Array(readFileSync(new URL(`./fixtures/font-family-${name}`, import.meta.url)));
     const input = name.endsWith(".xls") ? "/input.xls" : "/input.xlsx";
-    const files = new Map([[input, source]]), fs = new MemoryFileSystem();
-    await fs.writeFile(input, source);
+    const files = new Map([[input, source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, input, source);
     const args = ["--headless", "--convert-to", "html", input];
     let stderr = "";
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:fs, ...streams })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const html = new TextDecoder().decode(["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html"));
+    const html = new TextDecoder().decode(["command", "retained"].includes(route) ? await readFuseFile(fs, "/input.html") : files.get("/input.html"));
     assert.ok(html.includes(`font-size:${size}pt;font-family:&quot;${family}&quot;`), html);
     if (size === 24) {
       assert.ok(html.includes('style="height:40pt"'), html);
       assert.ok(html.includes('style="width:148px"'), html);
       assert.ok(html.includes(">Wi1</td>"), html);
     }
-    assert.deepEqual(await fs.readFile(input), source);
+    assert.deepEqual(await readFuseFile(fs, input), source);
   }
 });

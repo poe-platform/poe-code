@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -17,13 +17,13 @@ for (const [writer, separator] of writers) {
   const expected = `format${separator}tags${separator}title="A\tB"\n`;
   for (const explicit of [false, true]) for (const file of [false, true]) {
     it(`preserves literal tab bytes with ${writer} through ${explicit ? "media" : "audio"} ${file ? "file" : "stdin"}`, async () => {
-      const fs = new MemoryFileSystem();
-      if (file) await fs.writeFile("/tab.wav", bytes);
+      const fs = createMemoryFuseFileSystem();
+      if (file) await writeFuseFile(fs, "/tab.wav", bytes);
       const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), "-of", writer,
         "-show_entries", "format_tags=title", file ? "/tab.wav" : "-"];
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

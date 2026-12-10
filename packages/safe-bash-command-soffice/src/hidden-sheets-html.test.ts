@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -40,13 +40,13 @@ for (const extension of ["xlsx", "ods"]) for (const state of extension === "xlsx
     }
     assert.equal(html.split("</table>").length - 1, state ? 3 : 4);
     if (extension === "xlsx") assert.equal(html.split('<li><a href="').length - 1, state ? 3 : 4);
-    const fs = new MemoryFileSystem(); await fs.writeFile(path, source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, path, source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-    assert.deepEqual(await fs.readFile(path), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+    assert.deepEqual(await readFuseFile(fs, path), source);
     const syncFiles = new Map([[path, source], ["/input.html", new TextEncoder().encode("existing")]]);
     const sync = runSofficeCliSync(args, syncFiles);
     assert.equal(sync.exitCode, extension === "xlsx" ? 0 : 1);

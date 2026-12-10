@@ -1,6 +1,6 @@
 import { FsError, type FuseFileHandle, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -10,7 +10,7 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
   if (mode === "fallback") new DataView(bytes.buffer).setUint16(32, 7, true);
   const args = ["-of", "json", "-show_streams", "-show_format", ...extra, route === "stdin" ? "-" : "/input.wav"];
   const expected = evalSyncFfprobe(route === "stdin" ? bytes : undefined, args, () => bytes);
-  const base = new MemoryFileSystem(), controller = new AbortController();
+  const base = createMemoryFuseFileSystem(), controller = new AbortController();
   let inputOpened = 0, inputClosed = 0;
   let reads = 0, sourceClosed = false, opened = 0, closed = 0, output = "", diagnostic = "", admitted = 0;
   async function* source() {
@@ -26,10 +26,10 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
       }
     } finally { sourceClosed = true; }
   }
-  if (route === "file") await base.writeFile("/input.wav", new Uint8Array());
+  if (route === "file") await writeFuseFile(base, "/input.wav", new Uint8Array());
   const sources = new Map<FuseFileHandle, AsyncGenerator<Uint8Array>>();
   const scratch = new Set<FuseFileHandle>();
-  const fs = new Proxy(base.fuse!, { get(target, key) {
+  const fs = new Proxy(base, { get(target, key) {
     if (key === "fileInfo") return async (...args: Parameters<NonNullable<FuseFileSystem["fileInfo"]>>) => {
       if (sources.has(args[1])) {
         if (mode === "info-other") throw new FsError("EACCES", { message: "file info denied" });
@@ -70,7 +70,7 @@ async function run(route: "file" | "stdin", mode = "success", extra: string[] = 
     stdout: { async write(chunk) { expect(sourceClosed).toBe(true); expect(opened).toBe(closed); if (mode === "sink") throw Object.assign(new Error("sink failed"), { code: "EPIPE" }); output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   })).catch(reason => { error = reason; });
-  return { result, error, reads, inputOpened, inputClosed, sourceClosed, opened, closed, output, diagnostic, admitted, expected, size: bytes.length, remaining: (await base.readdir("/")).filter(entry => entry.name !== "input.wav") };
+  return { result, error, reads, inputOpened, inputClosed, sourceClosed, opened, closed, output, diagnostic, admitted, expected, size: bytes.length, remaining: (await readFuseDirectory(base, "/")).filter(entry => new TextDecoder().decode(entry.name) !== "input.wav") };
 }
 for (const route of ["stdin", "file"] as const) {
   for (const mode of ["success", "fallback"]) it(`stages automatic WAV ${route} input with ${mode} schema`, async () => {
@@ -101,7 +101,7 @@ it.each([{ extra: [] }, { extra: ["-show_packets"] }, { extra: ["-of", "json=c=1
   async function* source() { const borrowed = new Uint8Array(3); try {
     for (let offset = 0; offset < bytes.length; offset += 3) { borrowed.set(bytes.subarray(offset, offset + 3)); yield borrowed; }
   } finally { closed = true; } }
-  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:new MemoryFileSystem().fuse!, signal: new AbortController().signal,
+  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:createMemoryFuseFileSystem(), signal: new AbortController().signal,
     inputBudget: { maxBytes: bytes.length, check(total) { checks.push(total); } }, stdin: source(),
     stdout: { async write(chunk) { expect(closed).toBe(true); output += new TextDecoder().decode(chunk); } }, stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });

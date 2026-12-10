@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -10,13 +10,13 @@ const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/fragmented-aac.mp
 
 for (const input of ['/clip.mp4', '-']) {
   it(`reports native fragmented AAC timing and bitrates from ${input}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/clip.mp4', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/clip.mp4', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_entries',
         'stream=duration,bit_rate:format=duration,size,bit_rate', '-of', 'default', '-i', input]),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

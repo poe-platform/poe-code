@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { readFileSync } from "node:fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
 
@@ -29,14 +29,14 @@ async function convert(input: Uint8Array, route = "async", extension = "xlsx"): 
   const inputPath = `/input.${extension}`;
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", inputPath];
   if (route === "file") {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile(inputPath, input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, inputPath, input);
     let stderr = "";
-    const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+    const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
     assert.equal(result.exitCode, 0, stderr);
-    assert.deepEqual(await filesystem.readFile(inputPath), input);
-    return PdfDocument.load(await filesystem.readFile("/out/input.pdf"));
+    assert.deepEqual(await readFuseFile(filesystem, inputPath), input);
+    return PdfDocument.load(await readFuseFile(filesystem, "/out/input.pdf"));
   }
   const files = new Map([[inputPath, input]]);
   const result = await runSofficeCli(args, files);

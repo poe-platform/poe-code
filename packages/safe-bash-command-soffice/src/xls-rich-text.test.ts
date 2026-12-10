@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -13,17 +13,17 @@ for (const fixture of ["rich-cjk.xls", "plain-biff.xls"]) {
       for (const format of ["csv", "xlsx", "html", "pdf"]) {
         const path = `/input.${format}`, sentinel = new TextEncoder().encode("existing destination");
         const files = new Map([["/input.xls", input.slice()], [path, sentinel]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
         let stderr = "";
         const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
         const args = ["--headless", "--convert-to", format, "/input.xls"];
         const result = route === "map" ? await runSofficeCli(args, files)
-          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
         if ("stderr" in result) stderr = result.stderr;
-        const output = route === "map" ? files.get(path)! : await fs.readFile(path);
+        const output = route === "map" ? files.get(path)! : await readFuseFile(fs, path);
         if (format === "pdf") {
           assert.equal(result.exitCode, 1);
           assert.ok(stderr.includes("font"), stderr);
@@ -33,7 +33,7 @@ for (const fixture of ["rich-cjk.xls", "plain-biff.xls"]) {
           assert.notDeepEqual(output, sentinel);
           if (format === "csv") assert.equal(new TextDecoder().decode(output), "填表日期：91 年 06 月17日\n");
         }
-        assert.deepEqual(route === "map" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+        assert.deepEqual(route === "map" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
       }
     });
   }

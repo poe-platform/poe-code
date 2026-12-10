@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -22,23 +22,23 @@ for (const route of ["buffered", "command"]) for (const hidden of [false, true])
       assert.equal(input[5705], 0);
       if (hidden) input[5705] = 1;
       const output = `/out/input.${format}`, saved = new TextEncoder().encode("existing output");
-      const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xls", input);
-      await fs.mkdir("/out");
-      if (existing) { files.set(output, saved); await fs.writeFile(output, saved); }
+      const files = new Map<string, Uint8Array>([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xls", input);
+      await mkdirFusePath(fs, "/out");
+      if (existing) { files.set(output, saved); await writeFuseFile(fs, output, saved); }
       const args = ["--convert-to", format, "--outdir", "/out", "/input.xls"];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 1);
       assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported BIFF chart"));
-      if (existing) assert.deepEqual(route === "buffered" ? files.get(output) : await fs.readFile(output), saved);
+      if (existing) assert.deepEqual(route === "buffered" ? files.get(output) : await readFuseFile(fs, output), saved);
       else if (route === "buffered") assert.equal(files.has(output), false);
-      else assert.deepEqual(await fs.readdir("/out"), []);
-      assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+      else assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
+      assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
     });
   }
 }

@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 import {convert} from "./engine.js";
 
@@ -10,12 +10,12 @@ for (const publicCommand of [false, true]) {
       const bytes = new TextEncoder().encode(markdown);
       let output = "";
       if (publicCommand) {
-        const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-        await fs.writeFile("/input.md", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.md", bytes);
         let errors = "";
         const result = await createPandocCommand().execute({
           command: "pandoc", args: ["-f", "markdown", "-t", "html5", "/input.md"],
-          fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal,
+          fs, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: {async write(chunk) {output += new TextDecoder().decode(chunk);}},
           stderr: {async write(chunk) {errors += new TextDecoder().decode(chunk);}}

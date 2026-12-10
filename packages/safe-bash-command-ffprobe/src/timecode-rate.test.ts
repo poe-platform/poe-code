@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { probeMp4, probeMp4Source } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -27,15 +27,15 @@ for (const [name, average] of [["tagged", "12800/512"], ["drop", "30000/1001"]] 
 
   for (const input of ["file", "stdin"] as const) {
     it(`reports the declared ${name} timecode rate through ffprobe using ${input}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.mp4", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.mp4", bytes);
       const args = ["-v", "error", "-select_streams", "1", "-show_entries",
         "stream=r_frame_rate,avg_frame_rate", "-of", "json", input === "file" ? "/in.mp4" : "pipe:0"];
       const expected = { programs: [], stream_groups: [], streams: [rates] };
       expect(JSON.parse(evalSyncFfprobe(bytes, args, () => bytes)!)).toEqual(expected);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: (async function* () { if (input === "stdin") yield bytes; })(),
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

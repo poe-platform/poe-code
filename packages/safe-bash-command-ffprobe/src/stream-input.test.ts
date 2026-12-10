@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
 import { sniffMediaStream } from "./stream-input.js";
@@ -36,12 +37,12 @@ it("does not request another chunk until the replay consumer resumes", async () 
 });
 
 it("holds upstream while caller-backed storage is applying backpressure", async () => {
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs/core");
+
   const { withStagedProbeSource } = await import("./stream-input.js");
-  const base = new MemoryFileSystem();
+  const base = createMemoryFuseFileSystem();
   let release!: () => void, started!: () => void, reads = 0, first = true;
   const held = new Promise<void>(resolve => { release = resolve; }), writing = new Promise<void>(resolve => { started = resolve; });
-  const fs = new Proxy(base.fuse!, { get(target, key) {
+  const fs = new Proxy(base, { get(target, key) {
     if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
       if (first) { first = false; started(); await held; } return target.write!(...args);
     };
@@ -52,5 +53,5 @@ it("holds upstream while caller-backed storage is applying backpressure", async 
   await writing; const before = reads;
   for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(reads).toBe(before); expect(reads).toBeLessThan(10);
-  release(); expect(await pending).toBe(163840); expect(await base.readdir("/")).toEqual([]);
+  release(); expect(await pending).toBe(163840); expect(await readFuseDirectory(base, "/")).toEqual([]);
 });

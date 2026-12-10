@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { parseMp4Boxes } from '@poe-code/mp4-ast';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, evalSyncFfprobe } from './media.js';
 
@@ -18,12 +18,12 @@ it.each([
   ['i:42', [0]], ['i:99', []], ['#0x63', []], ['i:1', []],
   ['a:0', [1]], ['1', [1]], ['0x1', [1]], ['a:0X0', [1]], ['#1', []],
 ] as const)('selects MP4 track IDs for %s in sync and streaming commands', async (selector, indices) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input.mp4', bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.mp4', bytes);
   const args = ['-v', 'error', '-select_streams', selector, '-show_streams', '-show_entries', 'stream=index,id', '-of', 'json', '/input.mp4'];
   let output = '', diagnostic = '';
   const result = await createFfprobeCommand().execute({
-    command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs:fs.fuse!,
+    command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
@@ -50,10 +50,10 @@ for (const prefix of ['#', 'i:', 'a:#', 'a:i:']) {
         let output = '', diagnostic = '';
         if (route === 'sync') output = evalSyncFfprobe(undefined, args, () => transport) ?? '';
         else {
-          const fs = new MemoryFileSystem();
-          await fs.writeFile('/input.ts', transport);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, '/input.ts', transport);
           const result = await createFfprobeCommand().execute({
-            command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs:fs.fuse!,
+            command: 'ffprobe', ...createCommandArguments(args), cwd: '/', env: {}, fs,
             signal: new AbortController().signal,
             stdin: { async *[Symbol.asyncIterator]() { yield transport; } },
             stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

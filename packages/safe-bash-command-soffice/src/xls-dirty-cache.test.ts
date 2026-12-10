@@ -6,7 +6,7 @@ import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
 import { readBiff } from "@poe-code/spreadsheet-format-xls/biff";
 import { writeBiffStream } from "@poe-code/spreadsheet-format-xls/biff-write";
 import { parseSimpleSeparatedRows } from "@poe-code/spreadsheet-format-csv/sync-table";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeFileCli, readZipArchiveEntries } from "./index.js";
 import { calcFormulas } from "./spreadsheet.js";
@@ -46,21 +46,21 @@ for (const format of ["csv", "html", "xlsx"]) test(`recalculates dirty XLS refer
     ] };
     const input = writeCfb(new Map([["Workbook", await writeBiffStream(book, 8, false, context)]]), context), before = input.slice();
     for (const route of ["map", "file", "command"]) {
-      const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xls", input);
+      const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xls", input);
       const target = format === "csv" ? "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,true,false,false,-1" : format;
       const args = ["--headless", "--convert-to", target, "--outdir", "/out", "/input.xls"];
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
       const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-        ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       const path = format === "csv" ? "/out/input-EmailXpenC.csv" : `/out/input.${format}`;
-      const output = route === "map" ? files.get(path)! : await fs.readFile(path);
+      const output = route === "map" ? files.get(path)! : await readFuseFile(fs, path);
       assert.deepEqual(input, before);
-      assert.deepEqual(route === "map" ? files.get("/input.xls") : await fs.readFile("/input.xls"), before);
+      assert.deepEqual(route === "map" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), before);
       if (format === "csv") {
         const rows = parseSimpleSeparatedRows(new TextDecoder().decode(output), ",")!;
         for (const [column] of formulas) assert.equal(rows[9]![column], "", `${route}, ${cache}: row 10, column ${column}`);
@@ -97,17 +97,17 @@ for (const format of ["csv", "html", "xlsx"]) test(`recalculates nested XLS cloc
   const book = await readBiff(input, context);
   assert.equal(book.sheets[0]!.cells[0]!.formulaDirty, true);
   for (const route of ["map", "file", "command"]) {
-    const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", input);
+    const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", input);
     const args = ["--convert-to", format, "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "map" ? await runSofficeCli(args, files) : route === "file"
-      ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: context.signal, stdin: toByteSource(""), ...io });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "map" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+    const output = route === "map" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
     if (format === "xlsx") {
       const sheet = XLSX.read(output.slice()).Sheets.Time!;
       assert.equal(sheet.A1.v, 0.5);

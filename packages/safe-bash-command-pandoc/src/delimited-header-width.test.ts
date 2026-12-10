@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 
 const encoder = new TextEncoder();
@@ -25,14 +25,14 @@ it.each(["csv", "tsv"])("keeps the native header width in buffered and retained 
     if (to === "json") expect(JSON.parse(buffered.text)).toEqual(expected);
     expect(buffered.text).not.toContain("ignored");
     let retained = "";
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
     await convertToOutput(inputs, {from, to}, {
-      workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs, directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {retained += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     if (to === "json") expect(JSON.parse(retained)).toEqual(expected);
     else expect(retained).toBe(buffered.text);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
   const simple = await convert([{bytes: encoder.encode(`a${delimiter}b\n1${delimiter}2${delimiter}3\n4\n`)}], {from, to: "json"}, {});
   expect(simple.kind === "text" && JSON.parse(simple.text)).toEqual(expected);
@@ -42,7 +42,7 @@ it.each(['a,b\n1,2,"unterminated', 'a,b\n1,2,"closed"junk'])("validates discarde
   const inputs = [{bytes: encoder.encode(text)}];
   await expect(convert(inputs, {from: "csv", to: "json"}, {})).rejects.toMatchObject({code: "E_PARSE"});
   await expect(convertToOutput(inputs, {from: "csv", to: "json"}, {
-    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
     output: {async write() {throw new Error("Invalid input must not publish output");}, async close() {}, async abort() {}}
   })).rejects.toMatchObject({code: "E_PARSE"});
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
@@ -16,16 +16,16 @@ for (const variant of ["xls", "filter", "no-filter"]) for (const route of ["asyn
   it(`${route} preserves ${variant} worksheet filter metadata and data`, async () => {
     const source = variant === "xls" ? xls : readFileSync(new URL(`./fixtures/database-${variant}.xlsx`, import.meta.url));
     const path = variant === "xls" ? "/input.xls" : "/input.xlsx";
-    const files = new Map([[path, source]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, source);
+    const files = new Map([[path, source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, source);
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", path];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "async" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
+    const output = route === "async" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
     const parts = readZipArchiveEntries(output);
     const book = parseXml(new TextDecoder().decode(parts.get("xl/workbook.xml")!));
     assert.deepEqual(book.children.find(n => n.localName === "sheets")!.children.map(s => attribute(s, "name")), ["Sheet1", "Sheet2", "Sheet3"]);
@@ -47,6 +47,6 @@ for (const variant of ["xls", "filter", "no-filter"]) for (const route of ["asyn
       return attribute(c, "t") === "s" ? strings[Number(value)] : value;
     })), [["Col1", "Col2", "Col3", "Col4"], ["1", "2", "3", "4"], ["8", "7", "6", "5"],
       ["9", "10", "11", "12"], ["16", "15", "14", "13"], ["17", "18", "19", "20"]]);
-    assert.equal(Buffer.compare(route === "async" ? files.get(path)! : await fs.readFile(path), source), 0);
+    assert.equal(Buffer.compare(route === "async" ? files.get(path)! : await readFuseFile(fs, path), source), 0);
   });
 }

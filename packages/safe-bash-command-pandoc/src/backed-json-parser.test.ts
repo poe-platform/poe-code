@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {BackedJson} from "./backed-json.js";
@@ -9,11 +9,11 @@ import {PandocError} from "./errors.js";
 import {readJsonNumber} from "./json-number.js";
 
 async function parse(input: string, chunkSize = 7, signal = new AbortController().signal, numbers = false, nodeLimit = Infinity, referenceLimit = Infinity): Promise<string> {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
   const context = new ExecutionContext("convert", {signal, limits: {nodes: nodeLimit, references: referenceLimit}});
   let nodes = 0;
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
-  const index = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const index = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
   const tree = new BackedJson(storage, units => context.cooperate(units));
   try {
     await parseBackedJson((async function* () {
@@ -33,7 +33,7 @@ async function parse(input: string, chunkSize = 7, signal = new AbortController(
     return result;
   } finally {
     await storage.close(); await index.close(); await context.close();
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 }
 

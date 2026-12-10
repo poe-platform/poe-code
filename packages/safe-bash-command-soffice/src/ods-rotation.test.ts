@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
@@ -19,21 +19,21 @@ for (const format of ["pdf", "xlsx"]) it(`preserves ODS quarter-turns through ${
       </office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Sheet1">
         <table:table-row table:style-name="row"><table:table-cell table:style-name="cell" office:value-type="string"><text:p>Test5</text:p></table:table-cell></table:table-row>
       </table:table></office:spreadsheet></office:body></office:document-content>`) });
-    const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
+    const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
     for (const route of ["async", "command"]) {
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "async" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+      const output = route === "async" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
       assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
         format === "xlsx" ? readZipArchiveEntries(files.get(`/out/input.${format}`)!) : files.get(`/out/input.${format}`));
-      assert.deepEqual(await fs.readFile("/input.ods"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input.ods"), input);
       if (rotation === -90) negativeQuarterTurn = output;
       if (rotation === 270) assert.deepEqual(format === "xlsx" ? readZipArchiveEntries(output) : output,
         format === "xlsx" ? readZipArchiveEntries(negativeQuarterTurn!) : negativeQuarterTurn);

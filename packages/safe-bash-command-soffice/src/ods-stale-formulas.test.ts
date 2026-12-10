@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { parseSimpleSeparatedRows } from "@poe-code/spreadsheet-format-csv/sync-table";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 // LibreOffice core sc/qa/unit/data/ods/shared-formula/column-labels.ods at
@@ -15,17 +15,17 @@ import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./inde
 for (const variant of ["original", "edited", "uncached"]) for (const route of ["bytes", "file"]) for (const target of ["csv", "pdf"]) {
   it(`exports current ODS column-label arithmetic to CSV and PDF (${variant}, ${route}, ${target})`, async () => {
     const source = await readFile(new URL(`./fixtures/column-labels${variant === "original" ? "" : "-" + variant}.ods`, import.meta.url));
-    const files = new Map<string, Uint8Array>([["/labels.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/labels.ods", source);
+    const files = new Map<string, Uint8Array>([["/labels.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/labels.ods", source);
     const rows = [variant === "original" ? [0, 5, 5, 0, 0] : [2, 5, 7, 10, 0.4],
       [10, 5, 15, 50, 2], [24, 6, 30, 144, 4], [21, 7, 28, 147, 3], [40, 8, 48, 320, 5]];
     const args = ["--headless", "--convert-to", target, "/labels.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "bytes" ? files.get(`/labels.${target}`)! : await filesystem.readFile(`/labels.${target}`);
+    const output = route === "bytes" ? files.get(`/labels.${target}`)! : await readFuseFile(filesystem, `/labels.${target}`);
     if (target === "csv") {
       assert.equal(new TextDecoder().decode(output), "a,b,add,multi,div\n" + rows.map(row => row.join(",") + "\n").join(""));
     } else {
@@ -54,16 +54,16 @@ for (const route of ["bytes", "file"]) it(`refreshes arithmetic chains without r
     <table:table-cell table:formula="of:=ORG.OPENOFFICE.DAYSINMONTH([.A1])" office:value-type="string" office:string-value="cached text"><text:p>cached text</text:p></table:table-cell>
     <table:table-cell table:formula="of:=[.D1]+1" office:value-type="float" office:value="99"/>
     </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`) });
-  const files = new Map<string, Uint8Array>([["/chain.ods", source]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/chain.ods", source);
+  const files = new Map<string, Uint8Array>([["/chain.ods", source]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/chain.ods", source);
   for (const target of ["csv", "pdf", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1"]) {
     const args = ["--convert-to", target, "/chain.ods"];
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
     const path = target === "csv" ? "/chain.csv" : target === "pdf" ? "/chain.pdf" : "/chain-Data.csv";
-    const output = route === "bytes" ? files.get(path)! : await filesystem.readFile(path);
+    const output = route === "bytes" ? files.get(path)! : await readFuseFile(filesystem, path);
     if (target === "pdf") {
       const text = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("");
       // This ODS declares no header or footer; only cell content should print.

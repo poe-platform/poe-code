@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav, probeWavSource } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 import { probe } from "./probe.js";
@@ -18,11 +18,11 @@ for (const writer of ["csv", "csv=nk=1", "csv=nokey=1", "csv=nk=0", "csv=nokey=0
   ] as const) {
     it(`preserves literal ${writer} output for ${selection}`, async () => {
       const args = ["-v", "error", "-of", writer, "-show_entries", selection, "/sample.wav"];
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/sample.wav", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/sample.wav", bytes);
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), fs:fs.fuse!, cwd: "/", env: {},
+        command: "ffprobe", ...createCommandArguments(args), fs, cwd: "/", env: {},
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -35,7 +35,7 @@ for (const writer of ["csv", "csv=nk=1", "csv=nokey=1", "csv=nk=0", "csv=nokey=0
         const audioArgs = args.map(arg => arg === writer ? writer.replace("=", ":") : arg);
         expect(probe(bytes, audioArgs)).toBe(expected);
         const source = { size: bytes.length, async read(offset: number, length: number) { return bytes.slice(offset, offset + length); } };
-        const tags = new SourceAudioTags(source, { fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal });
+        const tags = new SourceAudioTags(source, { fs, cwd: "/", env: {}, signal: new AbortController().signal });
         try {
           const audio = await probeWavSource(source, { onTag: span => tags.add(span) });
           let taggedOutput = "";

@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {createPandocCommand} from "./command.js";
 
@@ -16,7 +16,7 @@ for (const retained of [false, true]) {
     const input = {bytes: new TextEncoder().encode("Visit https://example.com and me@example.org.\n")};
     let output = "";
     if (retained) await convertToOutput([input], {from, to: "json"}, {
-      workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+      workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
       output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
     });
     else {
@@ -41,7 +41,7 @@ for (const retained of [false, true]) {
       for (const to of ["json", "html"]) {
         let output = "";
         if (retained) await convertToOutput([input], {from, to}, {
-          workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+          workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
           output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
         });
         else {
@@ -67,7 +67,7 @@ it("preserves autolink classes through the public command", async () => {
   for (const to of ["json", "html"]) {
     let output = "", stderr = "";
     const result = await createPandocCommand().execute({
-      command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+      command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       args: ["-f", "markdown", "-t", to], stdin: (async function* () {yield new TextEncoder().encode("<https://example.com> <a@example.com>\n");})(),
       signal: new AbortController().signal,
       stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},

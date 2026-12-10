@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -15,10 +15,10 @@ function fixture() {
 }
 
 async function run(options: { failRead?: Error; failClose?: Error; maxInputBytes?: number; abortRead?: boolean; failOutput?: Error; abortOpen?: boolean; failStat?: Error; automatic?: boolean } = {}) {
-  const { bytes, size } = fixture(), base = new MemoryFileSystem(), controller = new AbortController();
-  await base.writeFile("/input.wav", bytes);
+  const { bytes, size } = fixture(), base = createMemoryFuseFileSystem(), controller = new AbortController();
+  await writeFuseFile(base, "/input.wav", bytes);
   let closes = 0, reads = 0, output = "", diagnostic = "", admitted = 0;
-  const core = base.fuse!;
+  const core = base;
   const fs = new Proxy(core, { get(target, key) {
     if (key === "open") return async (...args: Parameters<typeof core.open>) => {
       const handle = await target.open(...args);
@@ -91,11 +91,11 @@ it("closes after stat failure", async () => {
 
 it.each(["json", "compact", "csv", "default", "flat"])("preserves the %s schema with retained metadata", async writer => {
   const bytes = new Uint8Array(4140); bytes.set(fixture().bytes);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.wav", bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.wav", bytes);
   const args = ["-f", "wav", "-of", writer, "-show_streams", "-show_format", "-count_packets", "/input.wav"];
   let output = "";
   const expected = evalSyncFfprobe(bytes, args, () => bytes);
-  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+  const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } }, stderr: { async write() { throw new Error("unexpected diagnostic"); } }
   });

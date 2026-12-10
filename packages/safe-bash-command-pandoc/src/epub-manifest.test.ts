@@ -1,13 +1,16 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {EpubManifest, type ManifestItem} from "./epub-manifest.js";
 
+afterEach(() => vi.restoreAllMocks());
+
 it("shares manifest records between ID and path indexes and preserves ordered UTF-16 fields", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   const manifest = new EpubManifest(storage, async () => {});
-  const open = vi.spyOn(nativeFs, "createAnonymous"), read = vi.spyOn(storage, "read");
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-file read forbidden"));
+  const open = vi.spyOn(fs, "createAnonymous"), read = vi.spyOn(storage, "read");
+  vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-file read forbidden"));
   try {
     const expected: ManifestItem[] = [];
     for (let ordinal = 0; ordinal < 96; ordinal++) {
@@ -30,5 +33,5 @@ it("shares manifest records between ID and path indexes and preserves ordered UT
     expect(storage.allocate(0)).toBe(extent);
     expect(Math.max(...read.mock.calls.map(([, count]) => count))).toBeLessThanOrEqual(8192);
   } finally {read.mockRestore(); await storage.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

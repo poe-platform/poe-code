@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import {createLuaFilterCapability} from "./lua-filters.js";
@@ -12,10 +12,10 @@ it.each(["", "function Str(el) return pandoc.Str(string.upper(el.text)) end", "f
     const options = {from: "json", to, filters: [{kind: "lua" as const, path: "/filter"}]}, limits = {references, inputBytes: input.bytes.length + new TextEncoder().encode(source).length, ...(outputBytes === undefined ? {} : {outputBytes})};
     const expected = await convert([input], options, {limits, filters}).catch(error => error);
     if (references === 200 && outputBytes === undefined) expect(expected).not.toBeInstanceOf(Error);
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, bytes: number[] = [];
+    const fs = createMemoryFuseFileSystem(), bytes: number[] = [];
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {limits, filters, workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 1048576}, output: {
+      const actual = await convertToOutput([input], options, {limits, filters, workingFiles: {fs, directory: "/", cacheBytes: 1048576}, output: {
         async write(chunk) {bytes.push(...chunk);}, async close() {}, async abort() {}
       }}).catch(error => error);
       expect(acquire.mock.calls.length).toBe(0);
@@ -28,6 +28,6 @@ it.each(["", "function Str(el) return pandoc.Str(string.upper(el.text)) end", "f
         expect(Uint8Array.from(bytes)).toEqual(expected.kind === "text" ? new TextEncoder().encode(expected.text) : expected.bytes);
       }
     } finally {acquire.mockRestore();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });

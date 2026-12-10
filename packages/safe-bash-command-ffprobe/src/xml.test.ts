@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -41,10 +41,10 @@ const cases = [
 for (const explicit of [false, true]) for (const stdin of [false, true]) {
   it.each(cases)(`writes native XML $name (${explicit ? "explicit" : "automatic"}, ${stdin ? "stdin" : "file"})`, async ({ bytes, entries, expected }) => {
     const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), "-of", "json", "-of", "xml", "-show_entries", entries, stdin ? "-" : "/in.wav"];
-    const fs = new MemoryFileSystem();
-    if (!stdin) await fs.writeFile("/in.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    if (!stdin) await writeFuseFile(fs, "/in.wav", bytes);
     let stdout = "", stderr = "";
-    const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+    const result = await createFfprobeCommand().execute({ command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -68,14 +68,14 @@ it("escapes streamed packet fields without losing split Unicode characters", asy
 
 it("keeps delayed B-frames in decode order under the combined XML parent", async () => {
   const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.mp4", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.mp4", bytes);
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments([
       "-v", "error", "-select_streams", "v:0", "-show_packets", "-show_frames",
       "-show_entries", "packet=pts:frame=pts", "-of", "xml", "/input.mp4"
-    ]), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    ]), cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

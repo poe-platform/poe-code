@@ -2,7 +2,7 @@ import "safe-bash-docx-engine";
 import {readFileSync} from "node:fs";
 import {expect, it} from "vitest";
 import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {convertToOutput, writeDocument, convert, readDocument} from "./engine.js";
 
 // Pandoc 3.10.1: Logo ![red](fruit.jpg "Photo"){width=1in} here.
@@ -42,7 +42,7 @@ it.each(["json", "html", "markdown"].flatMap(to => ["docx", "json"].map(from => 
   const input = {bytes: from === "docx" ? bytes : new TextEncoder().encode(fixture("json"))};
   let output = "";
   await convertToOutput([input], {from, to}, {
-    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   const result = await convert([input], {from, to}, {});

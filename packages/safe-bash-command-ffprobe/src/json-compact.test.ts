@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -76,9 +76,9 @@ for (const writer of ["json=c=1", "json=compact=1"]) {
   for (const route of ["automatic", "explicit", "stdin"] as const) {
     it.each(cases)(`matches native compact JSON via ${route}, ${writer}: $name`, async ({ samples, selection, expected }) => {
       const bytes = encodeWav({ sampleRate: 8000, channels: [new Float64Array(samples)] }, { tags: { title: 'a,b|c"d' } });
-      const base = new MemoryFileSystem();
-      await base.writeFile("/input.wav", bytes);
-      const fs = base.fuse!;
+      const base = createMemoryFuseFileSystem();
+      await writeFuseFile(base, "/input.wav", bytes);
+      const fs = base;
       const args = ["-v", "error", ...(route === "explicit" ? ["-f", "wav"] : []), "-of", writer, ...selection, route === "stdin" ? "-" : "/input.wav"];
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({

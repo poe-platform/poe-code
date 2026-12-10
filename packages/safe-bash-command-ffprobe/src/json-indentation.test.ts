@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -23,9 +23,9 @@ const expected = `{
 for (const writer of ["json", "json=c=0", "json=compact=0"]) {
   for (const route of ["automatic", "explicit", "stdin"]) {
     it(`matches native interleaved JSON indentation via ${route}, ${writer}`, async () => {
-      const base = new MemoryFileSystem();
-      await base.writeFile("/input.wav", bytes);
-      const fs = base.fuse!;
+      const base = createMemoryFuseFileSystem();
+      await writeFuseFile(base, "/input.wav", bytes);
+      const fs = base;
       const args = ["-v", "error", ...(route === "explicit" ? ["-f", "wav"] : []), "-of", writer,
         "-show_entries", "packet=size:frame=nb_samples", route === "stdin" ? "-" : "/input.wav"];
       let stdout = "", stderr = "";

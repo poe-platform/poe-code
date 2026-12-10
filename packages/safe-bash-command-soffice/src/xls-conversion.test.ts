@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -14,17 +14,17 @@ const decoder = new TextDecoder();
 for (const route of ["map", "command"]) {
   test(`BIFF XLS exports native cell values and dimensions (${route})`, async () => {
     const files = new Map<string, Uint8Array>([["/input.xls", workbook]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", workbook);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", workbook);
     const args = ["--headless", "--convert-to", "csv", "--outdir", "/out", "/input.xls"];
     let stderr = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const csv = decoder.decode(route === "map" ? files.get("/out/input.csv")! : await fs.readFile("/out/input.csv"));
+    const csv = decoder.decode(route === "map" ? files.get("/out/input.csv")! : await readFuseFile(fs, "/out/input.csv"));
     const rows = csv.trimEnd().split("\n");
     assert.equal(rows.length, 11);
     assert.equal(rows[0], "50000,3500,84,553.571428571429");
@@ -37,27 +37,27 @@ for (const route of ["map", "command"]) {
 
 for (const format of ["xlsx", "html", "pdf", "docx", "txt", "cat"]) {
   test(`XLS ${format} uses spreadsheet cells instead of binary text`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", workbook);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", workbook);
     let stdout = "", stderr = "";
     const args = format === "cat" ? ["--cat", "/input.xls"] : ["--convert-to", format, "--outdir", "/out", "/input.xls"];
     const result = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, stderr);
     if (format === "cat" || format === "txt") {
-      const text = format === "cat" ? stdout : decoder.decode(await fs.readFile("/out/input.txt"));
+      const text = format === "cat" ? stdout : decoder.decode(await readFuseFile(fs, "/out/input.txt"));
       assert.ok(text.startsWith("50000\t3500\t84\t553.57142857142856"), text);
       assert.equal(text.trimEnd().split("\n").length, 11);
     } else if (format === "html") {
-      const html = decoder.decode(await fs.readFile("/out/input.html"));
+      const html = decoder.decode(await readFuseFile(fs, "/out/input.html"));
       assert.ok(html.includes("50000") && html.includes("$553.57"));
       assert.ok(!html.includes("\0") && !html.includes("\ufffd"));
     } else {
-      const output = await fs.readFile(`/out/input.${format}`);
+      const output = await readFuseFile(fs, `/out/input.${format}`);
       if (format === "pdf") assert.ok(decoder.decode(output.subarray(0, 5)).startsWith("%PDF-"));
       else {
         const entries = readZipArchiveEntries(output);
@@ -75,14 +75,14 @@ for (const format of ["xlsx", "html", "pdf", "docx", "txt", "cat"]) {
 for (const bytes of [workbook.subarray(0, 512), new TextEncoder().encode("not a workbook")]) {
   for (const format of ["csv", "xlsx", "html", "pdf", "docx", "txt", "cat"]) {
     test(`unsupported XLS fails without output or replacement (${format}, ${bytes.length})`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xls", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xls", bytes);
       const saved = new TextEncoder().encode("existing output");
-      await fs.mkdir("/out");
-      await fs.writeFile(`/out/input.${format}`, saved);
+      await mkdirFusePath(fs, "/out");
+      await writeFuseFile(fs, `/out/input.${format}`, saved);
       let stdout = "", stderr = "";
       const result = await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(format === "cat" ? ["--cat", "/input.xls"] : ["--convert-to", format, "--outdir", "/out", "/input.xls"]),
         signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write(chunk) { stdout += decoder.decode(chunk); } },
@@ -91,8 +91,8 @@ for (const bytes of [workbook.subarray(0, 512), new TextEncoder().encode("not a 
       assert.equal(result.exitCode, 1);
       assert.equal(stdout, "");
       assert.ok(stderr.includes("Error:"), stderr);
-      assert.deepEqual(await fs.readFile(`/out/input.${format}`), saved);
-      assert.deepEqual((await fs.readdir("/out")).map(entry => entry.name), [`input.${format}`]);
+      assert.deepEqual(await readFuseFile(fs, `/out/input.${format}`), saved);
+      assert.deepEqual((await readFuseDirectory(fs, "/out")).map(entry => new TextDecoder().decode(entry.name)), [`input.${format}`]);
     });
   }
 }

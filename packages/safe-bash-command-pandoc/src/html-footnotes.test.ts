@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {readFileSync} from "node:fs";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {convert, convertToOutput, readDocument, writeDocument} from "./engine.js";
 
@@ -12,7 +12,7 @@ for (const workingFiles of [false, true]) {
   it(`maps semantic HTML footnotes through the normal Session flow (workingFiles=${workingFiles})`, async () => {
     const chunks: Uint8Array[] = [];
     await convertToOutput([input(basic)], {from: "html", to: "docx"}, {
-      ...(workingFiles ? {workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384}} : {}),
+      ...(workingFiles ? {workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384}} : {}),
       output: {async write(bytes) {chunks.push(bytes.slice());}, async close() {}, async abort() {}}
     });
     const parts = readZipArchiveEntries(Buffer.concat(chunks));

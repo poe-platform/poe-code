@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -28,16 +28,16 @@ for (const chart of [0, 1, 2, 3, 4]) it(`renders live bar chart ${chart || "orig
     for (const route of ["cli", "command"]) {
       rectangles.mock.resetCalls(); texts.mock.resetCalls();
       const input = createStoredZipArchive(Object.fromEntries(entries));
-      const files = new Map([["/chart.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/chart.xlsx", input);
+      const files = new Map([["/chart.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/chart.xlsx", input);
       const args = ["--headless", "--convert-to", "pdf", "/chart.xlsx"];
       let stderr = "";
       const result = route === "cli" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "cli" ? files.get("/chart.pdf")! : await fs.readFile("/chart.pdf");
+      const output = route === "cli" ? files.get("/chart.pdf")! : await readFuseFile(fs, "/chart.pdf");
       const pdf = PdfDocument.load(output);
       assert.ok(pdf.pageCount > 0);
       if (reference) assert.deepEqual(output, reference);

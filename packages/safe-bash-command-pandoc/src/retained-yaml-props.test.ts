@@ -1,7 +1,7 @@
 import {createRequire} from "node:module";
 import {expect, it} from "vitest";
 import {parseDocument} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlCst} from "./retained-yaml-cst.js";
@@ -10,13 +10,13 @@ import {RetainedYamlSyntaxError} from "./retained-yaml-scalar.js";
 import {resolveRetainedYamlProps, resolveRetainedYamlEnd, retainedYamlCommentChunks} from "./retained-yaml-props.js";
 
 async function fixture(text: string, run: (source: RetainedSourceText, tree: RetainedYamlCst, document: number) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
   await source.append([text]);
   try {
     for await (const ref of new RetainedYamlParser(source, {start: 0, end: source.length}, tree, async () => {}).parse()) if ((await tree.get(ref)).type === "document") {await run(source, tree, ref); return;}
     throw new Error("Document required");
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each(["&a value", "!tag value", "&a !tag value", "&a\nvalue", "\tvalue", "\t[one, two]", "&a &b value", "!a !b value", '&a"value"', '!tag"value"', "\tkey: value", "&a ---\nvalue", "--- &a\nvalue"])("validates root properties like the existing composer: %j", async text => {
   const native = parseDocument(text);

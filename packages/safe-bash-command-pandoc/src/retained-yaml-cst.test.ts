@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {Parser} from "yaml";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {RetainedSourceText} from "./retained-source-text.js";
 import {RetainedYamlCst} from "./retained-yaml-cst.js";
@@ -8,7 +8,7 @@ import {RetainedYamlSyntaxError} from "./retained-yaml-scalar.js";
 import {RetainedYamlParser} from "./retained-yaml-parser.js";
 
 async function compare(text: string, prefix = 0) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
   await source.append(["x".repeat(prefix), text, "outside"]);
@@ -43,7 +43,7 @@ async function compare(text: string, prefix = 0) {
     const actual: unknown[] = [];
     for await (const position of new RetainedYamlParser(source, selected, tree, async () => {}).parse()) actual.push(await read(position));
     expect(actual, text).toEqual(expected);
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 const cases = [
   "", "title: hello\n", "a: [one, {two: 2}, true, null]\n", "a: &anchor [*anchor]\nb: *anchor\n",
@@ -85,7 +85,7 @@ it("preserves comment and empty-node ownership across block collections", async 
 });
 it("backs growing collections and construction depth with fixed-size transfers", async () => {
   for (const text of ["key: [" + "word, ".repeat(2000) + "]\n", "key: " + "[".repeat(300) + "value" + "]".repeat(300) + "\n", "key: |+\n  value\n" + "  \n".repeat(2000)]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1);
     const source = new RetainedSourceText(input, async () => {}), tree = new RetainedYamlCst(storage, async () => {});
     await source.append([text]);
@@ -96,12 +96,12 @@ it("backs growing collections and construction depth with fixed-size transfers",
       let documents = 0;
       for await (const ref of new RetainedYamlParser(source, {start: 0, end: source.length}, tree, async () => {}).parse()) if ((await tree.get(ref)).type === "document") documents++;
       expect(documents).toBe(1); expect(maximum).toBeLessThanOrEqual(104);
-    } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });
 it("propagates cancellation and backing errors through collection retirement", async () => {
   for (const mode of ["cancel", "read", "write"]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
     await source.append(["key: [" + "value, ".repeat(100) + "]\n"]);
     const reason = new Error(mode); let count = 0;
@@ -111,11 +111,11 @@ it("propagates cancellation and backing errors through collection retirement", a
     try {
       const tree = new RetainedYamlCst(storage, cooperate);
       await expect((async () => {for await (const ref of new RetainedYamlParser(source, {start: 0, end: source.length}, tree, cooperate).parse()) void ref;})()).rejects.toBe(reason);
-    } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });
 it("moves a long property prefix without quadratic list traversal", async () => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), storage = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {});
   const text = "key: " + "&a ".repeat(1000) + "value: yes\n"; await source.append([text]);
   const read = storage.read.bind(storage); let reads = 0;
@@ -124,7 +124,7 @@ it("moves a long property prefix without quadratic list traversal", async () => 
     const tree = new RetainedYamlCst(storage, async () => {});
     for await (const ref of new RetainedYamlParser(source, {start: 0, end: source.length}, tree, async () => {}).parse()) void ref;
     expect(reads).toBeLessThan(text.length * 30);
-  } finally {await input.close(); await storage.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await input.close(); await storage.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
 
 it("honors nonzero frontmatter spans without reading adjacent document text", async () => {

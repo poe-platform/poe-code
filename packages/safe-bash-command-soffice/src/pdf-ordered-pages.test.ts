@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pdfPageIndices } from "./pdf-filter.js";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -17,11 +17,11 @@ for (const route of ["buffered", "retained"]) it(`preserves ordered ${extension}
   assert.equal(reference.pageCount, 2);
   for (const [range, order] of [["2-1", [1, 0]], ["2,1", [1, 0]], ["1-2", [0, 1]], ["1", [0]], ["2", [1]], ["2,1-2", [1, 0, 1]]] as const) {
     const args = ["--convert-to", `pdf:writer_pdf_Export:${JSON.stringify({ PageRange: { type: "string", value: range } })}`, `/input.${extension}`];
-    const files = new Map([[`/input.${extension}`, input]]), fs = new MemoryFileSystem();
-    await fs.writeFile(`/input.${extension}`, input);
-    const result = route === "buffered" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+    const files = new Map([[`/input.${extension}`, input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, `/input.${extension}`, input);
+    const result = route === "buffered" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, { filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0, range);
-    const actual = PdfDocument.load(route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf"));
+    const actual = PdfDocument.load(route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(actual.pageCount, order.length, range);
     for (const [index, source] of order.entries()) {
       assert.equal(actual.getPage(index).extractText(), reference.getPage(source).extractText(), range);

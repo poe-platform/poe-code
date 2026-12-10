@@ -1,9 +1,13 @@
-import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import * as fuse from "@poe-code/safe-fs/core";
+import {afterEach, expect, it, vi} from "vitest";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {inspectRtfPicture} from "./rtf-pictures.js";
 import {inspectRetainedRtfPicture} from "./retained-rtf-pictures.js";
+
+afterEach(() => vi.restoreAllMocks());
+
 // Authored PNG: a stored DEFLATE block containing one gray scanline, not a fixture.
 function png(width = 1, height = 1): Uint8Array {
   const u32 = (n: number) => [n >>> 24, n >>> 16 & 255, n >>> 8 & 255, n & 255];
@@ -33,9 +37,9 @@ it("preserves PNG, baseline/progressive JPEG validation with caller-backed decod
   for (const bytes of values) {
     const expectedContext = new ExecutionContext("convert", {}), expected = await inspectRtfPicture(bytes, expectedContext).catch(error => error);
     await expectedContext.close();
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), context = new ExecutionContext("convert", {signal: controller.signal});
-    const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
-    const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("Whole-resource reads forbidden"));
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController(), context = new ExecutionContext("convert", {signal: controller.signal});
+    const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
+    const readFile = vi.spyOn(fuse, "readFuseFile").mockRejectedValue(new Error("Whole-resource reads forbidden"));
     let largest = 0;
     const source = {size: bytes.length, async read(offset: number, length: number) {largest = Math.max(largest, length); return bytes.slice(offset, offset + length);}};
     try {
@@ -44,13 +48,13 @@ it("preserves PNG, baseline/progressive JPEG validation with caller-backed decod
       else expect(actual).toEqual(expected);
       expect(largest).toBeLessThanOrEqual(16384); expect(readFile).not.toHaveBeenCalled();
     } finally {await storage.close(); await context.close();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });
 it.each(["source", "backing", "cancel"])("preserves %s failures during retained picture validation", async mode => {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, controller = new AbortController(), bytes = jpeg();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), bytes = jpeg();
   const context = new ExecutionContext("convert", {signal: controller.signal});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: controller.signal}, 1);
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: controller.signal}, 1);
   if (mode === "backing") vi.spyOn(storage, "write").mockRejectedValue(new Error("Backing write failed"));
   let reads = 0;
   const source = {size: bytes.length, async read(offset: number, length: number) {
@@ -60,5 +64,5 @@ it.each(["source", "backing", "cancel"])("preserves %s failures during retained 
   try {
     await expect(inspectRetainedRtfPicture(source, storage, context)).rejects.toMatchObject({code: mode === "cancel" ? "E_CANCELLED" : "E_IO"});
   } finally {await storage.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

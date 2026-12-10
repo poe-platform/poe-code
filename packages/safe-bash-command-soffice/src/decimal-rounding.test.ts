@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
@@ -19,13 +19,13 @@ for (const route of ["sync", "async", "command"] as const) for (const target of 
     let output: Uint8Array;
     const path = `/out/input.${target === "pdf" ? "pdf" : "csv"}`;
     if (route === "command") {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", original);
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", original);
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await fs.readFile(path);
+      output = await readFuseFile(fs, path);
     } else {
       const files = new Map([["/input.xlsx", original]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

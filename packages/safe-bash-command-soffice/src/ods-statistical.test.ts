@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -51,13 +51,13 @@ for (const control of ["original", "A", "B", "C", "disjoint"]) it(`prints statis
   assert.deepEqual(rows(pdf, 2), equalValues.map(n => [shown(n, n <= 10)]));
   if (reference) assert.deepEqual(files.get("/input.pdf"), reference);
   reference = files.get("/input.pdf")!;
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", files.get("/input.ods")!);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", files.get("/input.ods")!);
   const streamed = await runSofficeFileCli(["--convert-to", "pdf", "/input.ods"], {
-    filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
+    filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(streamed.exitCode, 0);
-  assert.deepEqual(await filesystem.readFile("/input.pdf"), reference);
+  assert.deepEqual(await readFuseFile(filesystem, "/input.pdf"), reference);
 
 });
 
@@ -65,15 +65,15 @@ for (const route of ["bytes", "file"]) it(`rejects unsupported statistical rules
   const entries = readZipArchiveEntries(await readFile(new URL("./fixtures/new_cond_format_test.ods", import.meta.url)));
   entries.set("content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("content.xml")!).replace("top-elements(5)", "top-percent(101)")));
   const input = createStoredZipArchive(Object.fromEntries(entries)), saved = new TextEncoder().encode("existing PDF");
-  const files = new Map([["/input.ods", input], ["/input.pdf", saved]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", input); await filesystem.writeFile("/input.pdf", saved);
+  const files = new Map([["/input.ods", input], ["/input.pdf", saved]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", input); await writeFuseFile(filesystem, "/input.pdf", saved);
   let stderr = "";
   const result = route === "bytes" ? await runSofficeCli(["--convert-to", "pdf", "/input.ods"], files)
-    : await runSofficeFileCli(["--convert-to", "pdf", "/input.ods"], { filesystem:filesystem.fuse!,
+    : await runSofficeFileCli(["--convert-to", "pdf", "/input.ods"], { filesystem:filesystem,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(result.exitCode, 1);
   assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);
-  assert.deepEqual(route === "bytes" ? files.get("/input.pdf") : await filesystem.readFile("/input.pdf"), saved);
+  assert.deepEqual(route === "bytes" ? files.get("/input.pdf") : await readFuseFile(filesystem, "/input.pdf"), saved);
 });
 
 it("exports statistical rules with a shared disjoint population and an unrelated base", async () => {

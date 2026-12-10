@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 import {convert, convertToOutput} from "./engine.js";
 
@@ -10,7 +10,7 @@ it.each([
 ])("normalizes HTML code block language classes through the public command: %s", async (source, classes) => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     args: ["-f", "html", "-t", "json"], stdin: (async function* () {yield new TextEncoder().encode(source);})(),
     signal: new AbortController().signal,
     stdout: {async write(bytes) {output += new TextDecoder().decode(bytes);}},
@@ -33,7 +33,7 @@ it("highlights JavaScript after an HTML round trip", async () => {
 it("normalizes language classes in the retained HTML reader", async () => {
   let output = "";
   await convertToOutput([{bytes: new TextEncoder().encode('<pre class="outer language-js"><code class="js language-python">const x=1;</code></pre>')}], {from: "html", to: "json"}, {
-    workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+    workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
     output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
   });
   expect(JSON.parse(output).blocks).toEqual([{t: "CodeBlock", c: [["", ["outer", "js", "python"], []], "const x=1;"]}]);

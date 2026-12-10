@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
 
@@ -21,13 +21,13 @@ for (const family of ["Calibri", "Arial"]) for (const narrow of [false, true]) {
       const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
       let output: Uint8Array;
       if (route === "file") {
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.xlsx", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.xlsx", input);
         let stderr = "";
-        const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} },
+        const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         assert.equal(result.exitCode, 0, stderr);
-        output = await filesystem.readFile("/out/input.pdf");
+        output = await readFuseFile(filesystem, "/out/input.pdf");
       } else {
         const files = new Map([["/input.xlsx", input]]);
         const result = await runSofficeCli(args, files);

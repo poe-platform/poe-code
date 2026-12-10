@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { writeAudioMetadata } from "@poe-code/audio-ast";
 import { flacAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -26,8 +26,8 @@ for (const [name, tags, expected] of [
     expect((await plugin.probeMetadataStream!((async function* () {
       for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
     })())).streams[0]?.side_data_list).toEqual(expected);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.flac", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.flac", bytes);
     for (const target of ["/input.flac", "-"]) for (const selection of [
       ["-show_streams", "-show_format"],
       ["-show_entries", "stream=index:stream_side_data=side_data_type"]
@@ -35,7 +35,7 @@ for (const [name, tags, expected] of [
       const args = ["-v", "error", ...selection, "-of", "json", target];
       let output = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

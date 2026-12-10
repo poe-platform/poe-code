@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 for (const mode of ["sync", "async"]) test(`plain text DOCX conversion emits an OOXML archive (${mode})`, async () => {
@@ -65,19 +65,19 @@ for (const run of [runSofficeCliSync, runSofficeCli]) {
 }
 
 for (const extension of ["txt", "md"]) test(`${extension} exports readable DOCX through the filesystem CLI`, async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/workspace", { recursive: true });
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/workspace", { recursive: true });
   const input = `/workspace/note.${extension}`;
   const output = "/workspace/note.docx";
-  await filesystem.writeFile(input, new TextEncoder().encode("# Heading\nHello <world> & café\n"));
+  await writeFuseFile(filesystem, input, new TextEncoder().encode("# Heading\nHello <world> & café\n"));
   let stderr = "";
   const result = await runSofficeFileCli(["--headless", "--convert-to", "docx", "--outdir", "/workspace", input], {
-    filesystem:filesystem.fuse!,
+    filesystem:filesystem,
     stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
   assert.equal(result.exitCode, 0, stderr);
-  const bytes = await filesystem.readFile(output);
+  const bytes = await readFuseFile(filesystem, output);
   const entries = readZipArchiveEntries(bytes);
   for (const part of ["[Content_Types].xml", "_rels/.rels", "word/document.xml"]) {
     assert.ok(entries.has(part), `Missing OOXML part: ${part}`);

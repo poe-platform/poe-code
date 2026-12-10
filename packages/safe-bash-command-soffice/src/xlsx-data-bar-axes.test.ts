@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { toByteSource } from "safe-bash-contracts/io";
@@ -53,15 +53,15 @@ for (const [fixture, origin, lengths] of [
     }
   }
   assert.equal(display.glyphs.filter(glyph => glyph.unicode === "0").length, 4, "zero values remain visible");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", input);
   let stderr = "";
-  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.equal(command.exitCode, 0, stderr);
-  assert.deepEqual(await fs.readFile("/input.pdf"), output);
-  assert.ok(input.equals(await fs.readFile("/input.xlsx")));
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), output);
+  assert.ok(input.equals(await readFuseFile(fs, "/input.xlsx")));
 });
 
 it("renders the requested axis color and rejects unsupported modes without replacing output", async () => {

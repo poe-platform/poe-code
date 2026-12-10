@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -8,8 +8,8 @@ import { createFfprobeCommand } from './media.js';
 const bytes = readFileSync(new URL('../../mp4-ast/src/fixtures/chapters.mka', import.meta.url));
 for (const count of [false, true]) {
   it(`keeps Matroska metadata separate from requested read counts: count=${count}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/meeting.mka', bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/meeting.mka', bytes);
     let output = '', diagnostic = '';
     const result = await createFfprobeCommand().execute({
       command: 'ffprobe',
@@ -17,7 +17,7 @@ for (const count of [false, true]) {
         ...(count ? ['-count_frames', '-count_packets'] : []),
         '-show_entries', 'stream=index,id,duration_ts,duration,nb_frames,nb_read_frames,nb_read_packets:format=duration',
         '-of', 'json', '/meeting.mka']),
-      cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: '/', env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

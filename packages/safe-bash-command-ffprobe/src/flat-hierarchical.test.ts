@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -19,11 +19,11 @@ for (const writer of writers) for (const explicit of [false, true]) for (const f
   ] as const) {
     it(`writes ${entries} with ${writer} through ${explicit ? "explicit media" : "automatic"} ${file ? "file" : "stdin"}`, async () => {
       const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), "-of", writer, "-show_entries", entries, file ? "/input.wav" : "-"];
-      const fs = new MemoryFileSystem();
-      if (file) await fs.writeFile("/input.wav", bytes);
+      const fs = createMemoryFuseFileSystem();
+      if (file) await writeFuseFile(fs, "/input.wav", bytes);
       let stdout = "", stderr = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (!file) yield bytes; } },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

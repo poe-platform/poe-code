@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -12,14 +12,14 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves real Pandoc DOCX bull
   const files = new Map([["/input.docx", bytes]]);
   const result = await runSofficeCli(["--headless", "--convert-to", format, "--outdir", "/out", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.docx", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", bytes);
   const fileResult = await runSofficeFileCli(["--convert-to", format, "--outdir", "/out", "/input.docx"], {
-    filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(fileResult.exitCode, 0);
   const output = files.get(`/out/input.${format}`)!;
-  const fileOutput = await fs.readFile(`/out/input.${format}`);
+  const fileOutput = await readFuseFile(fs, `/out/input.${format}`);
   if (format === "pdf") assert.equal(PdfDocument.load(fileOutput).extractText(), PdfDocument.load(output).extractText());
   else assert.deepEqual(fileOutput, output);
   const text = format === "pdf" ? PdfDocument.load(output).extractText() : new TextDecoder().decode(output);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -23,16 +23,16 @@ for (const control of ["original", "no-rule", "unsupported"]) for (const format 
     const saved = new TextEncoder().encode("existing destination");
     let reference: Uint8Array | undefined;
     for (const route of ["async", "command"]) {
-      const destination = `/input.${format}`, files = new Map([["/input.ods", input], [destination, saved]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input); await fs.writeFile(destination, saved);
+      const destination = `/input.${format}`, files = new Map([["/input.ods", input], [destination, saved]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input); await writeFuseFile(fs, destination, saved);
       const args = ["--headless", "--convert-to", format, "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
-      const output = route === "async" ? files.get(destination)! : await fs.readFile(destination);
+      const output = route === "async" ? files.get(destination)! : await readFuseFile(fs, destination);
       if (control === "unsupported" && format !== "csv") {
         assert.equal(result.exitCode, 1);
         assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);

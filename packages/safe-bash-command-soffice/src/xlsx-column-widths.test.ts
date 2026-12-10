@@ -2,7 +2,7 @@ import { xlsxHtmlColumns } from "./xlsx-html-columns.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -13,19 +13,19 @@ for (const size of [10, 20]) for (const width of [30.6640625, 60.6640625]) it(`p
   });
   let expected: Uint8Array | undefined;
   for (const route of ["sync", "async", "command", "retained"]) {
-    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", source);
+    const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", source);
     const args = ["--convert-to", "html", "/input.xlsx"];
     const filesystem = fs;
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
-      : route === "retained" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
+      : route === "retained" ? await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } })
       : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
     });
     assert.equal(result.exitCode, 0);
-    const output = ["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;
+    const output = ["command", "retained"].includes(route) ? await readFuseFile(fs, "/input.html") : files.get("/input.html")!;
     const html = new TextDecoder().decode(output);
     assert.ok(html.includes(`<col span="1" style="width:${Math.round(width * size / 2 * 96 / 72)}px">`));
     assert.ok(html.includes(`<col span="1" style="width:${17 * size}px">`));
@@ -61,22 +61,22 @@ it("preserves implicit-width pivot workbook geometry across HTML routes", async 
   const source = new Uint8Array(readFileSync(new URL("./fixtures/implicit-column-widths.xlsx", import.meta.url)));
   let expected: Uint8Array | undefined;
   for (const route of ["sync", "async", "command", "retained"]) {
-    const files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", source);
+    const files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", source);
     const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
-    const io = { filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } };
+    const io = { filesystem:fs, stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } };
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
       : route === "retained" ? await runSofficeFileCli(args, io)
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: io.stdout, stderr: io.stderr });
     assert.equal(result.exitCode, 0);
-    const output = ["command", "retained"].includes(route) ? await fs.readFile("/input.html") : files.get("/input.html")!;
+    const output = ["command", "retained"].includes(route) ? await readFuseFile(fs, "/input.html") : files.get("/input.html")!;
     const html = new TextDecoder().decode(output);
     assert.ok(html.includes('<col span="11" style="width:70px">'));
     assert.equal(html.split("<table").length - 1, 2);
     assert.equal(html.split("</td>").filter(cell => !cell.endsWith("<td>")).length - 1, 63);
     assert.deepEqual(files.get("/input.xlsx"), source);
-    assert.deepEqual(await fs.readFile("/input.xlsx"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), source);
     if (expected) assert.deepEqual(output, expected);
     expected = output;
   }

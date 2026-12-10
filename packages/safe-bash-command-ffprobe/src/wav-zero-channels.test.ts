@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { parseWav, probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
@@ -33,15 +33,15 @@ it("rejects zero-channel WAV probing across buffer, source, and stream paths whi
 for (const channels of [0, 1]) for (const pipe of [false, true]) {
   it(`probes and stream-copies WAV with ${channels} channels via ${pipe ? "pipe" : "file"}`, async () => {
     const bytes = fixture(channels);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.wav", bytes);
     for (const probe of [true, false]) {
       let output = "", diagnostic = "";
       const args = probe
         ? ["-v", "error", "-show_packets", "-show_entries", "stream=codec_name,sample_rate,channels,bits_per_sample,duration_ts:packet=pos,size,duration", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
         : ["-y", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "copy", "/out.wav"];
       const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
-        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: (async function* () { if (pipe) yield bytes; })(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
@@ -51,7 +51,7 @@ for (const channels of [0, 1]) for (const pipe of [false, true]) {
       if (probe && channels === 0) { expect(diagnostic).toContain("channel layout"); expect(output).toBe(""); }
       else if (probe) { const data = JSON.parse(output); expect(data.streams[0].channels).toBe(1); expect(data.packets[0].duration).toBe(4); }
       else {
-        const copied = parseWav(await fs.readFile("/out.wav"), { decodeAudio: false });
+        const copied = parseWav(await readFuseFile(fs, "/out.wav"), { decodeAudio: false });
         expect(copied.tracks[0]!.codecDescriptions[0]!.channels).toBe(channels);
         expect(Buffer.concat(copied.tracks[0]!.samples.map(sample => Buffer.from(sample.data)))).toEqual(bytes.subarray(44));
       }

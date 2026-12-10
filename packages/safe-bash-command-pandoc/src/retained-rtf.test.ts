@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput, writeDocument} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 import type {Attr, Block, Inline, MetaValue} from "./ast-types.js";
@@ -11,14 +11,14 @@ async function parity(blocks: readonly Block[], metadata: Readonly<Record<string
   if (wire.kind !== "text") throw new Error("Expected text");
   const input = {bytes: new TextEncoder().encode(wire.text)}, options = {from: "json", to: "rtf", lossy};
   const expected = await convert([input], options, {}).catch(error => error);
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, working = {fs: nativeFs, directory: "/", cacheBytes: 16384}; let text = "";
+  const fs = createMemoryFuseFileSystem(), working = {fs, directory: "/", cacheBytes: 16384}; let text = "";
   const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Collector forbidden"));
   let actual: unknown;
   try {
     const summary = await convertToOutput([input], options, {workingFiles: working, output: {async write(bytes) {text += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
     actual = {text, diagnostics: summary.diagnostics};
   } catch (error) {actual = error;} finally {expect(acquire).not.toHaveBeenCalled(); acquire.mockRestore();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   if (expected instanceof Error) expect(actual).toMatchObject({code: (expected as {code?: string}).code, message: expected.message});
   else expect(actual).toMatchObject({text: expected.text, diagnostics: expected.diagnostics});
 }

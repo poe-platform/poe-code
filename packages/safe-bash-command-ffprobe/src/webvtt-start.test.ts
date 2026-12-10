@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { webvttAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -13,11 +13,11 @@ for (const mode of [undefined, "-show_packets", "-show_frames", "-count_packets"
     it(`reports WebVTT start only after reading cues: ${mode ?? "metadata"}, ${target}`, async () => {
       const args = ["-v", "error", ...(mode ? [mode] : []), "-show_entries",
         "stream=start_pts,start_time", "-of", "json", target];
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/voices.vtt", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/voices.vtt", bytes);
       let output = "", diagnostic = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

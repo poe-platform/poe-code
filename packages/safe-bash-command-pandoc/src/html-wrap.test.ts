@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 import {readDocument, writeDocument} from "./engine.js";
 
@@ -20,7 +20,7 @@ it.each(["none", undefined] as const)("honors HTML wrap=%s through the SDK and c
 
   let stdout = "", stderr = "";
   const result = await createPandocCommand().execute({
-    command: "pandoc", cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: "pandoc", cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     args: ["-f", "markdown", "-t", "html", ...(wrap ? [`--wrap=${wrap}`] : [])],
     stdin: (async function* () {yield bytes;})(),
     signal: new AbortController().signal,

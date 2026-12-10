@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 import { evalSyncFfprobe } from "./media.js";
@@ -32,11 +32,11 @@ for (const explicit of [false, true]) for (const stdin of [false, true]) {
   it.each(cases)(`writes ffprobe 7 XML $name (${explicit ? "explicit" : "automatic"}, ${stdin ? "stdin" : "file"})`, async ({ bytes, entries, body }) => {
     const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), "-of", "xml", "-show_entries", entries, stdin ? "-" : "/in.wav"];
     const expected = '<?xml version="1.0" encoding="UTF-8"?>\n<ffprobe>\n' + body + '</ffprobe>\n';
-    const fs = new MemoryFileSystem();
-    if (!stdin) await fs.writeFile("/in.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    if (!stdin) await writeFuseFile(fs, "/in.wav", bytes);
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (stdin) yield bytes; } },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

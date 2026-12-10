@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { y4mAst } from "@poe-code/mp4-ast";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -21,10 +21,10 @@ for (const tagged of [false, true]) {
         let output = "";
         if (route === "sync") output = evalSyncFfprobe(input, args, () => input)!;
         else {
-          const fs = new MemoryFileSystem();
-          await fs.writeFile("/input.y4m", input);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, "/input.y4m", input);
           const result = await createFfprobeCommand().execute({
-            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+            command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: (async function* () { yield input; })(),
             stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -38,15 +38,15 @@ function grid(html: string): { cells: string[][][]; spans: number[][][] } {
 
 for (const route of ["command", "async", "sync"]) it(`preserves all twelve ENERGY STAR HTML merges (${route})`, async () => {
   const source = new Uint8Array(readFileSync(new URL("./fixtures/merged-energy.xlsx", import.meta.url)));
-  const before = source.slice(), files = new Map([["/input.xlsx", source]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.xlsx", source);
+  const before = source.slice(), files = new Map([["/input.xlsx", source]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.xlsx", source);
   const args = ["--headless", "--convert-to", "html", "/input.xlsx"];
   const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }
   });
   assert.equal(result.exitCode, 0);
-  const output = route === "command" ? await fs.readFile("/input.html") : files.get("/input.html")!;
+  const output = route === "command" ? await readFuseFile(fs, "/input.html") : files.get("/input.html")!;
   const html = new TextDecoder().decode(output);
   assert.equal(html.split(' colspan="').length - 1, 8);
   assert.equal(html.split(' rowspan="').length - 1, 4);
@@ -59,13 +59,13 @@ for (const route of ["command", "async", "sync"]) it(`preserves all twelve ENERG
   ]);
   const control = new Uint8Array(readFileSync(new URL("./fixtures/unmerged-energy.xlsx", import.meta.url)));
   const controlFiles = new Map([["/input.xlsx", control]]);
-  await fs.writeFile("/input.xlsx", control);
+  await writeFuseFile(fs, "/input.xlsx", control);
   const controlResult = route === "sync" ? runSofficeCliSync(args, controlFiles) : route === "async" ? await runSofficeCli(args, controlFiles) : await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(controlResult.exitCode, 0);
-  const unmerged = grid(new TextDecoder().decode(route === "command" ? await fs.readFile("/input.html") : controlFiles.get("/input.html")));
+  const unmerged = grid(new TextDecoder().decode(route === "command" ? await readFuseFile(fs, "/input.html") : controlFiles.get("/input.html")));
   assert.deepEqual(unmerged.spans, [[], [], []]);
   assert.deepEqual(actual.cells, unmerged.cells, "Values retain their source row and column without duplicate covered cells");
   assert.deepEqual(source, before);

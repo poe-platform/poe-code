@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -38,18 +38,18 @@ for (const compact of [false, true]) it(`resolves chart style compatibility fall
     let reference: Uint8Array | undefined;
     for (const route of ["bytes", "file", "command"]) {
       const sentinel = encode("QA destination sentinel");
-      const files = new Map([["/input.xlsx", source], ["/input.pdf", sentinel]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", source); await fs.writeFile("/input.pdf", sentinel);
+      const files = new Map([["/input.xlsx", source], ["/input.pdf", sentinel]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", source); await writeFuseFile(fs, "/input.pdf", sentinel);
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += decode(bytes); } } };
-      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+        : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
       assert.equal("stderr" in result ? result.stderr : stderr, "");
       assert.deepEqual(files.get("/input.xlsx"), source);
-      assert.deepEqual(await fs.readFile("/input.xlsx"), source);
-      const output = route === "bytes" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+      assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), source);
+      const output = route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
       if (reference) assert.ok(Buffer.from(output).equals(reference), "all APIs produce identical PDFs");
       reference = output;
       if (route !== "bytes") continue;

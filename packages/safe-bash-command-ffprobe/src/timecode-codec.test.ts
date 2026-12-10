@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { probeMp4, probeMp4Source } from "@poe-code/mp4-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -39,12 +39,12 @@ it("omits timecode codec names from synchronous ffprobe JSON", () => {
 
 for (const input of ["file", "stdin"] as const) {
   it(`reports the timecode tag without codec names through public ffprobe using ${input}`, async () => {
-    const fs = new MemoryFileSystem();
-    if (input === "file") await fs.writeFile("/in.mp4", bytes);
+    const fs = createMemoryFuseFileSystem();
+    if (input === "file") await writeFuseFile(fs, "/in.mp4", bytes);
     const args = ["-v", "error", "-select_streams", "1", "-show_entries", fields, "-of", "json", input === "file" ? "/in.mp4" : "pipe:0"];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal,
       stdin: (async function* () { if (input === "stdin") yield bytes; })(),
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

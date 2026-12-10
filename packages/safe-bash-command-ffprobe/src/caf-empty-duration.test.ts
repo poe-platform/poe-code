@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { cafAst } from "@poe-code/mp4-ast";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -12,11 +12,11 @@ for (const samples of [0, 4]) {
     const bytes = Buffer.concat([Buffer.from(header, "hex"), Buffer.alloc(samples * 4)]);
     bytes.writeBigInt64BE(BigInt(4 + samples * 4), 56);
     const args = ["-v", "error", "-show_streams", "-show_format", "-show_packets", "-of", "json", "/in.caf"];
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.caf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.caf", bytes);
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

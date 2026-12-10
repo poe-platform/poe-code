@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -35,17 +35,17 @@ for (const anchor of ["oneCellAnchor", "twoCellAnchor"]) it(`prints exported clu
       rectangles.mock.resetCalls(); texts.mock.resetCalls(); contents.mock.resetCalls();
       const input = createStoredZipArchive(Object.fromEntries(entries));
       files.set("/chart.xlsx", input);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/chart.xlsx", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/chart.xlsx", input);
       const args = ["--convert-to", "pdf", "/chart.xlsx"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-      const output = route === "async" ? files.get("/chart.pdf")! : await fs.readFile("/chart.pdf");
+      const output = route === "async" ? files.get("/chart.pdf")! : await readFuseFile(fs, "/chart.pdf");
       const pdf = PdfDocument.load(output);
       assert.equal(pdf.pageCount, 2);
       for (let page = 0; page < 2; page++) assert.equal(pdf.getPage(page).evaluateDisplayList().images.length, 1);

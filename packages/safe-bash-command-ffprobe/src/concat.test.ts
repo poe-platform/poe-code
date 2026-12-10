@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 import reference from "./fixtures/concat-packets.json" with { type: "json" };
@@ -9,15 +9,15 @@ const wav = encodeWav({ sampleRate: 8000, channels: [new Float64Array(8000)] });
 const manifest = "ffconcat version 1.0\nfile a.wav\nduration 1\nfile b.wav\nduration 1\n";
 
 async function run(text: string, extra: string[] = [], limits = {}, packets = true) {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/clips", { recursive: true });
-  await fs.writeFile("/clips/list", new TextEncoder().encode(text));
-  await fs.writeFile("/clips/a.wav", wav);
-  await fs.writeFile("/clips/b.wav", wav);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/clips", { recursive: true });
+  await writeFuseFile(fs, "/clips/list", new TextEncoder().encode(text));
+  await writeFuseFile(fs, "/clips/a.wav", wav);
+  await writeFuseFile(fs, "/clips/b.wav", wav);
   const args = ["-v", "error", ...extra, ...(packets ? ["-show_packets"] : []), "-show_entries", packets ? "packet=pts,duration,size:packet_tags" : "stream=nb_read_packets", "-of", "json", "/clips/list"];
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand({ limits }).execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

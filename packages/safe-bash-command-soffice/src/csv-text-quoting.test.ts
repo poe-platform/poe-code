@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -26,24 +26,24 @@ for (const route of ["sync", "async", "file"]) for (const [options, expected] of
 ]) it(`quotes text cells by type (${route}, ${options || "default"})`, async () => {
   const args = ["--headless", "--convert-to", options ? `csv:Text - txt - csv (StarCalc):${options}` : "csv", "/types.xlsx"];
   const files = new Map([["/types.xlsx", source]]);
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/types.xlsx", source);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/types.xlsx", source);
   const result = await (route === "file"
-    ? runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } })
+    ? runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } })
     : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
-  const output = route === "file" ? await filesystem.readFile("/types.csv") : files.get("/types.csv");
+  const output = route === "file" ? await readFuseFile(filesystem, "/types.csv") : files.get("/types.csv");
   assert.equal(new TextDecoder().decode(output), expected);
 });
 
 for (const route of ["sync", "async", "file"]) it(`preserves imported CSV number and text types (${route})`, async () => {
   const bytes = encode('name,count,code\nAlice,3,"007"\n');
-  const files = new Map([["/input.csv", bytes]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.csv", bytes);
+  const files = new Map([["/input.csv", bytes]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.csv", bytes);
   const args = ["--convert-to", "csv:Text - txt - csv (StarCalc):44,34,76,1,,0,true", "--outdir", "/out", "/input.csv"];
-  const result = await (route === "file" ? runSofficeFileCli(args, { filesystem:filesystem.fuse!,
+  const result = await (route === "file" ? runSofficeFileCli(args, { filesystem:filesystem,
     stdout: { async write() {} }, stderr: { async write() {} } }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
-  const output = route === "file" ? await filesystem.readFile("/out/input.csv") : files.get("/out/input.csv");
+  const output = route === "file" ? await readFuseFile(filesystem, "/out/input.csv") : files.get("/out/input.csv");
   assert.equal(new TextDecoder().decode(output), '"name","count","code"\n"Alice",3,"007"\n');
 });

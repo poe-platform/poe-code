@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { probeMp4 } from '@poe-code/mp4-ast';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand } from './media.js';
 
@@ -17,14 +17,14 @@ for (const [fixture, sar] of [['square', '1:1'], ['wide', '4:3']] as const) {
         expect(probe.frames?.map(({ width, height, sample_aspect_ratio }) => ({ width, height, sample_aspect_ratio }))).toEqual(expected);
         return;
       }
-      const fs = new MemoryFileSystem();
-      await fs.writeFile('/clip.mp4', bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, '/clip.mp4', bytes);
       let output = '', diagnostic = '';
       const result = await createFfprobeCommand().execute({
         command: 'ffprobe', ...createCommandArguments(['-v', 'error', '-show_frames', '-show_entries',
           'stream=width,height,sample_aspect_ratio,display_aspect_ratio:frame=width,height,sample_aspect_ratio',
           '-of', 'json', route === 'stdin' ? '-' : '/clip.mp4']),
-        cwd: '/', env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: '/', env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

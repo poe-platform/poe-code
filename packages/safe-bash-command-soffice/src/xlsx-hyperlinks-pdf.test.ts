@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -21,15 +21,15 @@ for (const route of ["bytes", "file", "command"]) it(`prints XLSX hyperlinks wit
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.xlsx"];
     let output: Uint8Array;
     if (route !== "bytes") {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.xlsx", bytes);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.xlsx", bytes);
       let stderr = "";
       const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
-      const result = route === "file" ? await runSofficeFileCli(args, { filesystem:filesystem.fuse!, ...io }) :
-        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem.fuse!,
+      const result = route === "file" ? await runSofficeFileCli(args, { filesystem:filesystem, ...io }) :
+        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:filesystem,
           ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
       assert.equal(result.exitCode, 0, stderr);
-      output = await filesystem.readFile("/out/input.pdf");
+      output = await readFuseFile(filesystem, "/out/input.pdf");
     } else {
       const files = new Map([["/input.xlsx", bytes]]);
       const result = await runSofficeCli(args, files);

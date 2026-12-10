@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {ExecutionContext} from "./execution.js";
 import {RetainedSourceText} from "./retained-source-text.js";
@@ -7,13 +7,13 @@ import {RetainedCommonMarkSyntax} from "./retained-commonmark-syntax.js";
 import {readDestination, readTitle, readLabel, decodeSyntax, normalizeUri} from "./commonmark-syntax.js";
 
 async function syntax(text: string, run: (syntax: RetainedCommonMarkSyntax, context: ExecutionContext) => Promise<void>) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", {});
-  const storage = new PagedStorage({fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", {});
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal: new AbortController().signal}, 1);
   try {
     const source = new RetainedSourceText(storage, units => context.cooperate(units));
     await source.append([text]);
     await run(new RetainedCommonMarkSyntax(source, {start: 0, end: text.length}, context), context);
-  } finally {await storage.close(); await context.close(); expect(await fs.readdir("/")).toEqual([]);}
+  } finally {await storage.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 
 it.each([

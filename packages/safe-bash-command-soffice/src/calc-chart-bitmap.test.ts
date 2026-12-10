@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -14,17 +14,17 @@ for (const route of ["command", "async"]) it(`preserves embedded bitmap area and
     if (solid) entries.set("Object 1/content.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("Object 1/content.xml")!)
       .replace('draw:fill="bitmap"', 'draw:fill="solid" draw:fill-color="#ff00ff"')));
     const source = createStoredZipArchive(Object.fromEntries(entries)), files = new Map([["/chart.ods", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/chart.ods", source);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/chart.ods", source);
     const args = ["--headless", "--convert-to", "pdf", "/chart.ods"];
     let stderr = "";
     const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "async" ? files.get("/chart.pdf")! : await fs.readFile("/chart.pdf"));
+    const pdf = PdfDocument.load(route === "async" ? files.get("/chart.pdf")! : await readFuseFile(fs, "/chart.pdf"));
     assert.equal(pdf.pageCount, 2);
     const images = [0, 1].map(page => pdf.getPage(page).evaluateDisplayList().images[0]!);
     assert.deepEqual(images[0]!.decodedRgba, images[1]!.decodedRgba, "both page fragments use the preserved chart");

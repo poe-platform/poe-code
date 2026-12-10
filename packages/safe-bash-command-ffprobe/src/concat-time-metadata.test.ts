@@ -1,19 +1,19 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { encodeWav } from "@poe-code/audio-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
 
 async function run(extra: string[], directives = "duration 1") {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const wav = encodeWav({ sampleRate: 8000, channels: [new Float64Array(8000)] });
-  await fs.writeFile("/a.wav", wav);
-  await fs.writeFile("/b.wav", wav);
-  await fs.writeFile("/list.ffconcat", new TextEncoder().encode(`ffconcat version 1.0\nfile a.wav\n${directives}\nfile_packet_meta camera left\nfile b.wav\nduration 1\n`));
+  await writeFuseFile(fs, "/a.wav", wav);
+  await writeFuseFile(fs, "/b.wav", wav);
+  await writeFuseFile(fs, "/list.ffconcat", new TextEncoder().encode(`ffconcat version 1.0\nfile a.wav\n${directives}\nfile_packet_meta camera left\nfile b.wav\nduration 1\n`));
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-f", "concat", ...extra, "-show_packets", "-show_entries", "packet=pts,duration,size:packet_tags", "-of", "json", "/list.ffconcat"]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

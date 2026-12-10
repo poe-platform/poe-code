@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -16,13 +16,13 @@ for (const target of ["/input.m4a", "-"]) it.each([
   { entries: "packet=pts:packet_side_data=skip_samples", expected: [{ skip_samples: 1024 }] },
   { entries: "packet=pts:packet_side_data", expected: sideData }
 ])(`projects AAC packet side data with $entries from ${target}`, async ({ entries, expected }) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.m4a", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.m4a", bytes);
   const args = ["-v", "error", "-select_streams", "0", "-show_entries", entries, "-of", "json", target];
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-read_intervals", "%+#1", ...args]),
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { if (target === "-") yield bytes; } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

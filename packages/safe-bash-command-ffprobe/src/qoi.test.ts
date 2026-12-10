@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -13,13 +13,13 @@ const fixtures = [
 for (const filename of ["/input.qoi", "/input.bin", "-"]) {
   it.each(fixtures)(`probes native $pixFmt QOI from ${filename}`, async ({ pixFmt, hex }) => {
     const bytes = Buffer.from(hex, "hex");
-    const fs = new MemoryFileSystem();
-    if (filename !== "-") await fs.writeFile(filename, bytes);
+    const fs = createMemoryFuseFileSystem();
+    if (filename !== "-") await writeFuseFile(fs, filename, bytes);
     const args = ["-v", "error", "-show_entries", "stream=codec_name,width,height,pix_fmt", "-of", "csv=p=0", filename];
     let output = "", diagnostic = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", ...createCommandArguments(args),
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { if (filename === "-") yield bytes; } },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

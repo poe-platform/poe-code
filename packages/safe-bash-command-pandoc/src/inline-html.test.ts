@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
 import {convert, convertToOutput} from "./engine.js";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createStandalonePandocCommand} from "./safe-bash.js";
 import fixtures from "./fixtures/inline-html.json" with {type: "json"};
 
@@ -21,7 +21,7 @@ it.each(fixtures)("preserves inline HTML: $name", async (fixture) => {
     const run = async () => {
       if (retained) {
         await convertToOutput([{bytes}], options, {
-          workingFiles: {fs: new MemoryFileSystem().fuse!, directory: "/", cacheBytes: 16384},
+          workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
           output: {async write(chunk) {output += new TextDecoder().decode(chunk);}, async close() {}, async abort() {}}
         });
       } else {
@@ -52,13 +52,13 @@ it.each(fixtures)("preserves inline HTML: $name", async (fixture) => {
 });
 
 it("does not replace a saved file when nested raw content cannot be converted", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/saved.txt", new TextEncoder().encode("KEEP"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/saved.txt", new TextEncoder().encode("KEEP"));
   const result = await createStandalonePandocCommand().execute({
     args: ["-f", "gfm", "-t", "plain", "-o", "/saved.txt"],
-    stdin: [new TextEncoder().encode("before\n\n- a<!-- hidden -->b")], fs: fs.fuse!,
+    stdin: [new TextEncoder().encode("before\n\n- a<!-- hidden -->b")], fs,
     signal: new AbortController().signal, stdout: {async write() {}}, stderr: {async write() {}}
   });
   expect(result.exitCode).not.toBe(0);
-  expect(new TextDecoder().decode(await fs.readFile("/saved.txt"))).toBe("KEEP");
+  expect(new TextDecoder().decode(await readFuseFile(fs, "/saved.txt"))).toBe("KEEP");
 });

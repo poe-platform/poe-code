@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from 'safe-bash-contracts/command';
 import { createFfprobeCommand, evalSyncFfprobe } from './media.js';
 
@@ -10,13 +10,13 @@ for (const fixture of ['pixel-square', 'pixel-wide']) {
   for (const route of ['file', 'stdin', 'stream']) {
     it(`reports pixel dimensions instead of track display dimensions: ${fixture}, ${route}`, async () => {
       const bytes = readFileSync(new URL(`./fixtures/${fixture}.mp4`, import.meta.url));
-      const base = new MemoryFileSystem();
-      await base.writeFile('/clip.mp4', bytes);
-      const fs = route === 'stream' ? new Proxy(base.fuse!, { get(target, key) {
+      const base = createMemoryFuseFileSystem();
+      await writeFuseFile(base, '/clip.mp4', bytes);
+      const fs = route === 'stream' ? new Proxy(base, { get(target, key) {
                 if (key === 'fileInfo') return async (...args: Parameters<NonNullable<typeof target.fileInfo>>) => ({ ...await target.fileInfo!(...args), seekable: false });
         const value = Reflect.get(target, key, target);
         return typeof value === 'function' ? value.bind(target) : value;
-      } }) : base.fuse!;
+      } }) : base;
       const args = ['-v', 'error', '-show_frames', '-show_entries',
         'stream=width,height:frame=width,height', '-of', 'json', route === 'stdin' ? '-' : '/clip.mp4'];
       let output = '', diagnostic = '';

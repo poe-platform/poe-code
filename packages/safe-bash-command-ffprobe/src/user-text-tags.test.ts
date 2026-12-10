@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { writeAudioMetadata } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { createFfprobeCommand } from "./index.js";
@@ -10,12 +10,12 @@ import { SourceAudioTags } from "./source-tags.js";
 async function tags(bytes: Uint8Array, route: "file" | "stdin" | "sync") {
   const args = ["-v", "error", "-show_streams", "-show_format", "-of", "json", route === "stdin" ? "-" : "/input.mp3"];
   if (route === "sync") return JSON.parse(evalSyncFfprobe(bytes, args, () => bytes)!).format.tags;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.mp3", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.mp3", bytes);
   let output = "", error = "";
   const decoder = new TextDecoder();
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
     stdout: { async write(chunk) { output += decoder.decode(chunk, { stream: true }); } },
@@ -55,9 +55,9 @@ for (const route of ["file", "stdin", "sync"] as const) {
 }
 
 it("preserves colliding keys and replaces duplicate values without changing insertion order", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const index = new SourceAudioTags({ size: 0, async read() { throw new Error("unexpected source read"); } }, {
-    fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal
+    fs, cwd: "/", env: {}, signal: new AbortController().signal
   });
   try {
     // These distinct names have the same FNV-1a hash.
@@ -73,5 +73,5 @@ it("preserves colliding keys and replaces duplicate values without changing inse
     expect(index.count).toBe(2);
     expect(actual).toEqual([["costarring", "updated"], ["liquid", "second"]]);
   } finally { await index.close(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

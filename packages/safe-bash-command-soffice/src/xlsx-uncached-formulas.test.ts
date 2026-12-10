@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { xlsxMetadata } from "./xlsx-parts.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -23,14 +23,14 @@ for (const route of ["sync", "async", "file"]) for (const format of route === "s
     const args = ["--headless", "--convert-to", format, "--outdir", "/output", "/calc.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/calc.xlsx", source);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/calc.xlsx", source);
       const filesystem = fs;
       let stderr = "";
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       assert.equal(result.exitCode, 0, stderr);
-      output = await fs.readFile(`/output/calc.${format}`);
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["calc.xlsx", "output"]);
+      output = await readFuseFile(fs, `/output/calc.${format}`);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["calc.xlsx", "output"]);
     } else {
       const files = new Map([["/calc.xlsx", source]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
@@ -65,10 +65,10 @@ for (const route of ["sync", "async", "file"]) it(`uses typed cached inputs and 
   const args = ["--convert-to", "csv", "/typed.xlsx"];
   let output: Uint8Array;
   if (route === "file") {
-    const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/typed.xlsx", bytes);
-    const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+    const filesystem = createMemoryFuseFileSystem(); await writeFuseFile(filesystem, "/typed.xlsx", bytes);
+    const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
     assert.equal(result.exitCode, 0);
-    output = await filesystem.readFile("/typed.csv");
+    output = await readFuseFile(filesystem, "/typed.csv");
   } else {
     const files = new Map([["/typed.xlsx", bytes]]);
     const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
@@ -92,10 +92,10 @@ for (const route of ["sync", "async", "file"]) for (const format of route === "s
     const args = ["--convert-to", format, "/multi.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/multi.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const filesystem = createMemoryFuseFileSystem(); await writeFuseFile(filesystem, "/multi.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await filesystem.readFile(`/multi.${format}`);
+      output = await readFuseFile(filesystem, `/multi.${format}`);
     } else {
       const files = new Map([["/multi.xlsx", bytes]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);
@@ -121,10 +121,10 @@ for (const route of ["sync", "async", "file"]) for (const cachedMaster of [false
     const args = ["--convert-to", "csv", "/shared.xlsx"];
     let output: Uint8Array;
     if (route === "file") {
-      const filesystem = new MemoryFileSystem(); await filesystem.writeFile("/shared.xlsx", bytes);
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+      const filesystem = createMemoryFuseFileSystem(); await writeFuseFile(filesystem, "/shared.xlsx", bytes);
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      output = await filesystem.readFile("/shared.csv");
+      output = await readFuseFile(filesystem, "/shared.csv");
     } else {
       const files = new Map([["/shared.xlsx", bytes]]);
       const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
@@ -24,15 +24,15 @@ for (const route of ["command", "async"] as const) for (const format of ["pdf", 
   for (const family of ["text", "table-cell"] as const) for (const position of ["-33% 58%", "33% 58%", "17% 71%", "0% 58%", "sub 58%", "super 71%", "0% 100%", "reset", "sub", "super"]) {
     it(`${route} ${format} handles inherited ${family} text-position ${position} without loss`, async () => {
       const input = fixture(position, family), saved = encode("existing destination"), destination = `/input.${format}`;
-      const fs = new MemoryFileSystem(), files = new Map([["/input.ods", input], [destination, saved]]);
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem(), files = new Map([["/input.ods", input], [destination, saved]]);
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["--headless", "--convert-to", format, "/input.ods"];
       let stderr = "";
       const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
-      const output = route === "async" ? files.get(destination)! : await fs.readFile(destination);
+      const output = route === "async" ? files.get(destination)! : await readFuseFile(fs, destination);
       const automatic = position === "sub" || position === "super";
       if (position === "0% 100%" || position === "reset" || automatic && format === "xlsx") {
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
@@ -58,7 +58,7 @@ for (const route of ["command", "async"] as const) for (const format of ["pdf", 
         assert.ok(diagnostic.includes(automatic ? "Unsupported ssconvert feature: PDF" : "text-position"), diagnostic);
         assert.deepEqual(output, saved);
       }
-      assert.deepEqual(route === "async" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+      assert.deepEqual(route === "async" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
     });
   }
 }

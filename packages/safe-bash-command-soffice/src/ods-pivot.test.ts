@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -18,14 +18,14 @@ for (const route of ["map", "command"]) {
   const input = original;
   for (const existing of [false, true]) test(`ODS pivot refuses editable export (${route}, existing=${existing})`, async () => {
     const saved = new TextEncoder().encode("existing output");
-    const files = new Map<string, Uint8Array>([["/input.ods", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
-    await fs.mkdir("/out");
-    if (existing) { files.set("/out/input.xlsx", saved); await fs.writeFile("/out/input.xlsx", saved); }
+    const files = new Map<string, Uint8Array>([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
+    await mkdirFusePath(fs, "/out");
+    if (existing) { files.set("/out/input.xlsx", saved); await writeFuseFile(fs, "/out/input.xlsx", saved); }
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "", stdout = "";
     const result = route === "map" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
@@ -33,10 +33,10 @@ for (const route of ["map", "command"]) {
     assert.equal(result.exitCode, 1);
     assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported OpenDocument pivot"));
     assert.equal("stdout" in result ? result.stdout : stdout, "");
-    if (existing) assert.deepEqual(route === "map" ? files.get("/out/input.xlsx") : await fs.readFile("/out/input.xlsx"), saved);
+    if (existing) assert.deepEqual(route === "map" ? files.get("/out/input.xlsx") : await readFuseFile(fs, "/out/input.xlsx"), saved);
     else if (route === "map") assert.equal(files.has("/out/input.xlsx"), false);
-    else assert.deepEqual(await fs.readdir("/out"), []);
-    assert.deepEqual(route === "map" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+    else assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
+    assert.deepEqual(route === "map" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
   });
 }
 

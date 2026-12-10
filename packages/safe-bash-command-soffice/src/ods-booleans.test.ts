@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createStoredZipArchive, createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -30,15 +30,15 @@ for (const route of ["buffered", "command"]) for (const style of ["text", "decim
     const numeric = kind === "float" || style === "text" || style === "decimal";
     const csv = `${numeric ? "1\n0" : "TRUE\nFALSE"}\ntrue\nfalse\n00123\n=1+1\n`;
     for (const format of ["csv", "pdf", "xlsx"]) {
-      const bytes = fixture(style, kind), files = new Map([["/flags.ods", bytes]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/flags.ods", bytes);
+      const bytes = fixture(style, kind), files = new Map([["/flags.ods", bytes]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/flags.ods", bytes);
       const args = ["--convert-to", format, "/flags.ods"];
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "command failed");
-      const output = route === "buffered" ? files.get(`/flags.${format}`)! : await fs.readFile(`/flags.${format}`);
+      const output = route === "buffered" ? files.get(`/flags.${format}`)! : await readFuseFile(fs, `/flags.${format}`);
       if (format === "csv") assert.equal(new TextDecoder().decode(output), csv);
       else if (format === "pdf") {
         const pdf = PdfDocument.load(output), text = pdf.extractText();

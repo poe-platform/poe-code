@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 import {parseConversionArgs} from "./cli.js";
 import {convert} from "./engine.js";
@@ -26,11 +26,11 @@ const cases: [string[], string][] = [
 
 it.each(cases)("matches native Pandoc errors for %j without publishing output", async (args, expected) => {
   for (const output of [[], ["-o", "/result"]]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-    await fs.writeFile("/result", new TextEncoder().encode("existing output"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/result", new TextEncoder().encode("existing output"));
     let stdout = "", stderr = "";
     const result = await createPandocCommand().execute({
-      command: "pandoc", cwd: "/", env: {}, fs: nativeFs,
+      command: "pandoc", cwd: "/", env: {}, fs,
       args: ["-f", "gfm", "-t", "plain", ...output, ...args],
       stdin: (async function* () {yield new TextEncoder().encode("hello");})(),
       signal: new AbortController().signal,
@@ -38,7 +38,7 @@ it.each(cases)("matches native Pandoc errors for %j without publishing output", 
       stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}}
     });
     expect({exitCode: result.exitCode, stdout, stderr}).toEqual({exitCode: 6, stdout: "", stderr: expected});
-    expect(new TextDecoder().decode(await fs.readFile("/result"))).toBe("existing output");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/result"))).toBe("existing output");
   }
 });
 

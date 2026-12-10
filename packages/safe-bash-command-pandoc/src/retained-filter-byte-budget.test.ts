@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {convert, convertToOutput} from "./engine.js";
 import {ExecutionContext} from "./execution.js";
 
@@ -21,17 +21,17 @@ it.each(([{kind: "json", file: false}, {kind: "lua", file: false}, {kind: "lua",
   finally {trace.mockRestore();}
   const values = [...boundaries].filter(value => value >= 0).sort((a,b) => a-b);
   for (const retainedBytes of values.filter((_, index) => index % Math.ceil(values.length / (kind === "lua" ? 12 : 48)) === 0 || index >= values.length - (kind === "lua" ? 4 : 32))) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, expectedBytes: number[] = [], actualBytes: number[] = [];
+    const fs = createMemoryFuseFileSystem(), expectedBytes: number[] = [], actualBytes: number[] = [];
     const expected = await convert([input], options, {filters, limits: {retainedBytes}, output: sink(expectedBytes)}).catch(error => error);
     const acquire = vi.spyOn(ExecutionContext.prototype, "acquire").mockRejectedValue(new Error("Whole input forbidden"));
     try {
-      const actual = await convertToOutput([input], options, {filters, limits: {retainedBytes}, workingFiles: {fs: nativeFs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
+      const actual = await convertToOutput([input], options, {filters, limits: {retainedBytes}, workingFiles: {fs, directory: "/"}, output: sink(actualBytes)}).catch(error => error);
       expect(acquire, String(retainedBytes)).not.toHaveBeenCalled();
       if (expected instanceof Error) expect(actual, String(retainedBytes)).toMatchObject({code: (expected as {code?: string}).code, message: expected.message, location: (expected as {location?: string}).location});
       else {expect(actual, String(retainedBytes)).not.toBeInstanceOf(Error); expect(actual.diagnostics).toEqual(expected.diagnostics);}
       expect(actualBytes).toEqual(expectedBytes);
     } finally {acquire.mockRestore();}
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });
 
@@ -51,9 +51,9 @@ it("preserves JSON filter write boundaries while replaying decoder quotas", asyn
   for (const retainedBytes of boundaries) {
     const limits = {retainedBytes};
     const expected = await convert([input], options, {filters, output, limits}).catch(error => error);
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!;
-    const actual = await convertToOutput([input], options, {filters, limits, workingFiles: {fs: nativeFs, directory: "/"}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => error);
+    const fs = createMemoryFuseFileSystem();
+    const actual = await convertToOutput([input], options, {filters, limits, workingFiles: {fs, directory: "/"}, output: {async write() {}, async close() {}, async abort() {}}}).catch(error => error);
     expect(actual, String(retainedBytes)).toMatchObject({code: expected.code, message: expected.message});
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });

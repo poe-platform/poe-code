@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
@@ -12,10 +12,10 @@ for (const fixture of ["h264-b-frames.mp4", "h264-edit-list.mp4", "aac-external.
       let output = "", diagnostic = "";
       if (mode === "sync") output = evalSyncFfprobe(bytes, args)!;
       else {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/clip.mp4", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/clip.mp4", bytes);
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
           stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

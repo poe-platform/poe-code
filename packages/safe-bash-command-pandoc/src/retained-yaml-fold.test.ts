@@ -1,7 +1,7 @@
 import {expect, it} from "vitest";
 import {createRequire} from "node:module";
 import {dirname, join} from "node:path";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedText} from "./backed-text.js";
 import {RetainedSourceText} from "./retained-source-text.js";
@@ -12,7 +12,7 @@ const {foldFlowLines} = require(join(dirname(require.resolve("yaml")), "stringif
   foldFlowLines(text: string, indent: string, mode: string, options: {lineWidth?: number; minContentWidth?: number; indentAtStart?: number; onFold(): void; onOverflow(): void}): string;
 };
 async function compare(text: string, options: YamlFoldOptions, prefix = "") {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1);
   const source = new RetainedSourceText(input, async () => {}), output = new BackedText(scratch, async () => {});
   await source.append([prefix, text, "outside"]);
@@ -28,7 +28,7 @@ async function compare(text: string, options: YamlFoldOptions, prefix = "") {
     const actual = await foldRetainedYamlFlow(source, {start: prefix.length, end: prefix.length + text.length}, output, scratch, options, async () => {});
     let rendered = ""; for await (const chunk of output.chunks(actual.text)) rendered += chunk;
     expect(rendered).toBe(expected); expect(actual.folded).toBe(folded); expect(actual.overflow).toBe(overflow);
-  } finally {await input.close(); await scratch.close(); expect(await fs.readdir("/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
+  } finally {await input.close(); await scratch.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]); expect(maximum).toBeLessThanOrEqual(8208);}
 }
 it.each(["flow", "quoted"] as const)("matches YAML %s folding boundaries", async mode => {
   for (const text of ["", "word", "word ".repeat(40), "x".repeat(200), "one  two\tthree ".repeat(20), "one\n  two\n\nthree ".repeat(20), '"' + "x".repeat(200) + '"', '"' + "\\u1234".repeat(40) + '"', '"' + "\\U0001f600".repeat(40) + '"', '"' + "\\x00 ".repeat(40) + '"', " ".repeat(100) + "tail", "text" + "\t".repeat(100)]) {
@@ -57,13 +57,13 @@ it("backs long quoted and flow fold lists", async () => {
 
 it("preserves fold-index write failures and cancellation", async () => {
   for (const cancel of [false, true]) {
-    const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, owner = {fs: nativeFs, cwd: "/", env: {}, signal: new AbortController().signal};
+    const fs = createMemoryFuseFileSystem(), owner = {fs, cwd: "/", env: {}, signal: new AbortController().signal};
     const input = new PagedStorage(owner, 1), scratch = new PagedStorage(owner, 1), source = new RetainedSourceText(input, async () => {}), output = new BackedText(scratch, async () => {});
     await source.append(["word ".repeat(100)]);
     const failure = new Error(cancel ? "cancelled" : "backing write failed");
     if (!cancel) scratch.write = async () => {throw failure;};
     try {
       await expect(foldRetainedYamlFlow(source, {start: 0, end: source.length}, output, scratch, {mode: "flow", indent: 2}, async () => {if (cancel) throw failure;})).rejects.toBe(failure);
-    } finally {await input.close(); await scratch.close(); expect(await fs.readdir("/")).toEqual([]);}
+    } finally {await input.close(); await scratch.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });

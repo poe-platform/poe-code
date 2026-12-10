@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createStoredZipArchive, readZipArchiveEntries, createSofficeCommand, runSofficeCli } from "./index.js";
 
@@ -18,15 +18,15 @@ for (const cached of [false, true]) it(`exports a qualified fixed UNIQUE array (
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
   const output = files.get("/input.xlsx")!;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.ods", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.ods", input);
   const command = await createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
   });
   assert.equal(command.exitCode, 0);
-  assert.deepEqual(readZipArchiveEntries(await fs.readFile("/input.xlsx")), readZipArchiveEntries(output));
-  assert.deepEqual(await fs.readFile("/input.ods"), original);
+  assert.deepEqual(readZipArchiveEntries(await readFuseFile(fs, "/input.xlsx")), readZipArchiveEntries(output));
+  assert.deepEqual(await readFuseFile(fs, "/input.ods"), original);
   assert.deepEqual(files.get("/input.ods"), original);
   const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml"));
   assert.ok(xml.includes('<f t="array" ref="B1:B3">_xlfn.UNIQUE(A1:A4)</f>'), xml);

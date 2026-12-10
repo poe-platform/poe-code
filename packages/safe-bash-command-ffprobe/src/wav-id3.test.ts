@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { encodeId3, encodeWav } from "@poe-code/audio-ast";
 import { probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 import fixtures from "../../../tests/fixtures/media/wav-id3.json" with { type: "json" };
@@ -20,13 +20,13 @@ for (const [name, hex] of Object.entries(fixtures)) {
     expect((await probeWavStream((async function* () {
       for (let offset = 0; offset < bytes.length; offset += 3) yield bytes.subarray(offset, offset + 3);
     })())).format.tags).toEqual(expected);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.wav", bytes);
     for (const target of ["/input.wav", "-"]) for (const explicit of [false, true]) {
       const args = ["-v", "error", ...(explicit ? ["-f", "wav"] : []), "-show_entries", "format_tags", "-of", "json", target];
       let output = "";
       const result = await createFfprobeCommand().execute({
-        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
@@ -51,12 +51,12 @@ for (const version of [3, 4] as const) {
       expect(length).toBeLessThanOrEqual(16384);
       return bytes.subarray(offset, offset + length);
     } })).format.tags).toEqual({ ...tags, title: tags.title.trimEnd() });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.wav", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.wav", bytes);
     let output = "";
     const args = ["-v", "error", "-show_entries", "format_tags", "-of", "json", "/input.wav"];
     const result = await createFfprobeCommand().execute({
-      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { throw new Error(new TextDecoder().decode(chunk)); } }

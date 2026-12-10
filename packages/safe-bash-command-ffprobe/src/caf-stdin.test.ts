@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { cafAst } from "@poe-code/mp4-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
@@ -20,11 +20,11 @@ for (const { name, earlyTable, base64 } of fixtures) {
     for (const records of [[], ["-show_packets"], ["-show_frames"]]) {
       it(`reports available CAF duration and size for ${name} via ${target} ${records.join(" ")}`, async () => {
         const args = ["-v", "error", "-show_streams", "-show_format", ...records, "-of", "json", target];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.caf", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.caf", bytes);
         let output = "", diagnostic = "";
         const result = await createFfprobeCommand().execute({
-          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+          command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs,
           signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() {
             for (let offset = 0; offset < bytes.length; offset += 7) yield bytes.subarray(offset, offset + 7);
@@ -52,13 +52,13 @@ for (const { name, earlyTable, base64 } of fixtures) {
   }
   for (const target of ["pipe:0", "/input.caf"]) {
     it(`decodes all four CAF frames from ${name} via ${target}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.caf", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.caf", bytes);
       const output: Uint8Array[] = [];
       let diagnostic = "";
       const result = await createFfmpegCommand().execute({
         command: "ffmpeg", ...createCommandArguments(["-v", "error", "-i", target, "-f", "s16be", "pipe:1"]),
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { yield bytes; } },
         stdout: { async write(chunk) { output.push(chunk.slice()); } },
         stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }

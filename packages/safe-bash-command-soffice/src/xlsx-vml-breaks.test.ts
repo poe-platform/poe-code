@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
@@ -17,20 +17,20 @@ for (const route of ["command", "file", "bytes"]) for (const format of ["xlsx", 
       input = createStoredZipArchive(Object.fromEntries(parts));
     }
     const previous = new TextEncoder().encode("keep existing output"), path = `/out/input.${format}`;
-    const files = new Map([["/input.xlsx", input], [path, previous]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
-    await fs.mkdir("/out");
-    await fs.writeFile(path, previous);
+    const files = new Map([["/input.xlsx", input], [path, previous]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
+    await mkdirFusePath(fs, "/out");
+    await writeFuseFile(fs, path, previous);
     const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xlsx"];
     let stderr = "";
     const streams = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = route === "bytes" ? await runSofficeCli(args, files) : route === "file"
-      ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...streams })
-      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      ? await runSofficeFileCli(args, { filesystem:fs, ...streams })
+      : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...streams });
     const diagnostic = "stderr" in result ? result.stderr : stderr;
     assert.equal(result.exitCode, malformedSheet ? 1 : 0, diagnostic);
-    const output = route === "bytes" ? files.get(path)! : await fs.readFile(path);
+    const output = route === "bytes" ? files.get(path)! : await readFuseFile(fs, path);
     if (malformedSheet) {
       assert.ok(diagnostic.includes("Invalid XML"), diagnostic);
       assert.deepEqual(output, previous);
@@ -46,6 +46,6 @@ for (const route of ["command", "file", "bytes"]) for (const format of ["xlsx", 
       assert.ok(xml.includes('ObjectType="Button"'));
       for (const text of ["Multi", "Line", "Text", "Button1_Click", "<br"]) assert.ok(xml.includes(text), text);
     }
-    assert.deepEqual(route === "bytes" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
+    assert.deepEqual(route === "bytes" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
   });
 }

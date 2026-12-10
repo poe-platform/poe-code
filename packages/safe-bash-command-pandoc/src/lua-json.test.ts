@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "safe-bash-io-engine/storage";
 import {BackedJson} from "./backed-json.js";
 import {LuaStorage} from "./lua-storage.js";
@@ -7,15 +7,15 @@ import {LuaJsonBridge} from "./lua-json.js";
 import {ExecutionContext} from "./execution.js";
 
 async function usingBridge(run: (bridge: LuaJsonBridge, heap: LuaStorage, input: BackedJson, output: BackedJson) => Promise<void>, signal?: AbortSignal) {
-  const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, context = new ExecutionContext("convert", signal ? {signal} : {});
-  const owner = {fs: nativeFs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal};
+  const fs = createMemoryFuseFileSystem(), context = new ExecutionContext("convert", signal ? {signal} : {});
+  const owner = {fs, cwd: "/", env: {}, signal: signal ?? new AbortController().signal};
   const stores = Array.from({length: 4}, () => new PagedStorage(owner, 1));
   const cooperate = (units?: number) => context.cooperate(units);
   const heap = new LuaStorage(stores[0]!, cooperate);
   const bridge = new LuaJsonBridge(heap, stores[1]!, cooperate);
   try {await run(bridge, heap, new BackedJson(stores[2]!, cooperate), new BackedJson(stores[3]!, cooperate));}
   finally {for (const store of stores) await store.close(); await context.close();}
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 }
 async function json(tree: BackedJson): Promise<string> {
   let result = "";

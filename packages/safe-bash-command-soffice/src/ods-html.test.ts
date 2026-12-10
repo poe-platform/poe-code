@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -34,13 +34,13 @@ for (const variant of ["marked", "taller"]) it(`preserves repeated blank row hei
   const files = new Map<string, Uint8Array>([["/input.ods", source]]);
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+  const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
   assert.equal(command.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-  assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
+  assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+  assert.deepEqual(await readFuseFile(fs, "/input.ods"), new Uint8Array(source));
   assert.deepEqual(files.get("/input.ods"), source);
   const rows = elements(parse(new TextDecoder().decode(files.get("/input.html"))), "tr");
   assert.equal(rows.length, 22);
@@ -66,13 +66,13 @@ for (const route of ["sdk", "command"]) it(`preserves ODS HTML coordinates and m
     assert.equal(files.get("/grid.ods"), source);
     bytes = files.get("/grid.html")!;
   } else {
-    const fs = new MemoryFileSystem(); await fs.writeFile("/grid.ods", source);
-    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/grid.ods", source);
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/grid.ods"), source);
-    bytes = await fs.readFile("/grid.html");
+    assert.deepEqual(await readFuseFile(fs, "/grid.ods"), source);
+    bytes = await readFuseFile(fs, "/grid.html");
   }
   assert.ok(bytes.length < 10000, "trailing empty areas are not expanded");
   const tables = elements(parse(new TextDecoder().decode(bytes)), "table");
@@ -135,13 +135,13 @@ it("preserves the HTML destination when row geometry exceeds the output limit", 
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("./fixtures/row-heights-taller.ods", import.meta.url));
   const saved = encode("existing destination");
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", source); await filesystem.writeFile("/input.html", saved);
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", source); await writeFuseFile(filesystem, "/input.html", saved);
   await assert.rejects(runSofficeFileCli(["--convert-to", "html", "/input.ods"], {
-    filesystem:filesystem.fuse!, limits: { maxOutputBytes: 100 }, stdout: { async write() {} }, stderr: { async write() {} }
+    filesystem:filesystem, limits: { maxOutputBytes: 100 }, stdout: { async write() {} }, stderr: { async write() {} }
   }), /limit/i);
-  assert.deepEqual(await filesystem.readFile("/input.html"), saved);
-  assert.deepEqual(await filesystem.readFile("/input.ods"), new Uint8Array(source));
+  assert.deepEqual(await readFuseFile(filesystem, "/input.html"), saved);
+  assert.deepEqual(await readFuseFile(filesystem, "/input.ods"), new Uint8Array(source));
 });
 
 // LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573,
@@ -197,13 +197,13 @@ for (const route of ["sdk", "command"]) for (const variant of ["emphasis", "plai
       assert.deepEqual(files.get("/input.ods"), source);
       output = files.get("/input.html")!;
     } else {
-      const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0);
-      assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
-      output = await fs.readFile("/input.html");
+      assert.deepEqual(await readFuseFile(fs, "/input.ods"), new Uint8Array(source));
+      output = await readFuseFile(fs, "/input.html");
     }
     const rows = elements(parse(new TextDecoder().decode(output)), "tr");
     assert.deepEqual(rows.map(row => elements(row, "td").map(text)), [
@@ -251,18 +251,18 @@ for (const fixture of ["hidden-empty-rows", "bounded-hidden", "bounded-visible"]
     const { readZipArchiveEntries } = await import("./index.js");
     const source = await readFile(new URL(`./fixtures/${fixture}.ods`, import.meta.url));
     const files = new Map<string, Uint8Array>([["/input.ods", source]]);
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
     for (const format of ["html", "csv", "xlsx"]) {
       const args = ["--headless", "--convert-to", format, "/input.ods"];
       const sdk = await runSofficeCli(args, files);
       assert.equal(sdk.exitCode, 0, sdk.stderr);
       assert.equal(sdk.stderr, "");
-      const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(command.exitCode, 0);
       const output = files.get(`/input.${format}`)!;
-      const commandOutput = await fs.readFile(`/input.${format}`);
+      const commandOutput = await readFuseFile(fs, `/input.${format}`);
       // ZIP timestamps can differ when the two conversions cross a clock tick.
       if (format === "xlsx") assert.deepEqual(readZipArchiveEntries(commandOutput), readZipArchiveEntries(output));
       else assert.deepEqual(commandOutput, output);
@@ -283,7 +283,7 @@ for (const fixture of ["hidden-empty-rows", "bounded-hidden", "bounded-visible"]
       }
     }
     assert.deepEqual(files.get("/input.ods"), source);
-    assert.deepEqual(await fs.readFile("/input.ods"), new Uint8Array(source));
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), new Uint8Array(source));
   });
 }
 
@@ -302,13 +302,13 @@ it("preserves solid ODS fills with command/async parity and a sparse used grid",
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
     const html = new TextDecoder().decode(files.get("/input.html"));
     outputs.push(html);
@@ -384,13 +384,13 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
     const html = new TextDecoder().decode(files.get("/input.html"));
     outputs.push(html);
@@ -406,11 +406,11 @@ it("preserves explicit blank fills inside the used grid with command/async parit
     assert.equal(text(cells[5]!), "");
     assert.equal(cells[5]!.attrs.find(attr => attr.name === "style")?.value, "font-size:10pt");
     const saved = encode("existing destination");
-    await fs.writeFile("/input.html", saved);
-    await assert.rejects(runSofficeFileCli(args, { filesystem:fs.fuse!, limits: { maxOutputBytes: 100 },
+    await writeFuseFile(fs, "/input.html", saved);
+    await assert.rejects(runSofficeFileCli(args, { filesystem:fs, limits: { maxOutputBytes: 100 },
       stdout: { async write() {} }, stderr: { async write() {} } }), /limit/i);
-    assert.deepEqual(await fs.readFile("/input.html"), saved);
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), saved);
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
   }
   assert.equal(outputs[2]!.replace(';text-align:center;font-family:&quot;Arial&quot;;font-size:10pt">marker</td>', ';font-size:10pt"></td>'), outputs[1],
     "adding content preserves fills, borders, merges and row geometry");
@@ -430,13 +430,13 @@ it("preserves ODS cell borders across command and async SDK exports", async () =
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
     const html = new TextDecoder().decode(files.get("/input.html"));
     outputs.push(html);
@@ -495,13 +495,13 @@ it("preserves repeated ODS column widths through command and async SDK exports",
     const files = new Map([["/input.ods", source]]);
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
     const html = new TextDecoder().decode(files.get("/input.html"));
     outputs.push(html);
@@ -563,13 +563,13 @@ for (const [alignment, expected] of [["start", "left"], ["center", "center"], ["
     const files = new Map([["/alignment.ods", source]]);
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
-    const fs = new MemoryFileSystem(); await fs.writeFile("/alignment.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/alignment.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/alignment.html"), files.get("/alignment.html"));
-    assert.deepEqual(await fs.readFile("/alignment.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/alignment.html"), files.get("/alignment.html"));
+    assert.deepEqual(await readFuseFile(fs, "/alignment.ods"), source);
     assert.deepEqual(files.get("/alignment.ods"), source);
     const document = parse(new TextDecoder().decode(files.get("/alignment.html")));
     const cells = elements(document, "td");
@@ -593,15 +593,15 @@ it("automatically right-aligns numbers while keeping numeric-looking strings lef
     const args = ["--headless", "--convert-to", "html", "/input.ods"];
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
     const output = files.get("/input.html")!;
     outputs.push(output);
-    assert.deepEqual(await fs.readFile("/input.html"), output);
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), output);
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
     const rows = elements(parse(new TextDecoder().decode(output)), "tr");
     const values = ["42", "42", "-42", "0", "1234.5", "-42", "1.25", "001.25", "-0.125", "100"];
@@ -659,13 +659,13 @@ for (const [alignment, expected] of [["center", "center"], ["end", "right"], ["s
     const files = new Map([["/input.ods", source]]);
     const result = await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, result.stderr);
-    const fs = new MemoryFileSystem(); await fs.writeFile("/input.ods", source);
-    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.ods", source);
+    const command = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(command.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/input.html"), files.get("/input.html"));
-    assert.deepEqual(await fs.readFile("/input.ods"), source);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), files.get("/input.html"));
+    assert.deepEqual(await readFuseFile(fs, "/input.ods"), source);
     assert.deepEqual(files.get("/input.ods"), source);
     const document = parse(new TextDecoder().decode(files.get("/input.html")));
     const rows = elements(document, "tr"), cells = elements(document, "td");

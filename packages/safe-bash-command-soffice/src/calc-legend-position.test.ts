@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage, measureStandard14TextWidth } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -28,16 +28,16 @@ for (const [position, extent] of [
   let reference: Uint8Array | undefined;
   for (const route of ["buffered", "command"]) {
     drawText.mock.resetCalls(); drawRect.mock.resetCalls();
-    const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xlsx", input);
+    const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xlsx", input);
     const args = ["--convert-to", "pdf", "/input.xlsx"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+    const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
     assert.equal(PdfDocument.load(output).getPage(0).evaluateDisplayList().images.length, 1);
     if (reference) assert.deepEqual(output, reference, "both APIs render the same chart");
     reference = output;

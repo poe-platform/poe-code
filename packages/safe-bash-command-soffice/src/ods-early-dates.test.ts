@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const dates = ["1899-12-30", "1899-12-31", "1900-01-01", "1900-02-28", "1900-03-01", "1982-02-18T16:04:48",
@@ -25,18 +25,18 @@ const source = createStoredZipArchive({
 
 for (const route of ["async", "file"]) for (const selector of [undefined, 2, -1]) for (const shown of [false, true]) {
   it(`preserves typed ODS dates (${route}, sheet=${selector}, shown=${shown})`, async () => {
-    const files = new Map([["/dates.ods", source]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/dates.ods", source);
+    const files = new Map([["/dates.ods", source]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/dates.ods", source);
     const spec = selector === undefined && !shown ? "csv"
       : `csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,${shown},false,false,${selector ?? 0}`;
     const args = ["--headless", "--convert-to", spec, "/dates.ods"];
     const result = route === "file" ? await runSofficeFileCli(args, {
-      filesystem:fs.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+      filesystem:fs, stdout: { async write() {} }, stderr: { async write() {} }
     }) : await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "conversion failed");
     const names = selector === -1 ? ["dates-First.csv", "dates-Data.csv"] : selector === 2 ? ["dates-Data.csv"] : ["dates.csv"];
     for (const name of names) {
-      const bytes = route === "file" ? await fs.readFile(`/${name}`) : files.get(`/${name}`);
+      const bytes = route === "file" ? await readFuseFile(fs, `/${name}`) : files.get(`/${name}`);
       assert.equal(new TextDecoder().decode(bytes), expected.map(date => `"${date}"\n`).join(""));
     }
     assert.deepEqual(files.get("/dates.ods"), source);
@@ -45,16 +45,16 @@ for (const route of ["async", "file"]) for (const selector of [undefined, 2, -1]
 
 for (const route of ["async", "file"]) {
   it(`preserves typed ODS clocks in PDF (${route})`, async () => {
-    const files = new Map([["/dates.ods", source]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/dates.ods", source);
+    const files = new Map([["/dates.ods", source]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/dates.ods", source);
     const args = ["--convert-to", "pdf", "/dates.ods"];
     const result = route === "file" ? await runSofficeFileCli(args, {
-      filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} }
+      filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} }
     }) : await runSofficeCli(args, files);
     assert.equal(result.exitCode, 0);
-    const bytes = route === "file" ? await filesystem.readFile("/dates.pdf") : files.get("/dates.pdf")!;
+    const bytes = route === "file" ? await readFuseFile(filesystem, "/dates.pdf") : files.get("/dates.pdf")!;
     const text = PdfDocument.load(bytes).extractText();
     assert.deepEqual(new Set(text.split("\n").filter(line => line.trim())), new Set(expected));
-    assert.deepEqual(await filesystem.readFile("/dates.ods"), source);
+    assert.deepEqual(await readFuseFile(filesystem, "/dates.ods"), source);
   });
 }

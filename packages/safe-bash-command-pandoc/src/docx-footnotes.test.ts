@@ -3,7 +3,7 @@ import {expect, it} from "vitest";
 import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {SaxesParser} from "saxes";
 import {convert} from "./engine.js";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {toByteSource} from "safe-bash-contracts/io";
 import {createPandocCommand} from "./command.js";
 
@@ -88,19 +88,19 @@ it("rejects nested DOCX notes without changing the source or existing destinatio
   await expect(convert([{bytes: source}], {from: "json", to: "docx"}, {})).rejects.toMatchObject({
     code: "E_UNSUPPORTED_FEATURE", message: "Nested footnotes are not supported in Word documents"
   });
-  const fs = createMemoryFileSystem(), nativeFs = fs.fuse!;
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.json", source);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.json", source);
   const original = new TextEncoder().encode("Existing document must survive");
-  await fs.writeFile("/work/output.docx", original);
+  await writeFuseFile(fs, "/work/output.docx", original);
   const errors: string[] = [];
   const result = await createPandocCommand().execute({
-    command: "pandoc", args: ["input.json", "-f", "json", "-o", "output.docx"], cwd: "/work", env: {}, fs: nativeFs,
+    command: "pandoc", args: ["input.json", "-f", "json", "-o", "output.docx"], cwd: "/work", env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
     stderr: {async write(bytes: Uint8Array) {errors.push(new TextDecoder().decode(bytes));}}
   });
   expect(result.exitCode).toBe(5);
   expect(errors.join("")).toContain("Nested footnotes are not supported");
-  expect(await fs.readFile("/work/input.json")).toEqual(source);
-  expect(await fs.readFile("/work/output.docx")).toEqual(original);
+  expect(await readFuseFile(fs, "/work/input.json")).toEqual(source);
+  expect(await readFuseFile(fs, "/work/output.docx")).toEqual(original);
 });

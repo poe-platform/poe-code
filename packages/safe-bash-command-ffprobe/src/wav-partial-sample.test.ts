@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { parseWav, probeWavSource, probeWavStream, wavAst } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
@@ -32,15 +32,15 @@ for (const pad of [false, true]) {
     expect(Buffer.concat(doc.tracks[0]!.samples.map(sample => Buffer.from(sample.data)))).toEqual(bytes.subarray(44, 53));
   });
   for (const pipe of [false, true]) it(`public WAV probe and copy preserve partial PCM (pad=${pad}, pipe=${pipe})`, async () => {
-    const bytes = fixture(pad), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.wav", bytes);
+    const bytes = fixture(pad), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.wav", bytes);
     for (const probe of [true, false]) {
       let output = "", diagnostic = "";
       const args = probe
         ? ["-v", "error", "-show_packets", "-show_entries", "stream=duration_ts:packet=pos,size,duration", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
         : ["-y", "-v", "error", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "copy", "-f", "s16le", "/out.pcm"];
       const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
-        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: (async function* () { if (pipe) yield bytes; })(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
@@ -48,7 +48,7 @@ for (const pad of [false, true]) {
       });
       expect(result.exitCode, diagnostic).toBe(0);
       if (probe) expect(JSON.parse(output).packets).toEqual([{ pos: "44", size: "9", duration: 4 }]);
-      else expect(Buffer.from(await fs.readFile("/out.pcm")).toString("hex")).toBe("6400c8002c0190015a");
+      else expect(Buffer.from(await readFuseFile(fs, "/out.pcm")).toString("hex")).toBe("6400c8002c0190015a");
     }
   });
 }

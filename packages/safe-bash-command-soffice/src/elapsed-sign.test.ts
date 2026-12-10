@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -36,14 +36,14 @@ const expected = cases.map(([, , text]) => text.includes(",") ? `"${text}"` : te
 
 for (const route of ["command", "async", "sync"]) it(`${route} recalculates elapsed TEXT signs in XLSX CSV exports`, async () => {
   const args = ["--headless", "--convert-to", "csv", "/input.xlsx"];
-  const fs = new MemoryFileSystem(), files = new Map([["/input.xlsx", input]]);
-  await fs.writeFile("/input.xlsx", input);
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.xlsx", input]]);
+  await writeFuseFile(fs, "/input.xlsx", input);
   const result = await (route === "command" ? createSofficeCommand().execute({
-    command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args),
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} }
   }) : (route === "sync" ? runSofficeCliSync : runSofficeCli)(args, files));
   assert.equal(result.exitCode, 0);
-  const output = route === "command" ? await fs.readFile("/input.csv") : files.get("/input.csv")!;
+  const output = route === "command" ? await readFuseFile(fs, "/input.csv") : files.get("/input.csv")!;
   assert.equal(new TextDecoder().decode(output), expected);
 });

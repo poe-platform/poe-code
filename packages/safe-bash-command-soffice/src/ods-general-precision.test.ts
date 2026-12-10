@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -35,15 +35,15 @@ for (const precision of [0, 2, 4, undefined]) for (const formulas of [false, tru
       : precision === 2 ? ["5", "4.5", "154.72", "29.63", "4", "-1.01"]
       : precision === 4 ? ["5", "4.5", "154.7191", "29.6277", "3.9966", "-1.005"] : values.map(String);
     for (const format of ["pdf", "csv"]) for (const route of ["buffered", "command"]) {
-      const files = new Map([["/input.ods", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.ods", input);
+      const files = new Map([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.ods", input);
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "");
-      const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await fs.readFile(`/out/input.${format}`);
+      const output = route === "buffered" ? files.get(`/out/input.${format}`)! : await readFuseFile(fs, `/out/input.${format}`);
       if (format === "csv") assert.equal(new TextDecoder().decode(output), [...values, 4.5, ...(formulas ? [5] : [])].join("\n") + "\n");
       else {
         const pdf = PdfDocument.load(output), rows = new Map<number, string>();

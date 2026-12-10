@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import * as XLSX from "@e965/xlsx";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -20,20 +20,20 @@ for (const variant of ["input", "edited", "edited-nochart", "edited-uncached", "
       const format = target === "unknown-option" || target === "sync" ? "xlsx" : target;
       const path = `/out/input.${format}`;
       for (const route of target === "sync" ? ["sync"] : ["map", "file", "command"]) {
-        const files = new Map<string, Uint8Array>([["/input.ods", source], [path, sentinel]]), fs = new MemoryFileSystem();
-        await fs.mkdir("/out");
-        for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+        const files = new Map<string, Uint8Array>([["/input.ods", source], [path, sentinel]]), fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/out");
+        for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
         const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.ods"];
         if (target === "unknown-option") args.unshift("--unknown-option");
         let stderr = "";
         const io = { stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
         const result = route === "sync" ? runSofficeCliSync(args, files) : route === "map" ? await runSofficeCli(args, files)
-          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs.fuse!, ...io })
-          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+          : route === "file" ? await runSofficeFileCli(args, { filesystem:fs, ...io })
+          : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
             ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io });
-        const output = route === "map" || route === "sync" ? files.get(path)! : await fs.readFile(path);
+        const output = route === "map" || route === "sync" ? files.get(path)! : await readFuseFile(fs, path);
         assert.deepEqual(source, before);
-        assert.deepEqual(route === "map" || route === "sync" ? files.get("/input.ods") : await fs.readFile("/input.ods"), before);
+        assert.deepEqual(route === "map" || route === "sync" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), before);
         const error = "stderr" in result ? result.stderr : stderr;
         if (target === "sync" || target === "unknown-option" || (target === "html" && variant !== "edited-nochart")) {
           assert.notEqual(result.exitCode, 0);

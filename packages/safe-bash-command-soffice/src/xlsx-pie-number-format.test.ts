@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, PdfPage } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -41,12 +41,12 @@ for (const control of ["original", "decimal", "hidden", "letter", "point", "char
     for (const route of ["buffered", "command"]) {
       const drawText = t.mock.method(PdfPage.prototype, "drawText");
       const drawPath = t.mock.method(PdfPage.prototype, "drawPath");
-      const files = new Map([["/input.xlsx", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xlsx", input);
+      const files = new Map([["/input.xlsx", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xlsx", input);
       const args = ["--headless", "--convert-to", "pdf", "/input.xlsx"];
       let stderr = "";
       const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-        command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+        command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += decode.decode(bytes); } }
       });
       assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
@@ -64,13 +64,13 @@ for (const control of ["original", "decimal", "hidden", "letter", "point", "char
       else originalWedges = geometry;
       drawText.mock.restore();
       drawPath.mock.restore();
-      const output = route === "buffered" ? files.get("/input.pdf")! : await fs.readFile("/input.pdf");
+      const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
       if (reference) assert.deepEqual(output, reference, "command and SDK agree");
       reference = output;
       const pdf = PdfDocument.load(output);
       if (control === "letter") assert.equal(pdf.pageCount, 1);
       assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, 1);
-      assert.deepEqual(route === "buffered" ? files.get("/input.xlsx") : await fs.readFile("/input.xlsx"), input);
+      assert.deepEqual(route === "buffered" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
     }
   });
 }

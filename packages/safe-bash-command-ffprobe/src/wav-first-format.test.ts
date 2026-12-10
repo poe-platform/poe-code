@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfmpegCommand } from "safe-bash-command-ffmpeg";
 import { createFfprobeCommand } from "./media.js";
@@ -21,8 +21,8 @@ for (const [name, input, rate, codec, samples] of [
   ["mulaw before PCM", mulawFirst, 16000, "pcm_mulaw", [0, 0, -32124, -32124, 32124, 32124, 31100, 31100]]
 ] as const) for (const pipe of [false, true]) {
   it(`keeps the first format for ${name} through ${pipe ? "stdin" : "a file"}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.wav", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.wav", input);
     for (const mode of ["metadata", "packets", "wav", "raw"] as const) {
       const probe = mode === "metadata" || mode === "packets";
       let stdout = "", stderr = "";
@@ -30,7 +30,7 @@ for (const [name, input, rate, codec, samples] of [
         ? ["-v", "error", ...(mode === "packets" ? ["-show_packets"] : []), "-show_entries", "stream=codec_name,sample_rate", "-of", "json", pipe ? "pipe:0" : "/in.wav"]
         : ["-y", "-v", "error", "-i", pipe ? "pipe:0" : "/in.wav", "-c:a", "pcm_s16le", "-f", mode === "wav" ? "wav" : "s16le", "/out"];
       const result = await (probe ? createFfprobeCommand() : createFfmpegCommand()).execute({
-        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!,
+        command: probe ? "ffprobe" : "ffmpeg", ...createCommandArguments(args), cwd: "/", env: {}, fs,
         signal: new AbortController().signal,
         stdin: (async function* () { if (pipe) for (let offset = 0; offset < input.length; offset += 3) yield input.subarray(offset, offset + 3); })(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -40,7 +40,7 @@ for (const [name, input, rate, codec, samples] of [
       if (probe) {
         expect(JSON.parse(stdout).streams[0]).toMatchObject({ sample_rate: String(rate), codec_name: codec });
       } else {
-        const output = Buffer.from(await fs.readFile("/out"));
+        const output = Buffer.from(await readFuseFile(fs, "/out"));
         let data = output;
         if (mode === "wav") {
           let format: Buffer | undefined;

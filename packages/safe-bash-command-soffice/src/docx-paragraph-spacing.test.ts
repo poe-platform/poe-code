@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 import { createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -20,11 +20,11 @@ for (const paragraphs of [["One", "Two"], ["One", "Two", "Three"], ["One\n\ncont
       assert.equal(result.stderr, "");
       output = files.get("/out/input.txt");
     } else {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.docx", document);
-      const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.docx", document);
+      const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0);
-      output = await filesystem.readFile("/out/input.txt");
+      output = await readFuseFile(filesystem, "/out/input.txt");
     }
     assert.ok(output);
     assert.equal(new TextDecoder().decode(output), paragraphs.join("\n") + "\n");

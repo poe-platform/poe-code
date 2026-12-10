@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, readZipArchiveEntries } from "./index.js";
 
@@ -11,16 +11,16 @@ for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "comm
   test(`preserves BIFF chart sheet (${color}, ${route}, hidden=${hidden}, ${format})`, async () => {
     const input = new Uint8Array(original); if (hidden) input[5705] = 1;
     if (color === "FF0000") { input.set([255, 0, 0], 13107); input[13119] = 10; }
-    const files = new Map([["/input.xls", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", input);
+    const files = new Map([["/input.xls", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", input);
     const args = ["--convert-to", format, "/input.xls"];
     let stderr = "";
     const result = route === "buffered" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "buffered" ? files.get(`/input.${format}`)! : await fs.readFile(`/input.${format}`);
+    const output = route === "buffered" ? files.get(`/input.${format}`)! : await readFuseFile(fs, `/input.${format}`);
     const checkPdf = (bytes: Uint8Array) => {
       const pdf = PdfDocument.load(bytes);
       assert.equal(pdf.pageCount, hidden ? 1 : 2);
@@ -47,13 +47,13 @@ for (const color of ["C0C0C0", "FF0000"]) for (const route of ["buffered", "comm
       assert.equal(pdf.exitCode, 0, pdf.stderr);
       checkPdf(again.get("/input.pdf")!);
       if (route === "command") {
-        await fs.writeFile("/roundtrip.xlsx", output);
+        await writeFuseFile(fs, "/roundtrip.xlsx", output);
         stderr = "";
-        const repeated = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        const repeated = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(["--convert-to", "pdf", "/roundtrip.xlsx"]), signal: new AbortController().signal,
           stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         assert.equal(repeated.exitCode, 0, stderr);
-        checkPdf(await fs.readFile("/roundtrip.pdf"));
+        checkPdf(await readFuseFile(fs, "/roundtrip.pdf"));
       }
     }
   });

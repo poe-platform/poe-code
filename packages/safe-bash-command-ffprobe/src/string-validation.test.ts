@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeWav } from "@poe-code/audio-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./index.js";
 
@@ -8,12 +8,12 @@ const bad = Uint8Array.from(Buffer.from("524946464c00000057415645666d74201000000
 const good = Uint8Array.from(Buffer.from("524946464e00000057415645666d74201000000001000100401f0000803e0000020010004c49535412000000494e464f494e414d060000005469746c6500646174611000000000000000000000000000000000000000", "hex"));
 
 async function run(bytes: Uint8Array, writer: string, stdin: boolean | "inline" = false, explicit = false, entries = "format_tags=title", quiet = false) {
-  const fs = new MemoryFileSystem();
-  if (!stdin) await fs.writeFile("/input.wav", bytes);
+  const fs = createMemoryFuseFileSystem();
+  if (!stdin) await writeFuseFile(fs, "/input.wav", bytes);
   const args = ["-v", quiet ? "quiet" : "error", ...(explicit ? ["-f", "wav"] : []), "-of", writer, "-show_entries", entries, stdin === "inline" ? `data:audio/wav;base64,${Buffer.from(bytes).toString("base64")}` : stdin ? "-" : "/input.wav"];
   const output: Uint8Array[] = []; let stderr = "";
   const result = await createFfprobeCommand().execute({
-    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { if (stdin === true) { yield bytes.subarray(0, 57); yield bytes.subarray(57); } } },
     stdout: { async write(chunk) { output.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

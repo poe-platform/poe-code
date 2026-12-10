@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli } from "./index.js";
 
@@ -31,20 +31,20 @@ for (const route of ["sdk", "command"]) for (const width of [0.38, 1.4]) {
       </table:table></office:spreadsheet></office:body></office:document-content>`) });
     const before = input.slice();
     const previous = new TextEncoder().encode("previous output");
-    const files = new Map([["/input.ods", input], ["/out/input.pdf", previous]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ods", input);
-    await fs.mkdir("/out");
-    await fs.writeFile("/out/input.pdf", previous);
+    const files = new Map([["/input.ods", input], ["/out/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ods", input);
+    await mkdirFusePath(fs, "/out");
+    await writeFuseFile(fs, "/out/input.pdf", previous);
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "sdk" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.equal("stderr" in result ? result.stderr : stderr, "");
-    assert.deepEqual(route === "sdk" ? files.get("/input.ods") : await fs.readFile("/input.ods"), before);
-    const pdf = PdfDocument.load(route === "sdk" ? files.get("/out/input.pdf")! : await fs.readFile("/out/input.pdf"));
+    assert.deepEqual(route === "sdk" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), before);
+    const pdf = PdfDocument.load(route === "sdk" ? files.get("/out/input.pdf")! : await readFuseFile(fs, "/out/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     const lines = new Map<number, string>();
     for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);

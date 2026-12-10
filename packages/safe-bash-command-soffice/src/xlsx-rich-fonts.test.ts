@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 import { xlsxMetadata } from "./xlsx-parts.js";
@@ -21,13 +21,13 @@ async function convert(input: Uint8Array, command: boolean, previous?: Uint8Arra
     const result = await runSofficeCli(args, files);
     return {...result, output: files.get("/out/input.pdf")};
   }
-  const fs = new MemoryFileSystem();
-  for (const [name, bytes] of files) { await fs.mkdir(name.slice(0, name.lastIndexOf("/")) || "/", {recursive: true}); await fs.writeFile(name, bytes); }
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, bytes] of files) { await mkdirFusePath(fs, name.slice(0, name.lastIndexOf("/")) || "/", {recursive: true}); await writeFuseFile(fs, name, bytes); }
   let stderr = "";
-  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}} });
-  return {...result, stderr, output: await fs.readFile("/out/input.pdf").catch(() => undefined)};
+  return {...result, stderr, output: await readFuseFile(fs, "/out/input.pdf").catch(() => undefined)};
 }
 
 for (const properties of ['<rFont val="Times New Roman"/>', '<sz val="24"/>', '<rFont val="Times New Roman"/><sz val="24"/>']) {

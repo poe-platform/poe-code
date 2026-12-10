@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, runSofficeCli, runSofficeFileCli, runSofficeCliSync } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -42,16 +42,16 @@ it("prints ODS cells at their spreadsheet coordinates through both conversion ro
   const bytes = fixture();
   let reference: unknown;
   for (const route of ["bytes", "file"]) {
-    const files = new Map([["/formats.ods", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/formats.ods", bytes);
+    const files = new Map([["/formats.ods", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/formats.ods", bytes);
     const filesystemWithoutWholeFileIO = filesystem;
     const args = ["--headless", "--convert-to", "pdf", "/formats.ods"];
     let stderr = "";
     const result = route === "bytes" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {
-      filesystem:filesystemWithoutWholeFileIO.fuse!, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+      filesystem:filesystemWithoutWholeFileIO, stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
-    const pdf = PdfDocument.load(route === "bytes" ? files.get("/formats.pdf")! : await filesystem.readFile("/formats.pdf"));
+    const pdf = PdfDocument.load(route === "bytes" ? files.get("/formats.pdf")! : await readFuseFile(filesystem, "/formats.pdf"));
     assert.equal(pdf.pageCount, 4, "Wide sheet prints two pages, then the two other sheets");
     const pages = pdf.extractPages();
     assert.deepEqual([pages[3]!.width, pages[3]!.height], [700, 500], "sheet-specific paper dimensions survive export");
@@ -93,15 +93,15 @@ it("refuses synchronous ODS PDF conversion without replacing the destination", (
 });
 
 it("preserves PDF page filters through both ODS conversion routes", async () => {
-  const bytes = fixture(), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input.ods", bytes);
+  const bytes = fixture(), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input.ods", bytes);
   const files = new Map([["/input.ods", bytes]]);
   const args = ["--convert-to", 'pdf:calc_pdf_Export:{"PageRange":"3-4","SelectPdfVersion":15}', "/input.ods"];
   const expected = await runSofficeCli(args, files);
   assert.equal(expected.exitCode, 0, expected.stderr);
-  const result = await runSofficeFileCli(args, { filesystem:filesystem.fuse!, stdout: { async write() {} }, stderr: { async write() {} } });
+  const result = await runSofficeFileCli(args, { filesystem:filesystem, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
-  const actual = PdfDocument.load(await filesystem.readFile("/input.pdf"));
+  const actual = PdfDocument.load(await readFuseFile(filesystem, "/input.pdf"));
   assert.equal(actual.pageCount, 2);
   assert.equal(actual.cos.version, "1.5");
   assert.deepEqual(actual.extractPages(), PdfDocument.load(files.get("/input.pdf")!).extractPages());

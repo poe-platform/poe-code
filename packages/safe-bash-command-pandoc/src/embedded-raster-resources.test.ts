@@ -1,5 +1,5 @@
 import {expect, it, vi} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import {Volume} from "memfs";
 import {PDFDocument, PDFName, PDFRawStream} from "pdf-lib";
 import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
@@ -31,13 +31,13 @@ it.each(cases)("embeds $mime data URLs through $route in $to without host retrie
     const context = {yield: async () => {}, ...(mode === "memory" ? {} : {resourceFiles})};
     let bytes: Uint8Array;
     if (mode === "retained") {
-      const fs = new MemoryFileSystem(), nativeFs = fs.fuse!, chunks: Uint8Array[] = [];
+      const fs = createMemoryFuseFileSystem(), chunks: Uint8Array[] = [];
       await convertToOutput([input], options, {...context,
-        workingFiles: {fs: nativeFs, directory: "/", cacheBytes: 16384},
+        workingFiles: {fs, directory: "/", cacheBytes: 16384},
         output: {async write(chunk) {chunks.push(chunk.slice());}, async close() {}, async abort() {}},
       });
       bytes = new Uint8Array(Buffer.concat(chunks));
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     } else {
       const result = await convert([input], options, context);
       if (result.kind !== "binary") throw Error("Expected binary document");

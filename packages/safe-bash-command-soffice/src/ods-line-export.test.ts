@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
@@ -24,18 +24,18 @@ it(`converts ODS lines atomically through both soffice APIs: ${variant}`, async 
   const sentinel = new TextEncoder().encode("existing destination");
   let reference: Uint8Array | undefined;
   for (const route of ["cli", "command"]) {
-    const files = new Map([["/input.ods", input], ["/out/input.xlsx", sentinel]]), fs = new MemoryFileSystem();
-    await fs.mkdir("/out");
-    for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+    const files = new Map([["/input.ods", input], ["/out/input.xlsx", sentinel]]), fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/out");
+    for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
     const args = ["--headless", "--convert-to", "xlsx", "--outdir", "/out", "/input.ods"];
     let stderr = "";
     const result = route === "cli" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!, ...createCommandArguments(args), signal: new AbortController().signal,
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, variant === "unsupported" ? 1 : 0, "stderr" in result ? result.stderr : stderr);
-    const output = route === "cli" ? files.get("/out/input.xlsx")! : await fs.readFile("/out/input.xlsx");
-    assert.deepEqual(route === "cli" ? files.get("/input.ods") : await fs.readFile("/input.ods"), input);
+    const output = route === "cli" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
+    assert.deepEqual(route === "cli" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
     if (reference) assert.deepEqual(output, reference);
     reference = output;
     if (variant === "unsupported") { assert.deepEqual(output, sentinel); continue; }

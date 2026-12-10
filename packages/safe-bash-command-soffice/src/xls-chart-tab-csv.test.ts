@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readCfb } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -36,10 +36,10 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
       const csv = !["xlsx", "pdf", "html"].includes(selector);
       const output = `/out/input${selector === "2" ? "-Chart1" : ["1", "-1", "3"].includes(selector) ? "-Sheet1" : ""}.${csv ? "csv" : selector}`;
       const saved = new TextEncoder().encode("existing destination");
-      const files = new Map([["/input.xls", input], [output, saved]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.xls", input);
-      await fs.mkdir("/out");
-      await fs.writeFile(output, saved);
+      const files = new Map([["/input.xls", input], [output, saved]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.xls", input);
+      await mkdirFusePath(fs, "/out");
+      await writeFuseFile(fs, output, saved);
       const format = !csv ? selector : ["default", "cancel"].includes(selector) ? "csv" :
         `csv:Text - txt - csv (StarCalc):44,34,76,1,,,,,false,,,${selector}`;
       const args = ["--headless", "--convert-to", format, "--outdir", "/out", "/input.xls"];
@@ -47,13 +47,13 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
       if (selector === "cancel") controller.abort();
       let stderr = "";
       const execute = async () => route === "sdk" ? await runSofficeCli(args, files, "/", { signal: controller.signal }) :
-        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+        await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
           ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""),
           stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
       if (selector === "cancel") {
         await assert.rejects(execute, { name: "AbortError" });
-        assert.deepEqual(route === "sdk" ? files.get(output) : await fs.readFile(output), saved);
+        assert.deepEqual(route === "sdk" ? files.get(output) : await readFuseFile(fs, output), saved);
         return;
       }
       const result = await execute();
@@ -64,13 +64,13 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
       else assert.notEqual(result.exitCode, 0);
       if (!csv) assert.ok(error.includes("Unsupported BIFF chart"), error);
       if (missing) assert.ok(error.includes(`Worksheet ${selector} does not exist`), error);
-      const actual = route === "sdk" ? files.get(output)! : await fs.readFile(output);
+      const actual = route === "sdk" ? files.get(output)! : await readFuseFile(fs, output);
       assert.deepEqual(actual, success ? new TextEncoder().encode(selector === "2" ? "\n" : `X,Y\n0,${edited ? "2.5" : "0.5"}\n1,1.5\n`) : saved);
       if (selector === "-1" && chartTab) {
-        const chart = route === "sdk" ? files.get("/out/input-Chart1.csv")! : await fs.readFile("/out/input-Chart1.csv");
+        const chart = route === "sdk" ? files.get("/out/input-Chart1.csv")! : await readFuseFile(fs, "/out/input-Chart1.csv");
         assert.deepEqual(chart, new TextEncoder().encode("\n"));
       }
-      assert.deepEqual(route === "sdk" ? files.get("/input.xls") : await fs.readFile("/input.xls"), input);
+      assert.deepEqual(route === "sdk" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
     });
   }
 }
@@ -78,20 +78,20 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
 for (const route of ["sdk", "command", "sync"]) for (const existing of [false, true]) {
   test(`chart tab HTML refuses without publishing (${route}, existing=${existing})`, async () => {
     const saved = new TextEncoder().encode("existing destination");
-    const files = new Map<string, Uint8Array>([["/input.xls", original]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.xls", original);
-    await fs.mkdir("/out");
-    if (existing) { files.set("/out/input.html", saved); await fs.writeFile("/out/input.html", saved); }
+    const files = new Map<string, Uint8Array>([["/input.xls", original]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.xls", original);
+    await mkdirFusePath(fs, "/out");
+    if (existing) { files.set("/out/input.html", saved); await writeFuseFile(fs, "/out/input.html", saved); }
     const args = ["--headless", "--convert-to", "html", "--outdir", "/out", "/input.xls"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : route === "sdk" ? await runSofficeCli(args, files) :
-      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write() {} }
       });
     assert.equal(result.exitCode, 1);
     if (route !== "command") assert.deepEqual(files.get("/out/input.html"), existing ? saved : undefined);
-    else if (existing) assert.deepEqual(await fs.readFile("/out/input.html"), saved);
-    else assert.deepEqual(await fs.readdir("/out"), []);
+    else if (existing) assert.deepEqual(await readFuseFile(fs, "/out/input.html"), saved);
+    else assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
   });
 }
 

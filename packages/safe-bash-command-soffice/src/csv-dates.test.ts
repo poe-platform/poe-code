@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -10,16 +10,16 @@ const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 for (const mode of ["command", "buffered", "async"]) test(`CSV dates become styled numeric XLSX cells (${mode})`, async () => {
   const files = new Map<string, Uint8Array>([["/input.csv", encode(source)]]);
   if (mode === "command") {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.csv", encode(source));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.csv", encode(source));
     const result = await createSofficeCommand().execute({
-      command: "soffice", cwd: "/", env: {}, fs:fs.fuse!,
+      command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(["--headless", "--convert-to", "xlsx", "/input.csv"]),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} }
     });
     assert.equal(result.exitCode, 0);
-    files.set("/input.xlsx", await fs.readFile("/input.xlsx"));
+    files.set("/input.xlsx", await readFuseFile(fs, "/input.xlsx"));
   } else {
     const result = await (mode === "buffered" ? runSofficeCliSync : runSofficeCli)(["--convert-to", "xlsx", "/input.csv"], files);
     assert.equal(result.exitCode, 0, result.stderr);

@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, writeFileOutputCounted, type CountedFileWrite } from "../../src/contracts/filesystem-output.js";
@@ -16,7 +17,7 @@ function deferred<Value = void>() {
 function owner() {
   const controller = new AbortController();
   const cleanups: InvocationCleanup[] = [];
-  const memory = createMemoryFileSystem(), fs = { ...memory.fuse! };
+  const memory = createMemoryFuseFileSystem(), fs = { ...memory };
   return { fs, memory, controller, signal: controller.signal, cleanups,
     registerCleanup(cleanup: InvocationCleanup) { cleanups.push(cleanup); } };
 }
@@ -84,7 +85,7 @@ test("registered cleanup can seal native acquisition before any filesystem call"
   } }, "/file", { access: "write", flag: "wx" }), { code: "EBADF" });
   await closing;
   assert.equal(acquired, 0); assert.equal(inspected, 0);
-  assert.deepEqual(await context.memory.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(context.memory, "/"), []);
 });
 test("late native acquisition drains release when cleanup seals admission", async () => {
   const context = owner(), create = context.fs.create!, release = context.fs.release;
@@ -114,8 +115,8 @@ test("two native descriptors share a partial-count budget without filling writes
   await assert.rejects(second.write(1n, Uint8Array.of(7)), { code: "EFBIG" });
   await Promise.all([first.release(), second.release()]);
   assert.equal(budget.used(), 3);
-  assert.deepEqual(await context.memory.readFile("/first"), Uint8Array.of(1, 6));
-  assert.deepEqual(await context.memory.readFile("/second"), Uint8Array.of(4));
+  assert.deepEqual(await readFuseFile(context.memory, "/first"), Uint8Array.of(1, 6));
+  assert.deepEqual(await readFuseFile(context.memory, "/second"), Uint8Array.of(4));
 });
 for (const outcome of ["invalid", "unknown"] as const) test(`native ${outcome} write does not refund its reservation`, async () => {
   const context = owner(), budget = ledger(2);
@@ -142,12 +143,12 @@ test("queued native writes drain on release and skip cancelled dispatch", async 
   complete.resolve();
   await Promise.all([first, third, checked, closing]);
   assert.equal(calls, 2);
-  assert.deepEqual(await context.memory.readFile("/out"), Uint8Array.of(1, 3));
+  assert.deepEqual(await readFuseFile(context.memory, "/out"), Uint8Array.of(1, 3));
 });
 for (const limit of [5, 6]) {
   test(`review: nested Shell invocations share counted files, stdout, and stderr at limit ${limit}`, async context => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: limit } });
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs, limits: { maxOutputBytes: limit } });
     context.after(() => shell.dispose());
     shell.register({ name: "review-leaf", async execute(command) {
       const descriptor = await openCommandFile(command, command.args[0]!, { access: "write", flag: "wx" });
@@ -166,8 +167,8 @@ for (const limit of [5, 6]) {
       assert.equal(result.stdout, "AA");
       assert.equal(result.stderr, "BB");
     } else await assert.rejects(shell.exec("review-parent"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-    assert.deepEqual(await fs.readFile("/first"), Uint8Array.of(255));
-    assert.deepEqual(await fs.readFile("/second"), Uint8Array.of(255));
+    assert.deepEqual(await readFuseFile(fs, "/first"), Uint8Array.of(255));
+    assert.deepEqual(await readFuseFile(fs, "/second"), Uint8Array.of(255));
   });
 }
 
@@ -187,6 +188,6 @@ test("root cancellation wins over native writer and release failures after parti
   try {
     await assert.rejects(shell.exec("write", { signal: context.signal }), error => error === false);
     assert.equal(releases, 1);
-    assert.deepEqual(await context.memory.readFile("/out"), Uint8Array.of(255));
+    assert.deepEqual(await readFuseFile(context.memory, "/out"), Uint8Array.of(255));
   } finally { await shell.dispose(); }
 });

@@ -1,18 +1,19 @@
+import { readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { bindFileOutputBudget, writeFileOutputCounted, type CountedFileWrite } from "../../src/contracts/filesystem-output.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { addAbortSignalWaiter, createManagedControlController } from "../../src/fs/creation-mask.js";
 
 test("descriptor retirement preserves another managed cancellation waiter", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Uint8Array.of(1));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Uint8Array.of(1));
   const controller = createManagedControlController();
   const observed: unknown[] = [];
   addAbortSignalWaiter(controller.signal, reason => observed.push(reason));
-  const descriptor = await openCommandFile({ fs: fs.fuse!, signal: controller.signal }, "/input", { access: "read", flag: "r" });
+  const descriptor = await openCommandFile({ fs: fs, signal: controller.signal }, "/input", { access: "read", flag: "r" });
   await descriptor.release();
   controller.abort(false);
   assert.deepEqual(observed, [false]);
@@ -25,8 +26,8 @@ function deferred<Value = void>() {
 }
 
 function owner() {
-  const memory = createMemoryFileSystem();
-  const fs = { ...memory.fuse! };
+  const memory = createMemoryFuseFileSystem();
+  const fs = { ...memory };
   const cleanups: InvocationCleanup[] = [];
   const controller = new AbortController();
   return { memory, fs, signal: controller.signal, controller, cleanups,
@@ -108,11 +109,11 @@ test("native acquisition registers cleanup before creation and retains an unlink
   context.fs.create = async (...args) => { assert.equal(context.cleanups.length, 1); return create(...args); };
   const descriptor = await openCommandFile(context, "/file", { access: "readwrite", flag: "wx" });
   await descriptor.write(0n, Uint8Array.of(1, 2, 3));
-  await context.memory.rm("/file");
-  await context.memory.writeFile("/file", Uint8Array.of(9));
+  await removeFusePath(context.memory, "/file");
+  await writeFuseFile(context.memory, "/file", Uint8Array.of(9));
   await descriptor.write(0n, Uint8Array.of(4));
   assert.deepEqual(await descriptor.read(0n, 3), Uint8Array.of(4, 2, 3));
-  assert.deepEqual(await context.memory.readFile("/file"), Uint8Array.of(9));
+  assert.deepEqual(await readFuseFile(context.memory, "/file"), Uint8Array.of(9));
   const releasing = descriptor.release();
   assert.equal(descriptor.release(), releasing);
   await releasing;
@@ -122,10 +123,10 @@ test("native acquisition registers cleanup before creation and retains an unlink
 
 test("missing counted enrollment refuses before truncation", async () => {
   const context = owner();
-  await context.memory.writeFile("/file", Uint8Array.of(7));
+  await writeFuseFile(context.memory, "/file", Uint8Array.of(7));
   bindFileOutputBudget(context, sink => sink);
   await assert.rejects(openCommandFile(context, "/file", { access: "write", flag: "w" }), { code: "ENOTSUP" });
-  assert.deepEqual(await context.memory.readFile("/file"), Uint8Array.of(7));
+  assert.deepEqual(await readFuseFile(context.memory, "/file"), Uint8Array.of(7));
 });
 
 test("native partial writes retain their counts and share counted admission", async () => {
@@ -137,7 +138,7 @@ test("native partial writes retain their counts and share counted admission", as
   assert.equal(budget.used(), 3);
   await assert.rejects(descriptor.write(3n, Uint8Array.of(4)), /test output limit/);
   await descriptor.release();
-  assert.deepEqual(await context.memory.readFile("/file"), Uint8Array.of(3, 2, 1));
+  assert.deepEqual(await readFuseFile(context.memory, "/file"), Uint8Array.of(3, 2, 1));
 });
 
 test("late acquisition drains native release before root cancellation settles", async () => {
@@ -182,7 +183,7 @@ test("missing native creation refuses without path emulation", async () => {
   const context = owner();
   delete context.fs.create;
   await assert.rejects(openCommandFile(context, "/file", { access: "write", flag: "wx" }), error => error instanceof FsError && error.code === "ENOTSUP");
-  assert.deepEqual(await context.memory.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(context.memory, "/"), []);
 });
 
 for (const origin of ["root", "open", "operation"] as const) test(`native metadata drains ${origin} cancellation`, async () => {
@@ -211,7 +212,7 @@ for (const origin of ["root", "open", "operation"] as const) test(`native metada
 
 test("exclusive creation refuses a looping final symlink without following it", async () => {
   const context = owner();
-  await context.memory.symlink("self", "/self");
+  await symlinkFusePath(context.memory, "self", "/self");
   await assert.rejects(openCommandFile(context, "/self", { access: "write", flag: "wx" }), { code: "EEXIST" });
-  assert.equal(await context.memory.readlink("/self"), "self");
+  assert.equal(await readlinkFusePath(context.memory, "/self"), "self");
 });

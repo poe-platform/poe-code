@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -11,7 +11,7 @@ function latch() {
   return { promise, resolve };
 }
 function fixture(options: { limit?: number; write?: (bytes: Uint8Array, offset: bigint) => Promise<number> } = {}) {
-  const native = createMemoryFileSystem().fuse!, controller = new AbortController();
+  const native = createMemoryFuseFileSystem(), controller = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxOutputBytes: options.limit ?? 0 }, controller.signal);
   const cleanups: InvocationCleanup[] = [], resource = { calls: 0, closes: 0 };
   const fs = { ...native,

@@ -3,11 +3,11 @@ import test from "node:test";
 import * as commandContract from "../../src/contracts/command.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue, type ValueAllocation } from "../../src/contracts/value.js";
 import { ACCESS_MODES, CommandRegistry, composeMiddleware, toByteSource, validateExitCode, type CommandContext, type CommandDefinition, type Middleware, type PluginHost, type VirtualShellPlugin } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 function makeContext(): CommandContext {
   return {
-    command: "example", args: ["one"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "example", args: ["one"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
   };

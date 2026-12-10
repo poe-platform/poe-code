@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FuseAppendResult } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseAppendResult } from "poe-code/safe-fs";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget } from "../../src/contracts/filesystem-output.js";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
@@ -10,7 +11,7 @@ function deferred() {
   return { promise, resolve };
 }
 for (const appendPosition of [true, false, undefined]) test(`native append metadata retains optional boolean ${appendPosition}`, async t => {
-  const memory = createMemoryFileSystem(), fs = { ...memory.fuse! };
+  const memory = createMemoryFuseFileSystem(), fs = { ...memory };
   fs.fileInfo = async () => ({ seekable: appendPosition === true, ...(appendPosition === undefined ? {} : { appendPosition }) });
   fs.append = async () => ({ count: 1 });
   const descriptor = await openCommandFile({ fs, signal: new AbortController().signal }, "/file", { access: "write", flag: "wx" });
@@ -19,8 +20,8 @@ for (const appendPosition of [true, false, undefined]) test(`native append metad
   assert.deepEqual(await descriptor.append(Uint8Array.of(1)), { count: 1 });
 });
 test("concurrent native append returns each writer's own receipt despite delayed replies", async t => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/file", Uint8Array.of(0));
-  const fs = { ...memory.fuse! }, append = fs.append!, firstCommitted = deferred(), reply = deferred();
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/file", Uint8Array.of(0));
+  const fs = { ...memory }, append = fs.append!, firstCommitted = deferred(), reply = deferred();
   let calls = 0, metadata = 0;
   fs.append = async (...args) => {
     const receipt = await append(...args);
@@ -38,17 +39,17 @@ test("concurrent native append returns each writer's own receipt despite delayed
   reply.resolve();
   assert.deepEqual(await writing, { count: 2, position: 3n });
   assert.equal(metadata, 0);
-  assert.deepEqual(await memory.readFile("/file"), Uint8Array.of(0, 1, 2, 3));
+  assert.deepEqual(await readFuseFile(memory, "/file"), Uint8Array.of(0, 1, 2, 3));
 });
 test("append retains exact bigint positions beyond safe-number range", async t => {
-  const fs = { ...createMemoryFileSystem().fuse! }, position = 2n ** 60n + 7n;
+  const fs = { ...createMemoryFuseFileSystem() }, position = 2n ** 60n + 7n;
   fs.append = async () => ({ count: 1, position });
   const descriptor = await openCommandFile({ fs, signal: new AbortController().signal }, "/file", { access: "write", flag: "wx" });
   t.after(() => descriptor.release());
   assert.deepEqual(await descriptor.append(Uint8Array.of(1)), { count: 1, position });
 });
 test("missing native append refuses without seek/getattr/write fallback", async t => {
-  const fs = { ...createMemoryFileSystem().fuse! };
+  const fs = { ...createMemoryFuseFileSystem() };
   const descriptor = await openCommandFile({ fs, signal: new AbortController().signal }, "/file", { access: "write", flag: "wx" });
   t.after(() => descriptor.release());
   delete fs.append;
@@ -56,7 +57,7 @@ test("missing native append refuses without seek/getattr/write fallback", async 
   await assert.rejects(descriptor.append(Uint8Array.of(1)), { code: "ENOTSUP" });
 });
 for (const operation of ["write", "append"] as const) test(`readonly native descriptor rejects ${operation} before budget/backend admission`, async t => {
-  const fs = { ...createMemoryFileSystem().fuse! }, cleanups: InvocationCleanup[] = [];
+  const fs = { ...createMemoryFuseFileSystem() }, cleanups: InvocationCleanup[] = [];
   let calls = 0, charges = 0;
   fs.write = async () => { calls++; return 1; };
   fs.append = async () => { calls++; return { count: 1 }; };
@@ -68,7 +69,7 @@ for (const operation of ["write", "append"] as const) test(`readonly native desc
   assert.equal(calls, 0); assert.equal(charges, 0);
 });
 for (const reason of [undefined, null, false, 0, "", new FsError("ENOSPC")]) test(`native append preserves failure ${String(reason)} and its reservation`, async t => {
-  const fs = { ...createMemoryFileSystem().fuse! }, cleanups: InvocationCleanup[] = [];
+  const fs = { ...createMemoryFuseFileSystem() }, cleanups: InvocationCleanup[] = [];
   let charged = 0;
   fs.append = async () => { throw reason; };
   const context = { fs, signal: new AbortController().signal, registerCleanup(cleanup: InvocationCleanup) { cleanups.push(cleanup); } };
@@ -79,7 +80,7 @@ for (const reason of [undefined, null, false, 0, "", new FsError("ENOSPC")]) tes
   assert.equal(charged, 2);
 });
 test("provider-reentrant release drains append and skips queued cancellation", async () => {
-  const fs = { ...createMemoryFileSystem().fuse! }, entered = deferred(), complete = deferred(), local = new AbortController();
+  const fs = { ...createMemoryFuseFileSystem() }, entered = deferred(), complete = deferred(), local = new AbortController();
   let closing: Promise<void> | undefined, calls = 0, releases = 0;
   const release = fs.release;
   fs.release = async (...args) => { releases++; await release(...args); };

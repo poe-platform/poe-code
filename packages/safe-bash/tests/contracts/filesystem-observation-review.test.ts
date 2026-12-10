@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { createMemoryFileSystem, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput } from "../../src/contracts/filesystem-output.js";
@@ -17,11 +17,11 @@ function fixture(options: {
   readonly probe?: (options: FsOptions) => Promise<"ready" | "blocked" | "unknown">;
   readonly close?: () => Promise<void>;
 } = {}) {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const cleanups: InvocationCleanup[] = [];
   const counters = { captures: 0, probes: 0, closes: 0, charges: 0 };
-  const native = backing.fuse!;
+  const native = backing;
   const fs: FuseFileSystem = { ...native, async release(...args) {
     counters.closes++; await options.close?.(); await native.release(...args);
   } };

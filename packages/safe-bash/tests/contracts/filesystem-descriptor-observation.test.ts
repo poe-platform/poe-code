@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FsOptions } from "poe-code/safe-fs";
 import type { InvocationCleanup } from "../../src/contracts/command.js";
 import { openCommandFile, type CommandFileDescriptor } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget } from "../../src/contracts/filesystem-output.js";
@@ -16,7 +16,7 @@ function fixture(options: {
   decorate?: (filesystem: FuseFileSystem) => void;
   close?: () => Promise<void>;
 } = {}) {
-  const memory = createMemoryFileSystem(), backing = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(), backing = memory;
   const controller = new AbortController(), cleanups: InvocationCleanup[] = [], events: string[] = [];
   const resource = { probes: 0, closes: 0, charges: 0 };
   const fs: FuseFileSystem = {

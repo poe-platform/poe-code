@@ -320,7 +320,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       return absence;
     }
     await finishCleanup(forget, true);
-    if (isFsError(error)) signal?.throwIfAborted();
+    if (missing !== "target" && isFsError(error)) signal?.throwIfAborted();
     throw error;
   } finally {
     for (const deadline of deadlines.values()) deadline.dispose();

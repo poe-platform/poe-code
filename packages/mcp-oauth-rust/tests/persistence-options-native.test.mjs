@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createFsFromVolume, Volume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import { snapshotPersistenceOptions } from "../dist/session-store.js";
 import { createDefaultOAuthClientProvider } from "../dist/index.js";
 process.env.TSX_DISABLE_CACHE = "1";
@@ -29,7 +29,7 @@ test("persistence snapshots retain declared hidden backend policies without cons
 test("persistence snapshots retain file dependencies and live private method receivers", () => {
   class FileHost {
     #directory = "/initial";
-    fs = createFsFromVolume(new Volume()).promises;
+    fs = createMemory();
     salt = "fixture";
     getHomeDirectory() {
       return this.#directory;
@@ -59,7 +59,7 @@ test("persistence snapshots retain keychain receivers and hidden lock dependenci
     #value = "owned";
     service = "fixture";
     account = "user";
-    lock = { fs: createFsFromVolume(new Volume()).promises, directory: "/synthetic/locks" };
+    lock = { fs: createMemory(), directory: "/synthetic/locks" };
     async runCommand() {
       return { stdout: this.#value, stderr: "", exitCode: 0 };
     }
@@ -103,7 +103,7 @@ test("initial lifetime clocks observe live host state after persistence construc
     host.authStore = {
       backend: "file",
       fileStore: {
-        fs: createFsFromVolume(new Volume()).promises,
+        fs: createMemory(),
         salt: "fixture",
         getHomeDirectory() {
           host.advance();

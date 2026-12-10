@@ -1,7 +1,8 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { Volume,createFsFromVolume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import * as own from "../dist/index.js";
 process.env.TSX_DISABLE_CACHE="1";
 const { tsImport }=await import("tsx/esm/api");
@@ -9,14 +10,14 @@ const reference=await tsImport("../../mcp-oauth/src/client/auth-store-session-st
 const resource="https://RESOURCE.example:443/mcp#fragment";
 const canonical="https://resource.example/mcp";
 const hash=createHash("sha256").update(canonical).digest("hex");
-function memory(){return createFsFromVolume(new Volume()).promises;}
+function memory(){return createMemory();}
 function options(fs){return {backend:"file",fileStore:{fs,filePath:"/home/test/session.enc",getMachineIdentity:()=>({hostname:"host",username:"user"})}};}
 function session(){return {resource:canonical,authorizationServer:"https://issuer.example",client:{clientId:"client"},discovery:{resourceMetadataUrl:"https://resource.example/metadata",resourceMetadata:{extra:true},authorizationServerMetadata:{}},tokens:{accessToken:" t ",tokenType:"Bearer",expiresAt:null}};}
 const outcome=async action=>{try{return {value:await action()};}catch(error){return {error:error.message,name:error.name,code:error.code};}};
 test("native OAuth session persistence interoperates in both directions with the original store",async()=> {
   const fs=memory(),a=own.createAuthStoreSessionStore(options(fs)),b=reference.createAuthStoreSessionStore(options(fs));
   assert.equal(await a.load(resource),null);const value=session();await a.save(resource,value);assert.deepEqual(await b.load(canonical),value);
-  assert.ok((await fs.readFile(`/home/test/session-${hash}.enc`,"utf8")).includes("ciphertext"));
+  assert.ok((await readFuseFile(fs, `/home/test/session-${hash}.enc`).then(bytes => new TextDecoder().decode(bytes))).includes("ciphertext"));
   value.tokens.refreshToken=" refresh ";await b.save(canonical,value);assert.deepEqual(await a.load(resource),value);
   await a.clear(resource);assert.equal(await b.load(canonical),null);await b.clear(canonical);
 });

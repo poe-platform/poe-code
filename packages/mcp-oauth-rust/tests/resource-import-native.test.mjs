@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Volume, createFsFromVolume } from "memfs";
+import { memory as createMemory } from "./native-memory.mjs";
 import { createResourceBoundOAuthStores } from "../dist/index.js";
 function session() {
   return { resource: "https://resource.example/mcp", authorizationServer: "https://auth.example",
@@ -9,7 +9,7 @@ function session() {
     discovery: { resourceMetadataUrl: "https://resource.example/meta", resourceMetadata: { resource: "https://resource.example/mcp" }, authorizationServerMetadata: { issuer: "https://auth.example" } } };
 }
 test("resource imports reject credential effects before storage and preserve lock cancellation", async () => {
-  const fs = createFsFromVolume(new Volume()).promises, stores = createResourceBoundOAuthStores({ backend: "file", fileStore: { fs, filePath: "/home/test/import.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } }, undefined, "catalog");
+  const fs = createMemory(), stores = createResourceBoundOAuthStores({ backend: "file", fileStore: { fs, filePath: "/home/test/import.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } }, undefined, "catalog");
   const valid = session();
   await stores.importSession(valid);
   let touched = 0;
@@ -25,7 +25,7 @@ test("resource imports reject credential effects before storage and preserve loc
 });
 test("hidden lock ceilings and live cancellation remain observable in every resource transaction", async () => {
   for (const kind of ["reset", "import", "transaction"]) {
-    const fs = createFsFromVolume(new Volume()).promises;
+    const fs = createMemory();
     const stores = createResourceBoundOAuthStores({ backend: "file", fileStore: { fs, filePath: "/home/test/hidden.enc", salt: "fixture", getMachineIdentity: () => ({ hostname: "host", username: "user" }) } }, undefined, "catalog");
     const valid = session(); await stores.importSession(valid);
     let called = 0;

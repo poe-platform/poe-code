@@ -1,5 +1,6 @@
 import { bufferSource } from './commands/node/buffer.js';
 import { bufferNumbersSource } from './buffer-numbers.js';
+import { bufferWriteSource } from './buffer-write.js';
 import { webPlatformSource } from './web-platform.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
@@ -59,6 +60,7 @@ const __safeBashBuffer = {
 };
 ${bufferSource}
 ${bufferNumbersSource}
+${bufferWriteSource}
 globalThis.Buffer = Buffer;
 const bufferModule = { Buffer };
 globalThis.TextEncoder = class TextEncoder {

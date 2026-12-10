@@ -530,3 +530,19 @@ support from import-only smoke tests or substitute APIs.
   These are distinct remaining gaps; neither workflow is counted as supported.
   The streaming-writer probe includes independent ZIP/shared-string/cell-value
   checks for when execution succeeds. Latest Package CI remains pending.
+
+- Buffer integer methods are verified on remote main as c58a37482f. Added
+  Buffer.write overloads with bounded prefix encoding and complete UTF-8
+  characters. Native Node comparisons cover truncation, invalid arguments,
+  Unicode hex/base64 decoding and shared views; fatal encoding limits cannot
+  be swallowed. A 256 KiB hex/base64 probe completes with exact byte checks.
+  Verification passes 204 unit tests, 37 integrations, scoped lint/typecheck,
+  maintained build and local workerd (3,911,088 compressed bytes, five WASM
+  modules). The standalone package PR remains open/ready with passing checks.
+- ExcelJS streaming writer now completes with a 10,000-operation allowance,
+  but independent ZIP inspection found empty shared strings and other XML parts.
+  Traced this to archiver-utils calling new Buffer(string), which currently
+  creates an empty byte array. Worksheet streaming survives. This workflow
+  remains unsupported pending a constructor fix and independent artifact checks.
+  Full ExcelJS Node entry still fails at process.umask. Package CI is pending;
+  no release or npm publication claimed.

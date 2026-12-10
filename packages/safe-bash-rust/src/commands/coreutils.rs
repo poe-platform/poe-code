@@ -622,8 +622,13 @@ fn take_stdin_bytes(stdin: &mut String) -> Vec<u8> {
 
 pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
     let (reason, location) = error.split_once(", ").unwrap_or((&error, ""));
+    let primary = error.split_once("; lookup cleanup also failed: ").map_or(error.as_str(), |(primary, _)| primary);
     if path.is_empty() {
         "ENOENT: no such file or directory ''".to_owned()
+    } else if primary.ends_with(", lookup") {
+        // The inode lookup identifies the failing operation but has no path.
+        // Attach the operand without relabelling traversal as a stream read.
+        format!("{primary} '{path}'{}", &error[primary.len()..])
     } else if location.starts_with("access '")
         || location.starts_with("lookup '")
         || location.starts_with("capabilitiesFor '")
@@ -24804,6 +24809,18 @@ mod tests {
     fn stream_errors_keep_the_lookup_that_failed() {
         let error = "ENOENT: no such file or directory, lookup '/missing'";
         assert_eq!(stream_file_error(error.into(), "readStream", "/missing/../input"), error);
+    }
+
+    #[test]
+    fn stream_errors_keep_bare_native_lookup_operations() {
+        for (error, expected) in [
+            ("ENOENT: no such file or directory, lookup", "ENOENT: no such file or directory, lookup '/missing/../input'"),
+            ("EFBIG: decoded input byte limit exceeded, lookup", "EFBIG: decoded input byte limit exceeded, lookup '/missing/../input'"),
+            ("EINVAL: bad name, too long, lookup", "EINVAL: bad name, too long, lookup '/missing/../input'"),
+            ("ENOENT: no such file or directory, lookup; lookup cleanup also failed: EIO: cleanup failed", "ENOENT: no such file or directory, lookup '/missing/../input'; lookup cleanup also failed: EIO: cleanup failed"),
+        ] {
+            assert_eq!(stream_file_error(error.into(), "readStream", "/missing/../input"), expected);
+        }
     }
 
     #[test]

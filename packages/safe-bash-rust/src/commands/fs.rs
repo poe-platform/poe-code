@@ -8567,9 +8567,13 @@ mod tests {
                 &ExecutionBudget::default(),
             )
         };
+        let Some(EntryIdentity::Memory(dev, _)) = metadata(&fs, "/dev/null", true).unwrap().identity else {
+            panic!("memory devices retain their filesystem identity");
+        };
+        assert_ne!(dev, 0);
         assert_eq!(
             run(&["--terse", "/dev/null"]).stdout,
-            "/dev/null 0 0 21b6 0 0 0 1 1 ? ? 0 0 0 0 ?\n"
+            format!("/dev/null 0 0 21b6 0 0 {dev:x} 1 1 ? ? 0 0 0 0 ?\n")
         );
         assert_eq!(
             run(&["-tfc", "%T", "/dev/null"]).stderr,

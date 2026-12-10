@@ -758,6 +758,17 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, target.node), origin.node);
       });
     },
+    checkLink(sourceParent, sourceName, targetParent, targetName, options = {}) {
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const source = mutationParent(sourceParent, sourceName), target = mutationParent(targetParent, targetName);
+        if (source.node.mount !== target.node.mount) throw new FsError("EXDEV");
+        const backing = source.node.mount.core;
+        if (!backing.checkLink) fail("ENOTSUP");
+        return invoke(() => invoke(() => dispatch(backing, backing.checkLink!, options,
+          source.node.backing!, source.name, target.node.backing!, target.name, options), target.node), source.node);
+      });
+    },
     link(ino, parent, input, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1075,7 +1086,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

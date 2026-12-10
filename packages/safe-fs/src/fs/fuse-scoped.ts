@@ -424,6 +424,13 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       if (!fuse.rename) throw new FsError("ENOTSUP");
       return onInode(parent, () => onInode(destination, () => dispatch(fuse.rename!, controls, parent, name, destination, newName, writeOptions(parent, writeOptions(destination, controls)))));
     }, undefined, true),
+    checkLink: (sourceParent, sourceName, targetParent, targetName, settings) => invoke(settings, controls => {
+      assertInode(sourceParent); assertInode(targetParent);
+      writeOptions(sourceParent, controls); writeOptions(targetParent, controls);
+      if (!fuse.checkLink) throw new FsError("ENOTSUP");
+      return onInode(sourceParent, () => onInode(targetParent,
+        () => dispatch(fuse.checkLink!, controls, sourceParent, sourceName, targetParent, targetName, controls)));
+    }),
     link: (ino, parent, name, settings) => invoke(settings, controls => {
       assertInode(ino); assertInode(parent);
       if (!fuse.link) throw new FsError("ENOTSUP");
@@ -604,7 +611,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

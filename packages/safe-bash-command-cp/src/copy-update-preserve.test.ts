@@ -1,4 +1,5 @@
-import { mkdirFusePath, writeFuseFile, setattrFusePath, readFuseFile, statFusePath, symlinkFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
+import { linkFusePath, mkdirFusePath, writeFuseFile, setattrFusePath, readFuseFile, statFusePath, symlinkFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -119,3 +120,36 @@ for (const option of ["--update=invalid", "--update=", "--no-preserve=invalid", 
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), "keep");
   });
 }
+
+test("cp rejects an unsupported planned hard link before copying the first operand", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await mkdirFusePath(lower, "/work");
+    await writeFuseFile(lower, "/first", Uint8Array.of(7));
+    await linkFusePath(lower, "/first", "/second");
+    await mkdirFusePath(lower, "/dst");
+    const result = await run(fs, ["--preserve=links", "/first", "/second", "/dst"]);
+    assert.equal(result.exitCode, 1, result.stderr);
+    assert.match(result.stderr, /not supported|ENOTSUP/i);
+    await assert.rejects(statFusePath(fs, "/dst/first"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/dst/second"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(upper, "/dst"), { code: "ENOENT" });
+  } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
+});
+
+test("cp preserves aliases with distinct overlay tokens in a new destination directory", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const fs = createOverlayFuseFileSystem({ lower, upper });
+  try {
+    await mkdirFusePath(lower, "/work/input", { recursive: true });
+    await writeFuseFile(lower, "/work/input/first", Uint8Array.of(7));
+    await linkFusePath(lower, "/work/input/first", "/work/input/second");
+    await mkdirFusePath(upper, "/dst");
+    const result = await run(fs, ["-R", "--preserve=links", "/work/input", "/dst"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    await writeFuseFile(fs, "/dst/input/first", Uint8Array.of(8));
+    assert.deepEqual(await readFuseFile(fs, "/dst/input/second"), Uint8Array.of(8));
+    assert.deepEqual(await readFuseFile(lower, "/work/input/first"), Uint8Array.of(7));
+  } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
+});

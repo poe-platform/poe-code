@@ -602,6 +602,13 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (!backing!.rename) fail("ENOTSUP");
       await invoke(() => dispatch(backing!.rename!, options, source.node.backing!, source.name, target.node.backing!, target.name, mutationOptions(options)), destination);
     },
+    async checkLink(sourceParent, sourceName, targetParent, targetName, options = {}) {
+      options.signal?.throwIfAborted();
+      const source = mutationParent(sourceParent, sourceName), target = mutationParent(targetParent, targetName);
+      if (!backing?.checkLink) fail("ENOTSUP");
+      return invoke(() => dispatch(backing!.checkLink!, options, source.node.backing!, source.name,
+        target.node.backing!, target.name, options), targetParent);
+    },
     async link(ino, parent, input, options = {}) {
       const source = inode(ino), { node, name } = mutationParent(parent, input);
       options.signal?.throwIfAborted();
@@ -1029,6 +1036,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     trashList: (directory, options) => invoke(() => operations.trashList!(directory, options), directory),
     trashRestore: (directory, item, options) => invoke(() => operations.trashRestore!(directory, item, options), directory),
     rename: (parent, name, destination, newName, options) => invoke(() => operations.rename!(parent, name, destination, newName, options), parent),
+    checkLink: (sourceParent, sourceName, targetParent, targetName, options) =>
+      invoke(() => operations.checkLink!(sourceParent, sourceName, targetParent, targetName, options), sourceParent),
     link: (ino, parent, name, options) => invoke(() => operations.link!(ino, parent, name, options), ino),
     release: (ino, fh, options) => invoke(() => operations.release(ino, fh, options)),
     readlink: (ino, options) => invoke(() => operations.readlink(ino, options), ino),
@@ -1056,7 +1065,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

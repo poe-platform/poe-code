@@ -137,19 +137,6 @@ fn move_across_devices(
         }
         expected_revision(Some(existing))?;
     }
-    let listing = |entry: &FuseEntry| {
-        let mut options = budget.fuse_path_options(".")?;
-        options.root = Some(entry.ino);
-        read_fuse_directory(
-            fs,
-            b".",
-            &FuseReadDirectoryOptions {
-                resolution: options,
-                max_entries: Some(budget.limits.max_memory_bytes / std::mem::size_of::<MoveNode>()),
-                max_bytes: Some(budget.limits.max_memory_bytes),
-            },
-        )
-    };
     if directory {
         for ancestor in
             std::iter::once(to.parent).chain(to.ancestors.iter().map(|binding| binding.parent))
@@ -169,7 +156,7 @@ fn move_across_devices(
             }
         }
         if let Some(existing) = existing
-            && !listing(existing)?.is_empty()
+            && !retained_directory_entries(fs, budget, existing)?.is_empty()
         {
             return Err(format!("ENOTEMPTY: directory not empty '{dst}'"));
         }
@@ -198,7 +185,7 @@ fn move_across_devices(
                             "ENOTSUP: conditional child removal unavailable '{src}'"
                         ));
                     }
-                    let mut children = listing(&entry)?;
+                    let mut children = retained_directory_entries(fs, budget, &entry)?;
                     children.sort_by(|a, b| a.name.cmp(&b.name));
                     for child in children.into_iter().rev() {
                         if depth >= budget.limits.max_pathname_components {
@@ -833,7 +820,13 @@ pub(super) fn cmd_mv(
                         }
                     }
                     let backup = if previous.is_some() && backup_mode != BackupMode::None {
-                        Some(backup_path(&target, backup_mode, &backup_suffix, fs, budget)?.0)
+                        Some(backup_path(
+                            &target,
+                            backup_mode,
+                            &backup_suffix,
+                            fs,
+                            budget,
+                        )?)
                     } else {
                         None
                     };
@@ -873,8 +866,13 @@ pub(super) fn cmd_mv(
                             other => other.map(|()| true),
                         }
                     };
-                    let moved = if let Some(path) = &backup {
+                    let moved = if let Some((path, numbered)) = &backup {
                         with_publication_target(fs, budget, path, false, |slot, _| {
+                            if *numbered && slot.entry.is_some() {
+                                return Err(format!(
+                                    "EEXIST: numbered backup already exists '{path}'"
+                                ));
+                            }
                             if (source.stat.metadata.kind == VfsEntryKind::Directory)
                                 != (previous.unwrap().stat.metadata.kind == VfsEntryKind::Directory)
                             {
@@ -916,7 +914,7 @@ pub(super) fn cmd_mv(
                     if verbose {
                         let suffix = backup
                             .as_ref()
-                            .map(|b| {
+                            .map(|(b, _)| {
                                 format!(
                                     " (backup: {})",
                                     shell_quoted_operand(&format!(

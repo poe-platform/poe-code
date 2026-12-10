@@ -23,7 +23,9 @@ test("read and inject confirm normalized virtual destinations after publishing e
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, expected + "\n");
         assert.deepEqual(await readFuseFile(fs, expected), encode("secret"));
-        assert.equal((await statFusePath(fs, expected)).mode & 0o777, overwrite ? 0o640 : 0o600);
+        const mode = (await statFusePath(fs, expected)).mode;
+        assert.ok(mode !== undefined);
+        assert.equal(mode & 0o777, overwrite ? 0o640 : 0o600);
         const failed = await shell.exec(`op ${command} --out-file ${destination}`);
         assert.equal(failed.exitCode, 1);
         assert.equal(failed.stdout, "");
@@ -56,7 +58,9 @@ test("document input and secret output use cwd-relative virtual files and owned 
   const output = await shell.exec(`op document get ${id} --out-file result.bin`);
   assert.equal(output.exitCode, 0, output.stderr);
   assert.deepEqual(await readFuseFile(fs, "/work/result.bin"), bytes);
-  assert.equal((await statFusePath(fs, "/work/result.bin")).mode & 0o777, 0o600);
+  const mode = (await statFusePath(fs, "/work/result.bin")).mode;
+  assert.ok(mode !== undefined);
+  assert.equal(mode & 0o777, 0o600);
   assert.notEqual((await shell.exec(`op document get ${id} --out-file result.bin`)).exitCode, 0);
   assert.equal((await shell.exec(`op document get ${id} --out-file result.bin --force`)).exitCode, 0);
 });

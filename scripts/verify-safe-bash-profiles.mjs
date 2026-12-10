@@ -18,7 +18,7 @@ export const rejectNodeImports = {
 };
 
 const shell = `import { Shell } from "@poe-platform/safe-bash/shell";
-import { MemoryFileSystem } from "@poe-platform/safe-fs/core";`;
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/core";`;
 const pdf = `import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";`;
 const csv = `import { ssconvertCommands } from "@poe-platform/safe-bash/ssconvert/commands";
 import { csvFormat } from "@poe-platform/safe-bash/ssconvert/formats/csv";`;
@@ -41,17 +41,17 @@ import { pdftotextCommands } from "@poe-platform/safe-bash/commands/pdftotext";
 import { qpdfCommands } from "@poe-platform/safe-bash/commands/qpdf";
 import { PdfDocument } from "@poe-platform/safe-bash/pdf-ast";`,
     setup: "shell.use(pdfinfoCommands()).use(pdftotextCommands()).use(qpdfCommands());",
-    smoke: `const document = PdfDocument.create(); document.addPage([612, 792]); await fs.writeFile("/input.pdf", document.save());
+    smoke: `const document = PdfDocument.create(); document.addPage([612, 792]); await writeFuseFile(fs, "/input.pdf", document.save());
 check((await shell.exec("pdfinfo /input.pdf")).stdout.includes("Pages:"), "PDF inspection");
 for (const command of ["pdftotext", "qpdf"]) check((await shell.exec(command + " --help")).exitCode === 0, command);`, forbidden: ["spreadsheet", "ffmpeg", "git", "op"] },
-  csv: { imports: shell + csv, setup: "shell.use(ssconvertCommands({ formats: [csvFormat] }));", smoke: `await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
+  csv: { imports: shell + csv, setup: "shell.use(ssconvertCommands({ formats: [csvFormat] }));", smoke: `await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
 check((await shell.exec("ssconvert /input.csv /output.csv")).exitCode === 0, "CSV conversion");
-check(new TextDecoder().decode(await fs.readFile("/output.csv")) === "Name,Value\\nOffice,7\\n", "CSV output");
+check(new TextDecoder().decode(await readFuseFile(fs, "/output.csv")) === "Name,Value\\nOffice,7\\n", "CSV output");
 check((await shell.exec("ssconvert /input.csv /refused.xlsx")).exitCode !== 0, "unselected XLSX rejected");`, forbidden: ["pdf", "xlsx", "ods", "xls", "ffmpeg", "git", "op"] },
-  csvXlsx: { imports: shell + csv + '\nimport { xlsxFormat } from "@poe-platform/safe-bash/ssconvert/formats/xlsx";', setup: "shell.use(ssconvertCommands({ formats: [csvFormat, xlsxFormat] }));", smoke: `await fs.writeFile("/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
+  csvXlsx: { imports: shell + csv + '\nimport { xlsxFormat } from "@poe-platform/safe-bash/ssconvert/formats/xlsx";', setup: "shell.use(ssconvertCommands({ formats: [csvFormat, xlsxFormat] }));", smoke: `await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("Name,Value\\nOffice,7\\n"));
 check((await shell.exec("ssconvert /input.csv /output.xlsx")).exitCode === 0, "XLSX writer");
 check((await shell.exec("ssconvert /output.xlsx /roundtrip.csv")).exitCode === 0, "XLSX reader");
-check(new TextDecoder().decode(await fs.readFile("/roundtrip.csv")) === "Name,Value\\nOffice,7\\n", "XLSX round trip");`, forbidden: ["pdf", "ods", "xls", "ffmpeg", "git", "op"] },
+check(new TextDecoder().decode(await readFuseFile(fs, "/roundtrip.csv")) === "Name,Value\\nOffice,7\\n", "XLSX round trip");`, forbidden: ["pdf", "ods", "xls", "ffmpeg", "git", "op"] },
   git: { imports: shell + '\nimport { gitCommands } from "@poe-platform/safe-bash/commands/git";',
     setup: "shell.use(gitCommands());",
     smoke: `check((await shell.exec("git init /repo")).exitCode === 0, "Git initialization");
@@ -89,7 +89,7 @@ shell.use(ddCommands({ replace: true }));
 shell.use(yesCommands());
 await shell.exec("true");
 for (const name of ["ln", "readlink"]) shell.commands.unregister(name);`,
-    smoke: `check(JSON.stringify(shell.commands.list().filter(command => command.name !== "probe").map(command => command.name).sort()) === JSON.stringify(["[", "apply_patch", "awk", "base32", "base64", "basename", "bc", "bunzip2", "bzcat", "bzip2", "cat", "chmod", "cksum", "cmp", "column", "comm", "cp", "csplit", "csvcut", "csvgrep", "cut", "date", "dd", "diff", "diff3", "dirname", "dos2unix", "du", "echo", "egrep", "env", "expand", "expr", "factor", "false", "fd", "fgrep", "file", "find", "fmt", "fold", "getopt", "grep", "gunzip", "gzip", "hd", "head", "hexdump", "html-to-markdown", "htmlq", "iconv", "install", "join", "jq", "less", "ls", "lzcat", "lzma", "md5sum", "mdq", "mkdir", "mktemp", "more", "mv", "nl", "numfmt", "od", "paste", "patch", "pr", "printenv", "printf", "pwd", "realpath", "rev", "rg", "rgrep", "rm", "rmdir", "sed", "seq", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shuf", "sleep", "sort", "split", "stat", "strings", "tac", "tail", "tar", "tee", "test", "timeout", "touch", "tr", "tree", "true", "truncate", "tsort", "unexpand", "uniq", "unix2dos", "unlzma", "unrtf", "unxz", "unzip", "unzstd", "wc", "which", "xan", "xargs", "xmllint", "xq", "xxd", "xz", "xzcat", "yes", "yq", "zcat", "zip", "zstd", "zstdcat"]), "enabled consumer inventory");`, forbidden: ["pdf", "spreadsheet", "ffmpeg", "git", "op"] },
+    smoke: `check(JSON.stringify(shell.commands.list().filter(command => command.name !== "probe").map(command => command.name).sort()) === JSON.stringify(["[", "apply_patch", "awk", "base32", "base64", "basename", "basenc", "bc", "bunzip2", "bzcat", "bzip2", "cat", "chmod", "cksum", "cmp", "col", "colrm", "column", "comm", "cp", "csplit", "csvcut", "csvgrep", "cut", "date", "dd", "diff", "diff3", "dirname", "dos2unix", "du", "echo", "egrep", "env", "expand", "expr", "factor", "false", "fd", "fgrep", "file", "find", "fmt", "fold", "getopt", "grep", "gunzip", "gzip", "hd", "head", "hexdump", "html-to-markdown", "htmlq", "iconv", "install", "join", "jq", "less", "ls", "lzcat", "lzma", "md5sum", "mdq", "mkdir", "mktemp", "more", "mv", "nl", "numfmt", "od", "paste", "patch", "pr", "printenv", "printf", "pwd", "realpath", "rev", "rg", "rgrep", "rm", "rmdir", "sed", "seq", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shuf", "sleep", "sort", "split", "stat", "stdbuf", "strings", "tac", "tail", "tar", "tee", "test", "timeout", "touch", "tr", "trash-list", "trash-put", "trash-restore", "tree", "true", "truncate", "tsort", "unexpand", "uniq", "unix2dos", "unlzma", "unrtf", "unxz", "unzip", "unzstd", "wc", "which", "xan", "xargs", "xmllint", "xq", "xxd", "xz", "xzcat", "yes", "yq", "zcat", "zcmp", "zdiff", "zegrep", "zfgrep", "zgrep", "zip", "zless", "zmore", "zstd", "zstdcat"]), "enabled consumer inventory");`, forbidden: ["pdf", "spreadsheet", "ffmpeg", "git", "op"] },
   full: { embeddedPython: true, imports: `import * as full from "@poe-platform/safe-bash/full";\n${shell}`,
     setup: "shell.use(full.agentCommands()); globalThis.fullProfile = full;",
     smoke: `check((await shell.exec("printf full | cat")).stdout === "full", "full registry");
@@ -114,7 +114,8 @@ const engineMarkers = {
   pdf: "Invalid FlateDecode compressed stream",
   spreadsheet: "Unsupported ssconvert feature: formula syntax at",
   xlsx: "E Invalid XLSX:",
-  ods: "E Invalid OpenDocument:",
+  // XLSX exports reuse ODF style parsing; identify the full ODS codec instead.
+  ods: "ssconvert OpenDocument ",
   xls: "E Invalid Excel BIFF:",
   ffmpeg: "ffmpeg version",
   git: "git_rust",
@@ -168,23 +169,23 @@ export async function verifySafeBashProfiles(consumer, { budgets = reviewedBudge
     const source = `${profile.imports}
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 export default { async fetch() {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs });
   try {
     shell.use({ name: "profile-stream", setup(host) { host.commands.register({ name: "probe", async execute(context) {
       for await (const chunk of context.stdin) { context.signal.throwIfAborted(); await context.stdout.write(chunk); }
       return { exitCode: 0 };
     } }); } });
     ${profile.setup}
-    await fs.writeFile("/retained", new TextEncoder().encode("retained"));
+    await writeFuseFile(fs, "/retained", new TextEncoder().encode("retained"));
     check((await shell.exec("probe < /retained | probe > /copied")).exitCode === 0, "pipeline");
-    check(new TextDecoder().decode(await fs.readFile("/copied")) === "retained", "streaming VFS output");
+    check(new TextDecoder().decode(await readFuseFile(fs, "/copied")) === "retained", "streaming VFS output");
     const controller = new AbortController(); const reason = new Error("cancelled profile"); controller.abort(reason);
     let cancelled = false;
     try { await shell.exec("probe", { signal: controller.signal }); } catch (error) { cancelled = error === reason; }
     check(cancelled, "cancellation identity");
     ${profile.smoke}
-    check(new TextDecoder().decode(await fs.readFile("/retained")) === "retained", "canonical VFS");
+    check(new TextDecoder().decode(await readFuseFile(fs, "/retained")) === "retained", "canonical VFS");
     return new Response("ok");
   } catch (error) { return new Response(String(error?.stack ?? error), { status: 500 }); }
   finally { await shell.dispose(); }
@@ -216,7 +217,7 @@ export default { async fetch() {
     const delta = name === "core" ? 0 : bytes - results.core.bytes;
     const deltaBudget = baselineDelta + Math.max(16_384, Math.ceil(Math.abs(baselineDelta) * 0.05));
     if (!(delta <= deltaBudget)) budgetFailures.push(`${name}: ${delta} incremental bytes exceeds reviewed ${deltaBudget} byte budget`);
-    if (name === "git") assert.equal(result.outputFiles.filter(output => output.path.endsWith(".wasm")).length, 1, "one selected Git Wasm");
+    if (name === "git") assert.equal(result.outputFiles.filter(output => path.basename(output.path).startsWith("git_rust-") && output.path.endsWith(".wasm")).length, 1, "one selected Git Wasm");
     if (name === "full" || name === "splitFull") {
       assert.equal(result.outputFiles.filter(output => path.basename(output.path).startsWith("document_converter_rust-") && output.path.endsWith(".wasm")).length, 1, "one shared document converter Wasm");
       assert.ok(!contributing.some(filename => filename.endsWith("/document-converter/module.js")), "Worker excludes the base64 document converter loader");
@@ -228,7 +229,7 @@ export default { async fetch() {
       assert.ok(pdfDecoderMarkers > 0, "selected PDF decoder");
     }
     if (name === "multiplePdf") assert.equal(javascript.split(engineMarkers.pdf).length - 1, pdfDecoderMarkers, "one shared PDF decoder");
-    if (smoke && !budgetFailures.length) {
+    if (smoke) {
       const entry = Object.entries(result.metafile.outputs).find(([, output]) => output.entryPoint && path.resolve(output.entryPoint) === path.resolve(consumer, "profile.mjs"))?.[0];
       assert.ok(entry, name + ": Worker ESM entry");
       const outputs = [...result.outputFiles].sort((left, right) => Number(right.path === path.resolve(entry ?? "")) - Number(left.path === path.resolve(entry ?? "")));

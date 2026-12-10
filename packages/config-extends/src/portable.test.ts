@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { createMemFs } from '../testing/filesystem.js';
+import { createFs as createMemFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";

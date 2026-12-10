@@ -1,4 +1,4 @@
-import { createFs, readText } from "../../packages/config-mutations/testing/native.js";
+import { createFs, readText } from "../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readRegistry, type WorktreeDeps } from "@poe-code/worktree";

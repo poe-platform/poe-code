@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 const openHost = vi.hoisted(() => vi.fn());
 
 const createAgentSessionMock = vi.hoisted(() => vi.fn());

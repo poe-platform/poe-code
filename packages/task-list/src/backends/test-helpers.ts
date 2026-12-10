@@ -1,19 +1,6 @@
 import { setImmediate } from "node:timers/promises";
-import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { dirname, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { vi, onTestFinished } from "vitest";
+import { vi } from "vitest";
 import type { GhClient } from "./gh-issues-client.js";
-
-export async function createFs(files: Record<string, string> = {}) {
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
-  for (const [file, text] of Object.entries(files)) {
-    await mkdirFusePath(fs, dirname(file), { recursive: true });
-    await writeFuseFile(fs, file, new TextEncoder().encode(text));
-  }
-  return fs;
-}
 
 export function createDeferred(): {
   promise: Promise<void>;
@@ -80,14 +67,4 @@ export function graphqlResponse(data: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" }
   });
-}
-
-/** Observe only directory spellings for fault injection; operations keep native authority. */
-export async function entryPath(
-  fs: FuseFileSystem,
-  parent: FuseInode,
-  name: Uint8Array
-): Promise<string> {
-  const directory = new TextDecoder().decode((await fs.getpath!(parent)).bytes());
-  return (directory === "/" ? "" : directory) + "/" + new TextDecoder().decode(name);
 }

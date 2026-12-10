@@ -1,6 +1,6 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { entryPath } from "../../task-list/src/backends/test-helpers.js";
+import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { downloadWorkspace, uploadWorkspace } from "./workspace-transfer.js";
 import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";

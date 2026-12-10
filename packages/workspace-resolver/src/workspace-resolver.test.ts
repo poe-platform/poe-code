@@ -1,6 +1,6 @@
 import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { createFs } from "../../config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { buildCachePath } from "./github/clone.js";
 import { assertPathHasNoSymbolicLinks } from "./path-safety.js";
 import { resolveWorkspace } from "./resolve.js";

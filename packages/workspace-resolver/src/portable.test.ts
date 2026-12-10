@@ -1,4 +1,4 @@
-import { createFs } from "../../config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";

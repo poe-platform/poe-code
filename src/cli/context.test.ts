@@ -1,6 +1,6 @@
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, onTestFinished } from "vitest";
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 import { createCommandContextFactory } from "./context.js";
 import { createLoggerFactory } from "./logger.js";
 import type { CommandRunner } from "../utils/command-checks.js";

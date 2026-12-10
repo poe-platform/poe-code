@@ -1,4 +1,4 @@
-import { createFs, readText } from "../../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 const bytes = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value) : value;
 import { beforeEach, describe, expect, it, vi } from "vitest";

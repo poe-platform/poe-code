@@ -1,6 +1,6 @@
 import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi } from "vitest";
-import { createFs as createMockFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs as createMockFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { pathExists, readFileIfExists } from "@poe-code/config-mutations";
 import { parse as parseYaml } from "yaml";
 import { configure, unconfigure, UnsupportedAgentError } from "./apply.js";

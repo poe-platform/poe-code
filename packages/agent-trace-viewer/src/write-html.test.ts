@@ -1,5 +1,5 @@
 import path from "node:path";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it } from "vitest";
 import type { TraceTreeNode, TraceView } from "./types.js";
 import { writeTraceHtml } from "./write-html.js";

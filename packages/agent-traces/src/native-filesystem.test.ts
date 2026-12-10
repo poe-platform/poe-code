@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { collectHumanPromptsFromReaders } from "./collect.js";
 import { writeHumanPromptJsonl } from "./jsonl.js";
 import type { TraceReader } from "./types.js";

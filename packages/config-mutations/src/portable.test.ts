@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { createFs, readText, readTree } from "../testing/native.js";
+import { createFs, readText, readTree } from "../../../tests/helpers/config-filesystem.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";

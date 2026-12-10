@@ -1,4 +1,4 @@
-import { createFs, readText } from "../testing/filesystem.js";
+import { createFs, readText } from "../../../tests/helpers/fuse-filesystem.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { build } from "esbuild";
 import { runInNewContext } from "node:vm";

@@ -1,4 +1,4 @@
-import { createFs, readText, directoryNames } from "../testing/filesystem.js";
+import { createFs, readText, directoryNames } from "../../../tests/helpers/fuse-filesystem.js";
 import {
   setattrFusePath,
   mkdirFusePath,

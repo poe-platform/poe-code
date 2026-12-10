@@ -19,7 +19,7 @@ import {
 } from "../types.js";
 import { markdownDirBackend } from "./markdown-dir.js";
 import { yamlFileBackend } from "./yaml-file.js";
-import { createFs } from "./test-helpers.js";
+import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
 
 type BackendFactoryUnderTest = (deps: BackendDeps) => Promise<Omit<TaskList, "close">>;
 type BackendPaths = {

@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { createFs } from "../../pipeline/testing/filesystem.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";

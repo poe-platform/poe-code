@@ -5,7 +5,7 @@ import {
   seedFs as seedNativeFs,
   core
 } from "../cli/commands/testing/filesystem.js";
-import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import { createFs } from "../../tests/helpers/fuse-filesystem.js";
 import type { PipelineRunOptions, PipelineRunResult } from "@poe-code/pipeline";
 
 const workspaceRunPipelineMock = vi.hoisted(() => vi.fn());

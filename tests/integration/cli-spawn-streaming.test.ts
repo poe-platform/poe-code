@@ -1,4 +1,4 @@
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../helpers/config-filesystem.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { spawn as spawnChildProcess } from "node:child_process";

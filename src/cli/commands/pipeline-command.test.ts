@@ -1,4 +1,4 @@
-import { entryPath } from "../../../packages/task-list/src/backends/test-helpers.js";
+import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, symlinkFusePath, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { stripVTControlCharacters } from "node:util";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";

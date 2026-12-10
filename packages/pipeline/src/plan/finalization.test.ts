@@ -1,4 +1,4 @@
-import { createFs, readText, directoryNames } from "../../testing/filesystem.js";
+import { createFs, readText, directoryNames } from "../../../../tests/helpers/fuse-filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { parse, stringify } from "yaml";
 import { describe, expect, it } from "vitest";

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { stripAnsi } from "toolcraft-design";
 import type { ActionContext, ExplorerConfig } from "toolcraft-design";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

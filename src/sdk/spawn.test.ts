@@ -1,6 +1,6 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { cloudflareProvider } from "@poe-code/providers";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { isNotFound, pathExists, readFileIfExists } from "./fs-utils.js";
-import { createFs as seed } from "../testing/native.js";
+import { createFs as seed } from "../../../tests/helpers/config-filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 
 async function withObjectPrototypeProperties<T>(

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { parse as yamlParse } from "yaml";
 import { withOutputFormat } from "toolcraft-design";

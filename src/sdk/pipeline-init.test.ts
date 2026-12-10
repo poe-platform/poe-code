@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import { createFs } from "../../tests/helpers/fuse-filesystem.js";
 
 const { spawnAutonomousMock, openNativeFs } = vi.hoisted(() => ({ spawnAutonomousMock: vi.fn(), openNativeFs: vi.fn() }));
 vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: openNativeFs }));

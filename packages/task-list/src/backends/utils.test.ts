@@ -7,7 +7,7 @@ import {
 } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createFs, entryPath } from "./test-helpers.js";
+import { createFs, entryPath } from "../../../../tests/helpers/fuse-filesystem.js";
 import {
   applyOrder,
   compareCreated,

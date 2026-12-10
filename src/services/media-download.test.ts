@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFs, readText } from "../../packages/config-mutations/testing/native.js";
+import { createFs, readText } from "../../tests/helpers/config-filesystem.js";
 import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { downloadToFile, MediaDownloadError } from "./media-download.js";

@@ -3,7 +3,8 @@ import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/run
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StateMachineDef } from "./state-machine.js";
 import { openTaskList } from "./open.js";
-import { createDeferred, createFs, entryPath, waitForCondition } from "./backends/test-helpers.js";
+import { createDeferred, waitForCondition } from "./backends/test-helpers.js";
+import { createFs, entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { InvalidTransitionError, type OpenTaskListOptions, type TaskState } from "./types.js";
 
 const BACKENDS = [

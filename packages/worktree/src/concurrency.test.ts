@@ -1,5 +1,5 @@
-import { createFs } from "../../pipeline/testing/filesystem.js";
-import { entryPath } from "../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
+import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { mkdirFusePath, rmdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, symlinkFusePath, statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";

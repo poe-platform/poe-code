@@ -1,4 +1,4 @@
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRunQueue } from "@poe-code/agent-harness-tools";
 

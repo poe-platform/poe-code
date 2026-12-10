@@ -1,7 +1,7 @@
 import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { mkdirFusePath, removeFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
-import { createFs } from "../../../config-mutations/testing/native.js";
+import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { isUserError } from "@poe-code/user-error";
 import { buildCachePath, buildCloneUrl, cloneOrUpdate } from "./clone.js";
 import { createWritableCheckout } from "./isolation.js";

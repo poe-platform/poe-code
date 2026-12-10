@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createFs } from "../../config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import {
   loadDefaultPoeCodeAgent,
   loadCodeReviewRuntimeConfig,

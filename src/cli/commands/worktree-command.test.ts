@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Command } from "commander";
-import { createFs, readTree } from "../../../packages/config-mutations/testing/native.js";
+import { createFs, readTree } from "../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCliContainer } from "../container.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

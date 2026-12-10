@@ -2,7 +2,7 @@ import { readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core"
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { FuseInode } from "@poe-code/safe-fs/contracts";
 import { resolveProjectConfigPath } from "@poe-code/poe-code-config/core";

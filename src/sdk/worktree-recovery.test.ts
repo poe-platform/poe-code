@@ -1,6 +1,6 @@
 import { writeFuseFile, readFuseFile, readFuseDirectory, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../packages/pipeline/testing/filesystem.js";
-import { readTree } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/fuse-filesystem.js";
+import { readTree } from "../../tests/helpers/config-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { readRegistry, type Worktree, type WorktreeDeps } from "@poe-code/worktree";
 import { reconcileManagedWorktree } from "./worktree.js";

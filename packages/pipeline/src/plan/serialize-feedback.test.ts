@@ -1,4 +1,4 @@
-import { createFs, readText } from "../../testing/filesystem.js";
+import { createFs, readText } from "../../../../tests/helpers/fuse-filesystem.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { serializePlan } from "./serialize.js";
 describe("plan coordination waiting feedback", () => {

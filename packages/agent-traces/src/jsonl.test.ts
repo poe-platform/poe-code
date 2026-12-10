@@ -1,4 +1,4 @@
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it } from "vitest";
 import { writeHumanPromptJsonl } from "./jsonl.js";
 

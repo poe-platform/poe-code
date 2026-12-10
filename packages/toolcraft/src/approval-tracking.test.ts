@@ -1,5 +1,5 @@
 import { openTaskList } from "@poe-code/task-list";
-import { createFs } from "../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { S } from "toolcraft-schema";
 import { defineCommand, defineGroup } from "./index.js";

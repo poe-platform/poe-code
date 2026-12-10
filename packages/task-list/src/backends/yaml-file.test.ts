@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openTaskList } from "../open.js";
 import { MalformedTaskError, TaskNotFoundError } from "../types.js";
 import { yamlFileBackend } from "./yaml-file.js";
-import { createFs } from "./test-helpers.js";
+import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
 
 function parseYaml(content: string): Record<string, unknown> {
   const document = parseDocument(content);

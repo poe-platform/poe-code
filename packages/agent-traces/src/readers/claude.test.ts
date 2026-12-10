@@ -1,5 +1,5 @@
 import { statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../../config-mutations/testing/native.js";
+import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { collectHumanPrompts } from "../collect.js";
 import { claudeTraceReader } from "./claude.js";

@@ -1,5 +1,5 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isUserError } from "@poe-code/user-error";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

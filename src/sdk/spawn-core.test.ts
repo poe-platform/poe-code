@@ -1,5 +1,5 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 import { describe, it, expect, vi } from "vitest";
 import { isUserError } from "@poe-code/user-error";
 import type { CommandRunner } from "../utils/command-checks.js";

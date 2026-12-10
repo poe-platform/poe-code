@@ -1,5 +1,5 @@
 import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../../config-mutations/testing/native.js";
+import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it } from "vitest";
 import { poeCodeTraceReader } from "./poe-code.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

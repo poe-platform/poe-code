@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createFs, readText } from "../packages/config-mutations/testing/native.js";
+import { createFs, readText } from "../tests/helpers/config-filesystem.js";
 import { installSkill } from "./skills.js";
 
 const host = vi.hoisted(() => ({ open: vi.fn() }));

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createFs } from "../testing/filesystem.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { runPipeline } from "./run/pipeline.js";
 import { resolvePlanPaths } from "./plan/discovery.js";
 

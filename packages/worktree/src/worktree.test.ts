@@ -1,5 +1,5 @@
-import { createFs } from "../../pipeline/testing/filesystem.js";
-import { entryPath } from "../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
+import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { mkdirFusePath, readFuseFile, writeFuseFile, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi } from "vitest";

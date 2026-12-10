@@ -1,5 +1,5 @@
 import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
-import { readTree } from "../../../packages/config-mutations/testing/native.js";
+import { readTree } from "../../../tests/helpers/config-filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

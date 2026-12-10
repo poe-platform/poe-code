@@ -6,7 +6,7 @@ import type {
   Tasks
 } from "@poe-code/task-list";
 import { openTaskList, TaskAlreadyExistsError } from "@poe-code/task-list";
-import { createFs } from "../../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "../user-error.js";
 import { ensureApprovalList, enqueueApproval, loadApproval } from "./approval-tasks.js";

@@ -1,4 +1,4 @@
-import { createMemFs } from "../testing/filesystem.js";
+import { createFs as createMemFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it } from "vitest";
 import path from "node:path";
 

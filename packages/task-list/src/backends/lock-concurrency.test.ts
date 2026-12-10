@@ -11,7 +11,8 @@ import {
 } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createDeferred, createFs, entryPath } from "./test-helpers.js";
+import { createDeferred } from "./test-helpers.js";
+import { createFs, entryPath } from "../../../../tests/helpers/fuse-filesystem.js";
 import { withFileLock } from "./utils.js";
 
 const lockPath = "/repo/tasks.yaml.lock";

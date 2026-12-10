@@ -1,4 +1,4 @@
-import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from "vitest";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";

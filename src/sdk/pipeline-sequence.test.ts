@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import { createFs } from "../../tests/helpers/fuse-filesystem.js";
 import { createNodeFsBridge } from "@poe-code/safe-fs/node";
 import { createRunQueue } from "@poe-code/agent-harness-tools";
 import type { AgentRunInput } from "@poe-code/pipeline";

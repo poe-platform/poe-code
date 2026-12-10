@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi, onTestFinished } from "vitest";
 import path from "node:path";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createBackup, restoreLatestBackup } from "./backup.js";
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 import {
   extractSettingsFromArgs,
   mergeCliSettings,

@@ -7,7 +7,7 @@ import {
   writeFuseFile
 } from "@poe-code/safe-fs/runtime-core";
 import { onTestFinished } from "vitest";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
 
 export async function createFs(files: Record<string, string> = {}): Promise<FuseFileSystem> {
   const fs = createMemoryFuseFileSystem();
@@ -27,4 +27,14 @@ export async function directoryNames(fs: FuseFileSystem, path: string): Promise<
   return (await readFuseDirectory(fs, path)).map((entry) =>
     new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)
   );
+}
+
+/** Observe directory spellings for fault injection; operations retain native authority. */
+export async function entryPath(
+  fs: FuseFileSystem,
+  parent: FuseInode,
+  name: Uint8Array
+): Promise<string> {
+  const directory = new TextDecoder().decode((await fs.getpath!(parent)).bytes());
+  return (directory === "/" ? "" : directory) + "/" + new TextDecoder().decode(name);
 }

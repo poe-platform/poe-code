@@ -1,4 +1,4 @@
-import { readText } from "../../../config-mutations/testing/native.js";
+import { readText } from "../../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile, symlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 const bytes = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value) : value;
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";

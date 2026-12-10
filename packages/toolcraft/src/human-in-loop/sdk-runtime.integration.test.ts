@@ -1,7 +1,7 @@
 import { mockProvider } from "@poe-code/agent-human-in-loop";
 import { openTaskList } from "@poe-code/task-list";
 import type { TaskList } from "@poe-code/task-list";
-import { createFs } from "../../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { S } from "toolcraft-schema";
 import { ApprovalDeclinedError, defineCommand, defineGroup } from "../index.js";

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createMemFs } from "../../config-extends/testing/filesystem.js";
+import { createFs as createMemFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { resolveRuntime, parseRuntime } from "./runtime.js";
 import { resolveFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 

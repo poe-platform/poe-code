@@ -1,4 +1,4 @@
-import { createFs } from "../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import { writeFuseFile } from "@poe-code/safe-fs/core";

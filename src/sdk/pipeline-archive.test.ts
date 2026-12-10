@@ -1,6 +1,6 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import path from "node:path";
-import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import { createFs } from "../../tests/helpers/fuse-filesystem.js";
 import { parse, stringify } from "yaml";
 import { describe, expect, it, vi } from "vitest";
 import { runPipeline, type AgentRunInput, type PipelineRunOptions } from "./pipeline.js";

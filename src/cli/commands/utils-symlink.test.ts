@@ -1,5 +1,5 @@
 import { readFuseDirectory, statFusePath, readlinkFusePath, readFuseFile, symlinkFusePath, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { text } from "toolcraft-design";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

@@ -1,6 +1,6 @@
 import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { TraceReference } from "@poe-code/agent-traces";

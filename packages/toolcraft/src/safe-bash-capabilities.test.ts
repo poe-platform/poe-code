@@ -1,5 +1,5 @@
 import { createOverlayFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
-import { createFs } from "../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { Shell, agentCommands, RegexExecutor, CommandRegistry, type BoundedRegexProvider } from "@poe-platform/safe-bash";
 import { S, defineCommand, defineGroup, defineStreamCommand } from "./index.js";

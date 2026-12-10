@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFs, readText } from "../../packages/config-mutations/testing/native.js";
+import { createFs, readText } from "../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile, renameFusePath, removeFusePath, symlinkFusePath, readlinkFusePath, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createDryRunFileSystem, DryRunRecorder, formatDryRunOperations } from "./dry-run.js";
 

@@ -1,5 +1,5 @@
 import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs, readText } from "../../../packages/config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { parse as parseYaml } from "yaml";

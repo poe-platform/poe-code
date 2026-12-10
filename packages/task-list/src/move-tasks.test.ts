@@ -1,6 +1,7 @@
 import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFetchMock, createFs, graphqlResponse } from "./backends/test-helpers.js";
+import { createFetchMock, graphqlResponse } from "./backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { moveTasks, openTaskList, type MoveProgressEvent } from "./index.js";
 import { TaskNotFoundError } from "./types.js";
 

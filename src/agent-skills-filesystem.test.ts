@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createFs } from "../packages/config-mutations/testing/native.js";
+import { createFs } from "../tests/helpers/config-filesystem.js";
 import { agent, skillsPlugin } from "./agent.js";
 import { toAcpModelResponse } from "../packages/poe-agent/src/testing/model-response.js";
 

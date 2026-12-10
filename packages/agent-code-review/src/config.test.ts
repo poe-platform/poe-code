@@ -1,4 +1,4 @@
-import { createFs as createMockFs } from "../../config-mutations/testing/native.js";
+import { createFs as createMockFs } from "../../../tests/helpers/config-filesystem.js";
 
 import { createConfigStore } from "@poe-code/poe-code-config/core";
 import { describe, expect, it } from "vitest";

@@ -12,7 +12,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openTaskList } from "../open.js";
 import { MalformedTaskError } from "../types.js";
 import { markdownDirBackend } from "./markdown-dir.js";
-import { createDeferred, createFs, entryPath, waitForCondition } from "./test-helpers.js";
+import { createDeferred, waitForCondition } from "./test-helpers.js";
+import { createFs, entryPath } from "../../../../tests/helpers/fuse-filesystem.js";
 
 const PIPELINE_SCHEMA_ID =
   "https://poe-platform.github.io/poe-code/schemas/plans/pipeline.schema.json";

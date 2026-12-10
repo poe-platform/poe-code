@@ -4,7 +4,7 @@ import {
   readFuseDirectory,
   symlinkFusePath
 } from "@poe-code/safe-fs/runtime-core";
-import { createFs as createMockFs } from "../../config-mutations/testing/native.js";
+import { createFs as createMockFs } from "../../../tests/helpers/config-filesystem.js";
 import { readFileIfExists } from "@poe-code/config-mutations";
 
 import { describe, expect, it } from "vitest";

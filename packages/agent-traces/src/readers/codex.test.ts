@@ -1,4 +1,4 @@
-import { createFs } from "../../../config-mutations/testing/native.js";
+import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { collectHumanPrompts } from "../collect.js";
 import { codexTraceReader } from "./codex.js";

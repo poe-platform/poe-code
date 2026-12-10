@@ -1,6 +1,6 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-import { createFs } from "../../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../../tests/helpers/config-filesystem.js";
 import { createCliContainer } from "../container.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { buildPipelineInitPrompt, discoverPipelineInitSources } from "./pipeline-init.js";

@@ -1,4 +1,4 @@
-import { createFs } from "../../packages/config-mutations/testing/native.js";
+import { createFs } from "../../tests/helpers/config-filesystem.js";
 const openHost = vi.hoisted(() => vi.fn());
 vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: openHost }));
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

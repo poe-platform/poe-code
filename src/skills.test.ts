@@ -5,7 +5,7 @@ import {
   statFusePath
 } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-import { createFs } from "../packages/config-mutations/testing/native.js";
+import { createFs } from "../tests/helpers/config-filesystem.js";
 import { installSkill } from "./skills.js";
 
 const cwd = "/repo";

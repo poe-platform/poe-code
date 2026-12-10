@@ -1,5 +1,5 @@
 import { resolveFusePath, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { createFs as createMockFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs as createMockFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { readFileIfExists } from "@poe-code/config-mutations";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";

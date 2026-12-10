@@ -1,5 +1,5 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { createFs } from "../../packages/pipeline/testing/filesystem.js";
+import { createFs } from "../../tests/helpers/fuse-filesystem.js";
 
 import { describe, expect, it, vi } from "vitest";
 import { readRegistry, type WorktreeDeps } from "@poe-code/worktree";

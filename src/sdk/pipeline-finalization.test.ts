@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createFs } from "../../packages/memory/testing/filesystem.js";
 import { snapshot } from "../cli/commands/testing/filesystem.js";
-import { entryPath } from "../../packages/task-list/src/backends/test-helpers.js";
+import { entryPath } from "../../tests/helpers/fuse-filesystem.js";
 import { parse, stringify } from "yaml";
 import { describe, expect, it, vi } from "vitest";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";

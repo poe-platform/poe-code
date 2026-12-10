@@ -1,5 +1,5 @@
 import { pathToFileURL } from "node:url";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { openTraceHtml } from "./open-html.js";
 import type { TraceTreeNode, TraceView } from "./types.js";

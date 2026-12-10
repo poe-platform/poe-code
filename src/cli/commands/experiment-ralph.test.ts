@@ -1,8 +1,8 @@
 import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import { entryPath } from "../../../packages/task-list/src/backends/test-helpers.js";
+import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, symlinkFusePath, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
-import { readTree } from "../../../packages/config-mutations/testing/native.js";
+import { readTree } from "../../../tests/helpers/config-filesystem.js";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { core, resetFs, seedFs } from "./testing/filesystem.js";

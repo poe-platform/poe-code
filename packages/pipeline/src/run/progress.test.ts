@@ -1,4 +1,4 @@
-import { createFs } from "../../testing/filesystem.js";
+import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { stringify } from "yaml";

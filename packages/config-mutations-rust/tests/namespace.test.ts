@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { posix } from "node:path";
 vi.mock("node:path", async () => {
   const actual = await vi.importActual<typeof import("node:path")>("node:path");

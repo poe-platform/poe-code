@@ -1,4 +1,4 @@
-import { createMemFs as createFs } from "../../packages/config-extends/testing/filesystem.js";
+import { createFs as createFs } from "../../tests/helpers/fuse-filesystem.js";
 import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { resolvePromptDocument } from "./prompt-document.js";

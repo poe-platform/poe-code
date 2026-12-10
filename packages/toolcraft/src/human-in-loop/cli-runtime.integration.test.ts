@@ -3,7 +3,7 @@ import { S } from "toolcraft-schema";
 import type { HumanInLoopProvider } from "@poe-code/agent-human-in-loop";
 import { openTaskList } from "@poe-code/task-list";
 import type { TaskList } from "@poe-code/task-list";
-import { createFs } from "../../../task-list/src/backends/test-helpers.js";
+import { createFs } from "../../../../tests/helpers/fuse-filesystem.js";
 import { defineCommand, defineGroup } from "../index.js";
 import { createHumanInLoop } from "./runtime.js";
 import { approvalStateMachine } from "./state-machine.js";

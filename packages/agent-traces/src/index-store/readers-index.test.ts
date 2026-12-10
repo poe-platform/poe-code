@@ -1,4 +1,4 @@
-import { createFs } from "../../../config-mutations/testing/native.js";
+import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { describe, expect, it } from "vitest";
 import { claudeTraceReader } from "../readers/claude.js";
 import { piTraceReader } from "../readers/pi.js";

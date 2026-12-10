@@ -1,4 +1,4 @@
-import { createFs } from "../testing/filesystem.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { isNotFound, readOptionalFile } from "./utils.js";
 async function withObjectPrototypeProperties<T>(

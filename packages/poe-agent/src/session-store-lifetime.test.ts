@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFs, readText } from "../../config-mutations/testing/native.js";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import { createAgentSessionStore, type PersistedAgentSession } from "./session-store.js";
 import { openRealFuseFileSystem } from "#agent-platform";
 

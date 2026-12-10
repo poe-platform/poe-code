@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFs } from "../../../config-mutations/testing/native.js";
+import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { Tool } from "../runtime/plugin-types.js";
 import type { ToolContext } from "../runtime/types.js";

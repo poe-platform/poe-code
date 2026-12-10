@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createFs } from "../packages/config-mutations/testing/native.js";
+import { createFs } from "../tests/helpers/config-filesystem.js";
 import {
   agent,
   AuthenticationError,

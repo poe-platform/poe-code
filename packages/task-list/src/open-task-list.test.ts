@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StateMachineDef } from "./state-machine.js";
 import { backendFactories, openTaskList } from "./open.js";
 import { defaultStateMachine } from "./state.js";
-import { createFs } from "./backends/test-helpers.js";
+import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
 import type { OpenTaskListOptions, TaskList } from "./types.js";
 
 const BACKENDS = [

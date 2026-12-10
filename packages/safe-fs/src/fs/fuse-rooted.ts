@@ -35,6 +35,18 @@ export function rootFuseFileSystem(core: FuseFileSystem, root: ResolvedFusePath)
       const entry = await core.create!(...args);
       return entry.boundary !== undefined && entry.boundary !== domain ? entry : { ...entry, boundary: root.ino };
     } } : {}),
+    async confirmFollow(proof, options) {
+      options?.signal?.throwIfAborted();
+      const confirm = core.confirmFollow;
+      if (!confirm) return;
+      if (domainPath === '/' || proof.root !== root.ino) return confirm.call(core, proof, options);
+      const prefix = new TextEncoder().encode(domainPath), child = proof.absolutePrefix;
+      const absolutePrefix = new Uint8Array(prefix.length + (child?.length ?? 0));
+      absolutePrefix.set(prefix);
+      if (child) absolutePrefix.set(child, prefix.length);
+      options?.signal?.throwIfAborted();
+      return confirm.call(core, { ...proof, confined: true, absolutePrefix }, options);
+    },
     async readlink(...args) {
       const target = await core.readlink(...args);
       if (target[0] !== 47 || !symlinks.has(args[0])) return target;

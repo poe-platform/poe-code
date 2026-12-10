@@ -1,3 +1,4 @@
+import { finishCleanup } from "../../contracts/cleanup.js";
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
 import type { ByteSource } from "../../contracts/io.js";
@@ -5,7 +6,7 @@ import type { FsOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
 import { isPathWithin } from "../../contracts/virtual-path.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
-import { resolveFusePath } from "../fuse-runtime.js";
+import { resolveFusePath, resolveOwningLayerOperand } from "../fuse-runtime.js";
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 import { budgetKey } from "../../platform/transport-budget.js";
 
@@ -662,6 +663,30 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     async flush(ino, fh, options) { const held = file(ino, fh); if (!held.side.core.flush) return fail("ENOTSUP"); await held.side.core.flush(held.side.ino, held.fh, options); },
     async fsync(ino, fh, dataOnly, options) { const held = file(ino, fh); if (!held.side.core.fsync) return fail("ENOTSUP"); await held.side.core.fsync(held.side.ino, held.fh, dataOnly, options); },
     async release(ino, fh, options) { const held = file(ino, fh); files.delete(fh); try { await held.side.core.release(held.side.ino, held.fh, options); } finally { held.node.handles--; await retire(held.node); } },
+    async confirmFollow(proof, options = {}) {
+      options.signal?.throwIfAborted();
+      const entry = node(proof.link.ino), parent = node(proof.link.parent), scope = node(proof.root);
+      const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+      if (entry.parent !== parent || !sameBytes(entry.name, proof.link.name)) fail("EAGAIN");
+      const side = selected(entry), layer = side.core === upper ? "upper" : "lower";
+      const root = scope[layer]?.ino, owner = parent[layer]?.ino;
+      if (!root || !owner) return fail("ENOENT");
+      let confirmed;
+      try {
+        confirmed = await resolveOwningLayerOperand(side.core, proof, root, options);
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        if (isFsError(error, "ENOENT")) throw new FsError("ENOENT", { path: decoder.decode(proof.operand), syscall: "realpath", cause: error });
+        throw error;
+      }
+      let failed = false;
+      try {
+        options.signal?.throwIfAborted();
+        if (!confirmed.ancestors.some(link => link.parent === owner && link.ino === side.ino && sameBytes(link.name, proof.link.name))) fail("EAGAIN");
+        if (!sameBytes(confirmed.canonicalPath.bytes(), proof.canonical)) fail("ENOTSUP");
+      } catch (error) { failed = true; throw error; }
+      finally { await finishCleanup(confirmed.forget, failed); }
+    },
     async readlink(ino, options = {}) { const side = selected(node(ino)); return side.core.readlink(side.ino, options); },
     async opendir(ino, options = {}) {
       const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, invalidated: false };

@@ -561,6 +561,18 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       return fh === undefined ? onInode(ino, () => dispatch(fuse.setattr!, controls, ino, changes, fh, writeOptions(ino, controls)))
         : onHandle(ino, fh, () => dispatch(fuse.setattr!, controls, ino, changes, fh, writeOptions(ino, controls)));
     }, undefined, true),
+    async confirmFollow(proof, settings) {
+      settings?.signal?.throwIfAborted();
+      const { root, link, operand, canonical, confined, followFinal, allowMissing, absolutePrefix } = proof;
+      const { parent, ino, name } = link;
+      assertInode(root); assertInode(parent); assertInode(ino);
+      const held = { root, link: { parent, ino, name: name.slice() }, operand: operand.slice(),
+        canonical: canonical.slice(), confined, followFinal, allowMissing, ...(absolutePrefix ? { absolutePrefix: absolutePrefix.slice() } : {}) };
+      return invoke(settings, controls => onInode(root, () => onInode(parent, () => onInode(ino, async () => {
+        const confirm = fuse.confirmFollow;
+        if (confirm) await dispatch(confirm, controls, held, controls);
+      }))));
+    },
     readlink: (ino, settings) => invoke(settings, controls => {
       assertInode(ino);
       return onInode(ino, () => dispatch(fuse.readlink!, controls, ino, controls));

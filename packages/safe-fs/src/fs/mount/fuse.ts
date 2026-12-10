@@ -57,7 +57,7 @@ interface Directory {
 const U64_MAX = 0xffffffffffffffffn;
 const virtualStat: ExactFileStat = Object.freeze({ type: "directory", size: 0n, mode: 0o40555, nlink: 2n, uid: 0, gid: 0,
   atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n });
-function fail(code: "EBADF" | "EINVAL" | "ENOTSUP" | "ENOTDIR" | "ENOENT" | "EISDIR" | "EROFS" | "ENOSPC" | "EIO" | "EAGAIN"): never {
+function fail(code: "EBADF" | "EINVAL" | "ENOTSUP" | "ENOTDIR" | "ENOENT" | "EISDIR" | "EROFS" | "ENOSPC" | "EIO" | "EACCES" | "EAGAIN"): never {
   throw new FsError(code);
 }
 function key(name: Uint8Array): string { let value = ""; for (const byte of name) value += String.fromCharCode(byte); return value; }
@@ -1018,6 +1018,19 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       });
     },
     release(ino, fh, options) { return invoke(() => release(fh, file(ino, fh), options)); },
+    confirmFollow(proof, options = {}) {
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const link = inode(proof.link.ino), parent = inode(proof.link.parent), root = inode(proof.root);
+        if (root.mount !== link.mount || parent.mount !== link.mount) return fail("EACCES");
+        if (link.backing === undefined || root.backing === undefined || parent.backing === undefined) return fail("EACCES");
+        const held = { ...proof, root: root.backing, link: { ...proof.link, parent: parent.backing, ino: link.backing } };
+        return invoke(() => invoke(() => invoke(async () => {
+          const confirm = link.mount.core.confirmFollow;
+          if (confirm) await dispatch(link.mount.core, confirm, options, held, options);
+        }, link), parent), root);
+      });
+    },
     readlink(ino, options = {}) {
       options = { ...options };
       return invoke(async () => {

@@ -39,7 +39,8 @@ pub async fn open_fuse_output<'a>(
     open_fuse_output_checked(fs, path, options, |_, _| Ok(())).await
 }
 
-pub(crate) async fn open_fuse_output_checked<'a>(
+/// Validate the retained target before opening, truncating, or creating the output.
+pub async fn open_fuse_output_checked<'a>(
     fs: &'a dyn FuseFileSystem,
     path: &[u8],
     options: &OpenFuseOutputOptions<'_>,

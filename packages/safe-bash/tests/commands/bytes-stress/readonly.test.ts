@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 import { bytes, memory, run, wrap } from "./helpers.js";
 
 const payload = bytes(4099);
@@ -15,7 +16,7 @@ for (const [command, args] of [
   const backing = await memory({ files: data });
   let attemptedWrites = 0;
   let streamed = 0;
-  const readonly = new ReadOnlyFileSystem(backing);
+  const readonly = createReadOnlyFuseFileSystem(backing);
   const fs = wrap(readonly, {
     async mkdir() { attemptedWrites++; throw new Error("must not attempt staging"); },
     async publish() { attemptedWrites++; throw new Error("must not attempt writes"); },
@@ -28,20 +29,20 @@ for (const [command, args] of [
   assert.equal(actual.stdout.length, 0);
   assert.equal(attemptedWrites, 0);
   assert.equal(streamed, 0);
-  assert.deepEqual((await backing.readdir("/work")).map(entry => entry.name).sort(), Object.keys(data).sort());
-  for (const [name, value] of Object.entries(data)) assert.deepEqual(Buffer.from(await backing.readFile(`/work/${name}`)), value);
+  assert.deepEqual((await readFuseDirectory(backing, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), Object.keys(data).sort());
+  for (const [name, value] of Object.entries(data)) assert.deepEqual(Buffer.from(await readFuseFile(backing, `/work/${name}`)), value);
 });
 
 for (const args of [["-", "payload.bin"], ["payload.bin", "-"], ["-q", "-", "payload.bin"], ["-q", "payload.bin", "-"]]) test(`readonly named preflight prevents stdin output: ${args.join(" ")}`, async () => {
-  const fs = new ReadOnlyFileSystem(await memory({ files: { "payload.bin": payload } }));
+  const fs = createReadOnlyFuseFileSystem(await memory({ files: { "payload.bin": payload } }));
   let consumed = false;
   const result = await run("gzip", args, { async *[Symbol.asyncIterator]() { consumed = true; yield payload; } }, {}, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr.toString(), /EROFS/u);
   assert.equal(consumed, false);
   assert.equal(result.stdout.length, 0);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["payload.bin"]);
-  assert.deepEqual(Buffer.from(await fs.readFile("/work/payload.bin")), payload);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["payload.bin"]);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/payload.bin")), payload);
 });
 
 test("readonly policy is not inferred merely from missing streaming writes", async () => {
@@ -49,7 +50,7 @@ test("readonly policy is not inferred merely from missing streaming writes", asy
   const writableButUnsupported = wrap(backing, { publish: undefined });
   const unsupported = await run("gzip", ["payload.bin"], "", {}, { fs: writableButUnsupported });
   assert.match(unsupported.stderr.toString(), /ENOTSUP/u);
-  const declaredReadonly = new ReadOnlyFileSystem(backing);
+  const declaredReadonly = createReadOnlyFuseFileSystem(backing);
   const denied = await run("gzip", ["payload.bin"], "", {}, { fs: declaredReadonly });
   assert.match(denied.stderr.toString(), /EROFS/u);
 
@@ -57,7 +58,7 @@ test("readonly policy is not inferred merely from missing streaming writes", asy
 
 test("readonly gzip stdout, gunzip stdout and validation remain byte-correct", async () => {
   const backing = await memory({ files: { "payload.bin": payload, "input.gz": archive } });
-  const fs = new ReadOnlyFileSystem(backing);
+  const fs = createReadOnlyFuseFileSystem(backing);
   const compressed = await run("gzip", ["-c", "payload.bin"], "", {}, { fs });
   assert.equal(compressed.exitCode, 0, compressed.stderr.toString());
   assert.deepEqual(gunzipSync(compressed.stdout), payload);
@@ -66,7 +67,7 @@ test("readonly gzip stdout, gunzip stdout and validation remain byte-correct", a
     assert.equal(result.exitCode, 0, result.stderr.toString());
     assert.deepEqual(result.stdout, expected);
   }
-  assert.deepEqual((await backing.readdir("/work")).map(entry => entry.name).sort(), ["input.gz", "payload.bin"]);
-  assert.deepEqual(Buffer.from(await backing.readFile("/work/payload.bin")), payload);
-  assert.deepEqual(Buffer.from(await backing.readFile("/work/input.gz")), archive);
+  assert.deepEqual((await readFuseDirectory(backing, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["input.gz", "payload.bin"]);
+  assert.deepEqual(Buffer.from(await readFuseFile(backing, "/work/payload.bin")), payload);
+  assert.deepEqual(Buffer.from(await readFuseFile(backing, "/work/input.gz")), archive);
 });

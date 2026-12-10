@@ -124,6 +124,12 @@ function streamHost(x) {
         if (!job.done) {
           let bytes = result.value;
           if (!(bytes instanceof Uint8Array)) throw new TypeError("Shell stdin must yield Uint8Array");
+          job.emptyChunks = bytes.length ? 0 : (job.emptyChunks ?? 0) + 1;
+          if (job.emptyChunks === 1024) {
+            job.emptyChunks = 0;
+            await new Promise(resolve => setTimeout(resolve, 0));
+            job.signal?.throwIfAborted();
+          }
           // Allocating the transfer buffer can grow and detach Wasm memory.
           if (bytes.buffer === x.memory.buffer) bytes = new Uint8Array(bytes);
           job.data = job.shell._allocBytes(bytes);

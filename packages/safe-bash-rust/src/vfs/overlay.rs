@@ -26,7 +26,10 @@ mod tests {
         .unwrap();
         let fs =
             OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
-        for path in ["/src/f", "/src"] {
+        for (path, error) in [
+            ("/src/f", "ENOTSUP: rename cannot split a lower hardlink group"),
+            ("/src", "ENOTSUP: overlay copy-up cannot split a lower hardlink group"),
+        ] {
             assert_eq!(
                 run_fuse_future(rename_fuse_path(
                     &fs,
@@ -36,7 +39,7 @@ mod tests {
                     &Default::default()
                 ))
                 .unwrap_err(),
-                "ENOTSUP: copy-up cannot preserve hardlink identity, overlay '/src/f'"
+                error
             );
             assert!(!stat_fuse_path(&fs, b"/out", &Default::default()).is_ok());
             assert_eq!(
@@ -120,7 +123,7 @@ mod tests {
         ] {
             assert_eq!(
                 result.unwrap_err(),
-                "ENOTSUP: copy-up cannot preserve hardlink identity, overlay '/f'"
+                "ENOTSUP: overlay copy-up cannot split a lower hardlink group"
             );
         }
         assert!(!stat_fuse_path(&upper.fuse(), b"/f", &Default::default()).is_ok());
@@ -197,7 +200,7 @@ mod tests {
         assert!(!stat_fuse_path(&upper.fuse(), b"/dir/child", &Default::default()).is_ok());
         assert_eq!(
             set("/dir/file").unwrap_err(),
-            "EACCES: permission denied, overlay '/dir'"
+            "EACCES: overlay access denied"
         );
         run_fuse_future(setattr_fuse_path(
             &lower.fuse(),

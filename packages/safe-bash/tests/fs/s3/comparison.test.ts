@@ -170,7 +170,7 @@ for (const action of ["cp", "mv"] as const) test(`shared-service existing-target
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
   const mutations = service.requests.slice(offset);
-  assert.ok(mutations.some(({ operation, input }) => (operation === "putObject" || operation === "putObjectStream")
+  assert.ok(mutations.some(({ operation, input }) => operation === "putObject"
     && "Key" in input && input.Key === "root/target" && "IfMatch" in input && input.IfMatch));
   assert.deepEqual(await readFuseFile(right, "/target"), bytes);
   assert.deepEqual(await readFuseFile(left, "/keep"), oldBytes);

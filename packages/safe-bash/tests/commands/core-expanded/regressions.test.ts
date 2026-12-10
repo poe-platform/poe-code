@@ -1,3 +1,4 @@
+import { readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -17,7 +18,7 @@ for (const vector of native.wc) test(`GNU9.7 frozen wc: ${vector.name}`, async (
 });
 
 for (const vector of native.realpath) test(`GNU9.7 frozen realpath: ${vector.args.join(" ")}`, async () => {
-  const fs = await fixture(files); await fs.symlink("tree", "/work/alias");
+  const fs = await fixture(files); await symlinkFusePath(fs, "tree", "/work/alias");
   const result = await run("realpath", vector.args, { fs });
   assert.equal(result.stdout, vector.stdout); assert.equal(result.stderr, vector.stderr); assert.equal(result.exitCode, vector.exitCode);
 });
@@ -28,7 +29,7 @@ test("relative paths preserve filesystem errors, literals and cancellation", asy
   assert.notEqual((await run("realpath", ["--relative-to"], { fs })).exitCode, 0);
   const controller = new AbortController(); controller.abort(new Error("stop"));
   await assert.rejects(run("realpath", ["--relative-to=.", "tree/file"], { fs, signal: controller.signal }), /stop/);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/tree/file")), "payload");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/tree/file")), "payload");
 });
 
 test("C wc treats arbitrary octets as characters without decoding", async () => {

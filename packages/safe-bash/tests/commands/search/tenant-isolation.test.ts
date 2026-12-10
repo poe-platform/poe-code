@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "../../shell/helpers.js";
@@ -15,8 +16,8 @@ for (const size of [8, 140]) for (const tool of [...tools, "mixed", "mixed-strea
       for (const command of createTextProgramCommands()) tenant.commands.register(command);
       const secret = `TENANT_${id}_${"x".repeat(id)}`;
       const contents = Array.from({ length: size }, (_, line) => `${secret}_line_${line}|val=${line}\n`).join("");
-      await tenant.fs.mkdir("/work/sub", { recursive: true });
-      await tenant.fs.writeFile("/work/sub/input", Buffer.from(contents));
+      await mkdirFusePath(tenant.fs, "/work/sub", { recursive: true });
+      await writeFuseFile(tenant.fs, "/work/sub/input", Buffer.from(contents));
       return { ...tenant, secret, contents, selectedTool: tool.startsWith("mixed") ? tools[id % tools.length]! : tool };
     }));
     try {
@@ -32,7 +33,7 @@ for (const size of [8, 140]) for (const tool of [...tools, "mixed", "mixed-strea
         const result = await shell.exec(`${command} > /work/output`, options);
         assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
         assert.equal(result.stderr, "", command);
-        assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), expected, command);
+        assert.equal(Buffer.from(await readFuseFile(fs, "/work/output")).toString(), expected, command);
       }));
       for (const result of results) if (result.status === "rejected") throw result.reason;
     } finally {

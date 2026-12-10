@@ -56,6 +56,7 @@ test("P01 optional vendor metadata is opaque, not file data, paths, ownership or
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/file")), payload);
     const stat = await statFusePath(fs, "/output/file");
     assert.equal(stat.size, BigInt(payload.length));
+    assert.ok(typeof stat.mode === "number");
     assert.equal(stat.mode & 0o777, 0o640);
     assert.equal(stat.mtimeNs, BigInt(epochSeconds) * 1_000_000_000n);
     assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);

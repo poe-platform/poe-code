@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, removeFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytes, command, effects, payload, previous, provider, unchanged } from "./helpers.js";
 
 for (const name of ["cp", "mv"] as const) {
@@ -75,7 +75,7 @@ for (const changed of [false, true]) test(`cp -f: retained alias check precedes 
   let writes = 0, removals = 0;
   fs.open = async (...args) => {
     if (args[1]?.access !== "read" && ++writes === 1) {
-      if (changed) { await base.rm("/target"); await base.link("/source", "/target"); }
+      if (changed) { await removeFusePath(base, "/target"); await linkFusePath(base, "/source", "/target"); }
       throw new FsError("EACCES");
     }
     return open(...args);

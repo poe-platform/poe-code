@@ -169,7 +169,8 @@ test("contract: hardlinks preserve shared contents, inode, and link count", asyn
 
 test("contract: streaming round trips bytes and applies half-open read ranges", async () => {
   const filesystem = await factory({});
-  assert.ok(filesystem.read && filesystem.write);
+  assert.equal(typeof filesystem.read, "function");
+  assert.ok(filesystem.write);
   await writeFuseFile(filesystem, "/file", toByteSource("0123456789"));
   const chunks = [];
   for await (const chunk of readFuseFileStream(filesystem, "/file", { start: 2, endExclusive: 8, chunkSize: 2 })) chunks.push(chunk);

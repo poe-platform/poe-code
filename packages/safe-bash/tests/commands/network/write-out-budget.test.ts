@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toByteSource } from "../../../src/contracts/index.js";
@@ -19,7 +20,7 @@ for (const source of ["inline", "file", "stdin"] as const) {
   test(`curl bounds expanded ${source} write-out before publication`, async () => {
     const fs = await fixture();
     const format = "%{url_effective}".repeat(80);
-    await fs.writeFile("/work/format", new TextEncoder().encode(format));
+    await writeFuseFile(fs, "/work/format", new TextEncoder().encode(format));
     const result = await run(["--write-out", source === "inline" ? format : source === "file" ? "@format" : "@-",
       `https://example.test/${"a".repeat(2048)}`], {
       fs, stdin: format, options: {

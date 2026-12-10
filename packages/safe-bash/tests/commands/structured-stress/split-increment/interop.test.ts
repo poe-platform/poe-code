@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { success, withFixture, writableAdapters } from "../../../integration/adapter-tools/fixtures.js";
@@ -15,11 +16,11 @@ for (const backend of writableAdapters) {
       const filter = "jq -R -s 'split(\"\\n\") | map(select(length > 0))'";
       success(await exec(`${filter} old.txt`), native.stdout);
       success(await exec(`set -o pipefail; cat old.txt | ${filter} > split-lines.json`), "");
-      assert.deepEqual(Buffer.from(await fs.readFile("/work/split-lines.json")), Buffer.from(native.stdout));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/split-lines.json")), Buffer.from(native.stdout));
       success(await exec("jq -r '.[]' < split-lines.json"), native.input);
       const pipeline = "find src -type f -name '*.txt' | xargs rg --no-heading --no-filename '^TODO' | sed 's/^TODO //' | awk '{ print $1 \":\" $2 }'";
       success(await exec(`set -o pipefail; ${pipeline} | ${filter} > split-report.json`), "");
-      assert.deepEqual(JSON.parse(Buffer.from(await fs.readFile("/work/split-report.json")).toString()), ["alpha:2", "beta:3"]);
+      assert.deepEqual(JSON.parse(Buffer.from(await readFuseFile(fs, "/work/split-report.json")).toString()), ["alpha:2", "beta:3"]);
       success(await exec("jq -r '.[]' split-report.json"), "alpha:2\nbeta:3\n");
       for (const command of ["find", "xargs", "rg", "sed", "awk", "jq", "cat"]) assert.ok(dispatched.includes(command));
     });

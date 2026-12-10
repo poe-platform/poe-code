@@ -44,6 +44,7 @@ test("H01 plain/gzip backward hardlink chains preserve inode, nlink and write al
         assert.equal(stat.identityDomain, original.identityDomain);
         assert.equal(stat.dev, original.dev);
         assert.equal(stat.ino, original.ino);
+        assert.ok(typeof stat.mode === "number");
         assert.equal(stat.mode & 0o777, 0o640);
         assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${name}`)), phase === "initial" ? payload : phase === "write" ? changed : Buffer.concat([changed, payload]));
       }

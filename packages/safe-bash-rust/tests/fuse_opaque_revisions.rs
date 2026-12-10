@@ -149,7 +149,7 @@ fn copy_and_copy_up_use_the_selected_private_image_size() {
                 let fs = OverlayFuse::new(fresh.clone(), upper.clone()).unwrap();
                 let file = fs.lookup(fs.root(), b"input", &Default::default()).unwrap();
                 let fh = run_fuse_future(fs.open(file.ino, &FuseOpenOptions {
-                    access: FuseAccess::ReadWrite, ..Default::default()
+                    access: FuseAccess::ReadWrite, synchronization: None, write_operation: None, special: None
                 }, &Default::default())).unwrap();
                 fs.release(file.ino, fh, &Default::default()).unwrap();
                 assert_eq!(contents(upper.as_ref(), b"/input"), selected);
@@ -187,7 +187,7 @@ fn overlay_setattr_guards_the_actual_upper_private_handle() {
     let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
     let file = fs.lookup(fs.root(), b"input", &Default::default()).unwrap();
     let fh = run_fuse_future(fs.open(file.ino, &FuseOpenOptions {
-        access: FuseAccess::ReadWrite, ..Default::default()
+        access: FuseAccess::ReadWrite, synchronization: None, write_operation: None, special: None
     }, &Default::default())).unwrap();
     let expected = fs.getattr(file.ino, Some(fh), &Default::default()).unwrap().revision;
     run_fuse_future(fs.setattr(file.ino, &FuseAttributes { size: Some(2), ..Default::default() }, Some(fh),

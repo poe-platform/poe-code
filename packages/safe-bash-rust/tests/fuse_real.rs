@@ -1695,7 +1695,7 @@ fn guarded_getattr_checks_real_retained_handle_after_unlink() {
     std::fs::write(tree.0.join("file"), b"before").unwrap();
     let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
     let mut file = fuse_async::block_on(open_fuse_file(&fs, b"/file", &FuseOpenOptions {
-        access: FuseAccess::ReadWrite, ..Default::default()
+        access: FuseAccess::ReadWrite, synchronization: None, write_operation: None, special: None
     }, &Default::default())).unwrap();
     let ino = file.path.entry.ino;
     let guard = FuseGetattrOptions {

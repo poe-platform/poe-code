@@ -1055,7 +1055,7 @@ fn guarded_getattr_forwards_receipts_and_rejects_synthetic_directory_guards() {
     let fs = MountFuse::new(vec![FuseMount {
         path: "/synthetic/real".into(), core: backing.clone(), read_only: false,
     }]).unwrap();
-    let mut file = fuse_async::block_on(open_fuse_file(&fs, b"/synthetic/real/file", &Default::default(), &Default::default())).unwrap();
+    let mut file = fuse_async::block_on(open_fuse_file(&fs, b"/synthetic/real/file", &FuseOpenOptions { access: FuseAccess::Read, synchronization: None, write_operation: None, special: None }, &Default::default())).unwrap();
     let guard = FuseGetattrOptions {
         expected: fs.getattr(file.path.entry.ino, Some(file.fh), &Default::default()).unwrap().revision,
         ..Default::default()

@@ -77,7 +77,7 @@ impl FuseFileSystem for Provider {
         fh: Option<FuseFileHandle>,
         options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
-        self.observe(options);
+        self.observe(&options.operation);
         self.inner
             .getattr(ino, fh, options)
             .map(|stat| self.capabilities(stat))

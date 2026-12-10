@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { linkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { chunks, fixture, run } from "./helpers.js";
 
 test("grep handles fixed/basic/extended patterns, case, line numbers and counts", async () => {
@@ -36,7 +37,7 @@ test("grep uses match/no-match/error statuses and honors filename, quiet and max
 
 test("test and bracket support strings, integers, boolean operators, filesystem predicates and syntax errors", async () => {
   const fs = await fixture({ file: "data", empty: "" });
-  await fs.symlink("missing", "/work/dangling");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
   assert.equal((await run("test", [])).exitCode, 1);
   assert.equal((await run("test", ["-n"])).exitCode, 0);
   assert.equal((await run("[", ["a b", "=", "a b", "]"])).exitCode, 0);
@@ -46,7 +47,7 @@ test("test and bracket support strings, integers, boolean operators, filesystem 
   assert.equal((await run("test", ["-f", "file", "-a", "!", "-s", "empty"], { fs })).exitCode, 0);
   assert.equal((await run("test", ["-L", "dangling"], { fs })).exitCode, 0);
   assert.equal((await run("test", ["-e", "dangling"], { fs })).exitCode, 1);
-  await fs.link("/work/file", "/work/hard");
+  await linkFusePath(fs, "/work/file", "/work/hard");
   assert.equal((await run("test", ["file", "-ef", "hard"], { fs })).exitCode, 0);
   assert.equal((await run("test", ["(", "", "-o", "value", ")", "-a", "-d", "/work"], { fs })).exitCode, 0);
 });

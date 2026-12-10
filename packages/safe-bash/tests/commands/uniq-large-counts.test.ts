@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textCommands } from "../../src/commands/text.js";
 import { chunks, fixture, run } from "./helpers.js";
 
@@ -34,9 +35,9 @@ for (const [short, long] of [["f", "skip-fields"], ["s", "skip-chars"], ["w", "c
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "");
-    assert.equal(Buffer.from(await fs.readFile("/work/out")).toString(), short === "w" ? "A x\nB x\nC y\n" : "A x\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/out")).toString(), short === "w" ? "A x\nB x\nC y\n" : "A x\n");
     for (const [path, expected] of [["in", "A x\nB x\nC y"], ["-", "DASH"], ["+1", "named\n"]]) {
-      assert.equal(Buffer.from(await fs.readFile(`/work/${path}`)).toString(), expected);
+      assert.equal(Buffer.from(await readFuseFile(fs, `/work/${path}`)).toString(), expected);
     }
   });
 
@@ -47,7 +48,7 @@ for (const [short, long] of [["f", "skip-fields"], ["s", "skip-chars"], ["w", "c
       assert.notEqual(result.exitCode, 0);
       assert.equal(result.stdout, "");
       assert.notEqual(result.stderr, "");
-      assert.equal(Buffer.from(await fs.readFile("/work/out")).toString(), "KEEP");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/out")).toString(), "KEEP");
     }
   });
 }

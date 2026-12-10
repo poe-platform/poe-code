@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes } from "../../src/contracts/index.js";
 import { chunks, fixture, run } from "./helpers.js";
 
@@ -79,20 +80,20 @@ test("64 deterministic NUL-delimited xargs cases preserve literal argv and empty
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(batches.flat(), args, String(seed));
     assert(batches.every(batch => batch.length <= batchSize));
-    await assert.rejects(fs.stat("/work/stolen"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/stolen"), { code: "ENOENT" });
   }
 });
 
 test("recursive copy and removal never follow preserved symlinks into another tree", async () => {
   for (const target of ["../protected", "/work/protected", "../source/../protected"]) {
     const fs = await fixture({ "source/file": "source", "protected/keep": "protected" });
-    await fs.symlink(target, "/work/source/link");
+    await symlinkFusePath(fs, target, "/work/source/link");
     const copied = await run("cp", ["-R", "source", "copied"], { fs });
     assert.equal(copied.exitCode, 0, copied.stderr);
-    assert.equal(await fs.readlink("/work/copied/link"), target);
+    assert.equal(await readlinkFusePath(fs, "/work/copied/link"), target);
     const removed = await run("rm", ["-r", "source", "copied"], { fs });
     assert.equal(removed.exitCode, 0, removed.stderr);
-    assert.equal(Buffer.from(await fs.readFile("/work/protected/keep")).toString(), "protected");
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["protected"]);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/protected/keep")).toString(), "protected");
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["protected"]);
   }
 });

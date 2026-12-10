@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textCommands } from "../../src/commands/text.js";
 import { fixture, run } from "./helpers.js";
 
@@ -30,7 +31,7 @@ for (const [short, long, skipped] of [
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, `uniq: invalid number '${count}'\n`);
       for (const [name, contents] of Object.entries({ in: stdin, out: "KEEP", "-": "DASH", "+1": "named\n" })) {
-        assert.equal(Buffer.from(await fs.readFile(`/work/${name}`)).toString(), contents);
+        assert.equal(Buffer.from(await readFuseFile(fs, `/work/${name}`)).toString(), contents);
       }
     });
   }

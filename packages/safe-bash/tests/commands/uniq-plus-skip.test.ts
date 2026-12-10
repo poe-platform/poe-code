@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textCommands } from "../../src/commands/text.js";
 import { fixture, run } from "./helpers.js";
 
@@ -12,7 +13,7 @@ test("uniq +N skips characters instead of reading a same-named file", async () =
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, expected);
       for (const [name, contents] of [["+1", "named\n"], ["out", "KEEP"], ["-", "DASH"]]) {
-        assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${name}`)), contents);
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${name}`)), contents);
       }
     }
   }
@@ -56,14 +57,14 @@ test("uniq keeps nonnumeric plus operands and output filenames intact", async ()
     const result = await run("uniq", [name, "out"], { fs, commands: textCommands() });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "named\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out")), "named\n");
   }
   for (const args of [["+1", "in", "out"], ["in", "+1", "out"], ["in", "out", "+1"]]) {
     const fs = await fixture({ in: "A x\nB x\nC y", out: "KEEP", "+1": "named\n" });
     const result = await run("uniq", args, { fs: fs, env: { LC_ALL: "C" }, commands: textCommands() });
     assert.equal(result.exitCode, 0, args.join(" "));
     assert.equal(result.stdout, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "A x\nC y\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/+1")), "named\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out")), "A x\nC y\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/+1")), "named\n");
   }
 });

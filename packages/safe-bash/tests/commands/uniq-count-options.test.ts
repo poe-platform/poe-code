@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textCommands } from "../../src/commands/text.js";
 import { fixture, run } from "./helpers.js";
 
@@ -25,8 +26,8 @@ for (const [short, long, output] of [
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "uniq: invalid number 'bad'\n");
-      assert.equal(Buffer.from(await fs.readFile("/work/out")).toString(), "KEEP");
-      assert.equal(Buffer.from(await fs.readFile("/work/in")).toString(), stdin);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/out")).toString(), "KEEP");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/in")).toString(), stdin);
     });
   }
 
@@ -37,7 +38,7 @@ for (const [short, long, output] of [
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      assert.equal(Buffer.from(await fs.readFile("/work/out")).toString(), output);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/out")).toString(), output);
     });
   }
 }

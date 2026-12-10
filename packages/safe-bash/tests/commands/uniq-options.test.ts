@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textCommands } from "../../src/commands/text.js";
 import { fixture, run } from "./helpers.js";
 
@@ -44,7 +45,7 @@ test("uniq information prefixes match full options without touching output", asy
       assert.equal(result.exitCode, 0, prefix);
       assert.equal(result.stdout, expected.stdout, prefix);
       assert.equal(result.stderr, "", prefix);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "KEEP");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out")), "KEEP");
     }
   }
 });
@@ -91,7 +92,7 @@ test("uniq rejects ambiguous and unknown prefixes without touching output", asyn
     assert.notEqual(result.exitCode, 0, option);
     assert.equal(result.stdout, "");
     assert.notEqual(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/out")), "KEEP");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out")), "KEEP");
   }
 });
 
@@ -103,6 +104,6 @@ test("uniq keeps long-option prefixes literal after option parsing ends", async 
     assert.equal(literal.stdout, "a\n");
     const posix = await run("uniq", ["in", name], { fs: fs, env: { POSIXLY_CORRECT: "" }, commands: textCommands() });
     assert.equal(posix.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${name}`)), "b\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${name}`)), "b\n");
   }
 });

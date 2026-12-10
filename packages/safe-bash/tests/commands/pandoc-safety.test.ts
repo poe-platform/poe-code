@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {Shell} from "../../src/shell/index.js";
 import { FsError } from "../../src/contracts/index.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
@@ -93,11 +94,11 @@ test("pandoc rejects capped adversarial declarations before output publication",
   ];
   try {
     for (const [from, source] of cases) {
-      await volume.writeFile("/work/adversarial", Buffer.from(source!));
+      await writeFuseFile(volume, "/work/adversarial", Buffer.from(source!));
       const result = await shell.exec(`pandoc -f ${from} -t plain adversarial -o out`);
       assert.notEqual(result.exitCode, 0, from);
       assert.equal(result.stdout, "");
-      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+      assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
     }
   } finally {await shell.dispose(); await initial.dispose();}
 });
@@ -117,7 +118,7 @@ test("pandoc refuses existing output without a publication revision before readi
     assert.equal(result.exitCode, 3, result.stderr);
     assert.match(result.stderr, /E_CAPABILITY:/);
     assert.equal(reads, 0);
-    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
@@ -128,7 +129,7 @@ test("pandoc refuses -o on providers lacking atomic publication without acquirin
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain -o out", {stdin: {async *[Symbol.asyncIterator]() {assert.fail("input acquired"); yield new Uint8Array();}}});
     assert.equal(result.exitCode, 3, result.stderr);
-    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
@@ -137,17 +138,17 @@ test("pandoc rejects command output aliasing redirected stdin", async () => {
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain -o b.md < b.md");
     assert.equal(result.exitCode, 9, result.stderr);
-    assert.equal(Buffer.from(await volume.readFile("/work/b.md")).toString("utf8"), "Beta");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/b.md")).toString("utf8"), "Beta");
   } finally {await shell.dispose();}
 });
 
 test("pandoc distinguishes filename stdin from stdin provenance", async () => {
   const {shell, volume} = await fixture();
-  await volume.writeFile("/work/stdin", Buffer.from("Named"));
+  await writeFuseFile(volume, "/work/stdin", Buffer.from("Named"));
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain stdin -o stdin");
     assert.equal(result.exitCode, 9, result.stderr);
-    assert.equal(Buffer.from(await volume.readFile("/work/stdin")).toString("utf8"), "Named");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/stdin")).toString("utf8"), "Named");
   } finally {await shell.dispose();}
 });
 
@@ -156,7 +157,7 @@ test("pandoc preserves shell redirection truncation separately from -o validatio
   try {
     const result = await shell.exec("pandoc --invalid > out");
     assert.equal(result.exitCode, 2);
-    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "");
   } finally {await shell.dispose();}
 });
 
@@ -171,7 +172,7 @@ test("pandoc reports filesystem errors without changing destination", async () =
       const result = await shell.exec("pandoc -f commonmark -t plain b.md -o out");
       assert.equal(result.exitCode, 9, result.stderr);
       assert.match(result.stderr, /E_IO:/);
-      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+      assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
     } finally {await shell.dispose();}
   }
   await initial.dispose();
@@ -179,12 +180,12 @@ test("pandoc reports filesystem errors without changing destination", async () =
 
 test("pandoc rejects malformed retained byte argv instead of decoding replacement paths", async () => {
   const {shell, volume} = await fixture();
-  await volume.writeFile("/work/�", Buffer.from("Wrong"));
+  await writeFuseFile(volume, "/work/�", Buffer.from("Wrong"));
   try {
     const result = await shell.exec("pandoc -f commonmark -t plain \"$(printf '\\377')\" -o out");
     assert.equal(result.exitCode, 2, result.stderr);
     assert.match(result.stderr, /E_OPTION:/);
-    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose();}
 });
 
@@ -211,7 +212,7 @@ for (const method of ["read", "publish"] as const) {
       release.resolve();
       await observed;
       assert.equal(completed, true);
-      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+      assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
     } finally {release.resolve(); await observed; await shell.dispose(); await initial.dispose();}
   });
 }
@@ -237,20 +238,20 @@ test("pandoc information and usage paths never acquire files or publish output",
       await shell.exec(command);
     assert.equal(reads, 0);
     assert.equal(writes, 0);
-    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
   } finally {await shell.dispose(); await initial.dispose();}
 });
 
 test("pandoc warning failure preserves destination while accepted warnings stay on stderr", async () => {
   const {shell, volume} = await fixture();
-  await volume.writeFile("/work/raw.md", Buffer.from("left <b>middle</b> right"));
+  await writeFuseFile(volume, "/work/raw.md", Buffer.from("left <b>middle</b> right"));
   try {
     const args = "pandoc -f commonmark -t plain --raw-content=retain --lossy raw.md";
     const rejected = await shell.exec(`${args} --fail-if-warnings -o out`);
     assert.notEqual(rejected.exitCode, 0);
     assert.match(rejected.stderr, /E_WARNINGS:/);
     assert.equal(rejected.stdout, "");
-    assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
     const accepted = await shell.exec(args);
     assert.equal(accepted.exitCode, 0, accepted.stderr);
     assert.match(accepted.stderr, /W_RAW_CONTENT:/);
@@ -260,7 +261,7 @@ test("pandoc warning failure preserves destination while accepted warnings stay 
 
 test("pandoc denied media and invalid font or style requests never publish output", async () => {
   const {fs, volume, shell: initial} = await fixture();
-  await volume.writeFile("/work/image.md", Buffer.from("![unsafe](../secret.png)"));
+  await writeFuseFile(volume, "/work/image.md", Buffer.from("![unsafe](../secret.png)"));
   let published = 0;
   const shell = new Shell({fs: override(fs, {async publish() {published++; assert.fail("output published");}}), cwd: "/work"}).use(pandocCommands());
   try {
@@ -271,7 +272,7 @@ test("pandoc denied media and invalid font or style requests never publish outpu
     ]) {
       const result = await shell.exec(command);
       assert.notEqual(result.exitCode, 0, command);
-      assert.equal(Buffer.from(await volume.readFile("/work/out")).toString("utf8"), "Keep");
+      assert.equal(Buffer.from(await readFuseFile(volume, "/work/out")).toString("utf8"), "Keep");
     }
     assert.equal(published, 0);
   } finally {await shell.dispose(); await initial.dispose();}

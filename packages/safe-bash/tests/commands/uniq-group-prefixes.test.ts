@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textCommands } from "../../src/commands/text.js";
 import { chunks, fixture, run } from "./helpers.js";
 
@@ -49,8 +50,8 @@ for (const option of ["group", "all-repeated"]) {
         assert.equal(result.stdout, "");
         const methods = option === "group" ? ["prepend", "append", "separate", "both"] : ["none", "prepend", "separate"];
         assert.equal(result.stderr, `uniq: invalid argument '${method}' for '--${option}'\nValid arguments are:\n${methods.map(value => `  - '${value}'\n`).join("")}`);
-        assert.equal(Buffer.from(await fs.readFile("/work/out")).toString(), "KEEP");
-        assert.equal(Buffer.from(await fs.readFile("/work/in")).toString(), "A\nA\nB");
+        assert.equal(Buffer.from(await readFuseFile(fs, "/work/out")).toString(), "KEEP");
+        assert.equal(Buffer.from(await readFuseFile(fs, "/work/in")).toString(), "A\nA\nB");
       }
     }
   });

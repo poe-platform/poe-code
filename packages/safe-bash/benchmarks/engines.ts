@@ -2,7 +2,8 @@ import { access, readFile } from "node:fs/promises";
 import { posix } from "node:path";
 import { CommandRegistry } from "../src/contracts/command.js";
 import type { CommandDefinition } from "../src/contracts/command.js";
-import type { FileSystem, FileType } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
+import type { FuseFileSystem, ObjectFileType } from "@poe-code/safe-fs";
 import type { VirtualShellPlugin } from "../src/contracts/plugin.js";
 import type { Engine, Observation } from "./model.js";
 
@@ -23,7 +24,7 @@ export interface Streams {
 
 export interface SnapshotFs {
   list(path: string): Promise<string[]>;
-  type(path: string): Promise<FileType | "other">;
+  type(path: string): Promise<ObjectFileType | "other">;
   read(path: string): Promise<Uint8Array>;
 }
 
@@ -98,47 +99,52 @@ export async function createHarness(
         throw error;
       }
     }
-    const [{ Shell }, { MemoryFileSystem }] = await Promise.all(paths.map((path) => import(new URL(path, import.meta.url).href))) as [
+    const [{ Shell }, { createMemoryFuseFileSystem }] = await Promise.all(paths.map((path) => import(new URL(path, import.meta.url).href))) as [
       { Shell: new (options: unknown) => VirtualShell },
-      { MemoryFileSystem: new () => FileSystem },
+      { createMemoryFuseFileSystem: () => FuseFileSystem },
     ];
-    const fs = new MemoryFileSystem();
-    await fs.mkdir(fixtureRoot, { recursive: true, mode: 0o755 });
-    for (const [path, contents] of Object.entries(initialFiles)) {
-      await fs.mkdir(posix.dirname(`${fixtureRoot}/${path}`), { recursive: true, mode: 0o755 });
-      await fs.writeFile(`${fixtureRoot}/${path}`, Buffer.from(contents, "base64"), { mode: 0o644 });
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(fs, fixtureRoot, { recursive: true, mode: 0o755 });
+      for (const [path, contents] of Object.entries(initialFiles)) {
+        await mkdirFusePath(fs, posix.dirname(`${fixtureRoot}/${path}`), { recursive: true, mode: 0o755 });
+        await writeFuseFile(fs, `${fixtureRoot}/${path}`, Buffer.from(contents, "base64"), { mode: 0o644 });
+      }
+      const plugins = await Promise.all(pluginSpecs.map(async ([path, factory]) => {
+        const module = await import(new URL(path, import.meta.url).href) as Record<string, unknown>;
+        if (typeof module[factory] !== "function") throw new TypeError(`Missing plugin factory: ${factory}`);
+        return (module[factory] as () => VirtualShellPlugin)();
+      }));
+      const commands = new CommandRegistry();
+      const shell = new Shell({ fs, commands, cwd: fixtureRoot,
+        env: { ...environment, ...env }, limits: { maxOutputBytes, maxCommands: 10000, maxLoopIterations: 10000, pipeHighWaterMark: 4096 } });
+      for (const plugin of plugins) shell.use(plugin);
+      const initialized = await shell.exec("", { stdin: new Uint8Array() });
+      if (initialized.exitCode || initialized.stdoutBytes.length || initialized.stderrBytes.length) {
+        await shell.dispose();
+        throw new Error(`Plugin initialization failed: ${Buffer.from(initialized.stderrBytes).toString()}`);
+      }
+      if (hooks.wait) shell.register({ name: "bench_wait", async execute(context) {
+        await hooks.wait!(context.signal); return { exitCode: 0 };
+      } });
+      return {
+        get commands() { return commands.list().map(command => command.name); },
+        plugins: plugins.map(plugin => plugin.name),
+        async execute(script, stdin, signal) {
+          const result = await shell.exec(script, { stdin, ...(signal ? { signal } : {}) });
+          return { stdout: Buffer.from(result.stdoutBytes).toString("base64"),
+            stderr: Buffer.from(result.stderrBytes).toString("base64"), exitCode: result.exitCode,
+            stdoutCapture: "native-bytes", stderrCapture: "native-bytes" };
+        },
+        snapshot: () => snapshotTree({ list: async (path) => (await readFuseDirectory(fs, path)).map((entry) => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)),
+          type: async (path) => (await statFusePath(fs, path, { followFinal: false })).type, read: (path) => readFuseFile(fs, path) }),
+        register: (command) => { shell.register(command); },
+        async dispose() { try { await shell.dispose(); } finally { await fs.destroy(); } },
+      };
+    } catch (error) {
+      await fs.destroy();
+      throw error;
     }
-    const plugins = await Promise.all(pluginSpecs.map(async ([path, factory]) => {
-      const module = await import(new URL(path, import.meta.url).href) as Record<string, unknown>;
-      if (typeof module[factory] !== "function") throw new TypeError(`Missing plugin factory: ${factory}`);
-      return (module[factory] as () => VirtualShellPlugin)();
-    }));
-    const commands = new CommandRegistry();
-    const shell = new Shell({ fs: fs.fuse!, commands, cwd: fixtureRoot,
-      env: { ...environment, ...env }, limits: { maxOutputBytes, maxCommands: 10000, maxLoopIterations: 10000, pipeHighWaterMark: 4096 } });
-    for (const plugin of plugins) shell.use(plugin);
-    const initialized = await shell.exec("", { stdin: new Uint8Array() });
-    if (initialized.exitCode || initialized.stdoutBytes.length || initialized.stderrBytes.length) {
-      await shell.dispose();
-      throw new Error(`Plugin initialization failed: ${Buffer.from(initialized.stderrBytes).toString()}`);
-    }
-    if (hooks.wait) shell.register({ name: "bench_wait", async execute(context) {
-      await hooks.wait!(context.signal); return { exitCode: 0 };
-    } });
-    return {
-      get commands() { return commands.list().map(command => command.name); },
-      plugins: plugins.map(plugin => plugin.name),
-      async execute(script, stdin, signal) {
-        const result = await shell.exec(script, { stdin, ...(signal ? { signal } : {}) });
-        return { stdout: Buffer.from(result.stdoutBytes).toString("base64"),
-          stderr: Buffer.from(result.stderrBytes).toString("base64"), exitCode: result.exitCode,
-          stdoutCapture: "native-bytes", stderrCapture: "native-bytes" };
-      },
-      snapshot: () => snapshotTree({ list: async (path) => (await fs.readdir(path)).map((entry) => entry.name),
-        type: async (path) => (await fs.lstat(path)).type, read: (path) => fs.readFile(path) }),
-      register: (command) => { shell.register(command); },
-      dispose: () => shell.dispose(),
-    };
   }
   let installed: { version: string };
   try { installed = JSON.parse(await readFile(new URL("./node_modules/just-bash/package.json", import.meta.url), "utf8")) as { version: string }; }

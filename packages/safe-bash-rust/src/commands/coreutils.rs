@@ -21189,6 +21189,7 @@ fn cmd_install(
                 ancestors.extend_from_slice(&source.ancestors);
                 let backup_options = match &backup {
                     Some((b, _)) => Some(FusePublicationBackup {
+                        rename: false,
                         mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &b.ancestors, ..Default::default() },
                         parent: b.parent, name: b.name.clone(), expected: b.expected_revision().map_err(create_error)?,
                     }),

@@ -1166,6 +1166,39 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "write", "append", "setattr", "flush", "fsync", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!mounts.some(mount => typeof mount.core[method] === "function")) delete core[method];
   }
+  if (mounts.every(mount => fuseAtomicInspections.has(mount.core))) {
+    const inspect = (ino: FuseInode): Node => {
+      if (closed) fail("EBADF");
+      return inode(ino);
+    };
+    fuseAtomicInspections.set(core, {
+      getattr(ino) {
+        const node = inspect(ino);
+        return node.backing === undefined ? { ...virtualStat }
+          : mountStat(node.mount, node.route, fuseAtomicInspections.get(node.mount.core)!.getattr(node.backing));
+      },
+      lookup(parent, input) {
+        const node = inspect(parent), name = component(input), route = node.route?.children.get(key(name));
+        if (node.type !== "directory") fail("ENOTDIR");
+        if (route?.mount) return mountStat(route.mount, route,
+          fuseAtomicInspections.get(route.mount.core)!.getattr(route.mount.core.root));
+        const stat = node.backing === undefined ? undefined
+          : fuseAtomicInspections.get(node.mount.core)!.lookup(node.backing, name);
+        return route && stat?.type !== "directory" ? { ...virtualStat }
+          : stat && mountStat(node.mount, route, stat);
+      },
+      matches(parent, input, ino) {
+        const node = inspect(parent), child = inspect(ino), name = component(input), route = node.route?.children.get(key(name));
+        if (node.type !== "directory") fail("ENOTDIR");
+        if (route?.mount) return child === mountRoots.get(route.mount);
+        if (child.mount !== node.mount || child.route !== route) return false;
+        const inspection = fuseAtomicInspections.get(node.mount.core)!;
+        if (child.backing === undefined) return !!route
+          && (node.backing === undefined || inspection.lookup(node.backing, name)?.type !== "directory");
+        return node.backing !== undefined && inspection.matches(node.backing, name, child.backing);
+      },
+    });
+  }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {
     const node = inode(ino);
     return invoke(async () => node.backing === undefined ? { domain: core, node, isolated: true }

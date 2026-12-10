@@ -430,7 +430,13 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     },
     async lookup(parent, input, controls = {}) { const node = inode(parent), key = childKey(node, name(input)); return run(node, controls, async () => retain(await lookup(key, controls)), undefined, false, entry => { const acquired = nodes.get(entry.ino)!; acquired.references--; retire(acquired); }); },
     async forget(ino, count) { const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.references) throw new FsError('EINVAL'); node.references -= count; retire(node); },
-    async getattr(ino, fh, controls = {}) { const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh); return run(node, controls, async () => stat(node, held?.metadata, held?.dirty), held); },
+    async getattr(ino, fh, controls = {}) {
+      const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh);
+      return run(node, controls, async () => {
+        if (node === rootNode && prefix) node.metadata = await head(prefix, controls) ?? {};
+        return stat(node, held?.metadata, held?.dirty);
+      }, held);
+    },
     async getpath(ino, controls = {}) { const node = inode(ino); return run(node, controls, async () => {
       if (node.type !== 'directory') throw new FsError('ENOTDIR'); if (!node.linked) throw new FsError('ENOENT');
       const relative = node.key.slice(prefix.length);

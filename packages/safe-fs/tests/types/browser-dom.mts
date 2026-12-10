@@ -1,4 +1,4 @@
-import { WebDavFileSystem, type WebDavFetch } from "poe-code/safe-fs";
+import { createWebDavFuseFileSystem, writeFuseFile, type WebDavFetch } from "poe-code/safe-fs";
 
 type Assert<Condition extends true> = Condition;
 export type RequestInitRemainsUnmodified = Assert<
@@ -6,10 +6,10 @@ export type RequestInitRemainsUnmodified = Assert<
 >;
 
 const transport: WebDavFetch = globalThis.fetch;
-const filesystem = new WebDavFileSystem({
+const filesystem = createWebDavFuseFileSystem({
   baseUrl: "https://example.invalid/dav/",
   fetch: transport
 });
 const upload: (path: string, source: AsyncIterable<Uint8Array>) => Promise<void> =
-  filesystem.writeStream.bind(filesystem);
+  (path, source) => writeFuseFile(filesystem, path, source);
 void upload;

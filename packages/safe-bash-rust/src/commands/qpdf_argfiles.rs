@@ -44,7 +44,7 @@ pub(super) fn expand<'a>(
         if stat.kind != VfsEntryKind::File {
             return Err(missing());
         }
-        if stat.size as u64 > remaining as u64 {
+        if stat.size > remaining as u64 {
             return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)));
         }
         let mut pending = vec![];

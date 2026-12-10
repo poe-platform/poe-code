@@ -12,7 +12,18 @@ export function guestSource(source, signal) {
     if (closing) return closing;
     if (finished || !iterator) { finished = true; return Promise.resolve(); }
     finished = true;
-    return closing = Promise.resolve().then(() => iterator.return?.());
+    const returned = Promise.resolve().then(() => iterator.return?.());
+    if (!signal) return closing = returned;
+    // An async generator can queue return() behind a pending next(). Its
+    // eventual cleanup cannot hold an already-aborted filesystem call open.
+    let stop;
+    const stopped = new Promise(resolve => {
+      stop = () => resolve();
+      if (signal.aborted) stop();
+      else signal.addEventListener("abort", stop, { once: true });
+    });
+    closing = Promise.race([returned, stopped]).finally(() => signal.removeEventListener("abort", stop));
+    return closing;
   };
   return {
     async next() {

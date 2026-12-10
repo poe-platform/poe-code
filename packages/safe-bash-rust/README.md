@@ -250,11 +250,11 @@ let sorted = shell.exec("cat sorted.txt").unwrap();
 assert_eq!(sorted.stdout, "v=1\nv=2\nv=3\n");
 ```
 
-Custom Rust providers implement `vfs::fuse::FuseFileSystem`. Lookups use a retained parent inode and a byte name. File and directory handles stay valid across namespace changes. Providers implement `publish` for atomic guarded replacement, including the optional backup for `sed -i.bak`. Positioned reads, writes and atomic append operate on open file handles. Timestamp attributes use nanoseconds since the Unix epoch.
+Custom Rust providers implement `vfs::fuse::FuseFileSystem`. Lookups use a retained parent inode and a byte name. The built-in Rust memory provider accepts UTF-8 component names and reports `ENOTSUP` for other byte sequences. File and directory handles stay valid across namespace changes. Providers implement `publish` for atomic guarded replacement, including the optional backup for `sed -i.bak`. Multi-volume ZIP output uses `publish_batch` to install every guarded member atomically. Positioned reads, writes and atomic append operate on open file handles. Timestamp attributes use nanoseconds since the Unix epoch.
 
 ### 2. WebAssembly shell from JavaScript / TypeScript
 
-The shell exposes a `FuseFileSystem` at `bash.fs`. Use `readFuseFile(fs, path)`, `writeFuseFile(fs, path, source)`, and `statFusePath(fs, path)` from `@poe-code/safe-fs/runtime-core` for path operations. Use `toByteSource(textOrBytes)` for a write. Low-level `lookup`, `open`, `opendir`, and `readdir` operate on inode or handle tokens. Pair acquisitions with `forget`, `release`, and `releasedir` on the same filesystem view. Compare `identityDomain`, `dev`, and `ino` together when comparing inode numbers from metadata.
+The shell exposes a `FuseFileSystem` at `bash.fs`. Use `readFuseFile(fs, path)`, `writeFuseFile(fs, path, source)`, and `statFusePath(fs, path)` from `@poe-code/safe-fs/runtime-core` for path operations. Use `toByteSource(textOrBytes)` for a write. Low-level `lookup`, `open`, `opendir`, and `readdir` operate on inode or handle tokens. Pair acquisitions with `forget`, `release`, and `releasedir` on the same filesystem view. Providers that support atomic multi-file output expose `publishBatch(files, options)`, which returns one retained entry for each file in input order. Compare `identityDomain`, `dev`, and `ino` together when comparing inode numbers from metadata.
 
 By default the shell exposes a virtual `/dev/null` alongside files you supply under `/dev`. Use `deviceView: "provided"` to keep your own `/dev/null`, or call `bash.mountDevices()` to mount the device filesystem over `/dev`.
 

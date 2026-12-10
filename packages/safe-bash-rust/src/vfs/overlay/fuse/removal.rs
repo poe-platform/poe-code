@@ -83,6 +83,7 @@ impl OverlayFuse {
             state.whiteout_bytes += bytes;
         }
         let owner = state.nodes.get_mut(&parent.id).unwrap();
+        owner.version = owner.version.wrapping_add(1);
         if owner.children.get(name) == Some(&ino.id) { owner.children.remove(name); }
     }
     pub(super) async fn remove_entry(

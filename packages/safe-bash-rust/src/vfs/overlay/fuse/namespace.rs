@@ -45,6 +45,19 @@ impl OverlayFuse {
                 (state.nodes[&binding.parent.id].clone(), entry.as_ref().map(|(_, entry)| state.nodes[&entry.ino.id].clone()))
             };
             let selected = target.as_ref().map(Node::selected);
+            if let Some(target) = &target
+                && let Some(expected) = binding.expected.as_ref().filter(|expected| expected.scope == self.shared.scope)
+            {
+                if target.version != expected.version {
+                    return Err("EAGAIN: overlay observed directory changed".into());
+                }
+                if target.upper.is_some() && let Some(lower) = target.lower {
+                    observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {
+                        ino: lower,
+                        expected: target.directory_layers[1].as_ref().ok_or("ENOTSUP: lower directory revisions unavailable")?,
+                    })?);
+                }
+            }
             for (layer, parent) in [parent.upper, parent.lower].into_iter().enumerate() {
                 let Some(parent) = parent else { continue; };
                 // A visible upper entry shadows the lower entry. Whiteouts also
@@ -170,6 +183,8 @@ impl OverlayFuse {
                         dependents: 0,
                         pending: 0,
                         children: HashMap::new(),
+                        version: 0,
+                        directory_layers: [None, None],
                     },
                 );
                 (id, boundary, false)

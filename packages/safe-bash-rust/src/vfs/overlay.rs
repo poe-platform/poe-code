@@ -1640,6 +1640,28 @@ mod tests {
         }
     }
     #[test]
+    fn directory_guards_track_their_layers_and_whiteouts_without_unrelated_changes() {
+        let lower = MemoryVfs::new();
+        let upper = MemoryVfs::new();
+        seed_file(&lower, "/source/file", b"source").unwrap();
+        seed_directory(&upper, "/source").unwrap();
+        let fs = OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(upper.fuse())).unwrap();
+        let source = resolve_fuse_publication_target(&fs, b"/source", &Default::default()).unwrap();
+        let entries = [source.entry_binding().unwrap()];
+        let guards = FuseMutationOptions { entries: &entries, ..Default::default() };
+        run_fuse_future(mkdir_fuse_path(&fs, b"/other", &Default::default())).unwrap();
+        fs.check_entries(&guards).unwrap();
+        seed_file(&lower, "/source/added", b"added").unwrap();
+        assert!(fs.check_entries(&guards).unwrap_err().starts_with("EAGAIN:"));
+        let refreshed = resolve_fuse_publication_target(&fs, b"/source", &Default::default()).unwrap();
+        let entries = [refreshed.entry_binding().unwrap()];
+        run_fuse_future(remove_fuse_path(&fs, b"/source/file", &Default::default())).unwrap();
+        assert!(fs.check_entries(&FuseMutationOptions { entries: &entries, ..Default::default() })
+            .unwrap_err().starts_with("EAGAIN:"));
+        assert_eq!(contents(&lower, "/source/file").unwrap(), b"source");
+    }
+
+    #[test]
     fn entry_guards_accept_visible_upper_lower_and_absent_bindings() {
         for high in [false, true] {
             let lower = MemoryVfs::new();

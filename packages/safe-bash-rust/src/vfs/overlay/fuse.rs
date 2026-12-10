@@ -29,6 +29,8 @@ struct Node {
     dependents: u64,
     pending: u64,
     children: HashMap<Vec<u8>, u64>,
+    version: u64,
+    directory_layers: [Option<FuseRevision>; 2],
 }
 impl Node {
     fn selected(&self) -> (usize, FuseInode) {
@@ -269,6 +271,8 @@ impl OverlayFuse {
                 dependents: 0,
                 pending: 0,
                 children: HashMap::new(),
+                version: 0,
+                directory_layers: [None, None],
             },
         );
         Ok(Self { shared: Arc::new(Shared {
@@ -451,10 +455,7 @@ impl OverlayFuse {
         }
     }
     fn qualify(&self, id: u64, layer: usize, mut stat: FuseStat) -> Result<FuseStat, String> {
-        let (node, generation) = {
-            let state = self.shared.state.lock().unwrap();
-            (state.nodes[&id].clone(), state.generation)
-        };
+        let node = self.shared.state.lock().unwrap().nodes[&id].clone();
         let upper = &self.shared.layers[0];
         let atomic = upper.supports_atomic_observations() && self.shared.layers[1].supports_atomic_observations();
         let upper_stat = if layer == 0 { Some(stat.clone()) }
@@ -471,6 +472,20 @@ impl OverlayFuse {
         stat.preserve_identity_publication = upper_stat.as_ref().is_some_and(|st| st.preserve_identity_publication)
             && (layer == 0 || directory || stat.metadata.nlink == Some(1) && node.opens == 0);
         if stat.metadata.kind == VfsEntryKind::Directory {
+            let mut layers = [None, None];
+            layers[layer] = stat.revision.clone();
+            if layer == 0 && let Some(lower) = node.lower {
+                layers[1] = self.shared.layers[1].getattr(lower, None, &Default::default())?.revision;
+            }
+            let version = {
+                let mut state = self.shared.state.lock().unwrap();
+                let node = state.nodes.get_mut(&id).unwrap();
+                if node.directory_layers != layers {
+                    node.directory_layers = layers;
+                    node.version = node.version.wrapping_add(1);
+                }
+                node.version
+            };
             stat.metadata.identity = Some(EntryIdentity::OverlayDirectory {
                 scope: self.shared.scope,
                 dev: 0,
@@ -479,7 +494,7 @@ impl OverlayFuse {
             stat.revision = stat.revision.map(|backing| FuseRevision {
                 scope: self.shared.scope,
                 identity: stat.metadata.identity.clone().unwrap(),
-                version: generation,
+                version,
                 backing: Some(Arc::new(backing)),
             });
         }
@@ -759,6 +774,8 @@ impl OverlayFuse {
                         dependents: 0,
                         pending: 0,
                         children: HashMap::new(),
+                        version: 0,
+                        directory_layers: [None, None],
                     },
                 );
                 Ok(Some((id, boundary, false)))

@@ -175,6 +175,8 @@ impl OverlayFuse {
                     parent: node.boundary, name: Vec::new(), upper: Some(created.entry.ino), lower: None,
                     boundary: node.boundary, references: 1, opens: 1, closing: 0, dependents: 0, pending: 0,
                     children: HashMap::new(),
+                    version: 0,
+                    directory_layers: [None, None],
                 });
                 state.files.insert(handle, File { node: id, layer: 0, ino: created.entry.ino, fh: created.fh });
             }

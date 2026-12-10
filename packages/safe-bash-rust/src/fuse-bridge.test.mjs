@@ -14,6 +14,11 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
   skip: typeof WebAssembly.Suspending !== "function",
 }, async () => {
   const backing = createMemoryFuseFileSystem();
+  const ranges = [];
+  backing.openReadRange = async (ino, start, end, options) => {
+    ranges.push([start, end]);
+    return backing.openSnapshot(ino, options);
+  };
   await mkdirFusePath(backing, "/dev", {});
   await writeFuseFile(backing, "/dev/null", Uint8Array.of(1));
   await writeFuseFile(backing, "/dev/zero", Uint8Array.of(2));
@@ -113,6 +118,16 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     await assert.rejects(fs.read(a.ino, snapshot, 0n, 1), error => error.code === "EBADF");
     assert.ok(called.includes("openSnapshot"));
     await writeFuseFile(backing, "/file", Uint8Array.of(255, 0, 42));
+    const range = await fs.openReadRange(a.ino, 1n, 3n);
+    assert.deepEqual(await fs.read(a.ino, range, 1n, 2), Uint8Array.of(0, 42));
+    assert.equal((await fs.getattr(a.ino, range)).size, 3n);
+    await fs.release(a.ino, range);
+    await assert.rejects(fs.read(a.ino, range, 1n, 1), error => error.code === "EBADF");
+    const suffix = await fs.openReadRange(a.ino, 2n, undefined);
+    assert.deepEqual(await fs.read(a.ino, suffix, 2n, 1), Uint8Array.of(42));
+    await fs.release(a.ino, suffix);
+    assert.deepEqual(ranges, [[1n, 3n], [2n, undefined]]);
+    assert.ok(called.includes("openReadRange"));
     const fh = await fs.open(a.ino);
     const directory = await fs.opendir(fs.root);
     await fs.fsyncdir(fs.root, directory, false);
@@ -190,11 +205,11 @@ test("the supplied device view routes the whole batch before any file source ope
   } finally { await view.forget(dev.ino, 1); await view.destroy(); await memory.destroy(); }
 });
 
-test("snapshot wire references retain their inode until the existing release", async () => {
+for (const operation of ["openSnapshot", "openReadRange"]) test(`${operation} wire references retain their inode until the existing release`, async () => {
   const refs = fuseReferences(false);
   const ino = refs.token("inode", 1n, 2n), handle = refs.token("file", 1n, 3n);
   refs.acquire("lookup", [], { ino, attr: {} });
-  refs.acquire("openSnapshot", [ino], handle);
+  refs.acquire(operation, [ino], handle);
   refs.retire("forget", [ino, 1]);
   assert.equal(refs.key("inode", ino).id, 2n);
   assert.equal(refs.key("file", handle).id, 3n);
@@ -204,7 +219,7 @@ test("snapshot wire references retain their inode until the existing release", a
   await refs.close();
 });
 
-test("snapshot bridge refusal does not fall back to open or acquire a handle", async () => {
+for (const operation of ["openSnapshot", "openReadRange"]) test(`${operation} bridge refusal does not fall back to open or acquire a handle`, async () => {
   const called = [];
   const fs = await createFuseFileSystem(async (frame) => {
     const op = new Reader(frame).string();
@@ -212,13 +227,14 @@ test("snapshot bridge refusal does not fall back to open or acquire a handle", a
     const result = new Writer();
     if (op === "root") { result.u64(1n); result.u64(1n); }
     else if (op === "pathLimits") { result.u32(0xffffffff); result.u32(0xffffffff); }
-    else { assert.equal(op, "openSnapshot"); throw new FsError("ENOTSUP"); }
+    else { assert.equal(op, operation); throw new FsError("ENOTSUP"); }
     return result.finish();
   });
   try {
-    await assert.rejects(fs.openSnapshot(fs.root), error => error.code === "ENOTSUP");
+    const args = operation === "openReadRange" ? [fs.root, 1n, 2n] : [fs.root];
+    await assert.rejects(fs[operation](...args), error => error.code === "ENOTSUP");
     const reason = new Error("cancelled snapshot");
-    await assert.rejects(fs.openSnapshot(fs.root, { signal: AbortSignal.abort(reason) }), error => error === reason);
+    await assert.rejects(fs[operation](...args, { signal: AbortSignal.abort(reason) }), error => error === reason);
   } finally { await fs.destroy(); }
-  assert.deepEqual(called, ["root", "pathLimits", "openSnapshot"]);
+  assert.deepEqual(called, ["root", "pathLimits", operation]);
 });

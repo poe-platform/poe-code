@@ -279,3 +279,30 @@ test("empty optional guard lists stay absent while required arrays and explicit 
   assert.deepEqual(decodeResult("readdir", encodeResult("readdir", result, refs), refs), result);
   assert.deepEqual(decodeRequest(encodeRequest("publishBatch", [[], {}], refs), refs).args, [[], {}]);
 });
+
+test("range acquisition preserves exact optional bounds and a typed ordinary file handle", () => {
+  const tokens = { inode: {}, file: {} }, maximum = 0xffffffffffffffffn;
+  const references = {
+    key(kind, token) { assert.equal(token, tokens[kind]); return { scope: 1n, id: maximum }; },
+    token(kind, scope, id) { assert.deepEqual([scope, id], [1n, maximum]); return tokens[kind]; },
+  };
+  for (const end of [undefined, maximum]) {
+    const args = [tokens.inode, maximum - 1n, end];
+    const frame = encodeRequest("openReadRange", args, references);
+    const reader = new Reader(frame);
+    assert.equal(reader.string(), "openReadRange");
+    assert.equal(reader.u64(), 1n);
+    assert.equal(reader.u64(), maximum);
+    assert.equal(reader.u64(), maximum - 1n);
+    assert.equal(reader.bool(), end !== undefined);
+    if (end !== undefined) assert.equal(reader.u64(), end);
+    reader.end();
+    assert.equal(requestArity("openReadRange"), 3);
+    assert.deepEqual(decodeRequest(frame, references), { operation: "openReadRange", args });
+    assert.equal(decodeResult("openReadRange", encodeResult("openReadRange", tokens.file, references), references), tokens.file);
+    assert.throws(() => decodeRequest(frame.subarray(0, -1), references));
+    assert.throws(() => decodeRequest(Uint8Array.from([...frame, 0]), references));
+  }
+  assert.throws(() => encodeRequest("openReadRange", [tokens.inode, -1n, undefined], references));
+  assert.throws(() => encodeRequest("openReadRange", [tokens.inode, 0n, maximum + 1n], references));
+});

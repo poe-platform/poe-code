@@ -52,7 +52,7 @@ export function fuseReferences(host, call, sharedDomains) {
     acquire(op, args, result) {
       if (op === "publishBatch" || op === "publishBatchBegin" || op === "publishBatchStep") {
         if (Array.isArray(result)) for (const entry of result) api.acquire("publish", [], entry);
-      } else if (op === "open" || op === "openSnapshot" || op === "opendir") {
+      } else if (op === "open" || op === "openSnapshot" || op === "openReadRange" || op === "opendir") {
         const handle = itemOf(result);
         handle.ino = args[0]; handle.pins++;
         itemOf(args[0]).pins++;

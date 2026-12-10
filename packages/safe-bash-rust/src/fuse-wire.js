@@ -349,6 +349,7 @@ const operations = {
   ioctl: [[inode, file, string, bytes], raw],
   open: [[inode, record([["access", access, "read"], ["special", special], ["synchronization", synchronization], ["writeOperation", writeOperation], ...guardFields])], file],
   openSnapshot: [[inode], file],
+  openReadRange: [[inode, u64, optional(u64)], file],
   read: [[inode, file, u64, u32], raw],
   write: [[inode, file, u64, bytes, record(guardFields)], u32],
   append: [[inode, file, bytes, record(guardFields)], record([["count", u32], ["position", optional(u64)]])],

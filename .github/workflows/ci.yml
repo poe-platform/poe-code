@@ -15,7 +15,6 @@ on:
       - packages/safe-bash-command-ffmpeg/**
       - packages/safe-bash-command-ffprobe/**
       - packages/safe-bash-command-imagemagick/**
-      - packages/safe-bash-command-neato/**
       - packages/safe-bash-command-node/**
       - packages/safe-bash-command-pandoc/**
       - packages/safe-bash-command-pdfinfo/**
@@ -24,7 +23,6 @@ on:
       - packages/safe-bash-command-python/**
       - packages/safe-bash-command-soffice/**
       - packages/safe-bash-command-ssconvert/**
-      - packages/safe-bash-command-svgo/**
       - packages/safe-bash-e2e/**
       - packages/safe-bash-playground/**
       - packages/safe-bash-rust/**

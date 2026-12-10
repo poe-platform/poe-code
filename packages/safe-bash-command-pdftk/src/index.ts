@@ -811,7 +811,9 @@ function applyUpdateInfoText(doc: PdfDocument, text: string): void {
       pdfId0Hex = line.slice("PdfID0:".length).trim();
     } else if (line.startsWith("PdfID1:")) {
       pdfId1Hex = line.slice("PdfID1:".length).trim();
-    } else if (mode === "info" && line.startsWith("InfoKey:")) {
+    } else if (line.startsWith("InfoKey:")) {
+      flushStanza();
+      mode = "info";
       curKey = decodePdftkEntities(line.slice("InfoKey:".length).trim());
     } else if (mode === "info" && line.startsWith("InfoValue:") && curKey) {
       const val = decodePdftkEntities(line.slice("InfoValue:".length).trim());

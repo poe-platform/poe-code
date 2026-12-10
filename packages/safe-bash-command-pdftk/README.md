@@ -9,7 +9,7 @@ Zero-dependency `pdftk` (PDF Toolkit) CLI for `@poe-platform/safe-bash` powered 
 | Operation | Description |
 | --- | --- |
 | `cat` / `shuffle` | Multi-handle page assembly (`A=a.pdf B=b.pdf cat A1-2 B1east A3-end`); exclude pages with `1-end~3-5` or `~2`; space-separated ranges reject malformed tokens and unknown handles without publishing output |
-| `dump_data` / `dump_data_utf8` / `update_info` / `update_info_utf8` | Inspect and update PDF metadata (`InfoBegin`), hierarchical bookmarks (`BookmarkBegin`), and page labels (`PageLabelBegin`) |
+| `dump_data` / `dump_data_utf8` / `update_info` / `update_info_utf8` | Inspect and update PDF metadata (`InfoBegin` is optional before `InfoKey`), hierarchical bookmarks (`BookmarkBegin`), and page labels (`PageLabelBegin`). Updates accept files, stdin (`-`, `/dev/stdin`, `/dev/fd/0`), and shell process substitution. |
 | `dump_data_fields` / `dump_data_fields_utf8` / `generate_fdf` | Inspect AcroForm fields (`FieldType`, `FieldName`, `FieldValue`, `FieldStateOption`) or export FDF |
 | `dump_data_annots` / `dump_data_annots_utf8` | Stream annotation types, decimal rectangles, page numbers and URI action chains with pdftk-compatible field names |
 | `fill_form <fdf\|xfdf>` + `flatten` | Fill AcroForm fields and bake appearances into static page content |

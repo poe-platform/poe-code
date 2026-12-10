@@ -123,12 +123,16 @@ it.each<[string, CellValue]>([
   expect(calculate(formula)).toEqual(expected);
 });
 
+// Follow spreadsheet-engine's quoted-numeric.test.ts contract: optional integer
+// zeros are suppressed (#) or replaced with a space (?). Gnumeric 1.12.62 returns
+// "0" for both TEXT(0,"#") and TEXT(0,"?"); this deviation is intentional.
 it.each<[string, CellValue]>([
   ['=TEXT(1234567,"0.0,,")', s("1.2")],
   ['=TEXT(1234567,"#,##0,")', s("1,235")],
-  ['=TEXT(0,"#")', s("0")], ['=TEXT(0.5,"#.##")', s(".5")],
+  ['=TEXT(0,"#")', s("")], ['=TEXT(0,"?")', s(" ")],
+  ['=TEXT(0.5,"#.##")', s(".5")],
   ['=TEXT(0,"#.00")', s(".00")], ['=TEXT(0,"0")', s("0")]
-])("handles numeric scaling and optional positions for %s", (formula, expected) => {
+])("preserves the shared numeric scaling and optional-position contract for %s", (formula, expected) => {
   expect(calculate(formula)).toEqual(expected);
 });
 

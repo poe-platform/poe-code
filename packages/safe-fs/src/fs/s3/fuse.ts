@@ -152,7 +152,9 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const status = record?.$metadata?.httpStatusCode, name = record?.code ?? record?.name;
       const code = status === 404 || name === 'NoSuchKey' || name === 'NotFound' ? 'ENOENT'
         : status === 401 || status === 403 || name === 'AccessDenied' ? 'EACCES'
-        : status === 409 || status === 412 || name === 'PreconditionFailed' ? 'EAGAIN'
+        : status === 409 || status === 412 || status === 429 || name === 'PreconditionFailed' || name === 'SlowDown' ? 'EAGAIN'
+        : status === 408 || name === 'RequestTimeout' || name === 'ETIMEDOUT' ? 'ETIMEDOUT'
+        : name === 'MetadataTooLarge' || name === 'InvalidArgument' ? 'EINVAL'
         : status === 501 || name === 'NotImplemented' ? 'ENOTSUP' : 'EIO';
       throw new FsError(code, { cause: error });
     }

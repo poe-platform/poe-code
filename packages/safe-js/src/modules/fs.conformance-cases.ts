@@ -108,6 +108,8 @@ export type FsConformanceCase = {
   readonly setup?: (volume: Volume) => void;
   readonly invoke: (fs: FsCaseDriver) => Promise<unknown>;
   readonly node: RecordedTruth;
+  // A deliberate FUSE errno difference from the native platform recording.
+  readonly portableCode?: string;
   // Why memfs cannot reproduce node, and what it answers instead.
   readonly gap?: { readonly reason: string; readonly memfs: Observed | typeof HANGS };
   // Set when the case reads fields off the operation's answer rather than returning it, which is
@@ -1025,15 +1027,10 @@ export const COPY_RENAME_CASES: readonly FsConformanceCase[] = [
     }
   },
   {
-    // The one case in the table whose code is the platform's choice rather than node's, so it is
-    // the one a derivation cannot reach: darwin's copyfile refuses a directory source with
-    // ENOTSUP, whose libuv message names a socket whatever the path really is, where linux
-    // answers EISDIR. Declared as darwin's because darwin is what the committed fixture was
-    // recorded on, and the title says whose answer it is rather than naming a code every
-    // platform would then be read as giving. A linux recording is what settles linux's: this
-    // case's node truth wants a per-platform code the moment there is a second platform to
-    // record, which the fixture drive would report by failing this case rather than skipping it.
-    title: "copyFile where the source is a directory rejects with darwin's own code",
+    // Darwin records ENOTSUP and Linux records EISDIR for this operation.
+    // FUSE rejects directory sources with EISDIR on every host.
+    title: "copyFile where the source is a directory rejects",
+    portableCode: "EISDIR",
     setup: (volume) => volume.mkdirSync("/repo/d"),
     invoke: (fs) => fs.copyFile("/repo/d", "/repo/dest"),
     node: systemErrorTruth({

@@ -160,6 +160,11 @@ pub(in super::super) fn finish_classic(out:Vec<u8>, rows:Vec<(u8,usize,usize)>, 
     }
     let mut trailer_fields=Vec::new();
     for key in [b"Root".as_slice(),b"Info",b"Encrypt",b"ID"] { if let Some(value)=trailer.get(key) { trailer_fields.push((key.to_vec(),remap(value,&numbers,0)?)); } }
+    if let Value::Dict(entries) = &trailer {
+        for (key, value) in entries.iter().filter(|(key, _)| !matches!(key.as_ref(), b"Root" | b"Info" | b"Encrypt" | b"ID")) {
+            trailer_fields.push((key.to_vec(), remap(value, &numbers, 0)?));
+        }
+    }
     let encrypted=trailer.get(b"Encrypt").is_some();
     let header_end=out.iter().position(|&b|b==b'\n').ok_or(INVALID)?;
     let mut header=out[..=header_end].to_vec();header.extend_from_slice(b"%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n");

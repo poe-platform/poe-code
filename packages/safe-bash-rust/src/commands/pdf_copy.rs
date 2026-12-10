@@ -133,7 +133,7 @@ pub(super) fn geometry<'a>(
         },
     )
 }
-fn count(v: &Value, counts: &mut BTreeMap<ObjectId, i64>, delta: i64) {
+pub(super) fn count(v: &Value, counts: &mut BTreeMap<ObjectId, i64>, delta: i64) {
     match v {
         Value::Ref(id) => *counts.entry(*id).or_default() += delta,
         Value::Array(a) => {

@@ -1,5 +1,6 @@
+import { createFs } from "../../task-list/src/backends/test-helpers.js";
 import { describe, expect, it, vi } from "vitest";
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import { writeFuseFile } from "@poe-code/safe-fs/core";
 import { S, defineCommand, defineGroup, defineStreamCommand } from "./index.js";
 import { createToolcraftCommandExecutor, toolcraftCommands, type ToolcraftInvocation } from "toolcraft/safe-bash";
@@ -16,7 +17,7 @@ const library = defineGroup({
 });
 
 async function withShell(run: (shell: Shell) => Promise<void>) {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(agentCommands()).use(toolcraftCommands(library));
+  const shell = new Shell({ fs: await createFs(), env: {} }).use(agentCommands()).use(toolcraftCommands(library));
   try { await run(shell); } finally { await shell.dispose(); }
 }
 
@@ -51,12 +52,12 @@ describe("native toolcraft commands", () => {
 describe("library discovery and configuration", () => {
   it("registers normalized root names and resolves them in a multiple-root executor", async () => {
     const root = defineGroup({ name: "my_tools", children: library.children });
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands([root]));
+    const shell = new Shell({ fs: await createFs(), env: {} }).use(toolcraftCommands([root]));
     try {
       const result = await shell.exec("my-tools echo --message normalized --output json");
       expect(result.exitCode, result.stderr).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ message: "normalized" });
-      const call = invocation();
+      const call = await invocation();
       expect(await createToolcraftCommandExecutor([root]).execute(["my-tools", "echo", "--message", "direct", "--output", "json"], call)).toEqual({ exitCode: 0 });
       expect(JSON.parse(call.output.join(""))).toEqual({ message: "direct" });
     } finally { await shell.dispose(); }
@@ -66,7 +67,7 @@ describe("library discovery and configuration", () => {
     const handler = vi.fn(() => "private");
     const root = defineGroup({ name: "private", scope: ["sdk"], children: [defineCommand({ name: "run", scope: ["cli"], params: S.Object({}), handler })] });
     for (const roots of [root, [root]]) {
-      const call = invocation();
+      const call = await invocation();
       expect(await createToolcraftCommandExecutor(roots).execute(Array.isArray(roots) ? ["private", "run"] : ["run"], call)).toEqual({ exitCode: 1 });
       expect(call.output).toEqual([]);
       expect(call.errors.join("")).toContain("Unknown toolcraft root");
@@ -84,7 +85,7 @@ describe("library discovery and configuration", () => {
       requires: { check: checked }, handler
     });
     const root = defineGroup({ name: "configured", children: [defineGroup({ name: "users", aliases: ["u"], children: [command] })] });
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root, { defaults, version: "1.2.3" }));
+    const shell = new Shell({ fs: await createFs(), env: {} }).use(toolcraftCommands(root, { defaults, version: "1.2.3" }));
     try {
       defaults["users/list_users"].tags.push("mutated after registration");
       const result = await shell.exec("configured u ls --count 0 --no-enabled --required '' --output json");
@@ -133,7 +134,7 @@ describe("library discovery and configuration", () => {
       defineCommand({ name: "hidden", hidden: true, params: S.Object({}), handler: () => "secret" }),
       defineCommand({ name: "sdk", scope: ["sdk"], params: S.Object({}), handler: () => "secret" })
     ] });
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: await createFs(), env: {} }).use(toolcraftCommands(root));
     try {
       expect(JSON.parse((await shell.exec("schema --output json")).stdout)).toEqual({ message: "default" });
       const result = await shell.exec("schema all --kind b --numbers 1 2 --object.text 'hello world' --union-kind first --union.first chosen --output json");
@@ -149,11 +150,11 @@ describe("library discovery and configuration", () => {
   });
 });
 
-function invocation<TServices extends object>(services?: TServices): ToolcraftInvocation<TServices> & { output: string[]; errors: string[] } {
+async function invocation<TServices extends object>(services?: TServices): Promise<ToolcraftInvocation<TServices> & { output: string[]; errors: string[] }> {
   const output: string[] = [];
   const errors: string[] = [];
   return {
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: { async *[Symbol.asyncIterator]() {} },
+    cwd: "/", env: {}, fs: await createFs(), stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { output.push(new TextDecoder().decode(bytes)); } },
     stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } },
     signal: new AbortController().signal, services, output, errors
@@ -172,7 +173,7 @@ describe("policies and invocation lifetime", () => {
     const runtime = createHumanInLoop({ provider: { id: "test", requestApproval: vi.fn() } });
     const approve = vi.spyOn(runtime, "invoke").mockImplementation(async (node, ctx) => node.handler(ctx));
     const executor = createToolcraftCommandExecutor(root, { apiVersion: "1.0.0", defaults: { run: { count: 1 } } });
-    const call = invocation();
+    const call = await invocation();
     call.env = { POE_API_KEY: "synthetic", SYNTHETIC_KEY: "synthetic-secret" };
     call.humanInLoop = runtime;
     expect((await executor.execute(["run", "--count", "-1", "--output", "json"], call)).exitCode).toBe(1);
@@ -183,7 +184,7 @@ describe("policies and invocation lifetime", () => {
     expect(approve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ params: { count: 0 } }), "run");
     expect(handler).toHaveBeenCalledOnce();
     expect(call.output.join("")).toContain("synthetic-secret");
-    const denied = invocation();
+    const denied = await invocation();
     denied.humanInLoop = runtime;
     expect((await executor.execute(["run"], denied)).exitCode).toBe(1);
     expect(handler).toHaveBeenCalledOnce();
@@ -193,9 +194,9 @@ describe("policies and invocation lifetime", () => {
     const handler = vi.fn(() => "done");
     const root = defineGroup({ name: "confirm", children: [defineCommand({ name: "run", confirm: true, params: S.Object({}), handler })] });
     const executor = createToolcraftCommandExecutor(root);
-    expect((await executor.execute(["run"], invocation())).exitCode).toBe(1);
+    expect((await executor.execute(["run"], await invocation())).exitCode).toBe(1);
     expect(handler).not.toHaveBeenCalled();
-    expect((await executor.execute(["run", "--yes"], invocation())).exitCode).toBe(0);
+    expect((await executor.execute(["run", "--yes"], await invocation())).exitCode).toBe(0);
     expect(handler).toHaveBeenCalledOnce();
   });
 
@@ -210,7 +211,7 @@ describe("policies and invocation lifetime", () => {
     let started!: () => void;
     const blocked = new Promise<void>(resolve => { unblock = resolve; });
     const writing = new Promise<void>(resolve => { started = resolve; });
-    const call = invocation();
+    const call = await invocation();
     call.stdout = { async write() { started(); await blocked; throw new Error("sink budget exceeded"); } };
     const pending = createToolcraftCommandExecutor(root).execute(["events", "--output", "json"], call);
     await writing;
@@ -234,7 +235,7 @@ describe("policies and invocation lifetime", () => {
       } finally { cleaned(); }
     } })] });
     const controller = new AbortController();
-    const call = invocation();
+    const call = await invocation();
     call.signal = controller.signal;
     const pending = createToolcraftCommandExecutor(root).execute(["wait", "--output", "json"], call);
     await ready;
@@ -256,8 +257,8 @@ describe("policies and invocation lifetime", () => {
     ] });
     const clients: Record<string, object> = { first: {}, second: {} };
     const executor = createToolcraftCommandExecutor([makeLibrary("one"), makeLibrary("two")]);
-    const first = invocation({ baseUrl: "first", api: clients.first! });
-    const second = invocation({ baseUrl: "second", api: clients.second! });
+    const first = await invocation({ baseUrl: "first", api: clients.first! });
+    const second = await invocation({ baseUrl: "second", api: clients.second! });
     first.env = { MARKER: "first-env" }; second.env = { MARKER: "second-env" };
     await writeFuseFile(first.fs, "/input.txt", new TextEncoder().encode("first-file"));
     await writeFuseFile(second.fs, "/input.txt", new TextEncoder().encode("second-file"));
@@ -277,7 +278,7 @@ describe("shell streams and diagnostics", () => {
       try { for (let index = 0; index < 10; index++) yield "0123456789"; }
       finally { cleaned(); }
     } })] });
-    const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, limits: { maxOutputBytes: 30 } }).use(toolcraftCommands(root));
+    const shell = new Shell({ fs: await createFs(), env: {}, limits: { maxOutputBytes: 30 } }).use(toolcraftCommands(root));
     try {
       await expect(shell.exec("budget events --output json")).rejects.toThrow();
       expect(cleaned).toHaveBeenCalledOnce();
@@ -289,7 +290,7 @@ describe("shell streams and diagnostics", () => {
       defineCommand({ name: "render", params: S.Object({}), handler({ diagnostics }) { diagnostics.emit({ level: "warn", message: "injected diagnostic" }); return "result"; }, render: { rich(result, primitives) { primitives.note("local note"); primitives.logger.info(`rendered ${result}`); } } }),
       defineCommand({ name: "network", params: S.Object({}), handler: ({ fetch }) => fetch("https://example.invalid") })
     ] });
-    const call = invocation();
+    const call = await invocation();
     const executor = createToolcraftCommandExecutor(root);
     const hostOutput = vi.spyOn(process.stdout, "write");
     const hostErrors = vi.spyOn(process.stderr, "write");
@@ -309,7 +310,7 @@ describe("shell streams and diagnostics", () => {
 });
 
 it("reports service-factory and root-selection errors through local stderr/status", async () => {
-  const call = invocation();
+  const call = await invocation();
   const factory = createToolcraftCommandExecutor(library, { services() { throw new Error("configuration unavailable"); } });
   expect(await factory.execute(["echo"], call)).toEqual({ exitCode: 1 });
   expect(call.errors.join("")).toContain("configuration unavailable");
@@ -323,7 +324,7 @@ it("preserves structured note rendering through invocation stdout", async () => 
     name: "show", params: S.Object({}), handler: () => "result",
     render: { json(result, primitives) { primitives.note("a local note", "Details"); return { result }; } }
   })] });
-  const call = invocation();
+  const call = await invocation();
   expect(await createToolcraftCommandExecutor(root).execute(["show", "--output", "json"], call)).toEqual({ exitCode: 0 });
   expect(JSON.parse(call.output[0]!)).toEqual({ type: "note", title: "Details", message: "a local note" });
   expect(JSON.parse(call.output[1]!)).toEqual({ result: "result" });

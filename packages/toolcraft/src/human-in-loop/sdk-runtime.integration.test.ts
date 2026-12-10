@@ -1,7 +1,7 @@
 import { mockProvider } from "@poe-code/agent-human-in-loop";
 import { openTaskList } from "@poe-code/task-list";
-import type { TaskList, TaskListFs } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
+import type { TaskList } from "@poe-code/task-list";
+import { createFs } from "../../../task-list/src/backends/test-helpers.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { S } from "toolcraft-schema";
 import { ApprovalDeclinedError, defineCommand, defineGroup } from "../index.js";
@@ -27,16 +27,12 @@ vi.mock("./spawn.js", async (importOriginal) => {
 
 const { createSDK } = await import("../sdk.js");
 
-function createMemFs(): TaskListFs {
-  return createFsFromVolume(Volume.fromJSON({}, "/")).promises as unknown as TaskListFs;
-}
-
 async function openApprovalTaskList(path: string): Promise<TaskList> {
   return openTaskList({
     type: "yaml-file",
     path,
     create: true,
-    fs: createMemFs(),
+    fs: await createFs(),
     stateMachine: approvalStateMachine,
   });
 }

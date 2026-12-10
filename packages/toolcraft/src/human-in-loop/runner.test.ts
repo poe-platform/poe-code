@@ -1,7 +1,7 @@
 import type { HumanInLoopProvider } from "@poe-code/agent-human-in-loop";
 import { openTaskList } from "@poe-code/task-list";
-import type { Task, TaskList, TaskListFs, Tasks } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
+import type { Task, TaskList, Tasks } from "@poe-code/task-list";
+import { createFs } from "../../../task-list/src/backends/test-helpers.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { S } from "toolcraft-schema";
 import { defineCommand, defineGroup } from "../index.js";
@@ -11,16 +11,12 @@ import { runApproval } from "./runner.js";
 import { approvalStateMachine } from "./state-machine.js";
 import type { HumanInLoopRuntimeOptions } from "./runtime-options.js";
 
-function createMemFs(): TaskListFs {
-  return createFsFromVolume(Volume.fromJSON({}, "/")).promises as unknown as TaskListFs;
-}
-
 async function openApprovalTaskList(path: string): Promise<TaskList> {
   return openTaskList({
     type: "yaml-file",
     path,
     create: true,
-    fs: createMemFs(),
+    fs: await createFs(),
     stateMachine: approvalStateMachine,
   });
 }

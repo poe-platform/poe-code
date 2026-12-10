@@ -1,18 +1,19 @@
-import { readFuseFile } from "@poe-code/safe-fs/core";
+import { createFs } from "../../task-list/src/backends/test-helpers.js";
+import { readFuseFile, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from "vitest";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { S, defineCommand, defineGroup } from "./index.js";
 import { toolcraftCommands } from "./safe-bash.js";
 
 it("forwards native capabilities through a handler's nested literal invocation", async () => {
   const client = {};
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", Uint8Array.of(0, 255));
+  const fs = await createFs();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", Uint8Array.of(0, 255));
   const root = defineGroup({ name: "nested", children: [defineCommand({ name: "run", params: S.Object({}), async handler(ctx) {
     return ctx.invoke!("probe", [], { env: { CHILD: "yes" } });
   } })] });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PARENT: "yes" }, capabilities: { services: { client } } }).use(toolcraftCommands(root));
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { PARENT: "yes" }, capabilities: { services: { client } } }).use(toolcraftCommands(root));
   const probe = vi.fn(async (ctx: import("@poe-platform/safe-bash").CommandContext) => {
     expect((ctx.capabilities?.services as { client: object }).client).toBe(client);
     expect(ctx.cwd).toBe("/work");
@@ -34,7 +35,7 @@ it("allows an invocation to revoke default network authorization without alterin
   const root = defineGroup({ name: "network", children: [defineCommand({ name: "run", params: S.Object({}), async handler(ctx) {
     return { body: await (await ctx.fetch("https://synthetic.test")).text() };
   } })] });
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {}, capabilities: { fetch } }).use(toolcraftCommands(root));
+  const shell = new Shell({ fs: await createFs(), env: {}, capabilities: { fetch } }).use(toolcraftCommands(root));
   try {
     const denied = await shell.exec("network run --output json", { capabilities: { fetch: undefined } });
     expect(denied.exitCode).toBe(1);
@@ -62,7 +63,7 @@ it("waits for a handler's registered asynchronous cleanup before rejecting cance
     ctx.signal!.throwIfAborted();
     return {};
   } })] });
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root));
+  const shell = new Shell({ fs: await createFs(), env: {} }).use(toolcraftCommands(root));
   const controller = new AbortController();
   const pending = shell.exec("lifetime run", { signal: controller.signal });
   let settled = false;
@@ -86,7 +87,7 @@ it("honors explicit approval revocation even when the library has a configured p
   const approve = vi.spyOn(approval, "invoke").mockImplementation(async (node, ctx) => node.handler(ctx));
   const handler = vi.fn(() => ({ allowed: true }));
   const root = defineGroup({ name: "policy", children: [defineCommand({ name: "run", params: S.Object({}), humanInLoop: { mode: "sync", message: () => "Allow?" }, handler })] });
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} }).use(toolcraftCommands(root, { humanInLoop: approval }));
+  const shell = new Shell({ fs: await createFs(), env: {} }).use(toolcraftCommands(root, { humanInLoop: approval }));
   try {
     const denied = await shell.exec("policy run --output json", { capabilities: { humanInLoop: undefined } });
     expect(denied.exitCode).toBe(1);

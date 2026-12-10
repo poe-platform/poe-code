@@ -1,12 +1,12 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type {
   OpenTaskListOptions,
   StateMachineDef,
   TaskList,
-  TaskListFs,
   Tasks
 } from "@poe-code/task-list";
 import { openTaskList, TaskAlreadyExistsError } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs } from "../../../task-list/src/backends/test-helpers.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "../user-error.js";
 import { ensureApprovalList, enqueueApproval, loadApproval } from "./approval-tasks.js";
@@ -14,10 +14,6 @@ import { approvalStateMachine } from "./state-machine.js";
 
 type OtherState = "draft" | "done";
 type OtherEvent = "finish";
-
-function createMemFs(): TaskListFs {
-  return createFsFromVolume(Volume.fromJSON({}, "/")).promises as unknown as TaskListFs;
-}
 
 function createDifferentStateMachine(): StateMachineDef<OtherState, OtherEvent> {
   return {
@@ -29,7 +25,7 @@ function createDifferentStateMachine(): StateMachineDef<OtherState, OtherEvent> 
   };
 }
 
-async function openApprovalTaskList(path: string, fs: TaskListFs): Promise<TaskList> {
+async function openApprovalTaskList(path: string, fs: FuseFileSystem): Promise<TaskList> {
   return openTaskList({
     type: "yaml-file",
     path,
@@ -51,7 +47,7 @@ describe("approval tasks", () => {
   });
 
   it("uses a provided task-list instance directly", async () => {
-    const taskList = await openApprovalTaskList("/repo/approvals.yaml", createMemFs());
+    const taskList = await openApprovalTaskList("/repo/approvals.yaml", await createFs());
 
     const resolved = await ensureApprovalList({
       taskList,
@@ -64,7 +60,7 @@ describe("approval tasks", () => {
   });
 
   it("opens configured task-list directories once and memoizes the instance on runtime options", async () => {
-    const fs = createMemFs();
+    const fs = await createFs();
     const runtimeOptions: Parameters<typeof ensureApprovalList>[0] = {
       taskList: {
         dir: "/repo/approvals.yaml",
@@ -121,7 +117,7 @@ describe("approval tasks", () => {
       type: "yaml-file",
       path: "/repo/approvals.yaml",
       create: true,
-      fs: createMemFs(),
+      fs: await createFs(),
       stateMachine: {
         initial: approvalStateMachine.initial,
         states: [...approvalStateMachine.states],
@@ -148,7 +144,7 @@ describe("approval tasks", () => {
       type: "yaml-file",
       path: "/repo/approvals.yaml",
       create: true,
-      fs: createMemFs(),
+      fs: await createFs(),
       stateMachine: createDifferentStateMachine()
     });
 
@@ -170,7 +166,7 @@ describe("approval tasks", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-04-26T13:22:09.000Z"));
 
-    const taskList = await openApprovalTaskList("/repo/approvals.yaml", createMemFs());
+    const taskList = await openApprovalTaskList("/repo/approvals.yaml", await createFs());
     const tasks = taskList.list("approvals");
 
     const enqueued = await enqueueApproval({
@@ -293,7 +289,7 @@ describe("approval tasks", () => {
   });
 
   it("returns undefined when loading an approval that does not exist", async () => {
-    const taskList = await openApprovalTaskList("/repo/approvals.yaml", createMemFs());
+    const taskList = await openApprovalTaskList("/repo/approvals.yaml", await createFs());
     const tasks = taskList.list("approvals");
 
     await expect(loadApproval({ tasks, approvalId: "missing" })).resolves.toBeUndefined();

@@ -1,5 +1,5 @@
-import { openTaskList, type TaskListFs } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
+import { openTaskList } from "@poe-code/task-list";
+import { createFs } from "../../task-list/src/backends/test-helpers.js";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { S } from "toolcraft-schema";
 import { defineCommand, defineGroup } from "./index.js";
@@ -18,7 +18,7 @@ it("round-trips the MCP approval tracking hint through the generated CLI", async
     type: "yaml-file",
     path: "/audit/approvals.yaml",
     create: true,
-    fs: createFsFromVolume(new Volume()).promises as unknown as TaskListFs,
+    fs: await createFs(),
     stateMachine: approvalStateMachine
   });
   const { pending, approvalId } = await enqueueApproval({

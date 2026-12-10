@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { S } from "toolcraft-schema";
 import type { HumanInLoopProvider } from "@poe-code/agent-human-in-loop";
 import { openTaskList } from "@poe-code/task-list";
-import type { TaskList, TaskListFs } from "@poe-code/task-list";
-import { createFsFromVolume, Volume } from "memfs";
+import type { TaskList } from "@poe-code/task-list";
+import { createFs } from "../../../task-list/src/backends/test-helpers.js";
 import { defineCommand, defineGroup } from "../index.js";
 import { createHumanInLoop } from "./runtime.js";
 import { approvalStateMachine } from "./state-machine.js";
@@ -79,7 +79,7 @@ async function openApprovalTaskList(): Promise<TaskList> {
     type: "yaml-file",
     path: "/repo/approvals.yaml",
     create: true,
-    fs: createFsFromVolume(Volume.fromJSON({}, "/")).promises as unknown as TaskListFs,
+    fs: await createFs(),
     stateMachine: approvalStateMachine
   });
 }

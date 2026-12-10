@@ -110,15 +110,29 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
   const root = path.resolve(rootDirectory);
   const rootManifest = readManifest(root, "package.json", fileSystem);
   assert.ok(rootManifest, "Missing root package.json");
-  assert.deepEqual(rootManifest.workspaces, ["packages/*"], "Unsupported workspace layout");
+  const declarations = rootManifest.workspaces;
+  assert.ok(Array.isArray(declarations), "Expected workspace declarations");
+  const allPackages = declarations.length === 1 && declarations[0] === "packages/*";
+  if (!allPackages) {
+    assert.equal(new Set(declarations).size, declarations.length, "Duplicate workspace declaration");
+    for (const declaration of declarations) {
+      assert.ok(typeof declaration === "string" && declaration.startsWith("packages/")
+        && declaration.slice(9).length > 0 && !declaration.slice(9).startsWith(".")
+        && !["/", "\\", "*", "?", "[", "]", "{", "}"].some(character => declaration.slice(9).includes(character)), "Unsupported workspace layout");
+    }
+  }
   const rootNames = directory(root, fileSystem);
   assert.ok(!rootNames.some(name => name.toLowerCase() === "turbo.jsonc"), "Unsupported turbo.jsonc");
   assert.ok(rootNames.includes("packages"), "Missing literal packages directory");
-  const configuration = readManifest(root, "turbo.json", fileSystem);
+  let configuration = readManifest(root, "turbo.json", fileSystem);
   const packagesDirectory = path.join(root, "packages");
   const names = directory(packagesDirectory, fileSystem).sort(compareNames);
+  if (!allPackages) for (const declaration of declarations) {
+    assert.ok(names.includes(declaration.slice(9)), "Missing declared workspace: " + declaration);
+  }
   const workspaces = [], manifestless = [];
   for (const name of names) {
+    if (!allPackages && !declarations.includes(`packages/${name}`)) continue;
     if (name.startsWith(".") || name === "node_modules") continue;
     assert.ok(!name.includes("\\"), `Unsupported workspace spelling: ${name}`);
     const workspaceDirectory = path.join(packagesDirectory, name);
@@ -140,6 +154,9 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
   }
   const byName = new Map(workspaces.map(workspace => [workspace.name, workspace]));
   assert.equal(byName.size, workspaces.length, "Duplicate workspace names");
+  if (!allPackages) configuration = { ...configuration, tasks: Object.fromEntries(
+    Object.entries(configuration.tasks).filter(([task]) => !task.includes("#") || task.startsWith("//#") || byName.has(task.slice(0, task.indexOf("#"))))
+  ) };
   validateBuildConfiguration(configuration, byName);
   const edges = [], dependencies = new Map(workspaces.map(workspace => [workspace.name, new Set()]));
   for (const workspace of workspaces) {

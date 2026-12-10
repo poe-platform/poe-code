@@ -164,6 +164,33 @@ function mockExecution(code = 0) {
 }
 
 describe("workspace graph admission", () => {
+  it("plans only explicitly declared workspaces while retaining isolated package configuration", () => {
+    const fileSystem = createFsFromVolume(Volume.fromJSON({
+      "/repo/package.json": JSON.stringify({ workspaces: ["packages/consumer"] }),
+      "/repo/turbo.json": JSON.stringify({ tasks: {
+        build: { dependsOn: ["^build"] },
+        "consumer#test:unit": { dependsOn: ["build"] },
+        "independent#build": { dependsOn: ["^build"], cache: false }
+      } }),
+      "/repo/packages/consumer/package.json": JSON.stringify({ name: "consumer", version: "1.0.0", scripts: { build: "tsc", "test:unit": "test" }, dependencies: { independent: "npm:@poe-platform/independent@1.0.0" } }),
+      "/repo/packages/independent/package.json": "Excluded package must not be read"
+    }));
+    const plan = createWorkspaceBuildPlan("/repo", fileSystem);
+    expect(plan.workspaces.map(workspace => workspace.name)).toEqual(["consumer"]);
+    expect(plan.edges).toEqual([]);
+    expect(plan.stages.map(workspace => workspace.name)).toEqual(["consumer"]);
+    expect(plan.configuration.tasks).toEqual({ build: { dependsOn: ["^build"] }, "consumer#test:unit": { dependsOn: ["build"] } });
+  });
+
+  it.each([["packages/missing"], ["packages/consumer", "packages/consumer"], ["packages/../consumer"]])("rejects invalid explicit workspace declarations: %j", (...workspaces) => {
+    const fileSystem = createFsFromVolume(Volume.fromJSON({
+      "/repo/package.json": JSON.stringify({ workspaces }),
+      "/repo/turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"] } } }),
+      "/repo/packages/consumer/package.json": JSON.stringify({ name: "consumer" })
+    }));
+    expect(() => createWorkspaceBuildPlan("/repo", fileSystem)).toThrow();
+  });
+
   it("plans dependency-first and includes newly declared packages dynamically", () => {
     const owned = fixture();
     try {

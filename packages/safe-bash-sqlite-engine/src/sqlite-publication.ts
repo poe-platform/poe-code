@@ -74,7 +74,7 @@ export async function publishSqliteSnapshot(options: {
     await check();
   }
   const result = await fs.publish(target.parent, target.name, bytes(), {
-    ...sources.guards, expected: sources.database?.stat.revision ?? null,
+    ...sources.guards, expected: target.entry?.attr.revision ?? null,
     remove: sources.companions, mode: 0o600, signal,
   });
   return result;

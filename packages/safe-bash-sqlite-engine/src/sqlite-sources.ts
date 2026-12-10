@@ -4,6 +4,7 @@ import type {SqliteReadHandle} from './file-io.js';
 import {verifySqliteSnapshot} from './sqlite-snapshot.js';
 
 export interface SqliteSource {
+  /** Metadata of the selected retained handle. */
   readonly stat: FuseStat;
   readonly file: SqliteReadHandle;
 }
@@ -74,11 +75,15 @@ export async function acquireSqliteSources(fs: FuseFileSystem, path: string, sig
     const sources: (SqliteSource | null)[] = [];
     for (const target of targets) {
       if (!target.entry) { sources.push(null); continue; }
-      const {ino, attr} = target.entry;
-      const expected = Object.freeze({...attr});
+      const {ino} = target.entry;
       const fh = await fs.open(ino, {access:'read', signal});
       cleanups.push(() => fs.release(ino, fh));
       if (!fs.fileInfo || !(await fs.fileInfo(ino, fh, {signal})).seekable) throw new FsError('ENOTSUP', {path:canonical, message:'SQLite source requires positioned reads'});
+      const expected = Object.freeze({...await fs.getattr(ino, fh, {signal})});
+      signal.throwIfAborted();
+      if (expected.type !== 'file' || !expected.revision) {
+        throw new FsError('ENOTSUP', {path:canonical, message:'SQLite sources require retained regular-file revisions'});
+      }
       await verifySqliteSnapshot(() => fs.getattr(ino, fh, {signal, expected:expected.revision!}), expected, signal);
       const controls = (operationSignal?:AbortSignal) => ({signal: operationSignal ? AbortSignal.any([signal, operationSignal]) : signal});
       const file: SqliteReadHandle = {

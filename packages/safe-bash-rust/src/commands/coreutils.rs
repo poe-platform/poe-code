@@ -23998,6 +23998,53 @@ mod tests {
         list.iter().map(|s| s.to_string()).collect()
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn split_uses_pinned_real_outputs_and_refuses_input_aliases_before_truncate() {
+        use std::os::unix::fs::MetadataExt;
+        use crate::vfs::real::RealFuse;
+
+        struct Tree(std::path::PathBuf);
+        impl Drop for Tree {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join(format!("split-real-test-{}", std::process::id()));
+        std::fs::create_dir(&path).unwrap();
+        let tree = Tree(path);
+        let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+        assert!(!fs.getattr(fs.root(), None, &Default::default()).unwrap().atomic_publication);
+
+        let source = tree.0.join("source");
+        let first = tree.0.join("xaa");
+        let second = tree.0.join("xab");
+        let alias = tree.0.join("alias");
+        std::fs::write(&source, b"AB").unwrap();
+        std::fs::write(&first, b"existing output").unwrap();
+        std::fs::hard_link(&first, &alias).unwrap();
+        let original_ino = std::fs::metadata(&first).unwrap().ino();
+        let split = || cmd_split(&args(&["-b", "1", "source"]), "", "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        let result = split();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(std::fs::read(&alias).unwrap(), b"A");
+        assert_eq!(std::fs::metadata(&first).unwrap().ino(), original_ino);
+        assert_eq!(std::fs::read(&second).unwrap(), b"B");
+
+        std::fs::remove_file(&first).unwrap();
+        std::fs::hard_link(&source, &first).unwrap();
+        let result = split();
+        assert_eq!(result.exit_code, 1);
+        assert!(result.stderr.contains("would overwrite input"), "{}", result.stderr);
+        assert_eq!(std::fs::read(&source).unwrap(), b"AB");
+
+        let result = cmd_csplit(&args(&["source", "1"]), "", "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
+        assert_eq!(result.exit_code, 1);
+        assert!(!tree.0.join("xx00").exists());
+    }
+
     #[test]
     fn dd_parses_positioned_offsets_larger_than_four_gibibytes() {
         let storage = MemoryVfs::new();

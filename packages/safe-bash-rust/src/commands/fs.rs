@@ -1,6 +1,6 @@
 use super::{CommandInput, collect_operand, operand_stat};
 use crate::budget::ExecutionBudget;
-use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationBackup, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions};
+use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseDirectoryEntry, FuseEntry, FuseEntryBinding, FuseExpected, FuseFileSystem, FuseLinkOptions, FuseOptions, FusePublicationOptions, FuseRenameOptions, FuseRevision, FuseSetattrOptions, FuseMutationOptions, FuseRemoveOptions};
 use crate::vfs::fuse_runtime::{
     FuseMkdirPathOptions, FuseReadDirectoryOptions, OpenFuseOutputOptions, FusePublicationTarget, ResolvedFusePath, resolve_fuse_publication_target, open_fuse_output, mkdir_fuse_path, combine_cleanup, read_fuse_directory,
     resolve_fuse_parent, resolve_fuse_path, run_fuse_future,
@@ -212,6 +212,32 @@ fn rename_observed(
     run_fuse_future(fs.rename(from.parent, &from.name, to.parent, &to.name, &FuseRenameOptions {
         no_replace, mutation: FuseMutationOptions { operation: controls.clone(), entries: &entries, ancestors: &ancestors, ..Default::default() },
     }))
+}
+
+// Preserve the observed entry in its backup slot, then restore that same
+// revision on failure only while the original destination is still vacant.
+fn with_rename_backup<T>(
+    fs: &dyn FuseFileSystem, controls: &FuseOptions<'_>, target: &FusePublicationTarget<'_>,
+    backup: &FusePublicationTarget<'_>, install: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let old = target.entry.as_ref().ok_or("ENOENT: missing backup source")?;
+    if same_binding(fs, target, backup, controls)? || backup.entry.as_ref()
+        .map(|entry| fs.same_inode(old.ino, entry.ino, controls)).transpose()?.is_some_and(|same| same != Some(false))
+    { return Err("EEXIST: backup aliases the destination".into()); }
+    rename_observed(fs, controls, target, expected_revision(Some(old))?.unwrap(), backup, expected_revision(backup.entry.as_ref())?, false)?;
+    let cleanup = FuseOptions::default();
+    let moved = fs.getattr(old.ino, None, &cleanup)?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
+    match install() {
+        Ok(value) => Ok(value),
+        Err(error) => {
+            let restore = match fs.lookup(target.parent, &target.name, &cleanup) {
+                Ok(occupant) => fs.forget(occupant.ino, 1),
+                Err(missing) if missing.starts_with("ENOENT:") => rename_observed(fs, &cleanup, backup, moved, target, None, true),
+                Err(reason) => Err(reason),
+            };
+            combine_cleanup(Err(error), restore)
+        }
+    }
 }
 
 fn read_link_operand(
@@ -1916,103 +1942,137 @@ fn cmd_ln(
         }
         dst
     };
+    let sources = &eff_operands[..eff_operands.len()-1];
+    for source in sources {
+        let dst = destination_for(source);
+        let preflight = (|| {
+            let resolution = budget.fuse_path_options(&dst)?;
+            if symbolic {
+                match operand_stat(fs, budget, &dst, true) {
+                    Ok(stat) if stat.metadata.kind == VfsEntryKind::Character => return Err("ENOTSUP: protected device".into()),
+                    Err(error) if error.contains("Execution aborted:") || error.starts_with("ECANCELED:") => return Err(error),
+                    _ => (),
+                }
+            }
+            let mut target = resolve_fuse_parent(fs, &stream_string_to_bytes(&dst), &resolution)?;
+            let checked = if symbolic {
+                fs.access(target.path.entry.ino, 3, &crate::vfs::fuse::FuseAccessOptions { operation: resolution.operation.clone(), ..Default::default() })
+            } else {
+                (|| {
+                    let path = command_operand(cwd, source)?;
+                    let mut from = resolve_fuse_parent(fs, &stream_string_to_bytes(&path), &budget.fuse_path_options(&path)?)?;
+                    let result = fs.check_link(from.path.entry.ino, &from.name, target.path.entry.ino, &target.name, &resolution.operation);
+                    combine_cleanup(result, from.path.forget())
+                })()
+            };
+            combine_cleanup(checked, target.path.forget())
+        })();
+        if let Err(error) = preflight {
+            if error.starts_with("ENOTSUP:") || error.starts_with("EROFS:") || error.starts_with("EBUSY: protected device") {
+                return err_out(&format!("ln: ENOTSUP: operation not supported, ln '{dst}'\n"), 1);
+            }
+            if error.contains("Execution aborted:") || error.starts_with("ECANCELED:") {
+                return err_out(&format!("ln: {error}\n"), 1);
+            }
+        }
+    }
     let mut stdout = String::new();
     let mut stderr = String::new();
     let mut code = 0;
     let mut declined = false;
     let mut answers = PromptAnswers::new(stdin);
 
-    for src_op in &eff_operands[..eff_operands.len() - 1] {
+    for src_op in sources {
         let destination = destination_for(src_op);
         let display = if directory { child_disp_path(last_op, &basename_posix_path(src_op)) } else { last_op.clone() };
-        let result = with_publication_target(fs, budget, &destination, false, |target, controls| {
-            let old = target.entry.as_ref();
-            let replace = old.is_some() && (force || interactive || backup_mode != BackupMode::None);
-            let source_path = if !symbolic || replace {
-                command_operand(cwd, src_op)?
-            } else if relative && src_op.is_empty() { cwd.to_owned() } else { absolute_operand(cwd, src_op) };
-            let source = if !symbolic {
-                Some(resolve_operand(fs, budget, &source_path, logical)?)
-            } else { None };
-            let mut source = source;
+        let result = (|| {
+            let mut resolution = budget.fuse_path_options(&destination)?;
+            resolution.follow_final = false;
+            let mut target = resolve_fuse_publication_target(fs, &stream_string_to_bytes(&destination), &resolution);
+            let controls = &resolution.operation;
             let action = (|| {
-                if let Some(existing) = old {
-                    if !replace { return Err(format!("EEXIST: file already exists, link '{source_path}' -> '{destination}'")); }
-                    if existing.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("EISDIR: illegal operation on a directory '{destination}'")); }
-                    if source_path == destination || source.as_ref().is_some_and(|e| e.canonical_path == target.canonical_path) {
-                        return Err(format!("EEXIST: source and destination are the same file '{destination}'"));
-                    }
-                    if interactive {
-                        stderr.push_str(&format!("ln: replace {}? ", display_operand(&display)));
-                        if !answers.yes(true)? { declined = true; return Ok(()); }
-                    }
+                let existing = target.as_ref().ok().and_then(|t| t.entry.as_ref()).is_some();
+                let replace = existing && (force || interactive || backup_mode != BackupMode::None);
+                let operand = if !symbolic || replace {
+                    command_operand(cwd, src_op)?
+                } else if relative && src_op.is_empty() {
+                    cwd.to_owned()
+                } else { absolute_operand(cwd, src_op) };
+                if symbolic && src_op.is_empty() && !relative {
+                    return Err("ENOENT: no such file or directory, symlink ''".into());
                 }
-                let stored = if relative {
-                    let canonical = canonicalize_posix_path(&source_path, 'm', false, fs, budget)?;
-                    relative_posix_path(&crate::vfs::dirname_posix_path(&bytes_to_stream_string(&target.canonical_path)), &canonical)
-                } else { src_op.clone() };
-                let backup = if replace && backup_mode != BackupMode::None {
-                    Some(backup_path(&destination, backup_mode, backup_suffix, fs, budget)?.0)
-                } else { None };
-                let write = |backup: Option<&FusePublicationTarget<'_>>| -> Result<(), String> {
-                    let expected = expected_revision(old)?;
-                    if let Some(b) = backup {
-                        if b.canonical_path == target.canonical_path || source.as_ref().is_some_and(|src| src.canonical_path == b.canonical_path) {
-                            return Err("EINVAL: backup would overwrite source or destination".into());
-                        }
-                        if let (Some(src), Some(other)) = (source.as_ref(), b.entry.as_ref())
-                            && fs.same_inode(src.entry.ino, other.ino, controls)? != Some(false) {
-                            return Err("EINVAL: backup would overwrite source".into());
-                        }
-                    }
-                    if symbolic {
-                        let text = stream_string_to_bytes(&stored);
-                        let created = if replace {
-                            let backup = backup.map(|b| Ok::<_,String>(FusePublicationBackup {
-                                mutation: FuseMutationOptions { operation: controls.clone(), ancestors: &b.ancestors, ..Default::default() },
-                                parent: b.parent, name: b.name.clone(), expected: expected_revision(b.entry.as_ref())?,
-                            })).transpose()?;
-                            run_fuse_future(fs.publish_symlink(target.parent, &target.name, &text, &FusePublicationOptions {
-                                mutation: FuseMutationOptions { operation: controls.clone(), ancestors: &target.ancestors, ..Default::default() },
-                                expected, backup, ..Default::default()
-                            }))?
-                        } else {
-                            run_fuse_future(fs.symlink(target.parent, &target.name, &text, &FuseMutationOptions { operation: controls.clone(), ..Default::default() }))?
-                        };
-                        return fs.forget(created.ino, 1);
-                    }
-                    let source = &source.as_ref().unwrap().entry;
-                    if let Some(b) = backup {
-                        rename_observed(fs, controls, target, expected.clone().unwrap(), b, expected_revision(b.entry.as_ref())?, false)?;
-                    }
-                    let result = run_fuse_future(fs.link(source.ino, target.parent, &target.name, &FuseLinkOptions {
-                        mutation: FuseMutationOptions { operation: controls.clone(), ancestors: if replace { &target.ancestors } else { &[] }, ..Default::default() },
-                        expected: if backup.is_some() { FuseExpected::Absent } else { expected.map_or(FuseExpected::Absent, FuseExpected::Revision) },
-                    }));
-                    match result {
-                        Ok(entry) => fs.forget(entry.ino, 1),
-                        Err(error) => {
-                            if let Some(b) = backup {
-                                let moved = fs.getattr(old.unwrap().ino, None, controls)?.revision.ok_or("ENOTSUP: backup lacks a conditional revision")?;
-                                return combine_cleanup(Err(error), rename_observed(fs, controls, b, moved, target, None, true));
-                            }
-                            Err(hard_link_error(&error, &source_path, &destination))
-                        }
+                let mut source = if symbolic && !replace { None } else {
+                    let mut options = budget.fuse_path_options(&operand)?;
+                    options.follow_final = !symbolic && logical;
+                    let syscall = if logical { "realpath" } else if replace { "lstat" } else { "link" };
+                    match resolve_fuse_publication_target(fs, &stream_string_to_bytes(&operand), &options) {
+                        Ok(source) => Some(source),
+                        Err(error) if symbolic && ["ENOENT:", "ENOTDIR:", "EACCES:", "ELOOP:", "EBUSY:"].iter().any(|code| error.starts_with(code)) => None,
+                        Err(error) if error.starts_with("EBUSY:") => return Err(format!("EBUSY: resource busy or locked '{operand}'")),
+                        Err(error) => return Err(copy_error(&error, syscall, &operand)),
                     }
                 };
-                if let Some(backup) = backup { with_publication_target(fs, budget, &backup, false, |b,_| write(Some(b)))?; }
-                else { write(None)?; }
-                if verbose {
-                    stdout.push_str(&format!("{} {} {}\n", display_operand(&display), if symbolic { "->" } else { "=>" }, display_operand(&stored)));
-                }
-                Ok(())
+                let link = (|| {
+                    let source_entry = source.as_ref().and_then(|s| s.entry.as_ref());
+                    if !symbolic && source_entry.is_none() {
+                        return Err(copy_error("ENOENT:", if logical { "realpath" } else if replace { "lstat" } else { "link" }, &operand));
+                    }
+                    let target = target.as_ref().map_err(|error| copy_error(error, if symbolic { "symlink" } else { "link" }, &destination))?;
+                    if let Some(src) = &source && same_binding(fs, src, target, controls)? {
+                        if !symbolic { return Err(format!("EEXIST: file already exists '{destination}'")); }
+                        return Err(format!("EEXIST: source and destination are the same file '{destination}'"));
+                    }
+                    if let Some(old) = &target.entry {
+                        if !replace { return Err(if symbolic {
+                            format!("EEXIST: file already exists, symlink '{destination}'")
+                        } else { format!("EEXIST: file already exists, link '{operand}' -> '{destination}'") }); }
+                        if old.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("EISDIR: illegal operation on a directory '{destination}'")); }
+                        if interactive {
+                            stderr.push_str(&format!("ln: replace {}? ", display_operand(&display)));
+                            if !answers.yes(true)? { declined = true; return Ok(()); }
+                        }
+                    }
+                    let stored = if relative {
+                        let canonical = canonicalize_posix_path(&operand, 'm', false, fs, budget)?;
+                        relative_posix_path(&crate::vfs::dirname_posix_path(&bytes_to_stream_string(&target.canonical_path)), &canonical)
+                    } else { src_op.clone() };
+                    let create = |vacant: bool| -> Result<(), String> {
+                        let expected = if vacant { None } else { expected_revision(target.entry.as_ref())? };
+                        let mutation = FuseMutationOptions { operation: controls.clone(), ancestors: if replace { parent_bindings(target) } else { &[] }, ..Default::default() };
+                        let entry = if symbolic {
+                            let text = stream_string_to_bytes(&stored);
+                            if replace {
+                                run_fuse_future(fs.publish_symlink(target.parent, &target.name, &text, &FusePublicationOptions {
+                                    expected, mutation, ..Default::default()
+                                }))?
+                            } else { run_fuse_future(fs.symlink(target.parent, &target.name, &text, &mutation))? }
+                        } else {
+                            run_fuse_future(fs.link(source_entry.unwrap().ino, target.parent, &target.name, &FuseLinkOptions {
+                                expected: expected.map_or(FuseExpected::Absent, FuseExpected::Revision), mutation,
+                            })).map_err(|error| hard_link_error(&error, &operand, &destination))?
+                        };
+                        fs.forget(entry.ino, 1)
+                    };
+                    if replace && backup_mode != BackupMode::None {
+                        let path = backup_path(&destination, backup_mode, backup_suffix, fs, budget)?.0;
+                        with_publication_target(fs, budget, &path, false, |slot, _| {
+                            if let Some(src) = &source && same_binding(fs, src, slot, controls)? {
+                                return Err(format!("EINVAL: backup would overwrite source or destination '{path}'"));
+                            }
+                            if let (Some(src), Some(backup)) = (source_entry, &slot.entry) && !symbolic && fs.same_inode(src.ino, backup.ino, controls)? != Some(false) {
+                                return Err(format!("EINVAL: backup would overwrite source '{path}'"));
+                            }
+                            with_rename_backup(fs, controls, target, slot, || create(true))
+                        })?;
+                    } else { create(false)?; }
+                    if verbose { stdout.push_str(&format!("{} {} {}\n", display_operand(&display), if symbolic { "->" } else { "=>" }, display_operand(&stored))); }
+                    Ok(())
+                })();
+                combine_cleanup(link, source.as_mut().map_or(Ok(()), |s| s.forget()))
             })();
-            combine_cleanup(action, source.as_mut().map_or(Ok(()), |entry| entry.forget()))
-        });
-        if let Err(error) = result {
-            code = 1;
-            stderr.push_str(&format!("ln: {error}\n"));
-        }
+            combine_cleanup(action, target.as_mut().map_or(Ok(()), |t| t.forget()))
+        })();
+        if let Err(error) = result { stderr.push_str(&format!("ln: {error}\n")); code = 1; }
     }
     BuiltinOutcome {
         stdout,

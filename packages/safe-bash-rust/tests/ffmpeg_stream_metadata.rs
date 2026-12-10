@@ -1,15 +1,18 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> Shell {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/two.mka",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/two.mka",
         include_bytes!("fixtures/two-audio-metadata.mka"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

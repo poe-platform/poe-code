@@ -1,16 +1,19 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn magick_sample_selects_source_pixels_through_shell() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/sample.ppm",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/sample.ppm",
         b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -54,12 +57,14 @@ fn magick_sample_maps_both_axes_when_shrinking_and_enlarging() {
             let fs = Arc::new(MemoryVfs::new());
             let (width, height) = if vertical { (1, source) } else { (source, 1) };
             let pixels = (0..source).map(|i| format!("{i} 0 0 ")).collect::<String>();
-            fs.write_file(
-                "/input.ppm",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.ppm",
                 format!("P3\n{width} {height}\n255\n{pixels}").as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
-            let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+            let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
             let geometry = if vertical {
                 format!("1x{target}!")
             } else {
@@ -73,7 +78,12 @@ fn magick_sample_maps_both_axes_when_shrinking_and_enlarging() {
             assert_eq!(result.exit_code, 0, "{result:?}");
             let expected: Vec<u8> = expected.iter().flat_map(|&i| [i, 0, 0]).collect();
             assert_eq!(
-                fs.read_file("/output.rgb").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/output.rgb",
+                    &Default::default()
+                ))
+                .unwrap(),
                 expected,
                 "{width}x{height} -> {geometry}"
             );
@@ -108,13 +118,15 @@ fn sample_selects_source_pixels_at_region_midpoints_with_lower_ties() {
         ("-sample 12x8! -sample 2x1!", "rgb", "ff00000000ff\n"),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file(
-            "/sample.ppm",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/sample.ppm",
             b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            fs,
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

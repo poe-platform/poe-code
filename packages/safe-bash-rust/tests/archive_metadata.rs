@@ -1,9 +1,11 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse::FuseAttributes;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell(fs: &MemoryVfs) -> Shell {
     Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -15,13 +17,30 @@ fn shell(fs: &MemoryVfs) -> Shell {
 #[test]
 fn zip_preserves_access_time_only_in_local_timestamp_metadata() {
     let fs = MemoryVfs::new();
-    fs.write_file("/file", b"a").unwrap();
-    fs.set_times("/file", Some(1_700_000_002_000.), Some(1_700_000_000_000.))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/file",
+        b"a",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/file",
+        &FuseAttributes {
+            atime_ns: Some(((1_700_000_002_000.) * 1_000_000.) as i128),
+            mtime_ns: Some(((1_700_000_000_000.) * 1_000_000.) as i128),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     let mut sh = shell(&fs);
     let result = sh.exec("zip -0q out.zip file").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let bytes = fs.read_file("/out.zip").unwrap();
+    let bytes =
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.zip", &Default::default())).unwrap();
     let local = 30 + 4;
     assert_eq!(&bytes[local..local + 5], b"UT\x09\0\x03");
     assert_eq!(
@@ -40,9 +59,25 @@ fn zip_preserves_access_time_only_in_local_timestamp_metadata() {
 #[test]
 fn unzip_listing_uses_month_day_year() {
     let fs = MemoryVfs::new();
-    fs.write_file("/file", b"a").unwrap();
-    fs.set_times("/file", None, Some(1_700_000_000_000.))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/file",
+        b"a",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/file",
+        &FuseAttributes {
+            atime_ns: None,
+            mtime_ns: Some(((1_700_000_000_000.) * 1_000_000.) as i128),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
     let mut sh = shell(&fs);
     assert_eq!(sh.exec("zip -0q out.zip file").unwrap().exit_code, 0);
     for option in ["-l", "-v"] {
@@ -61,17 +96,53 @@ fn unzip_updates_use_extended_timestamp_precision_when_available() {
     let fs = MemoryVfs::new();
     let mut sh = shell(&fs);
     for (extra, expected) in [("", &b"new"[..]), ("-X", &b"old"[..])] {
-        fs.write_file("/file", b"new").unwrap();
-        fs.set_times("/file", None, Some(1_700_000_000_000.))
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/file",
+            b"new",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &fs.fuse(),
+            b"/file",
+            &FuseAttributes {
+                atime_ns: None,
+                mtime_ns: Some(((1_700_000_000_000.) * 1_000_000.) as i128),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .map(|_| ())
+        .unwrap();
         let result = sh.exec(&format!("zip -0q {extra} out.zip file")).unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        fs.write_file("/file", b"old").unwrap();
-        fs.set_times("/file", None, Some(1_699_999_999_999.))
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/file",
+            b"old",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(setattr_fuse_path(
+            &fs.fuse(),
+            b"/file",
+            &FuseAttributes {
+                atime_ns: None,
+                mtime_ns: Some(((1_699_999_999_999.) * 1_000_000.) as i128),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .map(|_| ())
+        .unwrap();
         let result = sh.exec("unzip -ouq out.zip").unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        assert_eq!(fs.read_file("/file").unwrap(), expected, "extra={extra}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/file", &Default::default())).unwrap(),
+            expected,
+            "extra={extra}"
+        );
         assert_eq!(sh.exec("rm out.zip").unwrap().exit_code, 0);
     }
 }
@@ -79,7 +150,13 @@ fn unzip_updates_use_extended_timestamp_precision_when_available() {
 #[test]
 fn compression_errors_identify_named_and_standard_input() {
     let fs = MemoryVfs::new();
-    fs.write_file("/input", b"").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input",
+        b"",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut sh = shell(&fs);
     for (command, source, code) in [
         ("bunzip2 -c /input", "/input", 2),
@@ -108,18 +185,33 @@ fn bzip2_distinguishes_unrecognized_input_from_corrupt_data() {
         ),
         (&b"BZh9\0\0\0\0\0\0"[..], "data integrity (CRC) error"),
     ] {
-        fs.write_file("/input", input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = sh.exec("bunzip2 -c /input").unwrap();
         assert_eq!(result.exit_code, 2);
         assert_eq!(result.stderr, format!("bunzip2: /input: {message}\n"));
-        assert_eq!(fs.read_file("/input").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/input", &Default::default())).unwrap(),
+            input
+        );
     }
 }
 
 #[test]
 fn tar_ignores_unknown_pax_metadata_but_rejects_unsupported_member_semantics() {
     let fs = MemoryVfs::new();
-    fs.write_file("/file", b"a").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/file",
+        b"a",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut sh = shell(&fs);
     assert_eq!(
         sh.exec("tar --format=ustar -cf seed file")
@@ -127,7 +219,7 @@ fn tar_ignores_unknown_pax_metadata_but_rejects_unsupported_member_semantics() {
             .exit_code,
         0
     );
-    let seed = fs.read_file("/seed").unwrap();
+    let seed = run_fuse_future(read_fuse_file(&fs.fuse(), b"/seed", &Default::default())).unwrap();
     for (value, error) in [
         ("alien=x\n", None),
         ("GNU.sparse.size=1\n", Some("GNU.sparse.size")),
@@ -153,7 +245,13 @@ fn tar_ignores_unknown_pax_metadata_but_rejects_unsupported_member_semantics() {
         input.extend_from_slice(record.as_bytes());
         input.resize(1024, 0);
         input.extend_from_slice(&seed);
-        fs.write_file("/out", &input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = sh.exec("tar rf out file").unwrap();
         if let Some(key) = error {
             assert_eq!(result.exit_code, 2);
@@ -161,10 +259,17 @@ fn tar_ignores_unknown_pax_metadata_but_rejects_unsupported_member_semantics() {
                 result.stderr,
                 format!("tar: unsupported PAX keyword: {key}\n")
             );
-            assert_eq!(fs.read_file("/out").unwrap(), input);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+                input
+            );
         } else {
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert!(fs.read_file("/out").unwrap().starts_with(&input[..2048]));
+            assert!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default()))
+                    .unwrap()
+                    .starts_with(&input[..2048])
+            );
         }
     }
 }

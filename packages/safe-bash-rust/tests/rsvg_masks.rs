@@ -1,14 +1,17 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 fn render(body: &str) -> Vec<[u8; 4]> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         format!(r#"<svg width="100" height="80">{body}</svg>"#).as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut sh = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -17,9 +20,12 @@ fn render(body: &str) -> Vec<[u8; 4]> {
     );
     let r = sh.exec("rsvg-convert -f png in.svg -o out.png").unwrap();
     assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024)
-        .unwrap()
-        .pixels
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap()
+    .pixels
 }
 #[test]
 fn user_space_masks_cut_holes_and_restore_following_content() {
@@ -78,18 +84,22 @@ fn flood_filters_follow_referenced_text_geometry() {
 #[test]
 fn captured_spreadsheet_gridlines_disappear_only_beneath_spilled_text() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/region.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/region.svg",
         include_bytes!("fixtures/spreadsheet-print-mask-region.svg"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file(
-        "/page.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/page.svg",
         include_bytes!("fixtures/spreadsheet-print-masks.svg"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut sh = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -104,8 +114,16 @@ fn captured_spreadsheet_gridlines_disappear_only_beneath_spilled_text() {
         "{}",
         r.stdout
     );
-    let image =
-        terminal_png_rust::png::decode(&fs.read_file("/region.png").unwrap(), 1024 * 1024).unwrap();
+    let image = terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/region.png",
+            &Default::default(),
+        ))
+        .unwrap(),
+        1024 * 1024,
+    )
+    .unwrap();
     for x in [89, 90] {
         assert_eq!(
             image.pixels[5 * image.width + x],
@@ -207,7 +225,7 @@ fn embedded_raster_masks_keep_color_luminance_and_alpha() {
 fn cyclic_or_invalid_masks_preserve_existing_exports() {
     let fs = Arc::new(MemoryVfs::new());
     let mut sh = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -222,15 +240,26 @@ fn cyclic_or_invalid_masks_preserve_existing_exports() {
         r##"<filter id="f"><feGaussianBlur stdDeviation="NaN"/></filter><rect width="100" height="80" filter="url(#f)"/>"##,
         r##"<filter id="f"><feFlood/></filter><rect width="100" height="80" filter="url(#f)" opacity="NaN"/>"##,
     ] {
-        fs.write_file(
-            "/in.svg",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
             format!("<svg width=\"100\" height=\"80\">{body}</svg>").as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
-        fs.write_file("/output", b"original").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let r = sh.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
         assert_ne!(r.exit_code, 0, "{body}");
-        assert_eq!(fs.read_file("/output").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+            b"original"
+        );
     }
 }
 
@@ -261,14 +290,22 @@ fn excessive_acyclic_mask_nesting_is_bounded() {
         body.push_str(&format!(r##"<mask id="m{i}"><rect width="100" height="80" fill="white" mask="url(#m{})"/></mask>"##,i+1));
     }
     body.push_str(r##"<mask id="m40"><rect width="100" height="80" fill="white"/></mask><rect width="100" height="80" mask="url(#m0)"/>"##);
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         format!("<svg width=\"100\" height=\"80\">{body}</svg>").as_bytes(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/output", b"original").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/output",
+        b"original",
+        &Default::default(),
+    ))
+    .unwrap();
     let mut sh = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -277,5 +314,8 @@ fn excessive_acyclic_mask_nesting_is_bounded() {
     );
     let r = sh.exec("rsvg-convert -f pdf in.svg -o output").unwrap();
     assert_ne!(r.exit_code, 0);
-    assert_eq!(fs.read_file("/output").unwrap(), b"original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap(),
+        b"original"
+    );
 }

@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, sync::Arc};
 #[test]
 fn sqlite3_nocase_column_matches_ascii_case() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -130,7 +130,7 @@ fn sqlite3_in_list_uses_left_collation_and_persists_deletion() {
         ("TEXT", "code COLLATE NOCASE IN ('ä')", "", "1\n2\n3\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

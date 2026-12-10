@@ -1,15 +1,26 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn merge(flags: &str) -> (Vec<u8>, String) {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.pdf", include_bytes!("fixtures/qpdf-labels-a.pdf"))
-        .unwrap();
-    fs.write_file("/b.pdf", include_bytes!("fixtures/qpdf-labels-b.pdf"))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.pdf",
+        include_bytes!("fixtures/qpdf-labels-a.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.pdf",
+        include_bytes!("fixtures/qpdf-labels-b.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -23,7 +34,15 @@ fn merge(flags: &str) -> (Vec<u8>, String) {
     assert!(!result.used_typescript_bridge);
     let report = shell.exec("qpdf result.pdf --json").unwrap();
     assert_eq!(report.exit_code, 0, "{}", report.stderr);
-    (fs.read_file("/result.pdf").unwrap(), report.stdout)
+    (
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.pdf",
+            &Default::default(),
+        ))
+        .unwrap(),
+        report.stdout,
+    )
 }
 
 type PageLabel = (&'static str, &'static str, f64);

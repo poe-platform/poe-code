@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn yq_logical_operators_skip_decisive_right_operands() {
@@ -28,7 +29,13 @@ fn yq_logical_operators_skip_decisive_right_operands() {
     ] {
         for (mode, expected) in [("eval", evaluated), ("eval-all", all)] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/input.yaml", b"false\n---\ntrue\n").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.yaml",
+                b"false\n---\ntrue\n",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell
                 .exec(&format!("yq {mode} -ojson -I0 '{expression}' /input.yaml"))
                 .unwrap();
@@ -43,8 +50,13 @@ fn yq_logical_operators_skip_decisive_right_operands() {
 #[test]
 fn logical_metadata_does_not_advance_the_next_input_document() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.yaml", b"false\n---\ntrue\n---\nfalse\n")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.yaml",
+        b"false\n---\ntrue\n---\nfalse\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("yq -ojson -I0 '(. and true), documentIndex' /input.yaml")
         .unwrap();

@@ -1,10 +1,17 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 fn render(svg: &str) -> Vec<[u8; 4]> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -13,9 +20,12 @@ fn render(svg: &str) -> Vec<[u8; 4]> {
     );
     let r = shell.exec("rsvg-convert -f png in.svg -o out.png").unwrap();
     assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-    terminal_png_rust::png::decode(&fs.read_file("/out.png").unwrap(), 1024 * 1024)
-        .unwrap()
-        .pixels
+    terminal_png_rust::png::decode(
+        &run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        1024 * 1024,
+    )
+    .unwrap()
+    .pixels
 }
 #[test]
 fn spreadsheet_palette_rules_and_current_color_reach_nested_elements() {
@@ -59,7 +69,7 @@ fn styles_apply_to_embedded_svg_with_separate_cascade() {
 fn unsupported_css_and_excessive_variable_expansion_preserve_destination() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -83,16 +93,27 @@ fn unsupported_css_and_excessive_variable_expansion_preserve_destination() {
         format!(r#"<style>svg{{{bomb}}}rect{{fill:var(--v23)}}</style>"#),
         "<style>rect{fill:url(https://example.test/paint.svg)}</style>".into(),
     ] {
-        fs.write_file(
-            "/in.svg",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.svg",
             format!(r#"<svg width="60" height="20">{body}<rect width="60" height="20"/></svg>"#)
                 .as_bytes(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
-        fs.write_file("/out", b"original").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let r = shell.exec("rsvg-convert -f pdf in.svg -o out").unwrap();
         assert_ne!(r.exit_code, 0);
-        assert_eq!(fs.read_file("/out").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+            b"original"
+        );
     }
 }
 
@@ -180,13 +201,15 @@ fn captured_spreadsheet_print_page_retains_styles_and_searchable_values() {
     // Captured print-page for A1:C4, Letter, with A1:A3 = Résumé, 東京, 123.45
     // and WrapText enabled. Retain the page's original embedded SVG documents.
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file(
-        "/in.svg",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
         include_bytes!("fixtures/spreadsheet-print-styles.svg"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -201,7 +224,12 @@ fn captured_spreadsheet_print_page_retains_styles_and_searchable_values() {
         r.stdout.split_whitespace().collect::<Vec<_>>(),
         ["Résumé", "東京", "123.45"]
     );
-    assert!(fs.read_file("/out.pdf").unwrap().len() < 200_000);
+    assert!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+            .unwrap()
+            .len()
+            < 200_000
+    );
 }
 
 #[test]

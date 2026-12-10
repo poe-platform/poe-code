@@ -1,4 +1,6 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -6,7 +8,7 @@ fn epub_export_produces_a_readable_package_for_both_formats() {
     for format in ["epub", "epub3"] {
         let fs = MemoryVfs::new();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -27,7 +29,12 @@ fn epub_export_produces_a_readable_package_for_both_formats() {
         assert_eq!(read.exit_code, 0, "{}", read.stderr);
         assert_eq!(read.stdout, "Ledger\n\nQuarterly total 950.\n");
         let parts = safe_bash_rust::commands::codecs::parse_zip_archive(
-            &fs.read_file("/book.epub").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/book.epub",
+                &Default::default(),
+            ))
+            .unwrap(),
         )
         .unwrap();
         assert_eq!(parts[0].name, "mimetype");
@@ -44,7 +51,7 @@ fn epub_export_serializes_xhtml_and_required_metadata() {
     ] {
         let fs = MemoryVfs::new();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -61,7 +68,12 @@ fn epub_export_serializes_xhtml_and_required_metadata() {
             )
             .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/book.epub").unwrap();
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/book.epub",
+            &Default::default(),
+        ))
+        .unwrap();
         // OCF requires the first ZIP member to be uncompressed with no extra field.
         assert_eq!(&bytes[8..10], &[0, 0]);
         assert_eq!(&bytes[28..30], &[0, 0]);
@@ -138,13 +150,71 @@ fn epub_export_packages_original_images_and_resolves_every_reference() {
             let fs = MemoryVfs::new();
             fs.mkdir("/inspection", false, 0o755).unwrap();
             fs.mkdir("/inspection/images", false, 0o755).unwrap();
-            fs.write_file("/inspection/receipt.png", receipt).unwrap();
-            fs.write_file("/inspection/images/receipt.png", &second)
-                .unwrap();
-            fs.write_file("/inspection/inspection.md", source.as_bytes())
-                .unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = "/inspection/receipt.png";
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    receipt,
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = "/inspection/images/receipt.png";
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    &second,
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = "/inspection/inspection.md";
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    source.as_bytes(),
+                    &Default::default(),
+                )
+                .await
+            })
+            .unwrap();
             let mut shell = Shell::new(
-                Arc::new(fs.clone()),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/inspection".into()),
                     mode: BackendMode::NativeOnly,
@@ -157,7 +227,12 @@ fn epub_export_packages_original_images_and_resolves_every_reference() {
                 ))
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let bytes = fs.read_file("/book.epub").unwrap();
+            let bytes = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/book.epub",
+                &Default::default(),
+            ))
+            .unwrap();
             let parts = safe_bash_rust::commands::codecs::parse_zip_archive(&bytes).unwrap();
             let parse = |name| {
                 let part = parts.iter().find(|part| part.name == name).unwrap();
@@ -230,10 +305,22 @@ fn epub_image_errors_preserve_existing_output() {
         "large.png",
     ] {
         let fs = MemoryVfs::new();
-        fs.write_file("/book.epub", b"KEEP").unwrap();
-        fs.write_file("/large.png", &[0; 1024]).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/book.epub",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/large.png",
+            &[0; 1024],
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -260,6 +347,14 @@ fn epub_image_errors_preserve_existing_output() {
             _ => "Remote images must be explicitly embedded",
         };
         assert!(result.stderr.contains(expected), "{}", result.stderr);
-        assert_eq!(fs.read_file("/book.epub").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/book.epub",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"KEEP"
+        );
     }
 }

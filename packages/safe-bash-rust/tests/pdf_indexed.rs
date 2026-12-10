@@ -1,5 +1,6 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    MemoryVfs, SafeBashFs,
+    MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
 
@@ -165,13 +166,38 @@ fn indexed_images_render_and_invalid_palettes_preserve_output() {
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", pdf).unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                pdf,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
-            let png = fs.read_file("/page.png").unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
+            let png = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default(),
+            ))
+            .unwrap();
             if name.starts_with("bad-") {
                 assert_ne!(result.exit_code, 0, "{name} {command}");
                 assert_eq!(png, b"existing", "{name} {command}");
@@ -189,18 +215,32 @@ fn indexed_images_render_and_invalid_palettes_preserve_output() {
                 "native/Wasm PNG parity: {name} {command}"
             );
             if name == "interpolate" {
-                fs.write_file(
-                    "/input.pdf",
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
                     include_bytes!("fixtures/indexed/rgb-interpolate.pdf"),
+                    &Default::default(),
+                ))
+                .unwrap();
+                let rgb = try_run_archive_command(
+                    command,
+                    &args,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
                 )
                 .unwrap();
-                let rgb =
-                    try_run_archive_command(command, &args, "", "/", &Default::default(), &fs)
-                        .unwrap();
                 assert_eq!(rgb.exit_code, 0, "{}", rgb.stderr);
                 assert_eq!(
                     png,
-                    fs.read_file("/page.png").unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/page.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     "{command}: interpolate colors, not indices"
                 );
             }

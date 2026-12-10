@@ -1,6 +1,6 @@
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits};
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -57,7 +57,8 @@ fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() 
         .unwrap_err()
         .starts_with("ENOSPC:")
     );
-    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default())
+        .unwrap();
     fuse_async::block_on(fs.setattr(
         other.entry.ino,
         &FuseAttributes {
@@ -68,36 +69,56 @@ fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() 
         &Default::default(),
     ))
     .unwrap();
-    fs.release(other.entry.ino, other.fh, &Default::default()).unwrap();
+    fs.release(other.entry.ino, other.fh, &Default::default())
+        .unwrap();
     fs.forget(other.entry.ino, 1).unwrap();
 }
 
 #[test]
-fn snapshot_allocations_have_a_separate_limit_and_release_after_the_last_reader() {
+fn replaced_inode_allocations_release_after_the_last_reader() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_retained_bytes: 8,
-        max_total_bytes: 3,
+        // The detached inode and its replacement each own three live bytes.
+        max_total_bytes: 6,
         ..Default::default()
     })
     .unwrap();
-    storage.write_file("/f", b"abc").unwrap();
-    let mut first = storage.open_chunks("/f").unwrap();
-    let second = storage.open_chunks("/f").unwrap();
-    storage.write_file("/f", b"def").unwrap();
-    assert!(
-        storage
-            .write_file("/f", b"ghi")
-            .unwrap_err()
-            .starts_with("ENOSPC:")
+    let fs = storage.fuse();
+    run_fuse_future(write_fuse_file(&fs, b"/f", b"abc", &Default::default())).unwrap();
+    let mut first =
+        run_fuse_future(read_fuse_file_stream(&fs, b"/f", &Default::default())).unwrap();
+    let second = run_fuse_future(read_fuse_file_stream(&fs, b"/f", &Default::default())).unwrap();
+    let publish = |bytes: &[u8]| {
+        let target = resolve_fuse_publication_target(&fs, b"/f", &Default::default()).unwrap();
+        let result = run_fuse_future(fs.publish(
+            target.parent,
+            &target.name,
+            Box::new(Chunks {
+                chunks: vec![bytes.to_vec()].into_iter(),
+                pulls: Arc::new(0.into()),
+                closes: Arc::new(0.into()),
+            }),
+            &FusePublicationOptions {
+                expected: target.entry.as_ref().unwrap().stat.revision.clone(),
+                ..Default::default()
+            },
+        ));
+        result.map(|published| {
+            fs.forget(published.entry.ino, 1).unwrap();
+        })
+    };
+    publish(b"def").unwrap();
+    assert!(publish(b"ghi").unwrap_err().starts_with("ENOSPC:"));
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs, b"/f", &Default::default())).unwrap(),
+        b"def"
     );
-    assert_eq!(storage.read_file("/f").unwrap(), b"def");
-    let mut chunk = Vec::new();
-    first(&mut chunk).unwrap();
+    let chunk = first.next().unwrap().unwrap();
     assert_eq!(chunk, b"abc");
     drop(first);
-    assert!(storage.write_file("/f", b"ghi").is_err());
+    assert!(publish(b"ghi").is_err());
     drop(second);
-    storage.write_file("/f", b"ghi").unwrap();
+    publish(b"ghi").unwrap();
 }
 
 struct Chunks {
@@ -135,7 +156,13 @@ fn private_publication_charges_chunks_and_assembly_and_refunds_failures() {
         ..Default::default()
     })
     .unwrap();
-    storage.write_file("/f", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/f",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let original = fs.lookup(fs.root(), b"f", &Default::default()).unwrap();
     let options = FusePublicationOptions {
@@ -292,7 +319,8 @@ fn abandoned_publication_returns_its_private_capacity() {
         &Default::default(),
     ))
     .unwrap();
-    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default())
+        .unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
 }
 

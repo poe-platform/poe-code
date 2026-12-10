@@ -1,11 +1,18 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn export(source: &str, format: &str) -> String {
     let fs = MemoryVfs::new();
-    fs.write_file("/procedure.md", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/procedure.md",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -20,7 +27,15 @@ fn export(source: &str, format: &str) -> String {
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stderr, "");
     assert_eq!(result.stdout, "");
-    String::from_utf8(fs.read_file(&format!("/report.{format}")).unwrap()).unwrap()
+    String::from_utf8(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            (&format!("/report.{format}")).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap()
 }
 
 #[test]

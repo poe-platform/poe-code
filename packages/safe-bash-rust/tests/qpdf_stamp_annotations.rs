@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn array(value: &Value) -> &[Value] {
@@ -31,10 +32,22 @@ fn selected_overlay_and_underlay_preserve_review_notes_and_map_their_rectangles(
         let fs = Arc::new(MemoryVfs::new());
         let target = include_bytes!("fixtures/qpdf-stamp-target.pdf");
         let source = include_bytes!("fixtures/qpdf-stamp-source.pdf");
-        fs.write_file("/a.pdf", target).unwrap();
-        fs.write_file("/b.pdf", source).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/a.pdf",
+            target,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/b.pdf",
+            source,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -89,20 +102,36 @@ fn selected_overlay_and_underlay_preserve_review_notes_and_map_their_rectangles(
                 );
             }
         }
-        assert_eq!(fs.read_file("/a.pdf").unwrap(), target);
-        assert_eq!(fs.read_file("/b.pdf").unwrap(), source);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/a.pdf", &Default::default())).unwrap(),
+            target
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/b.pdf", &Default::default())).unwrap(),
+            source
+        );
     }
 }
 
 #[test]
 fn repeated_source_notes_have_independent_destination_geometry() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.pdf", include_bytes!("fixtures/qpdf-stamp-target.pdf"))
-        .unwrap();
-    fs.write_file("/b.pdf", include_bytes!("fixtures/qpdf-stamp-source.pdf"))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.pdf",
+        include_bytes!("fixtures/qpdf-stamp-target.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.pdf",
+        include_bytes!("fixtures/qpdf-stamp-source.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()
@@ -141,17 +170,24 @@ fn repeated_source_notes_have_independent_destination_geometry() {
 #[test]
 fn copied_review_appearances_keep_stream_data_and_transform_both_appearance_forms() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/a.pdf", include_bytes!("fixtures/qpdf-stamp-target.pdf"))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.pdf",
+        include_bytes!("fixtures/qpdf-stamp-target.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
     // The source attachment with an indirect Annots array, page backlink, and
     // normal/state-dictionary appearances sharing one translated form stream.
-    fs.write_file(
-        "/b.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.pdf",
         include_bytes!("fixtures/qpdf-stamp-appearance.pdf"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..Default::default()

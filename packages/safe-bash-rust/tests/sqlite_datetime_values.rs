@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use std::sync::Arc;
 fn sqlite_persists_evaluated_datetime_and_integer_unixepoch() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -36,7 +37,9 @@ assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
         .stdin
         .take()
         .unwrap()
-        .write_all(&fs.read_file("/db").unwrap())
+        .write_all(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+        )
         .unwrap();
     assert!(reader.wait().unwrap().success());
 }

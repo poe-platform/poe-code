@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -36,9 +37,15 @@ fn sqlite_dump_quoted_table_names_restore_in_system_sqlite() {
                 .as_bytes(),
         );
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/source.db", &source).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.db",
+            &source,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),
@@ -53,9 +60,22 @@ fn sqlite_dump_quoted_table_names_restore_in_system_sqlite() {
             &format!(
                 "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nprint(c.execute('SELECT id FROM {identifier}').fetchone()[0])\nprint(c.execute('PRAGMA integrity_check').fetchone()[0])"
             ),
-            &fs.read_file("/archive.sql").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/archive.sql",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
         assert_eq!(restored, b"7\nok\n", "{identifier}");
-        assert_eq!(fs.read_file("/source.db").unwrap(), source);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/source.db",
+                &Default::default()
+            ))
+            .unwrap(),
+            source
+        );
     }
 }

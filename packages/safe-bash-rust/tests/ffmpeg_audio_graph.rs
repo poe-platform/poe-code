@@ -1,4 +1,6 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellLimits, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::sync::Arc;
 
 fn fixture() -> (Shell, Arc<MemoryVfs>) {
@@ -12,10 +14,30 @@ fn fixture() -> (Shell, Arc<MemoryVfs>) {
         );
         wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
         wav.extend_from_slice(&data);
-        fs.write_file(&format!("/{name}.wav"), &wav).unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = &format!("/{name}.wav");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                &wav,
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
     }
     let shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -78,7 +100,14 @@ fn labelled_audio_graph_preserves_both_recordings() {
         let result = shell.exec(&format!("ffmpeg -v error -i a.wav -i b.wav -filter_complex '{graph}' -map '[out]' -c:a pcm_s16le result.wav")).unwrap();
         assert_eq!(result.exit_code, 0, "{graph}: {result:?}");
         assert!(!result.used_typescript_bridge);
-        let (actual_channels, rate, samples) = wave(&fs.read_file("/result.wav").unwrap());
+        let (actual_channels, rate, samples) = wave(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.wav",
+                &Default::default(),
+            ))
+            .unwrap(),
+        );
         assert_eq!(actual_channels, channels, "{graph}");
         assert_eq!(rate, 8000);
         assert_eq!(samples.len(), 8000 * usize::from(channels));
@@ -117,15 +146,25 @@ fn invalid_audio_graph_does_not_publish_or_replace_output() {
     ] {
         for output in ["result.wav", "new.wav", "-f wav -"] {
             let (mut shell, fs) = fixture();
-            fs.write_file("/result.wav", b"preserve destination")
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/result.wav",
+                b"preserve destination",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec(&format!("ffmpeg -y -v error -i a.wav -i b.wav -filter_complex '{graph}' {options} {output}")).unwrap();
             assert_ne!(result.exit_code, 0, "{graph} {options}: {result:?}");
             assert!(result.stdout.is_empty());
             assert!(!result.stderr.is_empty());
-            assert!(!fs.exists("/new.wav"));
+            assert!(!stat_fuse_path(&fs.fuse(), b"/new.wav", &Default::default()).is_ok());
             assert_eq!(
-                fs.read_file("/result.wav").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/result.wav",
+                    &Default::default()
+                ))
+                .unwrap(),
                 b"preserve destination"
             );
         }
@@ -144,7 +183,14 @@ fn audio_graph_honors_input_and_output_duration() {
         let (mut shell, fs) = fixture();
         let result = shell.exec(&format!("ffmpeg -v error -i a.wav -t 0.5 -i b.wav -filter_complex '[0:a][1:a]{filter}[out]' -map '[out]' {options} -c:a pcm_s16le result.wav")).unwrap();
         assert_eq!(result.exit_code, 0, "{filter} {options}: {result:?}");
-        let (actual_channels, rate, samples) = wave(&fs.read_file("/result.wav").unwrap());
+        let (actual_channels, rate, samples) = wave(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.wav",
+                &Default::default(),
+            ))
+            .unwrap(),
+        );
         assert_eq!(actual_channels, channels);
         assert_eq!(rate, 8000);
         assert_eq!(samples.len(), frames * usize::from(channels));
@@ -164,7 +210,14 @@ fn audio_graph_exports_raw_samples_and_encoded_containers() {
     assert_eq!(result.stdout, "e80360f0e90361f0ea0362f0\n");
     let result = shell.exec("ffmpeg -v error -i a.wav -i b.wav -filter_complex 'amerge=inputs=2' -c:a pcm_s16le result.mov; ffmpeg -v error -i result.mov result.wav").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
-    let (channels, rate, samples) = wave(&fs.read_file("/result.wav").unwrap());
+    let (channels, rate, samples) = wave(
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.wav",
+            &Default::default(),
+        ))
+        .unwrap(),
+    );
     assert_eq!((channels, rate, samples.len()), (2, 8000, 16000));
     assert_eq!(&samples[..6], &[1000, -4000, 1001, -3999, 1002, -3998]);
 }
@@ -172,16 +225,35 @@ fn audio_graph_exports_raw_samples_and_encoded_containers() {
 #[test]
 fn amerge_preserves_pcm32_precision() {
     let (mut shell, fs) = fixture();
-    fs.write_file("/a.raw", &16777217i32.to_le_bytes()).unwrap();
-    fs.write_file("/b.raw", &(-33554435i32).to_le_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.raw",
+        &16777217i32.to_le_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.raw",
+        &(-33554435i32).to_le_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("ffmpeg -v error -f s32le -ar 8000 -ac 1 -i a.raw -f s32le -ar 8000 -ac 1 -i b.raw -filter_complex '[0:a][1:a]amerge[out]' -map '[out]' -f s32le result.raw").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     let expected: Vec<_> = [16777217i32, -33554435]
         .into_iter()
         .flat_map(i32::to_le_bytes)
         .collect();
-    assert_eq!(fs.read_file("/result.raw").unwrap(), expected);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.raw",
+            &Default::default()
+        ))
+        .unwrap(),
+        expected
+    );
 }
 
 #[test]
@@ -191,13 +263,23 @@ fn audio_graph_memory_limit_preserves_destination() {
         max_input_bytes: 100_000,
         ..Default::default()
     });
-    fs.write_file("/result.wav", b"preserve destination")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/result.wav",
+        b"preserve destination",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("ffmpeg -y -v error -i a.wav -i b.wav -filter_complex '[0:a][1:a]amerge[out]' -map '[out]' result.wav").unwrap();
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stdout.is_empty());
     assert_eq!(
-        fs.read_file("/result.wav").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.wav",
+            &Default::default()
+        ))
+        .unwrap(),
         b"preserve destination"
     );
 }
@@ -212,13 +294,23 @@ fn unsupported_audio_graph_layouts_and_normalization_preserve_destination() {
         let (mut shell, fs) = fixture();
         let setup = shell.exec("ffmpeg -i a.wav -ac 2 stereo.wav").unwrap();
         assert_eq!(setup.exit_code, 0, "{setup:?}");
-        fs.write_file("/result.wav", b"preserve destination")
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/result.wav",
+            b"preserve destination",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec(command).unwrap();
         assert_ne!(result.exit_code, 0, "{command}: {result:?}");
         assert!(result.stdout.is_empty());
         assert_eq!(
-            fs.read_file("/result.wav").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result.wav",
+                &Default::default()
+            ))
+            .unwrap(),
             b"preserve destination"
         );
     }

@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn point_resize_uses_centered_samples_at_fractional_ratios() {
@@ -21,10 +22,12 @@ fn point_resize_uses_centered_samples_at_fractional_ratios() {
             } else {
                 (size, 1, indices.len(), 1)
             };
-            fs.write_file(
-                "/source.png",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/source.png",
                 &terminal_png_rust::png::encode(width, height, &source).unwrap(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
             let command =
                 format!("magick /source.png -filter point -resize {w}x{h}! -depth 8 rgba:/out");
@@ -32,7 +35,7 @@ fn point_resize_uses_centered_samples_at_fractional_ratios() {
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
             let expected: Vec<_> = indices.iter().flat_map(|&i| [i, 11, 197, 255]).collect();
             assert_eq!(
-                fs.read_file("/out").unwrap(),
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
                 expected,
                 "{width}x{height}: {command}"
             );
@@ -52,10 +55,12 @@ fn enlarging_one_axis_preserves_rows_or_columns_on_the_other() {
             } else {
                 [red, red, blue, blue]
             };
-            fs.write_file(
-                "/source.png",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/source.png",
                 &terminal_png_rust::png::encode(2, 2, &source.concat()).unwrap(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
             // These interpolating filters preserve unchanged rows/columns in
             // native ImageMagick. Mitchell intentionally softens them instead.
@@ -79,7 +84,8 @@ fn enlarging_one_axis_preserves_rows_or_columns_on_the_other() {
                     let result = shell.exec(&command).unwrap();
                     assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
                     assert_eq!(
-                        fs.read_file("/out").unwrap(),
+                        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default()))
+                            .unwrap(),
                         expected,
                         "alpha {alpha}, {command}"
                     );
@@ -99,10 +105,12 @@ fn linear_enlargement_samples_pixel_centers_on_both_axes() {
             255, 0, 0, alpha, 191, 0, 64, alpha, 64, 0, 191, alpha, 0, 0, 255, alpha,
         ];
         for (width, height) in [(2, 1), (1, 2)] {
-            fs.write_file(
-                "/source.png",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/source.png",
                 &terminal_png_rust::png::encode(width, height, &source).unwrap(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
             let command = format!(
                 "magick /source.png -filter triangle -resize {}x{}! -depth 8 rgba:/out",
@@ -111,7 +119,8 @@ fn linear_enlargement_samples_pixel_centers_on_both_axes() {
             );
             let result = shell.exec(&command).unwrap();
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-            let output = fs.read_file("/out").unwrap();
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
             let expected: Vec<_> = if width == 2 {
                 expected.repeat(2)
             } else {

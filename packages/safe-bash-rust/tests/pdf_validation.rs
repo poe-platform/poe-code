@@ -1,4 +1,5 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 #[test]
 fn rasterizers_accept_header_prefixes_and_ignore_unindexed_duplicates() {
@@ -11,7 +12,13 @@ fn rasterizers_accept_header_prefixes_and_ignore_unindexed_duplicates() {
         let mut expected = None;
         for bytes in [plain, prefixed.as_slice()] {
             for stdin in [false, true] {
-                fs.write_file("/input.pdf", bytes).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
                 let input = if stdin { "-" } else { "/input.pdf" };
                 let args = ["-png", "-r", "72", "-singlefile", input, "/page"].map(str::to_owned);
                 let result = try_run_archive_command(
@@ -24,45 +31,112 @@ fn rasterizers_accept_header_prefixes_and_ignore_unindexed_duplicates() {
                     },
                     "/",
                     &Default::default(),
-                    &fs,
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
                 )
                 .unwrap();
                 assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
                 assert!(result.stderr.is_empty());
-                let png = fs.read_file("/page.png").unwrap();
+                let png = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default(),
+                ))
+                .unwrap();
                 assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
                 if let Some(expected) = &expected {
                     assert_eq!(&png, expected);
                 } else {
                     expected = Some(png);
                 }
-                assert_eq!(fs.read_file("/input.pdf").unwrap(), bytes);
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/input.pdf",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    bytes
+                );
             }
         }
         for bytes in [
             b"leading bytes\n%PDF-1.4\nnot a document\n%%EOF\n".as_slice(),
             b"not a PDF",
         ] {
-            fs.write_file("/input.pdf", bytes).unwrap();
-            fs.write_file("/page.png", b"existing output").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing output",
+                &Default::default(),
+            ))
+            .unwrap();
             let args = ["-q", "-png", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0);
             assert!(result.stderr.is_empty());
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing output");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing output"
+            );
         }
     }
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", prefixed).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        prefixed,
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-    let result =
-        try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_archive_command(
+        "pdftoppm",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let ppm = fs.read_file("/page.ppm").unwrap();
+    let ppm = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/page.ppm",
+        &Default::default(),
+    ))
+    .unwrap();
     let pixels = ppm.strip_prefix(b"P6\n120 80\n255\n").unwrap();
     assert_eq!(pixels.len(), 120 * 80 * 3);
-    assert!(pixels.as_chunks::<3>().0.iter().all(|pixel| *pixel == [255, 0, 0]));
+    assert!(
+        pixels
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [255, 0, 0])
+    );
 }
 
 fn pdf(objects: &[&str]) -> String {
@@ -107,37 +181,100 @@ fn malformed_pdf_is_not_metadata_or_a_successful_blank_image() {
             ("pdfinfo", vec!["/input.pdf"]),
             (
                 "pdftoppm",
-                vec!["-png", "-scale-to", "800", "-f", "1", "-l", "1", "/input.pdf", "/page"],
+                vec![
+                    "-png",
+                    "-scale-to",
+                    "800",
+                    "-f",
+                    "1",
+                    "-l",
+                    "1",
+                    "/input.pdf",
+                    "/page",
+                ],
             ),
             (
                 "pdftocairo",
-                vec!["-png", "-scale-to", "800", "-f", "1", "-l", "1", "/input.pdf", "/page"],
+                vec![
+                    "-png",
+                    "-scale-to",
+                    "800",
+                    "-f",
+                    "1",
+                    "-l",
+                    "1",
+                    "/input.pdf",
+                    "/page",
+                ],
             ),
         ] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", bytes.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                bytes.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(
                 result.exit_code, 0,
                 "{command} accepted malformed PDF: {bytes}"
             );
             assert!(result.stdout.is_empty());
             assert!(!result.stderr.is_empty());
-            assert!(!fs.exists("/page-1.png"));
+            assert!(!stat_fuse_path(&fs.fuse(), b"/page-1.png", &Default::default()).is_ok());
             if command != "pdfinfo" {
-                fs.write_file("/page-1.png", b"existing output").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/page-1.png",
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let mut quiet = vec!["-q".to_owned()];
                 quiet.extend(args.clone());
-                let result =
-                    try_run_archive_command(command, &quiet, "", "/", &Default::default(), &fs)
-                        .unwrap();
+                let result = try_run_archive_command(
+                    command,
+                    &quiet,
+                    "",
+                    "/",
+                    &Default::default(),
+                    &fs.fuse(),
+                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                )
+                .unwrap();
                 assert_ne!(result.exit_code, 0);
                 assert!(result.stderr.is_empty());
-                assert_eq!(fs.read_file("/page-1.png").unwrap(), b"existing output");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/page-1.png",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"existing output"
+                );
             }
-            assert_eq!(fs.read_file("/input.pdf").unwrap(), bytes.as_bytes());
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.pdf",
+                    &Default::default()
+                ))
+                .unwrap(),
+                bytes.as_bytes()
+            );
         }
     }
 }
@@ -161,24 +298,43 @@ fn valid_blank_and_vector_pages_still_render_after_xref_repair() {
         );
         for bytes in [&valid, &damaged_xref] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", bytes.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                bytes.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let info = try_run_archive_command(
                 "pdfinfo",
                 &["/input.pdf".to_owned()],
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
             )
             .unwrap();
             assert_eq!(info.exit_code, 0, "{}", info.stderr);
             assert!(info.stdout.contains("24 x 32"));
             let args = ["-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs)
-                    .unwrap();
+            let result = try_run_archive_command(
+                "pdftoppm",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let image = fs.read_file("/page.ppm").unwrap();
+            let image = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let header = b"P6\n24 32\n255\n";
             assert!(image.starts_with(header));
             let pixels = &image[header.len()..];
@@ -188,7 +344,13 @@ fn valid_blank_and_vector_pages_still_render_after_xref_repair() {
             } else {
                 [255, 0, 0]
             };
-            assert!(pixels.as_chunks::<3>().0.iter().all(|pixel| *pixel == expected));
+            assert!(
+                pixels
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .all(|pixel| *pixel == expected)
+            );
         }
     }
 }
@@ -197,7 +359,13 @@ fn valid_blank_and_vector_pages_still_render_after_xref_repair() {
 fn legacy_documents_and_password_protected_pdfs_keep_their_supported_behavior() {
     let fs = MemoryVfs::new();
     let legacy = b"%PDF-1.4\n%%SAFE_PDF_V2%%\nSIZE:24:32\nPAGE:0:48656c6c6f:::\n%%EOF\n";
-    fs.write_file("/legacy.pdf", legacy).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/legacy.pdf",
+        legacy,
+        &Default::default(),
+    ))
+    .unwrap();
     for (command, args) in [
         ("pdfinfo", vec!["/legacy.pdf"]),
         (
@@ -206,8 +374,16 @@ fn legacy_documents_and_password_protected_pdfs_keep_their_supported_behavior() 
         ),
     ] {
         let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
     }
     // Existing revision-3 reference credentials for reader/owner; no encrypted
@@ -218,8 +394,13 @@ fn legacy_documents_and_password_protected_pdfs_keep_their_supported_behavior() 
         "<< /Type /Page /Parent 2 0 R >>",
         "<< /Filter /Standard /V 2 /R 3 /Length 128 /P -1052 /U <94A57277391CA32F87E903F479F2A13A28BF4E5E4E758A4164004E56FFFA0108> /O <0CB58749C5346569E765906CAF64E4429A4C20D6E996FDEF963E9B5080F9E083> >>",
     ]).replace("/Root 1 0 R", "/Root 1 0 R /Encrypt 4 0 R /ID [<BC0F227BE410D486C2F262EF0840C151> <BC0F227BE410D486C2F262EF0840C151>]");
-    fs.write_file("/encrypted.pdf", encrypted.as_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/encrypted.pdf",
+        encrypted.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for password in ["wrong", "reader", "owner"] {
         for command in ["pdfinfo", "pdftoppm", "pdftocairo"] {
             let mut args = vec!["-upw", password];
@@ -231,12 +412,22 @@ fn legacy_documents_and_password_protected_pdfs_keep_their_supported_behavior() 
                 args.push("/encrypted");
             }
             let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             if password == "wrong" {
                 assert_ne!(result.exit_code, 0);
                 assert!(result.stderr.contains("password"));
-                assert!(!fs.exists("/encrypted.png"));
+                assert!(
+                    !stat_fuse_path(&fs.fuse(), b"/encrypted.png", &Default::default()).is_ok()
+                );
             } else {
                 assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
             }

@@ -1,9 +1,10 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell(fs: &MemoryVfs) -> Shell {
     Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -24,7 +25,12 @@ fn tar_delete_preserves_distinct_member_names_and_contents() {
             "printf 'Archived receipt' > {name} && tar -cf accounts.tar ./{name} && printf 'New receipt' > {name} && tar -rf accounts.tar {name}"
         )).unwrap();
         assert_eq!(seed.exit_code, 0, "{}", seed.stderr);
-        let original = fs.read_file("/accounts.tar").unwrap();
+        let original = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/accounts.tar",
+            &Default::default(),
+        ))
+        .unwrap();
         for (selection, retained, contents) in [
             (name.clone(), format!("./{name}\n"), "Archived receipt"),
             (format!("./{name}"), format!("{name}\n"), "New receipt"),
@@ -39,7 +45,13 @@ fn tar_delete_preserves_distinct_member_names_and_contents() {
                 "New receipt",
             ),
         ] {
-            fs.write_file("/accounts.tar", &original).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/accounts.tar",
+                &original,
+                &Default::default(),
+            ))
+            .unwrap();
             let deleted = sh
                 .exec(&format!("tar --delete -f accounts.tar {selection}"))
                 .unwrap();
@@ -65,7 +77,13 @@ fn tar_delete_preserves_distinct_member_names_and_contents() {
             format!("--occurrence=2 {name}"),
             format!("'{name}*'"),
         ] {
-            fs.write_file("/accounts.tar", &original).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/accounts.tar",
+                &original,
+                &Default::default(),
+            ))
+            .unwrap();
             let result = sh
                 .exec(&format!("tar --delete -f accounts.tar {selection}"))
                 .unwrap();
@@ -76,7 +94,12 @@ fn tar_delete_preserves_distinct_member_names_and_contents() {
                 result.stderr
             );
             assert_eq!(
-                fs.read_file("/accounts.tar").unwrap(),
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/accounts.tar",
+                    &Default::default()
+                ))
+                .unwrap(),
                 original,
                 "{selection}"
             );
@@ -90,7 +113,12 @@ fn tar_delete_directory_selection_keeps_dot_prefixed_siblings() {
     let mut sh = shell(&fs);
     let seed = sh.exec("mkdir dir && printf old > dir/receipt.txt && tar -cf accounts.tar ./dir && printf new > dir/receipt.txt && tar -rf accounts.tar dir").unwrap();
     assert_eq!(seed.exit_code, 0, "{}", seed.stderr);
-    let original = fs.read_file("/accounts.tar").unwrap();
+    let original = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/accounts.tar",
+        &Default::default(),
+    ))
+    .unwrap();
     for (selection, retained, contents) in [
         ("dir", "./dir/\n./dir/receipt.txt\n", "old"),
         ("dir/", "./dir/\n./dir/receipt.txt\n", "old"),
@@ -99,7 +127,13 @@ fn tar_delete_directory_selection_keeps_dot_prefixed_siblings() {
         ("--wildcards 'd?r'", "./dir/\n./dir/receipt.txt\n", "old"),
         ("--wildcards './dir*'", "dir/\ndir/receipt.txt\n", "new"),
     ] {
-        fs.write_file("/accounts.tar", &original).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/accounts.tar",
+            &original,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = sh.exec(&format!("tar --delete -f accounts.tar {selection} && tar -tf accounts.tar && tar -xOf accounts.tar")).unwrap();
         assert_eq!(result.exit_code, 0, "{selection}: {}", result.stderr);
         assert_eq!(

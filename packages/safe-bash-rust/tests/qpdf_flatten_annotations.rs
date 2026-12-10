@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -6,9 +7,15 @@ fn flattening_bounded_stamp_keeps_invoice_total_visible() {
     let input = include_bytes!("fixtures/qpdf-flatten-bounded-stamp.pdf");
     for mode in ["all", "print", "screen"] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/invoice.pdf", input).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/invoice.pdf",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -27,7 +34,12 @@ fn flattening_bounded_stamp_keeps_invoice_total_visible() {
                 "{command}"
             );
         }
-        let ppm = fs.read_file("/page.ppm").unwrap();
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
         let pixels = ppm.strip_prefix(b"P6\n200 180\n255\n").unwrap();
         let pixel = |x: usize, y: usize| &pixels[(y * 200 + x) * 3..(y * 200 + x + 1) * 3];
         assert_eq!(
@@ -46,7 +58,15 @@ fn flattening_bounded_stamp_keeps_invoice_total_visible() {
             !result.stdout.contains("/Annots"),
             "stamp must be flattened"
         );
-        assert_eq!(fs.read_file("/invoice.pdf").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/invoice.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
     }
 }
 
@@ -86,10 +106,15 @@ fn transformed_stamps(matrix: &str) -> Vec<u8> {
 fn appearance_bbox_clip_follows_matrix_and_does_not_leak_to_next_annotation() {
     for matrix in ["", "/Matrix [0 1 -1 0 7 -3]", "/Matrix [1 0 1 1 7 -3]"] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/input.pdf", &transformed_stamps(matrix))
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &transformed_stamps(matrix),
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()
@@ -107,7 +132,12 @@ fn appearance_bbox_clip_follows_matrix_and_does_not_leak_to_next_annotation() {
                 "{matrix}: {command}"
             );
         }
-        let ppm = fs.read_file("/page.ppm").unwrap();
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
         let pixels = ppm.strip_prefix(b"P6\n100 100\n255\n").unwrap();
         let pixel = |x: usize, y: usize| &pixels[(y * 100 + x) * 3..(y * 100 + x + 1) * 3];
         assert_eq!(pixel(50, 50), [255, 0, 0], "{matrix}: stamp center");

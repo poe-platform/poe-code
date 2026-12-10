@@ -1,14 +1,14 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -108,7 +108,9 @@ fn native_details_keep_closed_open_nested_content_and_destinations_in_both_binar
                     "{from}/{target}/{attribute}: {}",
                     result.stderr
                 );
-                let bytes = fs.read_file("/output").unwrap();
+                let bytes =
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                        .unwrap();
                 if target == "docx" {
                     let xml = word_document(&bytes);
                     ordered(
@@ -155,7 +157,12 @@ fn native_details_keep_closed_open_nested_content_and_destinations_in_both_binar
                     assert_eq!(control.exit_code, 0, "{}", control.stderr);
                     assert_eq!(
                         bytes,
-                        fs.read_file("/reference").unwrap(),
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/reference",
+                            &Default::default()
+                        ))
+                        .unwrap(),
                         "details changed the PDF text, style, or destinations"
                     );
                 }
@@ -173,7 +180,10 @@ fn native_split_summary_keeps_markdown_formatting_and_body() {
             let result = convert(&mut shell, source, from, &format!("{target} -o /output"));
             assert_eq!(result.exit_code, 0, "{from}/{target}: {}", result.stderr);
             if target == "docx" {
-                let xml = word_document(&fs.read_file("/output").unwrap());
+                let xml = word_document(
+                    &run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                        .unwrap(),
+                );
                 let summary = paragraph(&xml, "SPLITSUMMARY");
                 assert!(
                     summary.contains("<w:b/>") && summary.contains("<w:i/>"),
@@ -186,8 +196,14 @@ fn native_split_summary_keeps_markdown_formatting_and_body() {
                 let control = convert(&mut shell, reference, "gfm", "pdf -o /reference");
                 assert_eq!(control.exit_code, 0, "{}", control.stderr);
                 assert_eq!(
-                    fs.read_file("/output").unwrap(),
-                    fs.read_file("/reference").unwrap(),
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                        .unwrap(),
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/reference",
+                        &Default::default()
+                    ))
+                    .unwrap(),
                     "split summary changed PDF text or formatting"
                 );
             }
@@ -211,14 +227,24 @@ fn invalid_details_scopes_fail_before_overwriting_output() {
         for from in ["gfm", "markdown"] {
             for target in ["docx", "pdf"] {
                 let (mut shell, fs) = shell();
-                fs.write_file("/output", b"unchanged").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/output",
+                    b"unchanged",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let output = convert(&mut shell, source, from, &format!("{target} -o /output"));
                 assert_ne!(
                     output.exit_code, 0,
                     "{from}/{target}: malformed details accepted"
                 );
                 assert!(output.stderr.contains(message), "{}", output.stderr);
-                assert_eq!(fs.read_file("/output").unwrap(), b"unchanged");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default()))
+                        .unwrap(),
+                    b"unchanged"
+                );
             }
         }
     }

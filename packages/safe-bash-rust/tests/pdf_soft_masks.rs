@@ -1,5 +1,6 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    MemoryVfs, SafeBashFs,
+    MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
 
@@ -65,13 +66,32 @@ fn graphics_state_soft_masks() {
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", pdf).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                pdf,
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            let png = fs.read_file("/page.png").unwrap();
+            let png = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default(),
+            ))
+            .unwrap();
             let digest = safe_bash_rust::commands::archive::sha256_bytes(&png)
                 .iter()
                 .map(|b| format!("{b:02x}"))
@@ -146,8 +166,20 @@ fn invalid_masks_and_surface_limits_preserve_output() {
     for (pdf, scale) in invalid {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", &pdf).unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &pdf,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let args = [
                 "-png",
                 "-scale-to",
@@ -157,10 +189,26 @@ fn invalid_masks_and_surface_limits_preserve_output() {
                 "/page",
             ]
             .map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "{command} scale {scale}");
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }
@@ -168,11 +216,24 @@ fn invalid_masks_and_surface_limits_preserve_output() {
 #[test]
 fn text_in_soft_masks_is_not_page_text() {
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", include_bytes!("fixtures/mask-text.pdf"))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        include_bytes!("fixtures/mask-text.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["/input.pdf", "-"].map(str::to_owned);
-    let result =
-        try_run_archive_command("pdftotext", &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_archive_command(
+        "pdftotext",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(!result.stdout.contains('H'), "{}", result.stdout);
 }

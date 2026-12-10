@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -48,7 +49,9 @@ assert db.execute('SELECT * FROM v').fetchall() == [(45,99),(46,100)]
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
+            )
             .unwrap();
         let checked = reader.wait_with_output().unwrap();
         assert!(

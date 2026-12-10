@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -34,13 +35,15 @@ fn scale_averages_source_pixel_areas_independently_of_resize_filter() {
         ),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file(
-            "/sample.ppm",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/sample.ppm",
             b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            fs,
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -65,7 +68,7 @@ fn scale_averages_source_pixel_areas_independently_of_resize_filter() {
 #[test]
 fn scale_rejects_oversized_output_without_emitting_pixels() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

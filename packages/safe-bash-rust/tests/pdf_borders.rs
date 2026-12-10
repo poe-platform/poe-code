@@ -1,22 +1,50 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 // Relief bands follow PDFium 156.0.8076.0 interactive forms, not MuPDF 1.23.10.
 // Existing radio contours and text sizing are intentionally preserved.
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 fn verify(style: usize, upper: [i32; 3], lower: [i32; 3]) {
     let pdf = include_bytes!("fixtures/pdf-borders.pdf");
     let mut failures = Vec::new();
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", pdf).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            pdf,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for page in (style..=15).step_by(3) {
             let args = [format!("/page-{page:02}.png"), "/decoded.ppm".into()];
-            let r = try_run_archive_command("convert", &args, "", "/", &Default::default(), &fs)
-                .unwrap();
+            let r = try_run_archive_command(
+                "convert",
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(r.exit_code, 0);
-            let ppm = fs.read_file("/decoded.ppm").unwrap();
+            let ppm = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/decoded.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
             let pixels = ppm.strip_prefix(b"P6\n400 200\n255\n").unwrap();
             if page >= 13 {
                 if style == 1 {
@@ -46,7 +74,15 @@ fn verify(style: usize, upper: [i32; 3], lower: [i32; 3]) {
                 }
             }
         }
-        assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            pdf
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
@@ -68,10 +104,24 @@ fn relief_defaults_rotation_clipping_and_appearance_precedence() {
     let pdf = include_bytes!("fixtures/pdf-borders-extended.pdf");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", pdf).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            pdf,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-png", "-r", "144", "/input.pdf", "/page"].map(String::from);
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         for offset in [0, 15] {
             let pages = (1..=15)
@@ -86,15 +136,20 @@ fn relief_defaults_rotation_clipping_and_appearance_precedence() {
                         "",
                         "/",
                         &Default::default(),
-                        &fs,
+                        &fs.fuse(),
+                        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
                     )
                     .unwrap();
                     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                    fs.read_file("/decoded.ppm")
-                        .unwrap()
-                        .strip_prefix(b"P6\n400 200\n255\n")
-                        .unwrap()
-                        .to_vec()
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/decoded.ppm",
+                        &Default::default(),
+                    ))
+                    .unwrap()
+                    .strip_prefix(b"P6\n400 200\n255\n")
+                    .unwrap()
+                    .to_vec()
                 })
                 .collect::<Vec<_>>();
             let near = |i: usize, x: usize, y: usize, expected: [i32; 3]| {
@@ -155,6 +210,14 @@ fn relief_defaults_rotation_clipping_and_appearance_precedence() {
             }
             near(12, 100, 100, [0, 255, 0]);
         }
-        assert_eq!(fs.read_file("/input.pdf").unwrap(), pdf);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            pdf
+        );
     }
 }

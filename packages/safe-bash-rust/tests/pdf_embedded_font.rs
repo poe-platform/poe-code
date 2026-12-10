@@ -1,16 +1,36 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, commands::archive::try_run_archive_command};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 const PDF: &[u8] = include_bytes!("fixtures/embedded-font.pdf");
 
 #[test]
 fn embedded_simple_truetype_text_is_visible() {
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", PDF).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        PDF,
+        &Default::default(),
+    ))
+    .unwrap();
     let args = ["-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-    let result =
-        try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs).unwrap();
+    let result = try_run_archive_command(
+        "pdftoppm",
+        &args,
+        "",
+        "/",
+        &Default::default(),
+        &fs.fuse(),
+        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+    )
+    .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let ppm = fs.read_file("/page.ppm").unwrap();
+    let ppm = run_fuse_future(read_fuse_file(
+        &fs.fuse(),
+        b"/page.ppm",
+        &Default::default(),
+    ))
+    .unwrap();
     let pixels = &ppm[ppm.len() - 320 * 160 * 3..];
     let dark = (20..115)
         .flat_map(|y| (15..305).map(move |x| (y * 320 + x) * 3))
@@ -45,12 +65,31 @@ fn empty_embedded_glyphs_stay_blank_and_standard_fonts_still_render() {
     );
     for (bytes, visible) in [(blank, false), (standard, true)] {
         let fs = MemoryVfs::new();
-        fs.write_file("/input.pdf", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let args = ["-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-        let result =
-            try_run_archive_command("pdftoppm", &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            "pdftoppm",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let ppm = fs.read_file("/page.ppm").unwrap();
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
         let pixels = &ppm[ppm.len() - 320 * 160 * 3..];
         let dark = (20..115)
             .flat_map(|y| (15..305).map(move |x| (y * 320 + x) * 3))
@@ -75,14 +114,42 @@ fn invalid_or_unsupported_embedded_fonts_preserve_output() {
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();
-            fs.write_file("/input.pdf", &bytes).unwrap();
-            fs.write_file("/page.png", b"existing").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                b"existing",
+                &Default::default(),
+            ))
+            .unwrap();
             let args =
                 ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_ne!(result.exit_code, 0, "{command} accepted invalid font");
-            assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"existing"
+            );
         }
     }
 }
@@ -127,33 +194,101 @@ fn shared_font_aliases_reuse_bytes_but_distinct_fonts_obey_aggregate_budget() {
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
         let args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"].map(str::to_owned);
-        fs.write_file("/input.pdf", PDF).unwrap();
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            PDF,
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-        let expected = fs.read_file("/page.png").unwrap();
+        let expected = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            &Default::default(),
+        ))
+        .unwrap();
 
         // Thirty-two aliases share one retained font program, so neither the
         // image nor aggregate font bytes should change.
         // Two distinct objects also fit, proving their incremental resource
         // dictionaries are valid before testing aggregate exhaustion.
         for bytes in [font_resources(32, false), font_resources(2, true)] {
-            fs.write_file("/input.pdf", &bytes).unwrap();
-            let result =
-                try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = try_run_archive_command(
+                command,
+                &args,
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+            )
+            .unwrap();
             assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-            assert_eq!(fs.read_file("/page.png").unwrap(), expected);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/page.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                expected
+            );
         }
 
         // Separate font dictionaries retain separate decoded programs even
         // when they reference the same compressed stream.
-        fs.write_file("/input.pdf", &font_resources(32, true))
-            .unwrap();
-        fs.write_file("/page.png", b"existing").unwrap();
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &font_resources(32, true),
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/page.png",
+            b"existing",
+            &Default::default(),
+        ))
+        .unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_ne!(result.exit_code, 0);
-        assert_eq!(fs.read_file("/page.png").unwrap(), b"existing");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"existing"
+        );
     }
 }
 
@@ -163,24 +298,47 @@ fn symbolic_macintosh_truetype_subsets_render_their_actual_glyphs() {
     // https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf
     // SHA256 3df79d34abbca99308e79cb94461c1893582604d68329a41fd4bec1885e6adb4
     let fs = MemoryVfs::new();
-    fs.write_file("/input.pdf", include_bytes!("fixtures/w3c-dummy.pdf"))
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        include_bytes!("fixtures/w3c-dummy.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
     for command in ["pdftoppm", "pdftocairo"] {
         let mut args = vec!["-r", "72", "-singlefile", "/input.pdf", "/page"];
         if command == "pdftocairo" {
             args.insert(0, "-png");
         }
         let args = args.into_iter().map(str::to_owned).collect::<Vec<_>>();
-        let result =
-            try_run_archive_command(command, &args, "", "/", &Default::default(), &fs).unwrap();
+        let result = try_run_archive_command(
+            command,
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+        )
+        .unwrap();
         assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
         if command == "pdftocairo" {
-            let png = fs.read_file("/page.png").unwrap();
+            let png = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/page.png",
+                &Default::default(),
+            ))
+            .unwrap();
             assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
             assert!(png.len() > 1000);
             continue;
         }
-        let ppm = fs.read_file("/page.ppm").unwrap();
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
         let pixels = &ppm[ppm.len() - 595 * 842 * 3..];
         // The words occupy the top-left of the page; missing glyphs must not
         // quietly turn the successful render into a blank page.

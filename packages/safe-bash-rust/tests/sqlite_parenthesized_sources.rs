@@ -14,7 +14,7 @@ fn grouped_sources_survive_table_rename_and_database_reopen() {
     ] {
         let fs = Arc::new(MemoryVfs::new());
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..ShellOptions::default()
@@ -39,7 +39,7 @@ fn grouped_sources_survive_table_rename_and_database_reopen() {
         assert_eq!(result.exit_code, 0, "{source}: {}", result.stderr);
         assert_eq!(result.stdout, expected, "{source}");
         let mut reopened = Shell::new(
-            fs,
+            Arc::new(fs.fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..ShellOptions::default()
@@ -78,7 +78,7 @@ fn grouped_sources_compose_with_outer_joins_and_subqueries() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..ShellOptions::default()
@@ -96,7 +96,7 @@ fn grouped_sources_compose_with_outer_joins_and_subqueries() {
 #[test]
 fn table_rename_preserves_view_aliases_literals_and_unrelated_columns() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..ShellOptions::default()
@@ -117,7 +117,7 @@ fn table_rename_preserves_view_aliases_literals_and_unrelated_columns() {
 #[test]
 fn table_rename_does_not_rebind_a_view_cte_with_the_same_name() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             ..ShellOptions::default()

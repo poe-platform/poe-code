@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn selected_aliases_keep_identity_in_yaml_and_expand_in_json() {
@@ -38,15 +39,37 @@ fn selected_aliases_keep_identity_in_yaml_and_expand_in_json() {
             }
         }
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input.yaml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.yaml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("yq '[.b, .b]' /input.yaml").unwrap();
         assert_eq!(result.stdout, "- *v\n- *v\n", "{result:?}");
         let split = shell.exec("yq -s '\"piece\"' .b /input.yaml").unwrap();
         assert_eq!(split.exit_code, 0, "{split:?}");
-        assert_eq!(fs.read_file("/piece.yml").unwrap(), b"*v\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/piece.yml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"*v\n"
+        );
         let saved = shell.exec("yq -i .b /input.yaml").unwrap();
         assert_eq!(saved.exit_code, 0, "{saved:?}");
-        assert_eq!(fs.read_file("/input.yaml").unwrap(), b"*v\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"*v\n"
+        );
     }
 }
 

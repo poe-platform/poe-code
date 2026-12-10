@@ -17,7 +17,7 @@ fn pandoc_rtf_excludes_hidden_destinations() {
         (r"{\rtf1 A{\b bold} {\i italic}B}", "Abold italicB\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -38,7 +38,7 @@ fn pandoc_rtf_excludes_hidden_destinations() {
 
 fn convert(input: &str, target: &str) -> safe_bash_rust::ExecOutput {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),

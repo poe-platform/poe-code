@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -41,13 +42,15 @@ fn rec709_luminance_converts_srgb_pixels_to_linear_grayscale() {
         ),
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file(
-            "/sample.ppm",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/sample.ppm",
             b"P3\n3 2\n255\n255 0 0   0 255 0   0 0 255\n0 0 0   128 128 128   255 255 255\n",
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let mut shell = Shell::new(
-            fs,
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -28,9 +29,15 @@ fn unrelated_write_preserves_explicit_index_for_independent_sqlite_reader() {
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -39,7 +46,12 @@ fn unrelated_write_preserves_explicit_index_for_independent_sqlite_reader() {
     );
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let bytes = vfs.read_file("/records.db").unwrap();
+    let bytes = run_fuse_future(read_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &Default::default(),
+    ))
+    .unwrap();
     python(
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute(\"SELECT id FROM t INDEXED BY idx WHERE tag='red' ORDER BY id\").fetchall()==[(1,),(3,)]\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]",
         &bytes,
@@ -70,9 +82,15 @@ assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
 "#;
     python(check, &pristine);
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -81,7 +99,15 @@ assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
     );
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);'").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    python(check, &vfs.read_file("/records.db").unwrap());
+    python(
+        check,
+        &run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
+    );
 }
 
 #[test]
@@ -109,9 +135,15 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -142,7 +174,12 @@ for index,where,order in [('tags','1','tag DESC,n,id'),('ids','1','id DESC'),('p
 assert c.execute("SELECT id FROM t INDEXED BY tags WHERE tag='CHANGED'").fetchall()==[(3,)]
 assert c.execute('SELECT * FROM empty INDEXED BY empty_index').fetchall()==[]
 "#,
-        &vfs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -160,7 +197,12 @@ assert c.execute("SELECT rowid FROM t INDEXED BY idx WHERE tag='red' ORDER BY n 
 assert c.execute('SELECT n FROM t INDEXED BY nums ORDER BY n').fetchall()==[(1,),(2,),(3,)]
 assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
 "#,
-        &fs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -176,7 +218,13 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     python(
@@ -190,7 +238,12 @@ assert c.execute("SELECT n FROM t INDEXED BY sqlite_autoindex_t_1 WHERE k='b'").
 assert c.execute("SELECT sql FROM sqlite_schema WHERE name='sqlite_autoindex_t_1'").fetchall()==[(None,)]
 assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
 "#,
-        &fs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -216,7 +269,13 @@ fn implicit_indexes_preserve_constraint_order_sorting_and_reopened_changes() {
                     "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
                     setup.as_bytes(),
                 );
-                fs.write_file("/records.db", &pristine).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/records.db",
+                    &pristine,
+                    &Default::default(),
+                ))
+                .unwrap();
             } else {
                 let result = shell
                     .exec(&format!("sqlite3 /records.db <<'SQL'\n{setup}\nSQL"))
@@ -245,7 +304,12 @@ for _,name,unique,origin,partial in c.execute('PRAGMA index_list(t)').fetchall()
     assert scanned==indexed, (name,scanned,indexed)
     assert c.execute('SELECT sql FROM sqlite_schema WHERE name=?',(name,)).fetchall()==[(None,)]
 "#,
-                    &fs.read_file("/records.db").unwrap(),
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/records.db",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
                 );
             }
         }
@@ -266,7 +330,13 @@ fn without_rowid_implicit_indexes_keep_primary_key_numbering() {
             format!("CREATE TABLE t({definition}) WITHOUT ROWID; INSERT INTO t VALUES('b',2,'two'),('a',1,'one');").as_bytes(),
         );
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/records.db", &pristine).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &pristine,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec("sqlite3 /records.db 'CREATE TABLE separate(note);'")
             .unwrap();
@@ -285,7 +355,12 @@ for _,name,_,origin,_ in c.execute('PRAGMA index_list(t)').fetchall():
     assert schema==([] if origin=='pk' else [(None,)]), (name,schema)
     assert c.execute(f'SELECT k,n,v FROM t INDEXED BY {name} ORDER BY n').fetchall()==[('a',1,'one'),('b',2,'two')]
 "#,
-            &fs.read_file("/records.db").unwrap(),
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default(),
+            ))
+            .unwrap(),
         );
     }
 }
@@ -302,7 +377,13 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell
         .exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT);'")
         .unwrap();
@@ -317,7 +398,12 @@ assert rows==[(1,),(3,)], rows
 check=c.execute('PRAGMA integrity_check').fetchall()
 assert check==[('ok',)], check
 "#,
-        &fs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }
 
@@ -344,7 +430,13 @@ INSERT INTO u VALUES('x '),('x'||char(9)),('y');
                 "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
                 setup.as_bytes(),
             );
-            fs.write_file("/records.db", &pristine).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &pristine,
+                &Default::default(),
+            ))
+            .unwrap();
         } else {
             let result = shell
                 .exec(&format!("sqlite3 /records.db <<'SQL'\n{setup}\nSQL"))
@@ -380,7 +472,12 @@ assert c.execute("SELECT n FROM w WHERE k='x' ORDER BY n").fetchall()==[(1,),(2,
 assert c.execute("SELECT n FROM w INDEXED BY secondary WHERE k='x' ORDER BY n").fetchall()==[(1,),(2,),(3,)]
 assert len(c.execute('PRAGMA index_list(u)').fetchall())==2
 "#,
-                &fs.read_file("/records.db").unwrap(),
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/records.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
             );
         }
     }
@@ -423,9 +520,15 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -464,7 +567,12 @@ c.deserialize(sys.stdin.buffer.read())
 assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
 print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
 "#,
-        &vfs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
     assert_eq!(expected, b"[(3,)]\n");
     assert_eq!(actual, expected);
@@ -477,9 +585,15 @@ fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/records.db", &pristine).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &pristine,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -493,7 +607,15 @@ fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     let check = "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nrows=c.execute('SELECT id FROM t ORDER BY id').fetchall()\nassert rows==[(3,)],rows\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]";
-    python(check, &vfs.read_file("/records.db").unwrap());
+    python(
+        check,
+        &run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
+    );
     let reference = python(
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nc.execute(\"DELETE FROM t WHERE code COLLATE NOCASE IN ('a','b')\")\nc.commit()\nsys.stdout.buffer.write(c.serialize())",
         &pristine,
@@ -536,11 +658,25 @@ print(c.execute('SELECT code FROM names ORDER BY code').fetchall())
 "#;
         let expected = python(query, &pristine);
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/ledger.db", &pristine).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &pristine,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("sqlite3 /ledger.db 'CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);'").unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(
-            python(query, &fs.read_file("/ledger.db").unwrap()),
+            python(
+                query,
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default()
+                ))
+                .unwrap()
+            ),
             expected,
             "{encoding}"
         );
@@ -552,7 +688,7 @@ fn schema_comments_do_not_change_index_records_or_table_storage() {
     let sql = "CREATE TABLE t(n INTEGER PRIMARY KEY /* WITHOUT ROWID AUTOINCREMENT */, tag TEXT, UNIQUE(tag /* , ) */)); CREATE UNIQUE INDEX idx ON t(n /* index */) WHERE /* predicate */ n > 0; INSERT INTO t VALUES(7,'red'),(9,'blue');";
     let vfs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -573,6 +709,11 @@ assert c.execute('SELECT n FROM t INDEXED BY idx WHERE n>0 ORDER BY n').fetchall
 assert c.execute("SELECT n FROM t WHERE tag='blue'").fetchall()==[(9,)]
 assert c.execute("SELECT name FROM sqlite_schema WHERE name='sqlite_sequence'").fetchall()==[]
 "#,
-        &vfs.read_file("/comments.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/comments.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
 }

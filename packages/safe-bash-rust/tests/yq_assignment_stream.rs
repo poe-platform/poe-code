@@ -1,4 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 
 // Expected outputs captured from Mike yq 4.54.3.
@@ -45,9 +46,14 @@ fn yq_assignment_stream_matches_native() {
 
 #[test]
 fn yq_assignment_stream_writes_only_the_completed_root() {
-    use safe_bash_rust::SafeBashFs;
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/input.yml", b"a: 0\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.yml",
+        b"a: 0\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -i '.a = (1,2)' /input.yml; cat /input.yml",
         "yq -s '$index' '.a = (1,2)' /input.yml; cat /0.yml",
@@ -64,7 +70,7 @@ fn yq_assignment_stream_writes_only_the_completed_root() {
         );
         assert!(!result.used_typescript_bridge);
     }
-    assert!(fs.read_file("/1.yml").is_err());
+    assert!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/1.yml", &Default::default())).is_err());
 }
 
 #[test]

@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_preserves_source_quotes_through_selection_and_collection() {
@@ -98,7 +99,13 @@ fn yq_quote_metadata_respects_memory_limits() {
 #[test]
 fn yq_quote_style_respects_raw_pretty_and_file_output() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/doc.yml", b"a: 'same'\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc.yml",
+        b"a: 'same'\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for (flags, expected) in [
         ("", "same\n"),
         ("--unwrapScalar=false", "'same'\n"),
@@ -114,8 +121,19 @@ fn yq_quote_style_respects_raw_pretty_and_file_output() {
         .exec("yq --unwrapScalar=false -s '\"piece\"' .a /doc.yml")
         .unwrap();
     assert_eq!(split.exit_code, 0, "{split:?}");
-    assert_eq!(fs.read_file("/piece.yml").unwrap(), b"'same'\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/piece.yml",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"'same'\n"
+    );
     let saved = shell.exec("yq -i '.a = \"new\"' /doc.yml").unwrap();
     assert_eq!(saved.exit_code, 0, "{saved:?}");
-    assert_eq!(fs.read_file("/doc.yml").unwrap(), b"a: 'new'\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/doc.yml", &Default::default())).unwrap(),
+        b"a: 'new'\n"
+    );
 }

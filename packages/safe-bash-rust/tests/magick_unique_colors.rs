@@ -1,10 +1,12 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn unique_colors_exports_one_pixel_per_distinct_input_color_through_shell() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -62,15 +64,31 @@ fn unique_colors_preserves_distinct_samples_and_operation_order() {
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
         if input == "/alpha.png" {
-            fs.write_file(
-                input,
-                &terminal_png_rust::png::encode(
-                    4,
-                    1,
-                    &[255, 0, 0, 255, 255, 0, 0, 0, 255, 0, 0, 128, 255, 0, 0, 0],
+            run_fuse_future(async {
+                let fixture_fs = fs.fuse();
+                let fixture_path = input;
+                mkdir_fuse_path(
+                    &fixture_fs,
+                    dirname_posix_path(fixture_path).as_bytes(),
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
                 )
-                .unwrap(),
-            )
+                .await?;
+                write_fuse_file(
+                    &fixture_fs,
+                    fixture_path.as_bytes(),
+                    &terminal_png_rust::png::encode(
+                        4,
+                        1,
+                        &[255, 0, 0, 255, 255, 0, 0, 0, 255, 0, 0, 128, 255, 0, 0, 0],
+                    )
+                    .unwrap(),
+                    &Default::default(),
+                )
+                .await
+            })
             .unwrap();
         }
         let result = shell

@@ -1,16 +1,19 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 fn render(pixels: &[u8], width: u32, height: u32, options: &str) -> Vec<u8> {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/source.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.png",
         &terminal_png_rust::png::encode(width, height, pixels).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let command = format!("magick /source.png {options} -depth 8 rgba:/out");
     let result = shell.exec(&command).unwrap();
     assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
-    fs.read_file("/out").unwrap()
+    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap()
 }
 
 #[test]
@@ -140,10 +143,12 @@ fn projection_rejects_invalid_and_singular_matrices_without_writing() {
         "-interpolate unknown -distort PerspectiveProjection '1,0,0,0,1,0,0,0'",
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file(
-            "/source.png",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
             &terminal_png_rust::png::encode(1, 1, &[20, 30, 40, 255]).unwrap(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
         let result = shell
             .exec(&format!(
@@ -151,7 +156,10 @@ fn projection_rejects_invalid_and_singular_matrices_without_writing() {
             ))
             .unwrap();
         assert_ne!(result.exit_code, 0, "{options}");
-        assert!(fs.read_file("/out.png").is_err(), "{options}");
+        assert!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).is_err(),
+            "{options}"
+        );
     }
 }
 
@@ -232,12 +240,20 @@ fn unsupported_sampling_and_horizons_preserve_existing_output() {
         "-interpolate",
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file(
-            "/source.png",
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/source.png",
             &terminal_png_rust::png::encode(3, 1, &[20, 30, 40, 255].repeat(3)).unwrap(),
-        )
+            &Default::default(),
+        ))
         .unwrap();
-        fs.write_file("/out.png", b"keep original").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.png",
+            b"keep original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!(
                 "magick /source.png -filter point {options} /out.png"
@@ -245,7 +261,7 @@ fn unsupported_sampling_and_horizons_preserve_existing_output() {
             .unwrap();
         assert_ne!(result.exit_code, 0, "{options}");
         assert_eq!(
-            fs.read_file("/out.png").unwrap(),
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
             b"keep original",
             "{options}"
         );
@@ -255,30 +271,46 @@ fn unsupported_sampling_and_horizons_preserve_existing_output() {
 #[test]
 fn perspective_honors_the_decoded_pixel_budget() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/source.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.png",
         &terminal_png_rust::png::encode(64, 64, &[31, 73, 179, 255].repeat(64 * 64)).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/out.png", b"keep original").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.png",
+        b"keep original",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_input_bytes: 4096,
         ..Default::default()
     });
     let result = shell.exec("magick /source.png -filter Point -distort PerspectiveProjection '1,0,0,0,1,0,0,0' /out.png").unwrap();
     assert_ne!(result.exit_code, 0);
-    assert_eq!(fs.read_file("/out.png").unwrap(), b"keep original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).unwrap(),
+        b"keep original"
+    );
 }
 
 #[test]
 fn colored_virtual_pixels_remain_colored_after_grayscale_input() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file(
-        "/source.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/source.png",
         &terminal_png_rust::png::encode(1, 1, &[80, 80, 80, 127]).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let result = shell.exec("magick /source.png -colorspace Gray /gray.png; magick /gray.png -filter Point -background '#12345680' -virtual-pixel background -distort PerspectiveProjection '1,0,2,0,1,0,0,0' -brightness-contrast 0x0 -depth 8 rgba:/out").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    assert_eq!(fs.read_file("/out").unwrap(), [18, 52, 86, 128]);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap(),
+        [18, 52, 86, 128]
+    );
 }

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -6,14 +7,22 @@ fn paste_unicode_and_empty_stream_profile() {
     for separator in ["\n", "\0"] {
         for locale in ["C", "POSIX", "C.UTF-8"] {
             let fs = MemoryVfs::new();
-            fs.write_file(
-                "/rows",
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/rows",
                 format!("a{separator}b{separator}c{separator}").as_bytes(),
-            )
+                &Default::default(),
+            ))
             .unwrap();
-            fs.write_file("/empty", b"").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/empty",
+                b"",
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                Arc::new(fs.clone()),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     mode: BackendMode::NativeOnly,
                     ..Default::default()
@@ -38,7 +47,8 @@ fn paste_unicode_and_empty_stream_profile() {
                 assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
                 assert_eq!(result.stderr, "", "{command}");
                 assert_eq!(
-                    fs.read_file("/result").unwrap(),
+                    run_fuse_future(read_fuse_file(&fs.fuse(), b"/result", &Default::default()))
+                        .unwrap(),
                     expected.as_bytes(),
                     "{command}"
                 );
@@ -50,7 +60,8 @@ fn paste_unicode_and_empty_stream_profile() {
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                fs.read_file("/result").unwrap(),
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/result", &Default::default()))
+                    .unwrap(),
                 format!("aéb😀c{separator}").as_bytes()
             );
         }

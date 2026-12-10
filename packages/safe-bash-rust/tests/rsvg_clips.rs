@@ -1,13 +1,20 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 // Original source/reference SVG pairs from librsvg reftests at
 // a6ab2529560de5e17551a9ca3ed9e8a9b9bc9a2e. Copyright the librsvg
 // contributors; LGPL-2.1-or-later (fixtures/LICENSE.librsvg).
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 fn render(svg: &str) -> Vec<u8> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", svg.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        svg.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -18,7 +25,7 @@ fn render(svg: &str) -> Vec<u8> {
         .exec("rsvg-convert -f pdf in.svg -o out.pdf && pdftoppm -r 96 -singlefile out.pdf out")
         .unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-    fs.read_file("/out.ppm").unwrap()
+    run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.ppm", &Default::default())).unwrap()
 }
 #[test]
 fn upstream_clips_preserve_shapes_target_transforms_and_use_transforms() {
@@ -125,7 +132,7 @@ fn empty_and_hidden_clip_shapes_paint_nothing() {
 fn invalid_clip_references_are_bounded_and_preserve_the_destination() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -166,23 +173,35 @@ fn invalid_clip_references_are_bounded_and_preserve_the_destination() {
             "url(#clip)",
         ),
     ] {
-        fs.write_file("/in.svg",format!(r#"<svg width="20" height="20"><defs>{definition}</defs><rect width="20" height="20" clip-path="{clip}"/></svg>"#).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="20" height="20"><defs>{definition}</defs><rect width="20" height="20" clip-path="{clip}"/></svg>"#).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
         assert_ne!(result.exit_code, 0, "{definition}: {clip}");
         assert!(!result.stderr.is_empty());
-        assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"original"
+        );
     }
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_memory_bytes: 4096,
         ..Default::default()
     });
     let repeats = r##"<rect width="20" height="20" clip-path="url(#clip)"/>"##.repeat(20);
-    fs.write_file("/in.svg",format!(r#"<svg width="20" height="20"><defs><clipPath id="clip"><rect width="10" height="10"/></clipPath></defs>{repeats}</svg>"#).as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="20" height="20"><defs><clipPath id="clip"><rect width="10" height="10"/></clipPath></defs>{repeats}</svg>"#).as_bytes(), &Default::default())).unwrap();
     let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("limit"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/out.pdf").unwrap(), b"original");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        b"original"
+    );
 }
 
 #[test]

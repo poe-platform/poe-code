@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_csv_uses_configured_separators_and_native_quoting() {
@@ -61,8 +62,13 @@ fn sqlite_csv_uses_configured_separators_and_native_quoting() {
     ] {
         for output in ["", ".once /result.csv\n", ".output /result.csv\n"] {
             let (mut shell, fs) = Shell::with_memory_fs();
-            fs.write_file("/input.sql", format!("{setup}{output}{sql}\n").as_bytes())
-                .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.sql",
+                format!("{setup}{output}{sql}\n").as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
             assert_eq!(result.stderr, "");
@@ -70,7 +76,15 @@ fn sqlite_csv_uses_configured_separators_and_native_quoting() {
                 assert_eq!(result.stdout, expected, "{setup}{sql}");
             } else {
                 assert_eq!(result.stdout, "");
-                assert_eq!(fs.read_file("/result.csv").unwrap(), expected.as_bytes());
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/result.csv",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    expected.as_bytes()
+                );
             }
             assert!(!result.used_typescript_bridge);
         }

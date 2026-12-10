@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn rtf_footnote_body_reaches_pandoc_json() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -58,7 +58,7 @@ fn rtf_footnotes_preserve_attachment_and_group_state() {
         ),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -83,7 +83,7 @@ fn rtf_footnotes_preserve_attachment_and_group_state() {
 #[test]
 fn rtf_footnote_paragraphs_stay_inside_the_note_in_a_table_cell() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -107,7 +107,7 @@ fn rtf_footnote_paragraphs_stay_inside_the_note_in_a_table_cell() {
 #[test]
 fn rtf_table_in_a_footnote_stays_inside_the_note() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),

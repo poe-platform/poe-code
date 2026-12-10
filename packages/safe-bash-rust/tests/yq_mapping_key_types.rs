@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn mapping_keys_keep_yaml_scalar_types() {
@@ -20,7 +21,13 @@ fn mapping_keys_keep_yaml_scalar_types() {
             (format!("{{{key} : keep}}\n"), ""),
             (format!("- {{{key} : keep}}\n"), ".[0] | "),
         ] {
-            fs.write_file("/doc.yaml", source.as_bytes()).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/doc.yaml",
+                source.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             for (query, expected) in [
                 ("keys | .[0]", format!("{json}\n")),
                 ("keys | .[0] | type", format!("\"{tag}\"\n")),
@@ -48,7 +55,13 @@ fn numeric_mapping_lookup_does_not_index_string_only_maps() {
         ("true: keep\n", ".[true]", "\"keep\"\n"),
         ("null: keep\n", ".[null]", "\"keep\"\n"),
     ] {
-        fs.write_file("/doc.yaml", source.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/doc.yaml",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!("yq -ojson '{query}' /doc.yaml"))
             .unwrap();
@@ -69,11 +82,22 @@ fn saving_yaml_keeps_mapping_key_types_and_empty_explicit_strings() {
         ("? !!str\n: keep\n", "!!str '': keep\n"),
         ("{!!str : keep}\n", "{!!str '': keep}\n"),
     ] {
-        fs.write_file("/doc.yaml", source.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/doc.yaml",
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("yq -i '.' /doc.yaml").unwrap();
         assert_eq!(result.exit_code, 0, "{source}: {result:?}");
         assert_eq!(
-            fs.read_file("/doc.yaml").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/doc.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
             expected.as_bytes(),
             "{source}"
         );
@@ -96,7 +120,13 @@ fn saving_yaml_keeps_mapping_key_types_and_empty_explicit_strings() {
 fn mapping_keys_distinguish_plain_and_quoted_pairs_in_order() {
     let (mut shell, fs) = Shell::with_memory_fs();
     let source = "outer:\n  true: plain\n  'true': quoted\n  12: plain\n  '12': quoted\n  null: plain\n  'null': quoted\n";
-    fs.write_file("/doc.yaml", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc.yaml",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for (query, expected) in [
         (".outer | keys", "[true,\"true\",12,\"12\",null,\"null\"]\n"),
         (".outer[12]", "\"quoted\"\n"),
@@ -111,7 +141,12 @@ fn mapping_keys_distinguish_plain_and_quoted_pairs_in_order() {
     let result = shell.exec("yq -i '.revision = 2' /doc.yaml").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(
-        fs.read_file("/doc.yaml").unwrap(),
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/doc.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
         format!("{source}revision: 2\n").as_bytes()
     );
 }
@@ -120,14 +155,24 @@ fn mapping_keys_distinguish_plain_and_quoted_pairs_in_order() {
 fn editing_values_preserves_typed_keys() {
     let (mut shell, fs) = Shell::with_memory_fs();
     for key in ["true", "12", "null"] {
-        fs.write_file("/doc.yaml", format!("{key}: keep\n").as_bytes())
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/doc.yaml",
+            format!("{key}: keep\n").as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!("yq -i '.[{key}] = \"new\"' /doc.yaml"))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{key}: {result:?}");
         assert_eq!(
-            fs.read_file("/doc.yaml").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/doc.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
             format!("{key}: new\n").as_bytes()
         );
     }

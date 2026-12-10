@@ -1,8 +1,9 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
 use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::*;
-use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits, SafeBashFs};
+use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits};
 
 #[test]
 fn owned_output_tracks_each_write_append_and_metadata_revision() {
@@ -38,15 +39,35 @@ fn owned_output_tracks_each_write_append_and_metadata_revision() {
     .unwrap();
     fs.write(file.entry.ino, file.fh, 0, b"z", &Default::default())
         .unwrap();
-    assert_eq!(storage.read_file("/owned").unwrap(), b"zbc");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/owned",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"zbc"
+    );
     fuse_async::block_on(cleanup.remove(&Default::default())).unwrap();
-    assert!(storage.lstat("/owned").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/owned",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     assert_eq!(
         fs.read(file.entry.ino, file.fh, 0, 10, &Default::default())
             .unwrap(),
         b"zbc"
     );
-    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default())
+        .unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
 }
 
@@ -68,48 +89,84 @@ fn owned_output_refuses_external_writes_and_replaced_bindings_without_effects() 
         fs.write(file.entry.ino, file.fh, 0, b"original", &Default::default())
             .unwrap();
         if replacement {
-            storage.rename("/owned", "/moved", false).unwrap();
+            run_fuse_future(rename_fuse_path(
+                &storage.fuse(),
+                b"/owned",
+                b"/moved",
+                false,
+                &Default::default(),
+            ))
+            .unwrap();
         }
-        storage.write_file("/owned", b"foreign").unwrap();
-        assert!(fs
-            .write(file.entry.ino, file.fh, 0, b"bad", &Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:"));
-        assert!(fs
-            .append(file.entry.ino, file.fh, b"bad", &Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:"));
-        assert!(fs
-            .write(file.entry.ino, file.fh, 0, b"", &Default::default())
-            .unwrap_err()
-            .starts_with("EAGAIN:"));
-        assert!(fuse_async::block_on(fs.setattr(
-            file.entry.ino,
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/owned",
+            b"foreign",
             &Default::default(),
-            Some(file.fh),
-            &Default::default()
         ))
-        .unwrap_err()
-        .starts_with("EAGAIN:"));
-        assert!(fuse_async::block_on(fs.setattr(
-            file.entry.ino,
-            &FuseAttributes {
-                size: Some(1),
-                ..Default::default()
-            },
-            Some(file.fh),
-            &Default::default()
-        ))
-        .unwrap_err()
-        .starts_with("EAGAIN:"));
+        .unwrap();
+        assert!(
+            fs.write(file.entry.ino, file.fh, 0, b"bad", &Default::default())
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+        assert!(
+            fs.append(file.entry.ino, file.fh, b"bad", &Default::default())
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+        assert!(
+            fs.write(file.entry.ino, file.fh, 0, b"", &Default::default())
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+        assert!(
+            fuse_async::block_on(fs.setattr(
+                file.entry.ino,
+                &Default::default(),
+                Some(file.fh),
+                &Default::default()
+            ))
+            .unwrap_err()
+            .starts_with("EAGAIN:")
+        );
+        assert!(
+            fuse_async::block_on(fs.setattr(
+                file.entry.ino,
+                &FuseAttributes {
+                    size: Some(1),
+                    ..Default::default()
+                },
+                Some(file.fh),
+                &Default::default()
+            ))
+            .unwrap_err()
+            .starts_with("EAGAIN:")
+        );
         assert!(
             fuse_async::block_on(file.cleanup.unwrap().remove(&Default::default()))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );
-        assert_eq!(storage.read_file("/owned").unwrap(), b"foreign");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/owned",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"foreign"
+        );
         if replacement {
-            assert_eq!(storage.read_file("/moved").unwrap(), b"original");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &storage.fuse(),
+                    b"/moved",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"original"
+            );
         }
         block_on(fs.destroy()).unwrap();
     }
@@ -135,14 +192,27 @@ fn cleanup_pin_keeps_unlinked_output_bytes_charged_until_retirement() {
     fs.write(file.entry.ino, file.fh, 0, b"abc", &Default::default())
         .unwrap();
     fuse_async::block_on(fs.unlink(fs.root(), b"owned", &Default::default())).unwrap();
-    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    fs.release(file.entry.ino, file.fh, &Default::default())
+        .unwrap();
     fs.forget(file.entry.ino, 1).unwrap();
-    assert!(storage
-        .write_file("/new", b"abc")
+    assert!(
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/new",
+            b"abc",
+            &Default::default()
+        ))
         .unwrap_err()
-        .starts_with("ENOSPC"));
+        .starts_with("ENOSPC")
+    );
     fuse_async::block_on(file.cleanup.unwrap().close()).unwrap();
-    storage.write_file("/new", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/new",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
 }
 
 #[test]
@@ -167,7 +237,26 @@ fn owned_output_close_keeps_content_and_destroy_removes_active_outputs() {
     .unwrap();
     fuse_async::block_on(keep.cleanup.unwrap().close()).unwrap();
     block_on(fs.destroy()).unwrap();
-    assert_eq!(storage.read_file("/keep").unwrap(), b"kept");
-    assert!(storage.lstat("/remove").is_err());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/keep",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"kept"
+    );
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/remove",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     fuse_async::block_on(remove.cleanup.unwrap().remove(&Default::default())).unwrap();
 }

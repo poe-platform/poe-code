@@ -1,3 +1,4 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{commands::codecs::parse_zip_archive, document};
 
 fn body(html: &str) -> String {
@@ -107,11 +108,11 @@ fn cell_roles_mark_headings_but_invalid_td_scope_does_not() {
 
 #[test]
 fn native_raw_pandoc_exports_ignore_data_cell_scope() {
-    use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+    use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -119,9 +120,20 @@ fn native_raw_pandoc_exports_ignore_data_cell_scope() {
         },
     );
     let source = r#"{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[{"t":"RawBlock","c":["html","<table><tr><td scope='row'>Data</td><td>Value</td></tr></table>"]}]}"#;
-    fs.write_file("/scope.json", source.as_bytes()).unwrap();
-    fs.write_file("/plain.json", source.replace(" scope='row'", "").as_bytes())
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/scope.json",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/plain.json",
+        source.replace(" scope='row'", "").as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     for format in ["docx", "pdf"] {
         for input in ["scope", "plain"] {
             let result = shell
@@ -132,8 +144,18 @@ fn native_raw_pandoc_exports_ignore_data_cell_scope() {
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
         }
         assert_eq!(
-            fs.read_file(&format!("/scope.{format}")).unwrap(),
-            fs.read_file(&format!("/plain.{format}")).unwrap()
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (&format!("/scope.{format}")).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (&format!("/plain.{format}")).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap()
         );
     }
 }

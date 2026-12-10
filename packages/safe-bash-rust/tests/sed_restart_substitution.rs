@@ -12,7 +12,7 @@ fn sed_restart_preserves_substitution_until_input_or_test_resets_it() {
         ("1{N;s/b/B/;D;};N;t hit;b;:hit;p", "a\nb\nc\n", ""),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 ..Default::default()

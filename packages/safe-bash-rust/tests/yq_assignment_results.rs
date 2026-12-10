@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_assignment_results_match_native() {
@@ -55,7 +56,13 @@ fn yq_assignment_results_match_native() {
 fn yq_assignment_writes_only_the_completed_document() {
     for mode in ["eval", "eval-all"] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input.yml", b"a: 1\nb: 10\n").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.yml",
+            b"a: 1\nb: 10\n",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell
             .exec(&format!("yq {mode} -i '.a = (2, 3)' /input.yml"))
             .unwrap();
@@ -67,7 +74,15 @@ fn yq_assignment_writes_only_the_completed_document() {
             ),
             (0, "", "")
         );
-        assert_eq!(fs.read_file("/input.yml").unwrap(), b"a: 3\nb: 10\n");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.yml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: 3\nb: 10\n"
+        );
         let result = shell
             .exec_with_options(
                 &format!("yq {mode} -s '\"result_\" + $index' '.a = (2, 3)'"),
@@ -85,8 +100,23 @@ fn yq_assignment_writes_only_the_completed_document() {
             ),
             (0, "", "")
         );
-        assert_eq!(fs.read_file("/result_0.yml").unwrap(), b"a: 3\nb: 10\n");
-        assert!(fs.read_file("/result_1.yml").is_err());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result_0.yml",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"a: 3\nb: 10\n"
+        );
+        assert!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/result_1.yml",
+                &Default::default()
+            ))
+            .is_err()
+        );
         assert!(!result.used_typescript_bridge);
     }
 }

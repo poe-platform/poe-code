@@ -1,5 +1,7 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellLimits, ShellOptions,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions,
     commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
@@ -7,7 +9,7 @@ use std::sync::Arc;
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -62,14 +64,34 @@ fn html_word_embeds_office_rasters_and_pdf_renders_them() {
         ),
     ] {
         let (mut shell, fs) = shell();
-        fs.write_file(&format!("/pixel.{extension}"), bytes)
-            .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = fs.fuse();
+            let fixture_path = &format!("/pixel.{extension}");
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                bytes,
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         let html = format!(
             "<!doctype html><custom-wrapper><p>Before</p><img src='pixel.{extension}' width='8' height='6'><p>After</p></custom-wrapper>"
         );
         let result = convert(&mut shell, &html, "docx", "-M title=Descriptive -o /word");
         assert_eq!(result.exit_code, 0, "{extension}: {}", result.stderr);
-        let output = fs.read_file("/word").unwrap();
+        let output =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/word", &Default::default())).unwrap();
         let parts = parse_zip_archive(&output).unwrap();
         assert!(
             parts
@@ -81,10 +103,17 @@ fn html_word_embeds_office_rasters_and_pdf_renders_them() {
         assert_eq!(body.matches("Descriptive").count(), 1);
         assert!(body.find("Descriptive").unwrap() < body.find("Before").unwrap());
         assert!(part(&output, "docProps/core.xml").contains("Descriptive"));
-        fs.write_file("/pdf", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/pdf",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = convert(&mut shell, &html, "pdf", "-o /pdf");
         assert_eq!(result.exit_code, 0, "{extension}: {}", result.stderr);
-        let output = fs.read_file("/pdf").unwrap();
+        let output =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/pdf", &Default::default())).unwrap();
         let raw = String::from_utf8_lossy(&output);
         assert!(raw.starts_with("%PDF-"));
         assert!(raw.contains("/Subtype /Image"));
@@ -95,12 +124,20 @@ fn html_word_embeds_office_rasters_and_pdf_renders_them() {
 #[test]
 fn unsupported_tiff_profile_does_not_replace_existing_pdf() {
     let (mut shell, fs) = shell();
-    fs.write_file(
-        "/image.tiff",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/image.tiff",
         include_bytes!("../../terminal-png-rust/tests/fixtures/tiff/tiff-cmyk.tiff"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    fs.write_file("/saved.pdf", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved.pdf",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = convert(
         &mut shell,
         "<p><img src='image.tiff'></p>",
@@ -113,7 +150,15 @@ fn unsupported_tiff_profile_does_not_replace_existing_pdf() {
         "{}",
         result.stderr
     );
-    assert_eq!(fs.read_file("/saved.pdf").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/saved.pdf",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -121,8 +166,20 @@ fn html_resource_input_limit_is_checked_before_serialization() {
     let (mut shell, fs) = shell();
     let image = png();
     assert!(image.len() > 512);
-    fs.write_file("/large.png", &image).unwrap();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/large.png",
+        &image,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(ShellLimits {
         max_input_bytes: 512,
         ..Default::default()
@@ -140,7 +197,10 @@ fn html_resource_input_limit_is_checked_before_serialization() {
             "{}",
             result.stderr
         );
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -148,8 +208,20 @@ fn html_resource_input_limit_is_checked_before_serialization() {
 fn html_repeated_resources_are_bounded_before_clone() {
     let (mut shell, fs) = shell();
     let image = png();
-    fs.write_file("/pixel.png", &image).unwrap();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
+        &image,
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(ShellLimits {
         max_memory_bytes: image.len() * 2,
         ..Default::default()
@@ -162,13 +234,22 @@ fn html_repeated_resources_are_bounded_before_clone() {
         "{}",
         result.stderr
     );
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
 fn html_lower_shell_parse_and_input_limits_are_preserved() {
     let (mut shell, fs) = shell();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(ShellLimits {
         max_parse_units: 32,
         ..Default::default()
@@ -190,13 +271,22 @@ fn html_lower_shell_parse_and_input_limits_are_preserved() {
         )
         .unwrap_err();
     assert!(error.contains("maxInputBytes"), "{error}");
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
 fn html_pdf_uses_the_shell_layout_budget_before_publication() {
     let (mut shell, fs) = shell();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(ShellLimits {
         max_parse_units: 128,
         ..Default::default()
@@ -209,7 +299,10 @@ fn html_pdf_uses_the_shell_layout_budget_before_publication() {
     );
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("layoutWork"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -224,7 +317,10 @@ fn html_heading_shifts_reach_nested_containers_and_drop_demoted_heading_ids() {
             &format!("--shift-heading-level-by={shift} -o /word"),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let xml = part(&fs.read_file("/word").unwrap(), "word/document.xml");
+        let xml = part(
+            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/word", &Default::default())).unwrap(),
+            "word/document.xml",
+        );
         assert!(!xml.contains("w:pStyle w:val=\"Heading1\""), "{xml}");
         assert_eq!(
             xml.matches("w:pStyle w:val=\"Heading2\"").count(),
@@ -241,7 +337,13 @@ fn html_heading_shifts_reach_nested_containers_and_drop_demoted_heading_ids() {
 #[test]
 fn html_pdf_output_budget_reaches_writer_before_serialization() {
     let (mut shell, fs) = shell();
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(ShellLimits {
         max_memory_bytes: 1024,
         ..Default::default()
@@ -253,5 +355,8 @@ fn html_pdf_output_budget_reaches_writer_before_serialization() {
         "{}",
         result.stderr
     );
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 // Two uncompressed 8x6 pages from an independently produced TIFF: red, then blue.
@@ -29,9 +30,15 @@ const PACKET: &[u8] = &[
 #[test]
 fn magick_tiff_pages_preserve_selection_and_sequence() {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/packet.tif", PACKET).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/packet.tif",
+        PACKET,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -55,7 +62,11 @@ fn magick_tiff_pages_preserve_selection_and_sequence() {
         assert_eq!(result.exit_code, 0, "{input}: {result:?}");
         assert!(!result.used_typescript_bridge);
         let expected: Vec<u8> = colors.iter().flat_map(|color| color.repeat(48)).collect();
-        assert_eq!(fs.read_file("/out.rgb").unwrap(), expected, "{input}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.rgb", &Default::default())).unwrap(),
+            expected,
+            "{input}"
+        );
     }
     for command in [
         "magick 'packet.tif[1]' page.png",
@@ -64,7 +75,10 @@ fn magick_tiff_pages_preserve_selection_and_sequence() {
         let result = shell.exec(command).unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
     }
-    assert_eq!(fs.read_file("/out.rgb").unwrap(), [0, 0, 255].repeat(48));
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.rgb", &Default::default())).unwrap(),
+        [0, 0, 255].repeat(48)
+    );
     for command in [
         "magick packet.tif pages.gif",
         "magick 'pages.gif[0-1]' -depth 8 rgb:out.rgb",
@@ -73,7 +87,7 @@ fn magick_tiff_pages_preserve_selection_and_sequence() {
         assert_eq!(result.exit_code, 0, "{result:?}");
     }
     assert_eq!(
-        fs.read_file("/out.rgb").unwrap(),
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.rgb", &Default::default())).unwrap(),
         [[255, 0, 0].repeat(48), [0, 0, 255].repeat(48)].concat()
     );
 }
@@ -88,10 +102,18 @@ fn magick_tiff_rejects_broken_directory_chains() {
         let link = directory + 2 + count * 12;
         bytes[link..link + 4].copy_from_slice(&next.to_le_bytes());
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/broken.tif", &bytes).unwrap();
-        let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/broken.tif",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
         let result = shell.exec("magick /broken.tif /out.png").unwrap();
         assert_ne!(result.exit_code, 0, "{next}: {result:?}");
-        assert!(fs.read_file("/out.png").is_err());
+        assert!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.png", &Default::default())).is_err()
+        );
     }
 }

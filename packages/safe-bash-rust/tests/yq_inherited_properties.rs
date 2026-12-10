@@ -1,4 +1,5 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
@@ -58,10 +59,16 @@ fn inherited_properties_match_native_yq() {
 
 #[test]
 fn merge_lookup_limits_leave_inplace_input_intact() {
-    use safe_bash_rust::{SafeBashFs, ShellLimits};
+    use safe_bash_rust::ShellLimits;
     let (mut shell, fs) = Shell::with_memory_fs();
     let input = "a: &x {n: 1}\nb: {<<: [*x, *x, *x, *x, *x, *x, *x, *x]}\n";
-    fs.write_file("/input.yaml", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.yaml",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     shell.set_limits(ShellLimits {
         max_loop_iterations: 12,
         ..Default::default()
@@ -69,6 +76,14 @@ fn merge_lookup_limits_leave_inplace_input_intact() {
     let result = shell.exec("yq -i '.b.absent = 7' /input.yaml").unwrap();
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.contains("maxSteps"), "{result:?}");
-    assert_eq!(fs.read_file("/input.yaml").unwrap(), input.as_bytes());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/input.yaml",
+            &Default::default()
+        ))
+        .unwrap(),
+        input.as_bytes()
+    );
     assert!(!result.used_typescript_bridge);
 }

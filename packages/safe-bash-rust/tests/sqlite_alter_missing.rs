@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -25,7 +26,13 @@ sys.stdout.buffer.write(db.serialize())
         ("SAVEPOINT migration", "RELEASE migration"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/ledger.db", &fixture.stdout).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &fixture.stdout,
+            &Default::default(),
+        ))
+        .unwrap();
         let schema = shell.exec("sqlite3 /ledger.db .schema").unwrap().stdout;
         let result = shell
             .exec(&format!(
@@ -66,7 +73,14 @@ assert db.execute('SELECT id FROM ledger').fetchall() == [(7,)]
             .stdin
             .take()
             .unwrap()
-            .write_all(&fs.read_file("/ledger.db").unwrap())
+            .write_all(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/ledger.db",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            )
             .unwrap();
         let checked = reader.wait_with_output().unwrap();
         assert!(

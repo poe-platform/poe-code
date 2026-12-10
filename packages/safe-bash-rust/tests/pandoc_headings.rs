@@ -1,12 +1,13 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     (
         Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -197,7 +198,8 @@ fn unicode_and_authored_heading_links_survive_both_binary_writers() {
         };
         let result = run(&mut sh, &source, "markdown", format, "-o /output");
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         let serialized = String::from_utf8_lossy(&bytes);
         if format == "docx" {
             assert!(serialized.contains("w:name=\"café-ω-中文\""));
@@ -237,7 +239,13 @@ fn html_attributes_keep_passive_values_and_reject_unsupported_properties() {
         "style=color:red",
         "dir=invalid",
     ] {
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(
             &mut sh,
             &format!("# Heading {{{attributes}}}\n"),
@@ -247,7 +255,10 @@ fn html_attributes_keep_passive_values_and_reject_unsupported_properties() {
         );
         assert_ne!(result.exit_code, 0, "accepted {attributes}");
         assert!(result.stderr.contains("E_CAPABILITY"), "{}", result.stderr);
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -263,7 +274,13 @@ fn heading_extension_admission_matches_supported_profiles() {
         "markdown+gfm_auto_identifiers",
         "markdown-gfm_auto_identifiers",
     ] {
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(&mut sh, "# Heading\n", profile, "json", "-o /saved");
         assert_ne!(result.exit_code, 0, "accepted {profile}");
         assert!(
@@ -272,7 +289,10 @@ fn heading_extension_admission_matches_supported_profiles() {
             result.stderr
         );
         assert!(result.stdout.is_empty());
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
     assert_eq!(
         headers("# Heading\n", "gfm+gfm_auto_identifiers"),

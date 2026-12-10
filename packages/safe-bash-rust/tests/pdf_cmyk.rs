@@ -1,15 +1,18 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn device_cmyk_fill_stroke_and_color_space_restore() {
     let fs = MemoryVfs::new();
-    fs.write_file(
-        "/input.pdf",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
         include_bytes!("../../pdf-ast/src/fixtures/device-cmyk.pdf"),
-    )
+        &Default::default(),
+    ))
     .unwrap();
-    let mut shell = Shell::new(Arc::new(fs.clone()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
     let red = [255, 46, 23];
     let white = [255, 255, 255];
     let black = [44, 46, 53];
@@ -39,7 +42,12 @@ fn device_cmyk_fill_stroke_and_color_space_restore() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         let result = shell.exec("convert /page.png /page.ppm").unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let ppm = fs.read_file("/page.ppm").unwrap();
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
         assert!(ppm.starts_with(b"P6\n300 40\n255\n"));
         let pixels = &ppm[ppm.len() - 300 * 40 * 3..];
         for (i, color) in colors.iter().enumerate() {

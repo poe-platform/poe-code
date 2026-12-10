@@ -1,26 +1,67 @@
-use safe_bash_rust::{MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse::FuseAttributes;
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn xq_input_reads_one_document_without_draining_later_operands() {
     let fs = MemoryVfs::new();
-    fs.write_file("/xml", b"<r>ok</r>").unwrap();
-    let mut sh = Shell::new(Arc::new(fs), ShellOptions::default());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/xml",
+        b"<r>ok</r>",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
     let result = sh.exec("xq -nc input /xml /missing").unwrap();
-    assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "{\"r\":\"ok\"}\n", ""));
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (0, "{\"r\":\"ok\"}\n", "")
+    );
 }
 
 #[test]
 fn xq_reports_missing_file_before_xml_conversion_failure() {
     let fs = MemoryVfs::new();
-    fs.write_file("/xml", b"<r>ok</r>").unwrap();
-    let mut sh = Shell::new(Arc::new(fs), ShellOptions::default());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/xml",
+        b"<r>ok</r>",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
     let warning = "jq: error: Could not open file missing: No such file or directory\n";
     for (source, status, output, diagnostic) in [
-        ("xq -c . xml missing", 1, "{\"r\":\"ok\"}\n", "jq: Invalid XML: incomplete document\n"),
-        ("xq -nc input missing", 2, "", "jq: error (at missing:0): Invalid XML: incomplete document\n"),
-        ("xq -nc 'try inputs catch .' missing", 2, "\"Invalid XML: incomplete document\"\n", ""),
-        ("xq -nc 7 missing", 1, "7\n", "jq: Invalid XML: incomplete document\n"),
+        (
+            "xq -c . xml missing",
+            1,
+            "{\"r\":\"ok\"}\n",
+            "jq: Invalid XML: incomplete document\n",
+        ),
+        (
+            "xq -nc input missing",
+            2,
+            "",
+            "jq: error (at missing:0): Invalid XML: incomplete document\n",
+        ),
+        (
+            "xq -nc 'try inputs catch .' missing",
+            2,
+            "\"Invalid XML: incomplete document\"\n",
+            "",
+        ),
+        (
+            "xq -nc 7 missing",
+            1,
+            "7\n",
+            "jq: Invalid XML: incomplete document\n",
+        ),
         ("xq -nc 'try input catch halt' missing", 0, "", ""),
     ] {
         let result = sh.exec(source).unwrap();
@@ -30,18 +71,51 @@ fn xq_reports_missing_file_before_xml_conversion_failure() {
     }
     let result = sh.exec("xq -nc 'try input catch .' missing 2>&1").unwrap();
     assert_eq!(result.exit_code, 2);
-    assert_eq!(result.stdout, format!("{warning}\"Invalid XML: incomplete document\"\n"));
+    assert_eq!(
+        result.stdout,
+        format!("{warning}\"Invalid XML: incomplete document\"\n")
+    );
     assert_eq!(result.stderr, "");
 }
 
 #[test]
 fn xq_reports_open_errors_without_suppressing_the_conversion_failure() {
     let fs = MemoryVfs::new();
-    fs.mkdir_all("/directory").unwrap();
-    fs.write_file("/locked", b"<r/>").unwrap();
-    fs.chmod("/locked", 0).unwrap();
-    fs.symlink("loop", "/loop").unwrap();
-    let mut sh = Shell::new(Arc::new(fs), ShellOptions::default());
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/directory",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/locked",
+        b"<r/>",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(setattr_fuse_path(
+        &fs.fuse(),
+        b"/locked",
+        &FuseAttributes {
+            mode: Some(0),
+            ..Default::default()
+        },
+        &Default::default(),
+    ))
+    .map(|_| ())
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &fs.fuse(),
+        b"loop",
+        b"/loop",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
     for (path, description) in [
         ("directory", "Illegal operation on a directory"),
         ("locked", "Permission denied"),
@@ -50,6 +124,11 @@ fn xq_reports_open_errors_without_suppressing_the_conversion_failure() {
         let result = sh.exec(&format!("xq -c . {path}")).unwrap();
         assert_eq!(result.exit_code, 1, "{result:?}");
         assert_eq!(result.stdout, "");
-        assert_eq!(result.stderr, format!("jq: error: Could not open file {path}: {description}\njq: Invalid XML: incomplete document\n"));
+        assert_eq!(
+            result.stderr,
+            format!(
+                "jq: error: Could not open file {path}: {description}\njq: Invalid XML: incomplete document\n"
+            )
+        );
     }
 }

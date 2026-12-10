@@ -19,7 +19,7 @@ fn latex_omits_comments_and_preserves_escaped_percent() {
         ("\\textbf{vis% editor note\nible}\n", "visible\n"),
     ] {
         let mut shell = Shell::new(
-            Arc::new(MemoryVfs::new()),
+            Arc::new(MemoryVfs::new().fuse()),
             ShellOptions {
                 mode: BackendMode::NativeOnly,
                 cwd: Some("/".into()),

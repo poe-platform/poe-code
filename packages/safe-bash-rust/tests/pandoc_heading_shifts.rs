@@ -1,14 +1,14 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions,
-    commands::codecs::parse_zip_archive,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions, commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
 
 fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     let sh = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -106,7 +106,8 @@ fn word_shifts_preserve_nested_content_and_real_notes_for_both_native_readers() 
                 )
                 .unwrap();
             assert_eq!(output.exit_code, 0, "{from}: {}", output.stderr);
-            let bytes = fs.read_file("/out").unwrap();
+            let bytes =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
             let body = part(&bytes, "word/document.xml");
             let notes = part(&bytes, "word/footnotes.xml");
             for marker in ["TOP", "QUOTE", "LIST"] {
@@ -130,12 +131,22 @@ fn invalid_heading_shift_options_fail_without_touching_outputs() {
     for shift in ["-7", "7", "1.5", "wat", "2147483647", "-2147483648"] {
         for separator in ["=", " "] {
             let (mut sh, fs) = shell();
-            fs.write_file("/saved", b"KEEP").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/saved",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
             let output = sh.exec_with_options(&format!("pandoc -f markdown -t docx --shift-heading-level-by{separator}{shift} -o /saved"),
                 ExecOptions { stdin: Some("# Title".into()), ..Default::default() }).unwrap();
             assert_ne!(output.exit_code, 0, "accepted {shift}");
             assert!(output.stderr.contains("E_OPTION"), "{}", output.stderr);
-            assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
         }
     }
 }
@@ -152,7 +163,13 @@ fn demotion_cannot_hide_malformed_nested_headers() {
         assert_ne!(source, JSON);
         for format in ["docx", "pdf"] {
             let (mut sh, fs) = shell();
-            fs.write_file("/saved", b"KEEP").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/saved",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
             let output = sh
                 .exec_with_options(
                     &format!("pandoc -f json -t {format} --shift-heading-level-by=-1 -o /saved"),
@@ -164,7 +181,11 @@ fn demotion_cannot_hide_malformed_nested_headers() {
                 .unwrap();
             assert_ne!(output.exit_code, 0);
             assert!(output.stderr.contains("E_AST"), "{}", output.stderr);
-            assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
         }
     }
 }

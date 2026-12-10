@@ -4,7 +4,7 @@ use std::sync::Arc;
 #[test]
 fn implicit_rowids_survive_deletion_through_shell() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -71,7 +71,7 @@ fn row_identity_survives_mutations_and_database_reload() {
     ] {
         for persisted in [false, true] {
             let mut shell = Shell::new(
-                Arc::new(MemoryVfs::new()),
+                Arc::new(MemoryVfs::new().fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     mode: BackendMode::NativeOnly,

@@ -1,3 +1,4 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
@@ -101,12 +102,25 @@ fn yq_unbound_variable_respects_exit_status() {
 
 #[test]
 fn yq_inplace_keeps_values_when_the_variable_has_no_binding() {
-    use safe_bash_rust::SafeBashFs;
     let (mut shell, fs) = Shell::with_memory_fs();
     let source = b"a: 1\nb: 10\n---\na: 2\nb: 20\n";
-    fs.write_file("/data.yml", source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yml",
+        source,
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("yq -i '.a = $missing' /data.yml").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "");
-    assert_eq!(fs.read_file("/data.yml").unwrap(), source);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/data.yml",
+            &Default::default()
+        ))
+        .unwrap(),
+        source
+    );
 }

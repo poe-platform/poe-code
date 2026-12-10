@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 // Expected YAML spellings checked against Mike yq 4.54.3.
 #[test]
@@ -81,11 +82,20 @@ fn yq_yaml_escapes_preserve_values_and_keys() {
 #[test]
 fn yq_saved_yaml_escapes_round_trip() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/doc.yml", b"a: \"a\\Nb\"\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/doc.yml",
+        b"a: \"a\\Nb\"\n",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("yq -i . /doc.yml").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "");
-    assert_eq!(fs.read_file("/doc.yml").unwrap(), b"a: \"a\\Nb\"\n");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/doc.yml", &Default::default())).unwrap(),
+        b"a: \"a\\Nb\"\n"
+    );
     let result = shell.exec("yq .a /doc.yml").unwrap();
     assert_eq!(result.stdout, "a\u{85}b\n");
     for (value, escaped) in [

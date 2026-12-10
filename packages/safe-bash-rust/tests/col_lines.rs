@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{SafeBashFs, Shell, ShellLimits};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{Shell, ShellLimits};
 
 #[test]
 fn col_line_buffers_match_native_fixtures() {
@@ -26,8 +27,13 @@ fn col_line_buffers_match_native_fixtures() {
             .collect::<Vec<_>>()
             .join(" ");
         let (mut shell, fs) = Shell::with_memory_fs();
-        fs.write_file("/input", string(case.get("input").unwrap()).as_bytes())
-            .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            string(case.get("input").unwrap()).as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec(&format!("col {args} < /input")).unwrap();
         let name = string(case.get("name").unwrap());
         assert_eq!(result.exit_code, 0, "{name}: {result:?}");
@@ -65,7 +71,13 @@ fn col_releases_text_and_keeps_total_limits_across_read_boundaries() {
     let input = format!("{}é\u{8}Z\tX\n", "a".repeat(65535));
     // First multibyte character straddles a 64 KiB read, after an earlier flush.
     let input = format!("{}{}", "a\n".repeat(65536), input);
-    fs.write_file("/input", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("col -bl1 < /input").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(
@@ -73,7 +85,13 @@ fn col_releases_text_and_keeps_total_limits_across_read_boundaries() {
         format!("{}{}Z\tX\n", "a\n".repeat(65536), "a".repeat(65535))
     );
     let input = "abcdef\n".repeat(180000);
-    fs.write_file("/input", input.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input",
+        input.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let result = shell.exec("col -l1 < /input").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, input);

@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -36,9 +37,15 @@ sys.stdout.buffer.write(c.serialize())
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/source.db", &source).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/source.db",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs,
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),

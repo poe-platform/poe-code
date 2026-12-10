@@ -1,14 +1,16 @@
+use safe_bash_rust::vfs::dirname_posix_path;
+use safe_bash_rust::vfs::fuse_runtime::*;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
-use safe_bash_rust::vfs::fuse::*;
-use safe_bash_rust::vfs::{MemoryVfs, SafeBashFs};
 use safe_bash_rust::CancellationToken;
+use safe_bash_rust::vfs::MemoryVfs;
+use safe_bash_rust::vfs::fuse::*;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 use std::task::{Context, Poll, Wake, Waker};
 
@@ -63,7 +65,13 @@ fn ready<T>(future: impl Future<Output = T>) -> T {
 #[test]
 fn publication_is_private_and_keeps_replaced_handles_alive() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let old = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let fh = fuse_async::block_on(fs.open(
@@ -90,7 +98,15 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
     ))
     .unwrap();
     assert_ne!(published.entry.ino, old.ino);
-    assert_eq!(storage.read_file("/file").unwrap(), b"new contents");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"new contents"
+    );
     assert_eq!(
         fs.read(old.ino, fh, 0, 20, &Default::default()).unwrap(),
         b"old"
@@ -98,7 +114,18 @@ fn publication_is_private_and_keeps_replaced_handles_alive() {
     assert_eq!(polls.load(Ordering::Relaxed), 3);
     assert_eq!(closes.load(Ordering::Relaxed), 1);
     fuse_async::block_on(published.cleanup.unwrap().remove(&Default::default())).unwrap();
-    assert!(storage.lstat("/file").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/file",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
 }
 
 #[test]
@@ -142,7 +169,18 @@ fn cancellation_wakes_pending_source_and_destruction_drains_it() {
         );
         assert_eq!(polls.load(Ordering::Relaxed), 1);
         assert_eq!(closes.load(Ordering::Relaxed), 1);
-        assert!(storage.lstat("/file").is_err());
+        assert!(
+            stat_fuse_path(
+                &storage.fuse(),
+                b"/file",
+                &ResolveFusePathOptions {
+                    follow_final: false,
+                    ..Default::default()
+                }
+            )
+            .map(|stat| stat.metadata)
+            .is_err()
+        );
         ready(destruction.unwrap_or_else(|| fs.destroy())).unwrap();
     }
 }
@@ -189,7 +227,15 @@ where
 #[test]
 fn publication_pins_parent_through_forget_and_follows_its_rename() {
     let storage = MemoryVfs::new();
-    storage.mkdir_all("/parent").unwrap();
+    run_fuse_future(mkdir_fuse_path(
+        &storage.fuse(),
+        b"/parent",
+        &FuseMkdirPathOptions {
+            recursive: true,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let parent = fs
         .lookup(fs.root(), b"parent", &Default::default())
@@ -200,23 +246,79 @@ fn publication_pins_parent_through_forget_and_follows_its_rename() {
             n += 1;
             if n == 1 {
                 fs.forget(parent.ino, 1).unwrap();
-                storage.rename("/parent", "/moved", false).unwrap();
-                storage.mkdir_all("/parent").unwrap();
+                run_fuse_future(rename_fuse_path(
+                    &storage.fuse(),
+                    b"/parent",
+                    b"/moved",
+                    false,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(mkdir_fuse_path(
+                    &storage.fuse(),
+                    b"/parent",
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
                 Poll::Ready(Some(Ok(b"data".to_vec())))
             } else {
-                assert!(storage.lstat("/moved/file").is_err());
+                assert!(
+                    stat_fuse_path(
+                        &storage.fuse(),
+                        b"/moved/file",
+                        &ResolveFusePathOptions {
+                            follow_final: false,
+                            ..Default::default()
+                        }
+                    )
+                    .map(|stat| stat.metadata)
+                    .is_err()
+                );
                 Poll::Ready(None)
             }
         },
         close: || {
-            assert!(storage.lstat("/moved/file").is_err());
+            assert!(
+                stat_fuse_path(
+                    &storage.fuse(),
+                    b"/moved/file",
+                    &ResolveFusePathOptions {
+                        follow_final: false,
+                        ..Default::default()
+                    }
+                )
+                .map(|stat| stat.metadata)
+                .is_err()
+            );
             Poll::Ready(Ok(()))
         },
     };
     let result =
         ready(fs.publish(parent.ino, b"file", Box::new(input), &Default::default())).unwrap();
-    assert_eq!(storage.read_file("/moved/file").unwrap(), b"data");
-    assert!(storage.lstat("/parent/file").is_err());
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/moved/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"data"
+    );
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/parent/file",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     assert!(
         fs.getattr(parent.ino, None, &Default::default())
             .unwrap_err()
@@ -229,9 +331,43 @@ fn publication_pins_parent_through_forget_and_follows_its_rename() {
 fn late_guards_and_companion_conflicts_leave_all_names_unchanged() {
     for conflict in ["destination", "companion", "ancestor"] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/parent").unwrap();
-        storage.write_file("/parent/file", b"old").unwrap();
-        storage.write_file("/companion", b"keep").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/parent",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = "/parent/file";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"old",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/companion",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let parent = fs
             .lookup(fs.root(), b"parent", &Default::default())
@@ -258,9 +394,42 @@ fn late_guards_and_companion_conflicts_leave_all_names_unchanged() {
                     return Poll::Ready(Some(Ok(b"new".to_vec())));
                 }
                 match conflict {
-                    "destination" => storage.write_file("/parent/file", b"foreign").unwrap(),
-                    "companion" => storage.write_file("/companion", b"foreign").unwrap(),
-                    "ancestor" => storage.rename("/parent", "/moved", false).unwrap(),
+                    "destination" => run_fuse_future(async {
+                        let fixture_fs = storage.fuse();
+                        let fixture_path = "/parent/file";
+                        mkdir_fuse_path(
+                            &fixture_fs,
+                            dirname_posix_path(fixture_path).as_bytes(),
+                            &FuseMkdirPathOptions {
+                                recursive: true,
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                        write_fuse_file(
+                            &fixture_fs,
+                            fixture_path.as_bytes(),
+                            b"foreign",
+                            &Default::default(),
+                        )
+                        .await
+                    })
+                    .unwrap(),
+                    "companion" => run_fuse_future(write_fuse_file(
+                        &storage.fuse(),
+                        b"/companion",
+                        b"foreign",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                    "ancestor" => run_fuse_future(rename_fuse_path(
+                        &storage.fuse(),
+                        b"/parent",
+                        b"/moved",
+                        false,
+                        &Default::default(),
+                    ))
+                    .unwrap(),
                     _ => unreachable!(),
                 }
                 Poll::Ready(None)
@@ -283,13 +452,17 @@ fn late_guards_and_companion_conflicts_leave_all_names_unchanged() {
         ));
         assert!(result.unwrap_err().starts_with("EAGAIN:"), "{conflict}");
         assert_eq!(
-            storage
-                .read_file(if conflict == "ancestor" {
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                (if conflict == "ancestor" {
                     "/moved/file"
                 } else {
                     "/parent/file"
                 })
-                .unwrap(),
+                .as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
             if conflict == "destination" {
                 b"foreign".as_slice()
             } else {
@@ -297,7 +470,12 @@ fn late_guards_and_companion_conflicts_leave_all_names_unchanged() {
             }
         );
         assert_eq!(
-            storage.read_file("/companion").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/companion",
+                &Default::default()
+            ))
+            .unwrap(),
             if conflict == "companion" {
                 b"foreign".as_slice()
             } else {
@@ -311,9 +489,28 @@ fn late_guards_and_companion_conflicts_leave_all_names_unchanged() {
 fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
     for backup in [false, true] {
         let storage = MemoryVfs::new();
-        storage.write_file("/file", b"old").unwrap();
-        storage.hard_link("/file", "/alias").unwrap();
-        storage.write_file("/backup", b"keep").unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"old",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(link_fuse_path(
+            &storage.fuse(),
+            b"/file",
+            b"/alias",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/backup",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
         let old_backup = fs
@@ -366,11 +563,21 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
         fs.write(entry.ino, fh, 0, b"xxx", &Default::default())
             .unwrap();
         assert_eq!(
-            storage.read_file("/backup").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/backup",
+                &Default::default()
+            ))
+            .unwrap(),
             if backup { b"old".as_slice() } else { b"keep" }
         );
         assert_eq!(
-            storage.read_file("/file").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/file",
+                &Default::default()
+            ))
+            .unwrap(),
             if backup {
                 b"new data".as_slice()
             } else {
@@ -383,9 +590,27 @@ fn backup_uses_independent_bytes_and_preserve_identity_updates_aliases() {
 #[test]
 fn symlink_backup_and_companion_removal_do_not_follow_targets() {
     let storage = MemoryVfs::new();
-    storage.write_file("/target", b"keep").unwrap();
-    storage.symlink("target", "/file").unwrap();
-    storage.symlink("target", "/companion").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/target",
+        b"keep",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"target",
+        b"/file",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"target",
+        b"/companion",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let entry = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
     let (input, _, _) = source(&[b"new"], false);
@@ -405,7 +630,23 @@ fn symlink_backup_and_companion_removal_do_not_follow_targets() {
         },
     ))
     .unwrap();
-    assert_eq!(storage.readlink("/backup").unwrap(), "target");
+    assert_eq!(
+        {
+            let fixture_fs = storage.fuse();
+            resolve_fuse_path(
+                &fixture_fs,
+                b"/backup",
+                &ResolveFusePathOptions {
+                    follow_final: false,
+                    ..Default::default()
+                },
+            )
+            .and_then(|path| fixture_fs.readlink(path.entry.ino, &Default::default()))
+        }
+        .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
+        .unwrap(),
+        "target"
+    );
     let companion = fs
         .lookup(fs.root(), b"companion", &Default::default())
         .unwrap();
@@ -426,8 +667,27 @@ fn symlink_backup_and_companion_removal_do_not_follow_targets() {
         },
     ))
     .unwrap();
-    assert!(storage.lstat("/companion").is_err());
-    assert_eq!(storage.read_file("/target").unwrap(), b"keep");
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/companion",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/target",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"keep"
+    );
 }
 
 #[test]
@@ -458,8 +718,25 @@ fn publication_size_limits_stop_pulls_and_logical_capacity_checks_at_commit() {
             if storage_limit { 4 } else { 2 }
         );
         assert_eq!(closes.load(Ordering::Relaxed), 1);
-        assert!(storage.lstat("/file").is_err());
-        storage.write_file("/reuse", b"abc").unwrap();
+        assert!(
+            stat_fuse_path(
+                &storage.fuse(),
+                b"/file",
+                &ResolveFusePathOptions {
+                    follow_final: false,
+                    ..Default::default()
+                }
+            )
+            .map(|stat| stat.metadata)
+            .is_err()
+        );
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/reuse",
+            b"abc",
+            &Default::default(),
+        ))
+        .unwrap();
     }
 }
 
@@ -488,7 +765,18 @@ fn destruction_waits_for_source_cleanup_without_repeating_caller_errors() {
     assert_eq!(ready(publication).unwrap_err(), "EIO: producer");
     ready(destruction).unwrap();
     ready(fs.destroy()).unwrap();
-    assert!(storage.lstat("/file").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/file",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
 }
 
 #[test]
@@ -508,7 +796,18 @@ fn failed_source_close_does_not_publish_and_dropping_pending_future_reclaims_sta
         ready(fs.publish(fs.root(), b"file", Box::new(input), &Default::default())).unwrap_err(),
         "EIO: close"
     );
-    assert!(storage.lstat("/file").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/file",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     let mut n = 0;
     let input = Hook {
         read: || {
@@ -531,9 +830,21 @@ fn failed_source_close_does_not_publish_and_dropping_pending_future_reclaims_sta
             .is_pending()
     );
     // A pending private publication does not occupy logical live-file bytes.
-    storage.write_file("/reuse", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/reuse",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     drop(publication);
-    storage.write_file("/reuse", b"abc").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/reuse",
+        b"abc",
+        &Default::default(),
+    ))
+    .unwrap();
     ready(fs.destroy()).unwrap();
 }
 
@@ -546,9 +857,29 @@ fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules()
         };
         let storage = MemoryVfs::new();
         match *kind {
-            "file" => storage.write_file("/entry", b"old").unwrap(),
-            "symlink" => storage.symlink("missing", "/entry").unwrap(),
-            "directory" => storage.mkdir_all("/entry").unwrap(),
+            "file" => run_fuse_future(write_fuse_file(
+                &storage.fuse(),
+                b"/entry",
+                b"old",
+                &Default::default(),
+            ))
+            .unwrap(),
+            "symlink" => run_fuse_future(symlink_fuse_path(
+                &storage.fuse(),
+                b"missing",
+                b"/entry",
+                &Default::default(),
+            ))
+            .unwrap(),
+            "directory" => run_fuse_future(mkdir_fuse_path(
+                &storage.fuse(),
+                b"/entry",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap(),
             "absent" => (),
             _ => unreachable!(),
         }
@@ -560,7 +891,13 @@ fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules()
             original.as_ref().unwrap().stat.revision.clone()
         };
         if *expectation == "stale" {
-            storage.write_file("/entry", b"foreign").unwrap();
+            run_fuse_future(write_fuse_file(
+                &storage.fuse(),
+                b"/entry",
+                b"foreign",
+                &Default::default(),
+            ))
+            .unwrap();
         }
         let before = storage.export_entries().unwrap();
         let (input, _, _) = source(&[b"new", b" data"], false);
@@ -576,7 +913,15 @@ fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules()
         ));
         if *outcome == "OK" {
             let published = result.unwrap();
-            assert_eq!(storage.read_file("/entry").unwrap(), b"new data");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &storage.fuse(),
+                    b"/entry",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"new data"
+            );
             if let Some(original) = original {
                 assert_eq!(
                     published.entry.ino == original.ino,
@@ -601,7 +946,13 @@ fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules()
 #[test]
 fn producer_errors_precede_target_conflicts_and_thread_local_sources_work() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"old").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let count = std::rc::Rc::new(std::cell::Cell::new(0));
     let input = Hook {
@@ -616,7 +967,15 @@ fn producer_errors_precede_target_conflicts_and_thread_local_sources_work() {
         "EIO: producer"
     );
     assert_eq!(count.get(), 1);
-    assert_eq!(storage.read_file("/file").unwrap(), b"old");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            &Default::default()
+        ))
+        .unwrap(),
+        b"old"
+    );
     ready(fs.destroy()).unwrap();
 }
 
@@ -624,8 +983,20 @@ fn producer_errors_precede_target_conflicts_and_thread_local_sources_work() {
 fn backup_quota_refusal_and_late_revision_conflicts_have_no_partial_effects() {
     for quota in [false, true] {
         let storage = MemoryVfs::new();
-        storage.write_file("/file", b"old").unwrap();
-        storage.write_file("/backup", b"keep").unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/file",
+            b"old",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &storage.fuse(),
+            b"/backup",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
         if quota {
             storage.set_max_total_bytes(10);
         }
@@ -642,7 +1013,13 @@ fn backup_quota_refusal_and_late_revision_conflicts_have_no_partial_effects() {
                     Poll::Ready(Some(Ok(b"new".to_vec())))
                 } else {
                     if !quota {
-                        storage.write_file("/backup", b"foreign").unwrap();
+                        run_fuse_future(write_fuse_file(
+                            &storage.fuse(),
+                            b"/backup",
+                            b"foreign",
+                            &Default::default(),
+                        ))
+                        .unwrap();
                     }
                     Poll::Ready(None)
                 }
@@ -669,9 +1046,22 @@ fn backup_quota_refusal_and_late_revision_conflicts_have_no_partial_effects() {
                 .unwrap_err()
                 .starts_with(if quota { "ENOSPC:" } else { "EAGAIN:" })
         );
-        assert_eq!(storage.read_file("/file").unwrap(), b"old");
         assert_eq!(
-            storage.read_file("/backup").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/file",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"old"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/backup",
+                &Default::default()
+            ))
+            .unwrap(),
             if quota {
                 b"keep".as_slice()
             } else {
@@ -685,7 +1075,15 @@ fn backup_quota_refusal_and_late_revision_conflicts_have_no_partial_effects() {
 fn owned_publication_refuses_foreign_writes_and_detached_parent_without_deleting_replacements() {
     for detach in [false, true] {
         let storage = MemoryVfs::new();
-        storage.mkdir_all("/parent").unwrap();
+        run_fuse_future(mkdir_fuse_path(
+            &storage.fuse(),
+            b"/parent",
+            &FuseMkdirPathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
         let fs = storage.fuse();
         let parent = fs
             .lookup(fs.root(), b"parent", &Default::default())
@@ -704,15 +1102,51 @@ fn owned_publication_refuses_foreign_writes_and_detached_parent_without_deleting
         if detach {
             fuse_async::block_on(fs.unlink(parent.ino, b"file", &Default::default())).unwrap();
             fuse_async::block_on(fs.rmdir(fs.root(), b"parent", &Default::default())).unwrap();
-            storage.mkdir_all("/parent").unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &storage.fuse(),
+                b"/parent",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
         }
-        storage.write_file("/parent/file", b"foreign").unwrap();
+        run_fuse_future(async {
+            let fixture_fs = storage.fuse();
+            let fixture_path = "/parent/file";
+            mkdir_fuse_path(
+                &fixture_fs,
+                dirname_posix_path(fixture_path).as_bytes(),
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            write_fuse_file(
+                &fixture_fs,
+                fixture_path.as_bytes(),
+                b"foreign",
+                &Default::default(),
+            )
+            .await
+        })
+        .unwrap();
         assert!(
             fuse_async::block_on(result.cleanup.unwrap().remove(&Default::default()))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );
-        assert_eq!(storage.read_file("/parent/file").unwrap(), b"foreign");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &storage.fuse(),
+                b"/parent/file",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"foreign"
+        );
         ready(fs.destroy()).unwrap();
     }
 }
@@ -747,15 +1181,38 @@ fn cancellation_during_pending_close_retires_source_without_waiting_on_producer(
         "close waiter was not notified"
     );
     assert!(ready(publication).unwrap_err().starts_with("ECANCELED:"));
-    assert!(storage.lstat("/file").is_err());
+    assert!(
+        stat_fuse_path(
+            &storage.fuse(),
+            b"/file",
+            &ResolveFusePathOptions {
+                follow_final: false,
+                ..Default::default()
+            }
+        )
+        .map(|stat| stat.metadata)
+        .is_err()
+    );
     ready(fs.destroy()).unwrap();
 }
 
 #[test]
 fn preserve_identity_revalidates_file_kind_even_with_a_provider_constructed_receipt() {
     let storage = MemoryVfs::new();
-    storage.write_file("/file", b"old").unwrap();
-    storage.symlink("missing", "/link").unwrap();
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/file",
+        b"old",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(symlink_fuse_path(
+        &storage.fuse(),
+        b"missing",
+        b"/link",
+        &Default::default(),
+    ))
+    .unwrap();
     let fs = storage.fuse();
     let link = fs.lookup(fs.root(), b"link", &Default::default()).unwrap();
     let mut future_stat = link.stat.metadata;
@@ -763,7 +1220,14 @@ fn preserve_identity_revalidates_file_kind_even_with_a_provider_constructed_rece
     let expected = FuseStat::new(fs.root().scope, future_stat).revision;
     let input = Hook {
         read: || {
-            storage.rename("/link", "/file", false).unwrap();
+            run_fuse_future(rename_fuse_path(
+                &storage.fuse(),
+                b"/link",
+                b"/file",
+                false,
+                &Default::default(),
+            ))
+            .unwrap();
             Poll::Ready(None)
         },
         close: || Poll::Ready(Ok(())),
@@ -779,7 +1243,29 @@ fn preserve_identity_revalidates_file_kind_even_with_a_provider_constructed_rece
         },
     ));
     assert!(result.unwrap_err().starts_with("EINVAL:"));
-    assert_eq!(storage.readlink("/file").unwrap(), "missing");
-    storage.write_file("/usable", b"still usable").unwrap();
+    assert_eq!(
+        {
+            let fixture_fs = storage.fuse();
+            resolve_fuse_path(
+                &fixture_fs,
+                b"/file",
+                &ResolveFusePathOptions {
+                    follow_final: false,
+                    ..Default::default()
+                },
+            )
+            .and_then(|path| fixture_fs.readlink(path.entry.ino, &Default::default()))
+        }
+        .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()))
+        .unwrap(),
+        "missing"
+    );
+    run_fuse_future(write_fuse_file(
+        &storage.fuse(),
+        b"/usable",
+        b"still usable",
+        &Default::default(),
+    ))
+    .unwrap();
     ready(fs.destroy()).unwrap();
 }

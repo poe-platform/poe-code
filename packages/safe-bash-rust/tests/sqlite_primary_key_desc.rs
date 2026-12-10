@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -38,9 +39,15 @@ sys.stdout.buffer.write(connection.serialize())
         &[],
     );
     let vfs = Arc::new(MemoryVfs::new());
-    vfs.write_file("/records.db", &bytes).unwrap();
+    run_fuse_future(write_fuse_file(
+        &vfs.fuse(),
+        b"/records.db",
+        &bytes,
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        vfs.clone(),
+        Arc::new(vfs.fuse()),
         ShellOptions {
             mode: BackendMode::NativeOnly,
             cwd: Some("/".into()),
@@ -63,7 +70,12 @@ for table in ('t', 'sparse'):
         print('|'.join('' if value is None else str(value) for value in row))
 print(connection.execute('SELECT note FROM separate').fetchone()[0])
 "#,
-        &vfs.read_file("/records.db").unwrap(),
+        &run_fuse_future(read_fuse_file(
+            &vfs.fuse(),
+            b"/records.db",
+            &Default::default(),
+        ))
+        .unwrap(),
     );
     assert_eq!(
         String::from_utf8(rows).unwrap(),

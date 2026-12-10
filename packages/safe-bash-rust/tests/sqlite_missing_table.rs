@@ -1,4 +1,5 @@
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn sqlite_missing_from_tables_are_errors() {
@@ -27,7 +28,13 @@ fn sqlite_bail_stops_after_a_missing_table() {
             ".bail {}\nSELECT * FROM absent;\n.print after\n",
             if bail { "on" } else { "off" }
         );
-        fs.write_file("/input.sql", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.sql",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("sqlite3 :memory: < /input.sql").unwrap();
         assert_eq!(result.exit_code, 1);
         assert_eq!(result.stdout, if bail { "" } else { "after\n" });

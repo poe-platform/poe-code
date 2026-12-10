@@ -1,6 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellLimits, ShellOptions,
+    BackendMode, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions,
     commands::codecs::parse_zip_archive,
 };
 use std::sync::Arc;
@@ -9,7 +10,7 @@ fn shell() -> (Shell, MemoryVfs) {
     let fs = MemoryVfs::new();
     (
         Shell::new(
-            Arc::new(fs.clone()),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -60,7 +61,13 @@ fn frontmatter_matches_public_reader_types_profiles_and_fallbacks() {
     let (mut sh, fs) = shell();
     for fixture in fixtures {
         let id = text(fixture.get("id").unwrap());
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(
             &mut sh,
             &text(fixture.get("source").unwrap()),
@@ -76,10 +83,19 @@ fn frontmatter_matches_public_reader_types_profiles_and_fallbacks() {
                 "{id}: {}",
                 result.stderr
             );
-            assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
         } else {
             assert_eq!(result.exit_code, 0, "{id}: {}", result.stderr);
-            let output = json::parse(&fs.read_file("/saved").unwrap(), Default::default()).unwrap();
+            let output = json::parse(
+                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default()))
+                    .unwrap(),
+                Default::default(),
+            )
+            .unwrap();
             assert_eq!(output.get("meta"), fixture.get("meta"), "{id} metadata");
             assert_eq!(output.get("blocks"), fixture.get("blocks"), "{id} body");
         }
@@ -111,10 +127,12 @@ fn metadata_alias_boundary_falls_back_without_eating_document_content() {
 #[test]
 fn metadata_binary_resources_and_cli_precedence_use_the_shared_writer() {
     let (mut sh, fs) = shell();
-    fs.write_file(
-        "/pixel.png",
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/pixel.png",
         &terminal_png_rust::png::encode(1, 1, &[255, 0, 0, 255]).unwrap(),
-    )
+        &Default::default(),
+    ))
     .unwrap();
     let source = "---\ntitle: 'YAML TITLE ![TITLEIMAGE](pixel.png)'\nsubtitle: '<img src=\"pixel.png\" alt=\"SUBTITLEIMAGE\">'\nauthor: [Alice, Bob]\ncustom: '![unused](never-read.png)'\n---\n\nBODY\n";
     for format in ["docx", "pdf"] {
@@ -124,7 +142,8 @@ fn metadata_binary_resources_and_cli_precedence_use_the_shared_writer() {
             &format!("-f markdown -t {format} -o /output"),
         );
         assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if format == "docx" {
             let body = part(&bytes, "word/document.xml");
             assert!(body.find("YAML TITLE").unwrap() < body.find("BODY").unwrap());
@@ -134,7 +153,13 @@ fn metadata_binary_resources_and_cli_precedence_use_the_shared_writer() {
             assert!(String::from_utf8_lossy(&bytes).contains("/Subtype /Image"));
         }
         let missing = source.replace("pixel.png", "missing.png");
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(
             &mut sh,
             &missing,
@@ -142,7 +167,10 @@ fn metadata_binary_resources_and_cli_precedence_use_the_shared_writer() {
         );
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
     let source = "---\ntitle: '![overridden](missing.png)'\nauthor: [Alice, Bob]\n---\n\nBODY\n";
     for format in ["json", "docx", "pdf"] {
@@ -152,7 +180,8 @@ fn metadata_binary_resources_and_cli_precedence_use_the_shared_writer() {
             &format!("-f markdown -t {format} -M title=OVERRIDE -o /output"),
         );
         assert_eq!(result.exit_code, 0, "{format}: {}", result.stderr);
-        let bytes = fs.read_file("/output").unwrap();
+        let bytes =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/output", &Default::default())).unwrap();
         if format == "json" {
             let document = json::parse(&bytes, Default::default()).unwrap();
             assert_eq!(
@@ -184,7 +213,13 @@ fn metadata_raw_policy_precedes_resource_discovery() {
             &format!("-f markdown -t {format} --raw-content=escape -o /output"),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(
             &mut sh,
             source,
@@ -196,7 +231,10 @@ fn metadata_raw_policy_precedes_resource_discovery() {
             "{}",
             result.stderr
         );
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
@@ -235,21 +273,40 @@ fn metadata_limits_preserve_existing_output() {
     ] {
         let (mut sh, fs) = shell();
         sh.set_limits(limits);
-        fs.write_file("/saved", b"KEEP").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/saved",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = run(&mut sh, &source, "-f markdown -t json -o /saved");
         assert_ne!(result.exit_code, 0);
         assert!(result.stdout.is_empty());
-        assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+            b"KEEP"
+        );
     }
 }
 
 #[test]
 fn file_scope_metadata_merges_with_later_values_and_cli_overrides() {
     let (mut sh, fs) = shell();
-    fs.write_file("/a.md", b"---\ntitle: First\nauthor: Alice\n---\n\nONE\n")
-        .unwrap();
-    fs.write_file("/b.md", b"---\ntitle: Second\n---\n\nTWO\n")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/a.md",
+        b"---\ntitle: First\nauthor: Alice\n---\n\nONE\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/b.md",
+        b"---\ntitle: Second\n---\n\nTWO\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for (flags, title) in [("", "Second"), ("-M title=Override", "Override")] {
         let result = sh
             .exec(&format!(
@@ -277,7 +334,13 @@ fn metadata_expansion_obeys_node_limit_after_source_admission() {
         "---\na: &a '**x**'\nitems: [{}]\n---\n\nBody\n",
         vec!["*a"; 31].join(",")
     );
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = run(&mut sh, &source, "-f markdown -t json -o /saved");
     assert_ne!(result.exit_code, 0);
     assert!(
@@ -285,7 +348,10 @@ fn metadata_expansion_obeys_node_limit_after_source_admission() {
         "{}",
         result.stderr
     );
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
 }
 
 #[test]
@@ -319,11 +385,20 @@ fn native_metadata_spans_use_the_inline_depth_guard_before_serialization() {
         "<span>".repeat(65),
         "</span>".repeat(65)
     );
-    fs.write_file("/saved", b"KEEP").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
     let result = run(&mut sh, &source, "-f markdown -t json -o /saved");
     assert_ne!(result.exit_code, 0);
     assert!(result.stderr.contains("E_LIMIT"), "{}", result.stderr);
-    assert_eq!(fs.read_file("/saved").unwrap(), b"KEEP");
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
     let result = run(&mut sh, &source, "-f markdown-native_spans -t json");
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(result.stdout.contains("RawInline"));

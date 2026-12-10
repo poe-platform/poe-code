@@ -1,11 +1,12 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
 fn latex_export_writes_revenue_cells_as_a_parseable_table() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(fs.clone()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -18,7 +19,15 @@ fn latex_export_writes_revenue_cells_as_a_parseable_table() {
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stderr, "");
     assert_eq!(result.stdout, "");
-    let latex = String::from_utf8(fs.read_file("/result.latex").unwrap()).unwrap();
+    let latex = String::from_utf8(
+        run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/result.latex",
+            &Default::default(),
+        ))
+        .unwrap(),
+    )
+    .unwrap();
     for expected in [
         r"Col\_A & Col\_B",
         "North & 185",
@@ -41,7 +50,7 @@ fn latex_export_writes_revenue_cells_as_a_parseable_table() {
 #[test]
 fn latex_export_preserves_empty_cells_inline_formatting_and_literal_delimiters() {
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new()),
+        Arc::new(MemoryVfs::new().fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,

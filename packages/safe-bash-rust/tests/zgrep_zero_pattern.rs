@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{SafeBashFs, Shell};
+use safe_bash_rust::Shell;
+use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
 fn zero_count_skips_unused_regex_validation() {
@@ -36,7 +37,13 @@ fn zero_count_skips_unused_regex_validation() {
             .step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
             .collect::<Vec<_>>();
-        fs.write_file("/input", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec(&command).unwrap();
         let Value::Number(code) = item.get("exitCode").unwrap() else {
             panic!("code")

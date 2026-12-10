@@ -1,4 +1,5 @@
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_uses_go_json_escapes_without_changing_raw_or_jq_output() {
@@ -38,17 +39,33 @@ fn yq_uses_go_json_escapes_without_changing_raw_or_jq_output() {
             assert_eq!(result.stderr, "");
             assert!(!result.used_typescript_bridge);
         }
-        fs.write_file("/doc.yaml", input.as_bytes()).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/doc.yaml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("yq -ojson -s '\"part\"' .a /doc.yaml").unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(
-            fs.read_file("/part.json").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/part.json",
+                &Default::default()
+            ))
+            .unwrap(),
             format!("\"a{escaped}b\"\n").as_bytes()
         );
         let result = shell.exec("yq -ojson -i .a /doc.yaml").unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(
-            fs.read_file("/doc.yaml").unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/doc.yaml",
+                &Default::default()
+            ))
+            .unwrap(),
             format!("\"a{escaped}b\"\n").as_bytes()
         );
     }

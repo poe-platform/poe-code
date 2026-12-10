@@ -1,6 +1,7 @@
 use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{
-    BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions, commands::archive::base64_decode,
+    BackendMode, MemoryVfs, Shell, ShellOptions, commands::archive::base64_decode,
     vfs::stream_string_to_bytes,
 };
 use std::sync::Arc;
@@ -29,9 +30,15 @@ fn metadata_handling_matches_javascript() {
         let flags = args.iter().map(text).collect::<Vec<_>>().join(" ");
         let bytes = base64_decode(&text(fixture.get("pdf").unwrap())).unwrap();
         let fs = Arc::new(MemoryVfs::new());
-        fs.write_file("/in.pdf", &bytes).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.pdf",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -56,7 +63,10 @@ fn metadata_handling_matches_javascript() {
             failures.push(format!("{name}/{flags}: {actual:?} != {expected:?}"));
         }
         assert!(!result.used_typescript_bridge);
-        assert_eq!(fs.read_file("/in.pdf").unwrap(), bytes);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            bytes
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

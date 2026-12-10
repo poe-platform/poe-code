@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_unquoted_dot_paths_match_native() {
@@ -70,8 +71,13 @@ fn jq_keeps_leading_dot_decimals() {
 #[test]
 fn yq_unquoted_paths_work_in_updates_and_split_names() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"\"123\": 1\n\"foo+0e3\": two\n")
-        .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"\"123\": 1\n\"foo+0e3\": two\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for command in [
         "yq -i '.123 += 1' /data.yaml",
         "yq -s '.foo+0e3' . /data.yaml",
@@ -88,7 +94,12 @@ fn yq_unquoted_paths_work_in_updates_and_split_names() {
     }
     for path in ["/data.yaml", "/two.yml"] {
         assert_eq!(
-            fs.read_file(path).unwrap(),
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                (path).as_bytes(),
+                &Default::default()
+            ))
+            .unwrap(),
             b"\"123\": 2\n\"foo+0e3\": two\n"
         );
     }

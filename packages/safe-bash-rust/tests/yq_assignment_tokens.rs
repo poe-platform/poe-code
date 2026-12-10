@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn yq_assignment_tokens_match_native() {
@@ -56,8 +57,20 @@ fn yq_assignment_tokens_match_native() {
 #[test]
 fn yq_invalid_assignments_preserve_files_and_jq_operators() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    fs.write_file("/data.yaml", b"a: 4\n").unwrap();
-    fs.write_file("/0.yml", b"old\n").unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/data.yaml",
+        b"a: 4\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/0.yml",
+        b"old\n",
+        &Default::default(),
+    ))
+    .unwrap();
     for operator in ["/", "//"] {
         for command in [
             format!("yq -i '.a {operator}= 2' /data.yaml"),
@@ -73,8 +86,20 @@ fn yq_invalid_assignments_preserve_files_and_jq_operators() {
                 )
             );
             assert!(!result.used_typescript_bridge);
-            assert_eq!(fs.read_file("/data.yaml").unwrap(), b"a: 4\n");
-            assert_eq!(fs.read_file("/0.yml").unwrap(), b"old\n");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/data.yaml",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"a: 4\n"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/0.yml", &Default::default()))
+                    .unwrap(),
+                b"old\n"
+            );
         }
     }
     for (command, expected) in [

@@ -1,14 +1,21 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 // The percentage regression adapts librsvg's bug788-inner-svg-viewbox.svg at
 // a6ab2529560de5e17551a9ca3ed9e8a9b9bc9a2e (LGPL-2.1-or-later).
 // Copyright the librsvg contributors; see fixtures/LICENSE.librsvg.
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 fn rendered(source: &str, width: usize, height: usize) -> Vec<u8> {
     let fs = Arc::new(MemoryVfs::new());
-    fs.write_file("/in.svg", source.as_bytes()).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.svg",
+        source.as_bytes(),
+        &Default::default(),
+    ))
+    .unwrap();
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -26,7 +33,8 @@ fn rendered(source: &str, width: usize, height: usize) -> Vec<u8> {
             "{command}"
         );
     }
-    let ppm = fs.read_file("/out.ppm").unwrap();
+    let ppm =
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.ppm", &Default::default())).unwrap();
     ppm.strip_prefix(format!("P6\n{width} {height}\n255\n").as_bytes())
         .unwrap()
         .to_vec()
@@ -137,7 +145,7 @@ fn zero_viewports_and_zero_viewboxes_do_not_render_their_children() {
 fn invalid_or_overflowing_viewports_preserve_the_destination() {
     let fs = Arc::new(MemoryVfs::new());
     let mut shell = Shell::new(
-        fs.clone(),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -154,12 +162,18 @@ fn invalid_or_overflowing_viewports_preserve_the_destination() {
         "viewBox=\"0 0 10 10\" preserveAspectRatio=\"invalid\"",
         "viewBox=\"0 0 10 10\" preserveAspectRatio=\"xMidYMid other\"",
     ] {
-        fs.write_file("/in.svg",format!(r#"<svg width="20" height="20"><svg {attributes}><rect width="100%" height="100%"/></svg></svg>"#).as_bytes()).unwrap();
-        fs.write_file("/out.pdf", b"original").unwrap();
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.svg", format!(r#"<svg width="20" height="20"><svg {attributes}><rect width="100%" height="100%"/></svg></svg>"#).as_bytes(), &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.pdf",
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = shell.exec("rsvg-convert -f pdf in.svg -o out.pdf").unwrap();
         assert_ne!(result.exit_code, 0, "{attributes}: {}", result.stderr);
         assert_eq!(
-            fs.read_file("/out.pdf").unwrap(),
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
             b"original",
             "{attributes}"
         );

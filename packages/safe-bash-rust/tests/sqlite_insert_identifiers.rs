@@ -1,5 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
-use safe_bash_rust::{ExecOptions, SafeBashFs, Shell};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
 fn sqlite_insert_decodes_identifiers_and_reopens_binary_databases() {
@@ -36,7 +37,7 @@ fn sqlite_insert_decodes_identifiers_and_reopens_binary_databases() {
             assert_eq!(result.stdout, stdout, "{}", get("name"));
             assert!(!result.used_typescript_bridge);
             assert!(
-                fs.read_file("/db")
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default()))
                     .unwrap()
                     .starts_with(b"SQLite format 3\0")
             );

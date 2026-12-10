@@ -1,4 +1,5 @@
-use safe_bash_rust::{BackendMode, MemoryVfs, SafeBashFs, Shell, ShellOptions};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
@@ -34,10 +35,22 @@ fn csv_export_options_preserve_exact_filesystem_effects() {
     ] {
         let fs = Arc::new(MemoryVfs::new());
         let input = b"name,value\n\"a,b\",1.20\n";
-        fs.write_file("/input.csv", input).unwrap();
-        fs.write_file("/output.csv", b"keep").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.csv",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/output.csv",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
         let mut shell = Shell::new(
-            fs.clone(),
+            Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
                 mode: BackendMode::NativeOnly,
@@ -58,8 +71,24 @@ fn csv_export_options_preserve_exact_filesystem_effects() {
         assert_eq!(result.exit_code, status, "{option}: {}", result.stderr);
         assert_eq!(result.stdout, "", "{option}");
         assert_eq!(result.stderr, error, "{option}");
-        assert_eq!(fs.read_file("/input.csv").unwrap(), input);
-        assert_eq!(fs.read_file("/output.csv").unwrap(), output.as_bytes());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.csv",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/output.csv",
+                &Default::default()
+            ))
+            .unwrap(),
+            output.as_bytes()
+        );
         assert_eq!(fs.export_entries().unwrap(), expected, "{option}");
     }
 }
@@ -82,10 +111,22 @@ fn invalid_csv_options_do_not_publish_single_split_or_merged_outputs() {
             "-M /output.csv /input.csv /input.csv",
         ] {
             let fs = Arc::new(MemoryVfs::new());
-            fs.write_file("/input.csv", b"value\n1.20\n").unwrap();
-            fs.write_file("/output.csv", b"keep").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.csv",
+                b"value\n1.20\n",
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/output.csv",
+                b"keep",
+                &Default::default(),
+            ))
+            .unwrap();
             let mut shell = Shell::new(
-                fs.clone(),
+                Arc::new(fs.fuse()),
                 ShellOptions {
                     cwd: Some("/".into()),
                     mode: BackendMode::NativeOnly,

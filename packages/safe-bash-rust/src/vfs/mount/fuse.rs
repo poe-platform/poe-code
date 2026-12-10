@@ -2098,7 +2098,7 @@ impl FuseFileSystem for MountFuse {
         options: &'a FuseSetattrOptions<'a>,
     ) -> FuseFuture<'a, FuseStat> {
         Box::pin(async move {
-            let (node, fh, entries, ancestors, operation) = {
+            let (node, fh, entries, ancestors, foreign, operation) = {
                 let mut state = self.live()?;
                 options.mutation.operation.check()?;
                 let node = self.node(&state, ino)?.clone();
@@ -2108,12 +2108,37 @@ impl FuseFileSystem for MountFuse {
                 let fh = fh
                     .map(|fh| self.file(&state, ino, fh).map(|(_, file)| file.backing))
                     .transpose()?;
-                let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+                let mut local = Vec::new();
+                let mut foreign = Vec::new();
+                for binding in options.mutation.ancestors {
+                    component(&binding.name)?;
+                    let parent = self.node(&state, binding.parent)?;
+                    let child = self.node(&state, binding.ino)?;
+                    if parent.mount != node.mount && parent.mount == child.mount
+                        && parent.backing.is_some() && child.backing.is_some()
+                        && self.route_child(parent, &binding.name)
+                            .is_none_or(|route| self.routes[route].mount.is_none())
+                    {
+                        foreign.push((parent.mount, FuseAncestorBinding {
+                            parent: parent.backing.unwrap(),
+                            name: binding.name.clone(),
+                            ino: child.backing.unwrap(),
+                        }));
+                    } else {
+                        local.push(binding.clone());
+                    }
+                }
+                let (entries, ancestors) = self.guards(&state, node.mount, &FuseMutationOptions {
+                    operation: options.mutation.operation.clone(),
+                    entries: options.mutation.entries,
+                    ancestors: &local,
+                    observations: options.mutation.observations,
+                })?;
                 let mut pins = vec![ino];
                 Self::mutation_pins(&mut pins, &options.mutation);
                 let operation =
                     self.operation(&mut state, pins, fh.map(|fh| (ino.id, Handle::File(fh))))?;
-                (node, fh, entries, ancestors, operation)
+                (node, fh, entries, ancestors, foreign, operation)
             };
             let combined = crate::CancellationToken::linked(
                 [Some(&self.abort), options.mutation.operation.cancel]
@@ -2121,8 +2146,18 @@ impl FuseFileSystem for MountFuse {
                     .flatten(),
             );
 
+            let core = &self.mounts[node.mount].core;
+            if !foreign.is_empty() && !core.supports_atomic_observations() {
+                return Err(error("ENOTSUP", "atomic ancestry spans mount cores"));
+            }
+            // Acquire observations outside the mount lock; the backing commit
+            // checks them while holding every observed storage lock.
+            let mut observations = options.mutation.observations.to_vec();
+            for (mount, binding) in foreign {
+                observations.push(self.mounts[mount].core.observe(FuseAtomicCondition::Ancestor(&binding))?);
+            }
             operation
-                .await_backing(self.mounts[node.mount].core.setattr(
+                .await_backing(core.setattr(
                     node.backing.unwrap(),
                     changes,
                     fh,
@@ -2134,7 +2169,7 @@ impl FuseFileSystem for MountFuse {
                             },
                             entries: &entries,
                             ancestors: &ancestors,
-                            observations: options.mutation.observations,
+                            observations: &observations,
                         },
                         expected: options.expected.clone(),
                     },

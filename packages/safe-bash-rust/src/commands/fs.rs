@@ -1050,38 +1050,41 @@ fn cmd_mkdir(
             }
         };
         if preflight {return Ok(());}
-        let mut created = Vec::new();
-        if verbose && existing.is_none() {
-            if recursive {
-                let mut seen = std::collections::BTreeSet::new();
-                for (index, _) in operand.match_indices('/') {
-                    if index == 0 || operand.as_bytes()[index - 1] == b'/' {continue;}
-                    let display = &operand[..index];
-                    let prefix = absolute_operand(cwd, display);
-                    if prefix != path && seen.insert(prefix.clone()) {
-                        match operand_stat(fs, budget, &prefix, true) {
-                            Err(error) if error.starts_with("ENOENT:") => created.push(display),
-                            Err(error) => return Err(copy_error(&error, "mkdir", &prefix)),
-                            Ok(_) => {}
-                        }
-                    }
-                }
-            }
-            created.push(operand);
-        }
         let mkdir = |p: &str, parents, mode| {
             run_fuse_future(mkdir_fuse_path(fs, &stream_string_to_bytes(p), &FuseMkdirPathOptions {
                 resolution: budget.fuse_path_options(p)?,
                 recursive: parents,
                 mode,
-            })).map_err(|error| copy_error(&error, "mkdir", p))
+            }))
         };
-        if recursive && existing.is_none() && (explicit_mode.is_some() || umask_val & 0o300 != 0) {
-            mkdir(parent, true, permissions.then_some(default_mode | 0o300))?;
+        let parent_mode = permissions.then_some(default_mode | 0o300);
+        if recursive && existing.is_none() {
+            if verbose {
+                let trimmed = operand.trim_end_matches('/');
+                for (index, _) in trimmed.match_indices('/') {
+                    if index == 0 || trimmed.as_bytes()[index - 1] == b'/' { continue; }
+                    let display = &operand[..index];
+                    let prefix = absolute_operand(cwd, display);
+                    match mkdir(&prefix, true, parent_mode) {
+                        Ok(Some(_)) => stdout.push_str(&format!("mkdir: created directory {}\n", display_operand(display))),
+                        Ok(None) => {}
+                        Err(error) => {
+                            if error.starts_with("EEXIST:") && operand_stat(fs, budget, &prefix, true)
+                                .is_ok_and(|stat| stat.metadata.kind != VfsEntryKind::Directory) {
+                                return Err(format!("ENOTDIR: not a directory, mkdir '{path}'"));
+                            }
+                            return Err(copy_error(&error, "mkdir", &path));
+                        }
+                    }
+                }
+            } else if explicit_mode.is_some() || umask_val & 0o300 != 0 {
+                mkdir(parent, true, parent_mode).map_err(|error| copy_error(&error, "mkdir", &path))?;
+            }
         }
-        mkdir(&path, recursive, explicit_mode.or(permissions.then_some(default_mode)))?;
-        for display in created {
-            stdout.push_str(&format!("mkdir: created directory {}\n", display_operand(display)));
+        let created = mkdir(&path, recursive, explicit_mode.or(permissions.then_some(default_mode)))
+            .map_err(|error| copy_error(&error, "mkdir", &path))?;
+        if verbose && (!recursive || created.is_some()) {
+            stdout.push_str(&format!("mkdir: created directory {}\n", display_operand(operand)));
         }
         Ok(())
     };
@@ -8972,7 +8975,7 @@ mod tests {
     }
 
     #[test]
-    fn mkdir_verbose_uses_the_memory_directory_index_for_dot_operands() {
+    fn mkdir_verbose_skips_an_existing_dot_directory() {
         let fs = MemoryVfs::new().fuse();
         fixture_dir(&fs, "/dir").unwrap();
         let out = cmd_mkdir(
@@ -8982,7 +8985,9 @@ mod tests {
             &fs,
             &ExecutionBudget::default(),
         );
-        assert_eq!(out.stdout, "mkdir: created directory '/dir/.'\n");
+        assert!(out.stdout.is_empty());
+        assert!(out.stderr.is_empty());
+        assert_eq!(metadata(&fs, "/dir", true).unwrap().kind, VfsEntryKind::Directory);
         assert_eq!(out.exit_code, 0);
     }
 
@@ -9005,16 +9010,11 @@ mod tests {
             run(&["/missing/child"]).stderr,
             "mkdir: ENOENT: no such file or directory, lstat '/missing'\n"
         );
-        assert_eq!(
-            run(&["-p", "/new//child"]).stderr,
-            "mkdir: EISDIR: illegal operation on a directory '/new/'\n"
-        );
-        assert!(!metadata(&fs, "/new", false).is_ok());
-        assert_eq!(
-            run(&["-pm", "700", "/missing/../out"]).stderr,
-            "mkdir: ENOENT: no such file or directory, lstat '/missing'\n"
-        );
-        assert!(!metadata(&fs, "/missing", false).is_ok());
+        assert_eq!(run(&["-p", "/new//child"]).exit_code, 0);
+        assert_eq!(metadata(&fs, "/new", false).unwrap().kind, VfsEntryKind::Directory);
+        assert_eq!(run(&["-pm", "700", "/missing/../out"]).exit_code, 0);
+        assert_eq!(metadata(&fs, "/missing", false).unwrap().kind, VfsEntryKind::Directory);
+        assert_eq!(metadata(&fs, "/out", false).unwrap().mode & 0o777, 0o700);
         assert_eq!(run(&["-pm", "700", "/new//child"]).exit_code, 0);
         assert!(
             metadata(&fs, "/new/child", true).is_ok_and(|st| st.kind == VfsEntryKind::Directory)
@@ -9046,21 +9046,17 @@ mod tests {
             r.stderr,
             "mkdir: ENOTDIR: not a directory, mkdir '/new/../file/child'\n"
         );
-        assert_eq!(r.stdout, "");
+        assert_eq!(r.stdout, "mkdir: created directory '/new'\n");
+        assert_eq!(contents(&fs, "/file").unwrap(), b"x");
         assert!(metadata(&fs, "/new", true).is_ok_and(|st| st.kind == VfsEntryKind::Directory));
 
         fixture_symlink(&fs, "/absent", "/dead").unwrap();
         let r = run(&["-pvm", "500", "/dead/out"]);
-        assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        assert_eq!(
-            r.stdout,
-            "mkdir: created directory '/dead'\nmkdir: created directory '/dead/out'\n"
-        );
-        assert_eq!(metadata(&fs, "/absent", false).unwrap().mode & 0o777, 0o755);
-        assert_eq!(
-            metadata(&fs, "/absent/out", false).unwrap().mode & 0o777,
-            0o500
-        );
+        assert_eq!(r.exit_code, 1);
+        assert!(r.stderr.contains("EEXIST:") && r.stderr.contains("/dead/out"), "{}", r.stderr);
+        assert!(r.stdout.is_empty());
+        assert_eq!(metadata(&fs, "/dead", false).unwrap().kind, VfsEntryKind::Symlink);
+        assert!(metadata(&fs, "/absent", false).unwrap_err().starts_with("ENOENT:"));
     }
 
     #[test]

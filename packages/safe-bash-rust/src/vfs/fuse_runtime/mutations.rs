@@ -92,6 +92,7 @@ pub async fn mkdir_fuse_path(
     options: &FuseMkdirPathOptions<'_>,
 ) -> Result<Option<Vec<u8>>, String> {
     let resolution = &options.resolution;
+    let operand = path;
     let mut missing = Vec::new();
     if options.recursive {
         let mut current = path;
@@ -100,7 +101,8 @@ pub async fn mkdir_fuse_path(
                 Resolution::Path(mut entry) => {
                     let result = (async {
                         if entry.entry.stat.metadata.kind != VfsEntryKind::Directory {
-                            return Err("EEXIST: mkdir target is not a directory".into());
+                            return Err(if current == operand { "EEXIST: mkdir target is not a directory" }
+                                else { "ENOTDIR: mkdir parent is not a directory" }.into());
                         }
                         if entry.entry.stat.implicit_directory {
                             for binding in &entry.ancestors {
@@ -199,14 +201,20 @@ pub async fn mkdir_fuse_path(
                     if !options.recursive || !error.starts_with("EEXIST:") {
                         return Err(error);
                     }
-                    let entry =
-                        fs.lookup(parent.path.entry.ino, &parent.name, &resolution.operation)?;
-                    let result = if entry.stat.metadata.kind == VfsEntryKind::Directory {
-                        Ok(())
-                    } else {
-                        Err(error)
-                    };
-                    combine_cleanup(result, fs.forget(entry.ino, 1))
+                    match walk_fuse_path(fs, path, resolution, WalkMode::OptionalPath)? {
+                        Resolution::Path(mut entry) => {
+                            let result = if entry.entry.stat.metadata.kind == VfsEntryKind::Directory {
+                                Ok(())
+                            } else if path == operand {
+                                Err(error)
+                            } else {
+                                Err("ENOTDIR: mkdir parent is not a directory".into())
+                            };
+                            combine_cleanup(result, entry.forget())
+                        }
+                        Resolution::Missing(_) => Err(error),
+                        Resolution::Target(_) => unreachable!(),
+                    }
                 }
             }
         })

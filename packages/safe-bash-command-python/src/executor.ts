@@ -337,7 +337,11 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
       const reply = (value: unknown, status: number): void => {
         if (closed) return;
         let bytes: Uint8Array;
-        try { bytes = encodePythonReply(value, payload.length); }
+        try {
+          if (status === 1 && value instanceof Uint8Array && value.byteLength <= payload.length) {
+            bytes = value; status = 3;
+          } else bytes = encodePythonReply(value, payload.length);
+        }
         catch (error) {
           if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'EFBIG') throw error;
           bytes = encodePythonReply({ code: 'EFBIG' }, payload.length); status = 2;

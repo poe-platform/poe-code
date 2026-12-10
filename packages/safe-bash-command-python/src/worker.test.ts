@@ -18,11 +18,26 @@ test('worker RPC owns shared replies and propagates backend errno', () => {
   assert.throws(() => request('stat','/work'), {code:'ENOENT'});
 });
 
-test('worker RPC rejects invalid response lengths', () => {
+test('worker RPC owns binary replies before the shared buffer is reused', () => {
+  const shared = new SharedArrayBuffer(16);
+  const control = new Int32Array(shared, 0, 2);
+  const payload = new Uint8Array(shared, 8);
+  const expected = Uint8Array.of(0, 255, 128, 10, 34, 92, 0, 1);
+  const request = createPythonWorkerRequest(shared, () => {
+    payload.set(expected);
+    Atomics.store(control, 1, expected.length); Atomics.store(control, 0, 3);
+  }, code => new Error(code));
+  const result = request('read', 1, expected.length, 0);
+  payload.fill(42);
+  assert.deepEqual(result, expected);
+  assert.equal(result.buffer instanceof SharedArrayBuffer, false);
+});
+
+for (const status of [1, 3]) test(`worker RPC rejects invalid response lengths for status ${status}`, () => {
   const shared = new SharedArrayBuffer(16);
   const control = new Int32Array(shared, 0, 2);
   const request = createPythonWorkerRequest(shared, () => {
-    Atomics.store(control,1,100); Atomics.store(control,0,1);
+    Atomics.store(control,1,100); Atomics.store(control,0,status);
   }, code => new Error(code));
   assert.throws(() => request('stat','/'), /EIO/);
 });

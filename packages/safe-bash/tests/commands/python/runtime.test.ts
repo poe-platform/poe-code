@@ -75,7 +75,7 @@ test('termination wakes a command waiting for the interpreter', async () => {
   assert.equal(instance.terminated(), 1);
 });
 
-test('worker descriptor writes immediately reach the injected application filesystem', async () => {
+test('worker descriptor writes reach the application filesystem and read back as bounded binary replies', async () => {
   const fs = createMemoryFuseFileSystem();
   let observed = false;
   const instance = worker((message, send) => {
@@ -85,6 +85,10 @@ test('worker descriptor writes immediately reach the injected application filesy
       Atomics.store(control, 0, 0);
       send({ op, args });
       while (!Atomics.load(control, 0)) await new Promise(resolve => setTimeout(resolve, 1));
+      if (op === 'read') {
+        assert.equal(Atomics.load(control, 0), 3);
+        return payload.slice(0, Atomics.load(control, 1));
+      }
       assert.equal(Atomics.load(control, 0), 1);
       return JSON.parse(new TextDecoder().decode(payload.slice(0, Atomics.load(control, 1))));
     };
@@ -92,6 +96,9 @@ test('worker descriptor writes immediately reach the injected application filesy
       const handle = await request('open', ['/shared.bin', 194]);
       await request('write', [handle, [0, 1, 255], 0]);
       assert.deepEqual(Array.from(await readFuseFile(fs, '/shared.bin')), [0, 1, 255]);
+      assert.deepEqual(await request('read', [handle, 2, 0]), Uint8Array.of(0, 1));
+      assert.deepEqual(await request('read', [handle, 2, 2]), Uint8Array.of(255));
+      assert.deepEqual(await request('read', [handle, 2, 3]), new Uint8Array());
       observed = true;
       // Deliberately leave the descriptor open; invocation cleanup owns it.
       send({ type: 'exit', exitCode: 0 });

@@ -49,8 +49,10 @@ export function createPythonWorkerRequest(
       status = Atomics.load(control, 0);
     } catch (cause) { throw cause instanceof PythonFailure ? cause : new PythonFailure('transport-unavailable', { cause }); }
     if (length < 0 || length > payload.length) throw error('EIO');
+    const bytes = payload.slice(0, length);
+    if (status === 3) return bytes;
     // Browser TextDecoder does not accept shared backing stores.
-    const result = JSON.parse(new TextDecoder().decode(payload.slice(0, length)));
+    const result = JSON.parse(new TextDecoder().decode(bytes));
     if (status !== 1) {
       if (op.startsWith('package-') && typeof result.message === 'string') {
         const cause = new Error(result.message);

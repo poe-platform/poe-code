@@ -1,3 +1,4 @@
+use crate::ExecutionBudget;
 use super::*;
 
 #[test]
@@ -25,7 +26,7 @@ fn pandoc_emphasis_matches_shared_fixtures() {
                 source,
                 "/",
                 &Default::default(),
-                &crate::MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
+                &crate::MemoryVfs::new().fuse(), &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{name:?}: {}", result.stderr);

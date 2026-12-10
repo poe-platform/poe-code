@@ -1,3 +1,5 @@
+use crate::commands::collect_operand;
+use crate::ExecutionBudget;
 use super::*;
 use crate::vfs::MemoryVfs;
 
@@ -12,9 +14,9 @@ fn sqlite_drop_trigger_preserves_names_and_removes_persisted_schema_entry() {
         ("DROP TRIGGER au;", vec!["keep"]),
         ("DROP TRIGGER keep;", vec![]),
     ] {
-        let result = cmd_sqlite3(&["/db".into(), sql.into()], "", "/", &fs, &crate::ExecutionBudget::default());
+        let result = cmd_sqlite3(&["/db".into(), sql.into()], "", "/", &fs, &ExecutionBudget::default());
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/db").unwrap();
+        let bytes = collect_operand(&fs, &ExecutionBudget::default(), "/db").unwrap();
         let rows = sqlite_parse_table_btree_rows(
             &bytes,
             sqlite_read_u16_be(&bytes, 16),

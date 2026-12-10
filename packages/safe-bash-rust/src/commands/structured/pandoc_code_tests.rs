@@ -1,3 +1,4 @@
+use crate::ExecutionBudget;
 use super::*;
 
 #[test]
@@ -28,7 +29,8 @@ fn pandoc_code_spans_match_shared_fixtures() {
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{name}: {}", result.stderr);

@@ -1,3 +1,4 @@
+use crate::ExecutionBudget;
 use super::JsonStrings;
 use std::collections::HashMap;
 pub use office_package_rust::xml::{Node, Element, Document, Parser, parse};
@@ -166,9 +167,10 @@ impl std::fmt::Write for EncodedOutput<'_> {
 
 pub(super) fn resolve_output<'a>(
     fs: &'a dyn crate::vfs::fuse::FuseFileSystem,
-    budget: &crate::ExecutionBudget,
+    budget: &ExecutionBudget,
     path: &str,
 ) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
+    if path == "/" { return Err("EISDIR: illegal operation on a directory '/'".into()); }
     if crate::vfs::normalize_posix_path(path) != path {
         return Err(format!("EINVAL: invalid argument '{path}'"));
     }
@@ -179,7 +181,7 @@ pub(super) fn resolve_output<'a>(
 
 pub(super) fn write_output(
     fs: &dyn crate::vfs::fuse::FuseFileSystem,
-    budget: &crate::ExecutionBudget,
+    budget: &ExecutionBudget,
     path: &str,
     mut target: crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
     bytes: &[u8],
@@ -193,12 +195,27 @@ pub(super) fn write_output(
             return Err(format!("EACCES: permission denied, publishStagedFile '{entry}'"));
         }
     }
-    let operation = budget.fuse_path_options(path)?.operation;
-    let parent = fs.getattr(target.parent, None, &operation)
+    let mut resolution = budget.fuse_path_options(path)?;
+    let parent = fs.getattr(target.parent, None, &resolution.operation)
         .map_err(|e| crate::commands::coreutils::stream_file_error(e, "prepareStagingResolution", path))?;
     if parent.metadata.mode & 0o300 != 0o300 {
         return Err(format!("EACCES: permission denied, writeStream '{path}'"));
     }
-    let result = super::publish_structured_output(fs, budget, path, &target, None, bytes);
+    // Stage bytes before touching the output. The retained parent authorizes this
+    // entry even after rename; a replacement final symlink cannot redirect the write.
+    resolution.root = Some(target.parent);
+    resolution.follow_final = false;
+    let flag = if target.entry.is_some() {
+        crate::vfs::fuse::FuseCreateFlag::Write
+    } else {
+        crate::vfs::fuse::FuseCreateFlag::WriteExclusive
+    };
+    let options = crate::vfs::fuse_runtime::OpenFuseOutputOptions {
+        resolution, flag, ..Default::default()
+    };
+    budget.add_output_bytes(bytes.len())?;
+    let result = crate::vfs::fuse_runtime::run_fuse_future(
+        crate::vfs::fuse_runtime::write_fuse_file(fs, &target.name, bytes, &options)
+    );
     result.and(target.forget()).map_err(|e| crate::commands::coreutils::stream_file_error(e, "writeStream", path))
 }

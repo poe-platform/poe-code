@@ -730,8 +730,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
                 const output = streamingCopy
                   ? await request(controls, () => client.putObjectStream!({ ...input, Body: upload }, transportOptions(controls)))
                   : await request(controls, async () => client.putObject({ ...input, Body: await collectBytes(upload, { signal: opened.signal, maxBytes: Math.min(maximum, options.maxReadBytes ?? Infinity) }) }, transportOptions(controls)));
-                copied.push(item.key); detach(item.key);
                 if (!finished) throw new FsError('EIO');
+                copied.push(item.key); detach(item.key);
                 nextEtag = (output as { ETag?: unknown } | undefined)?.ETag;
               } finally {
                 opened.close();

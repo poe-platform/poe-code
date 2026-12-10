@@ -1,13 +1,14 @@
 import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 import { runBash } from 'poe-code';
-import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
+import { Shell } from 'poe-code/safe-bash';
+import { createMemoryFuseFileSystem, mkdirFusePath } from 'poe-code/safe-fs/core';
 import { mediaCommands, nativeReference, grammarRevision, imageMagickReference, imageMagickGrammarRevision } from 'poe-code/safe-bash/commands/media';
 import { createTransport, fixtureDigest } from '../fixtures/transport.js';
 import { wasmVmFixture } from '../../../scripts/wasm-vm.fixture.js';
 
 it('shares owned byte arguments between the public Node shell and media plugin', async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, env: {} }).use(mediaCommands({ engine: {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: {} }).use(mediaCommands({ engine: {
     async execute(request) { await request.stdout.write(request.args[0]!); return { exitCode: 0 }; },
   } }));
   try {
@@ -48,7 +49,7 @@ it.each([
       return Response.json(capabilities);
     },
   };
-  const settings = { fs: new MemoryFileSystem().fuse!, media, command, args };
+  const settings = { fs: createMemoryFuseFileSystem(), media, command, args };
   const admitted = await runBash(settings);
   expect(admitted.exitCode).toBe(0);
   expect(admitted.stdoutBytes).toEqual(Uint8Array.of(255, 0, 10));
@@ -68,9 +69,9 @@ it.each([
   'identify', 'import', 'magick', 'magick-script', 'mogrify', 'montage', 'stream',
 ])('executes remote %s through the built public SDK with identical script and literal byte argv', async command => {
   const requests: unknown[] = [];
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
-  const settings = { fs: fs.fuse!, cwd: '/work', env: { NATIVE: 'a b' }, media: {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
+  const settings = { fs: fs, cwd: '/work', env: { NATIVE: 'a b' }, media: {
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'] as 'read'[],
       grantId: 'g', profile: 'live' as const },
@@ -93,10 +94,11 @@ it.each([
 it('keeps multipart boundary generation portable in the public browser shell',async()=>{
  const wasm=wasmVmFixture();
  const result=await build({stdin:{resolveDir:new URL('..',import.meta.url).pathname,contents:`
-  import {Shell,MemoryFileSystem,networkCommands} from 'poe-code/safe-bash';
+  import { Shell, networkCommands } from 'poe-code/safe-bash';
+import { createMemoryFuseFileSystem } from 'poe-code/safe-fs/core';
   export async function run(){
   let contentType='';
-  const shell=new Shell({fs:new MemoryFileSystem().fuse,env:{}}).use(networkCommands({
+  const shell=new Shell({fs:createMemoryFuseFileSystem(),env:{}}).use(networkCommands({
    authorize:async()=>true,async transport(input){
     contentType=input.headers.find(([name])=>name.toLowerCase()==='content-type')[1];
     for await(const bytes of input.body){}
@@ -128,9 +130,9 @@ it('executes the public Node SDK and plugin exports with identical script and by
       return { exitCode: 0 };
     },
   } };
-  const fs = new MemoryFileSystem();
-  const direct = await runBash({ fs: fs.fuse!, command: 'ffmpeg', args: [Uint8Array.of(255), '', '-version'], media });
-  const scripted = await runBash({ fs: fs.fuse!, source: "cat > /native.sh <<'EOF'\n#!/bin/sh\nffmpeg $'\\377' '' -version\nEOF\nchmod +x /native.sh\n/native.sh", media });
+  const fs = createMemoryFuseFileSystem();
+  const direct = await runBash({ fs: fs, command: 'ffmpeg', args: [Uint8Array.of(255), '', '-version'], media });
+  const scripted = await runBash({ fs: fs, source: "cat > /native.sh <<'EOF'\n#!/bin/sh\nffmpeg $'\\377' '' -version\nEOF\nchmod +x /native.sh\n/native.sh", media });
   expect(direct.exitCode).toBe(0);
   expect(scripted.exitCode).toBe(0);
   expect(direct.stdoutBytes).toEqual(Uint8Array.of(255));
@@ -146,7 +148,7 @@ it('preserves original native argv slots through the public SDK without calling 
   let mapped = false;
   args.map = (() => { mapped = true; return ['-version']; }) as typeof args.map;
   const requests: unknown[] = [];
-  const result = await runBash({ fs: new MemoryFileSystem().fuse!, command: 'ffprobe', args, media: {
+  const result = await runBash({ fs: createMemoryFuseFileSystem(), command: 'ffprobe', args, media: {
     service: 'https://media.test', authToken: 'fixture', buildDigest: fixtureDigest,
     resource: { namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live' },
     fetch: createTransport({ observe(request) { requests.push(request); } }),
@@ -161,10 +163,11 @@ it('preserves original native argv slots through the public SDK without calling 
 it('executes a browser consumer with the public shell and plugin sharing byte argument identity', async () => {
   const wasm = wasmVmFixture();
   const result = await build({ stdin: { resolveDir: new URL('..', import.meta.url).pathname, contents: `
-    import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
+    import { Shell } from 'poe-code/safe-bash';
+import { createMemoryFuseFileSystem } from 'poe-code/safe-fs/core';
     import { mediaCommands, nativeReference, grammarRevision } from 'poe-code/safe-bash/commands/media';
     export async function run() {
-    const shell = new Shell({fs: new MemoryFileSystem().fuse, env: {}}).use(mediaCommands({ffmpeg: {
+    const shell = new Shell({fs: createMemoryFuseFileSystem(), env: {}}).use(mediaCommands({ffmpeg: {
       build: nativeReference.id, grammarRevision, argv: 'bytes', lateAccess: 'complete', effects: 'live',
       async run({argv, context}) { await context.stdout.write(argv[0]); return {exitCode: 0}; }
     }}));
@@ -192,10 +195,10 @@ it('preserves ImageMagick discovery and byte argv through built public SDK expor
       return { exitCode: 7 };
     },
   };
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const media = { imageMagick: binding };
-  const direct = await runBash({ fs: fs.fuse!, command: 'identify', args: [Uint8Array.of(255), '', '-version'], media });
-  const scripted = await runBash({ fs: fs.fuse!, source: "cat > /image.sh <<'EOF'\n#!/bin/sh\nidentify $'\\377' '' -version\nEOF\nchmod +x /image.sh\n/image.sh", media });
+  const direct = await runBash({ fs: fs, command: 'identify', args: [Uint8Array.of(255), '', '-version'], media });
+  const scripted = await runBash({ fs: fs, source: "cat > /image.sh <<'EOF'\n#!/bin/sh\nidentify $'\\377' '' -version\nEOF\nchmod +x /image.sh\n/image.sh", media });
   expect(direct.exitCode).toBe(7);
   expect(scripted.exitCode).toBe(direct.exitCode);
   expect(direct.stdoutBytes).toEqual(Uint8Array.of(255));
@@ -207,12 +210,13 @@ it('preserves ImageMagick discovery and byte argv through built public SDK expor
 it('admits remote help through the browser export without importing Node hosts', async () => {
   const wasm = wasmVmFixture();
   const result = await build({ stdin: { resolveDir: new URL('..', import.meta.url).pathname, contents: `
-    import { Shell, MemoryFileSystem } from 'poe-code/safe-bash';
+    import { Shell } from 'poe-code/safe-bash';
+import { createMemoryFuseFileSystem } from 'poe-code/safe-fs/core';
     import { createRemoteMediaCommands } from 'poe-code/safe-bash/commands/media';
     export async function run() {
     let requests = 0;
     const errors = [];
-    const shell = new Shell({fs: new MemoryFileSystem().fuse, env: {}, onInternalError(error) { errors.push(String(error)); }})
+    const shell = new Shell({fs: createMemoryFuseFileSystem(), env: {}, onInternalError(error) { errors.push(String(error)); }})
       .use(createRemoteMediaCommands({service: 'https://media.test', authToken: 'explicit', buildDigest: '${'a'.repeat(64)}',
         resource: {namespaceId: 'work', logicalRoot: '/', rights: ['read'], grantId: 'g', profile: 'live'},
         async fetch() { requests++; return Response.json({protocolMajor: 1, builds: [], features: [],

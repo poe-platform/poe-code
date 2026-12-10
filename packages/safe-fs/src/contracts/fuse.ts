@@ -3,6 +3,10 @@ import type { PathLimits } from "./virtual-path.js";
 import type { ByteSource } from "./io.js";
 import type { BytePath, ExactFileStat, ObjectFileType, ObjectMetadata, SpecialFileType } from "./object.js";
 
+export interface FuseGetattrOptions extends FsOptions {
+  readonly expected?: FuseRevision;
+}
+
 export interface FuseOpenOptions extends FuseMutationOptions {
   /** Require this payload operation before acquisition. Does not change positioned
    * write semantics; omitted for metadata-only or truncate-only handles. */
@@ -318,7 +322,12 @@ export interface FuseFileSystem {
    * or the full size of a prospective child on a directory, against configured
    * quotas before copy-up. The subsequent write still checks live capacity. */
   access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization" | "writeOperation"> & { readonly appendBytes?: bigint }): Promise<void>;
-  getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
+  /** Observe the selected retained inode or handle image. An expected receipt is
+   * compared by its owning backend in this observation: stale receipts reject
+   * EAGAIN and unavailable exact comparison rejects ENOTSUP. This is read-only;
+   * it does not require a namespace binding or change live, private or snapshot
+   * handle semantics. It grants no atomicity across a separate read or mutation. */
+  getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FuseGetattrOptions): Promise<FuseStat>;
   /** Read-only metadata; undefined means the named attribute does not exist. */
   getxattr?(ino: FuseInode, name: string, options?: FsOptions): Promise<Uint8Array | undefined>;
   listxattr?(ino: FuseInode, options?: FsOptions): Promise<readonly string[]>;

@@ -69,3 +69,46 @@ test('Buffer Uint spelling aliases share the same methods and preserve shared sl
   assert.equal(result.exitCode,0,result.stderr);
   assert.equal(result.stdout,'4 101010256 7f7f504b05067f7f\n');
 });
+
+test('floating-point Buffer methods match native Node bytes, coercions and shared-view offsets',async()=>{
+  function probe(){
+    const rows=[];
+    for(const method of ['writeFloatLE','writeFloatBE','writeDoubleLE','writeDoubleBE']){
+      for(const value of [0,-0,1.25,-1.25,Math.PI,1e200,-1e200,2**-126,2**-149,Number.MIN_VALUE,Number.MAX_VALUE,NaN,Infinity,-Infinity,null,'42.5',undefined,true,1n,Symbol('value')]){
+        const storage=Buffer.alloc(16,127),bytes=storage.subarray(2,14);
+        try{
+          const end=Reflect.apply(Reflect.get(bytes,method),bytes,[value,1]);
+          const restored=Reflect.apply(Reflect.get(bytes,'read'+method.slice(5)),bytes,[1]);
+          rows.push({method,value:String(value),end,restored:String(restored),negativeZero:Object.is(restored,-0),hex:storage.toString('hex')});
+        }catch(error){const failure=error as Error&{code?:string};rows.push({method,value:String(value),name:failure.name,code:failure.code ?? null,hex:storage.toString('hex')});}
+      }
+    }
+    return rows;
+  }
+  const result=await run(`console.log(JSON.stringify((${probe.toString()})()));`);
+  assert.equal(result.exitCode,0,result.stderr);
+  const actual=JSON.parse(result.stdout),expected=probe();
+  assert.equal(actual.length,expected.length);
+  for(let i=0;i<expected.length;i++)assert.deepEqual(actual[i],expected[i]);
+});
+
+test('floating-point Buffer offsets and short views match native Node errors without writes',async()=>{
+  function probe(){
+    const rows=[];
+    for(const method of ['readFloatLE','writeFloatLE','readFloatBE','writeFloatBE','readDoubleLE','writeDoubleLE','readDoubleBE','writeDoubleBE']){
+      for(const length of [0,3,4,7,8,12])for(const offset of [undefined,0,1,-1,0.5,'0',null,NaN,Infinity]){
+        const bytes=Buffer.alloc(length,127);
+        try{
+          const result=Reflect.apply(Reflect.get(bytes,method),bytes,method.startsWith('write')?[42.5,offset]:[offset]);
+          rows.push({method,length,offset:String(offset),result:String(result),hex:bytes.toString('hex')});
+        }catch(error){const failure=error as Error&{code?:string};rows.push({method,length,offset:String(offset),name:failure.name,code:failure.code,hex:bytes.toString('hex')});}
+      }
+    }
+    return rows;
+  }
+  const result=await run(`console.log(JSON.stringify((${probe.toString()})()));`);
+  assert.equal(result.exitCode,0,result.stderr);
+  const actual=JSON.parse(result.stdout),expected=probe();
+  assert.equal(actual.length,expected.length);
+  for(let i=0;i<expected.length;i++)assert.deepEqual(actual[i],expected[i]);
+});

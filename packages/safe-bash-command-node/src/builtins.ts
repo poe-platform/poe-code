@@ -39,8 +39,42 @@ const inspect = value => {
     return entry;
   });
 };
+const debugPatterns = process.env.NODE_DEBUG ? process.env.NODE_DEBUG.toUpperCase().split(',') : [];
+const debugMatches = (name, pattern) => {
+  let index=0, token=0, star=-1, matched=0;
+  while (index < name.length) {
+    if (pattern[token] === '*') { star=token++; matched=index; }
+    else if (pattern[token] === name[index]) { token++; index++; }
+    else if (star >= 0 && !'\n\r\u2028\u2029'.includes(name[matched])) { token=star+1; index=++matched; }
+    else return false;
+  }
+  while (pattern[token] === '*') token++;
+  return token === pattern.length;
+};
 const util = {
   TextEncoder, TextDecoder, inspect,
+  debuglog(set, callback) {
+    let category, enabled, initialized=false;
+    const isEnabled = () => {
+      if (enabled === undefined) {
+        category=String.prototype.toUpperCase.call(set);
+        enabled=debugPatterns.some(pattern=>debugMatches(category,pattern));
+      }
+      return enabled;
+    };
+    const output = (...args) => {
+      if (isEnabled()) process.stderr.write(category+' '+process.pid+': '+(args.length ? util.format(...args) : '')+'\n');
+    };
+    Object.defineProperty(output,'enabled',{get:isEnabled,configurable:true,enumerable:true});
+    const logger = (...args) => {
+      if (enabled === false) return;
+      isEnabled();
+      if (!initialized) { initialized=true; if (typeof callback === 'function') callback(output); }
+      return output(...args);
+    };
+    Object.defineProperty(logger,'enabled',{get:isEnabled,configurable:true,enumerable:true});
+    return logger;
+  },
   inherits(ctor, superCtor) {
     if (ctor == null || superCtor == null || superCtor.prototype === undefined) throw Object.assign(new TypeError('Expected constructors with prototypes'), {code:'ERR_INVALID_ARG_TYPE'});
     Object.defineProperty(ctor, 'super_', {value:superCtor,writable:true,configurable:true});

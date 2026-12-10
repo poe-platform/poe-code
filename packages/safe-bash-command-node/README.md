@@ -20,7 +20,7 @@ console.log(result.stdout); // 42
 | Libraries | Consumer-selected guest bundles; ordinary `import ... from 'package'` and `require('package')`; no runtime installation |
 | Files | `fs.readFileSync`, `writeFileSync`, `existsSync`, `statSync`, `lstatSync`, `readdirSync`, `mkdirSync`, `realpathSync`, `readlinkSync`, `openSync`, `readSync`, `writeSync`, `closeSync`; callback-based and promise-based `readFile`/`writeFile`/`stat`/`lstat`/`readdir`; `createReadStream`/`createWriteStream`; `node:` aliases |
 | Processes | `child_process.execSync` through safe-bash `sh -c`; `execFileSync` through literal safe-bash dispatch; `encoding`, `input`, `cwd`, and `env` options |
-| Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices, signed/unsigned 8/16/32-bit reads/writes, bounded string writes; `TextEncoder`, streaming `TextDecoder` |
+| Data | `Buffer.from`, `alloc`, `concat`, byte length/encoding checks, shared slices, integer and floating-point reads/writes, bounded string writes; `TextEncoder`, streaming `TextDecoder` |
 | Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`, `relative`; `node:path` alias |
 | Builtins | Incremental MD5/SHA-1/SHA-256/SHA-384/SHA-512 and HMAC, random bytes/UUIDs, virtual `os`, `util.inherits`, basic `util.format`/`inspect`, file URLs and basic assertions |
 | Streams | `stream` / `stream/promises`: Readable, Writable, Transform, Duplex, PassThrough, pipelines, backpressure and async iteration; `events` and `string_decoder` |
@@ -45,6 +45,8 @@ With the corresponding libraries selected, PptxGenJS can write decks and read lo
 Consumer-prepared ExcelJS browser bundles support workbook creation and reload with formatting, formulas and merges. Its Node streaming-writer subpath (`exceljs/lib/stream/xlsx/workbook-writer`) also writes directly to virtual files and includes images read from virtual paths; a 100-row Unicode workbook is verified with `limits.operations: 10000`. The complete ExcelJS Node entry remains unavailable because its temporary-file dependency requires `os.constants.errno` and additional filesystem APIs.
 
 Consumer-prepared PDFKit 0.21 Node bundles can stream text and PNG images to virtual files. Select browser-compatible asset conditions when bundling and register the standard fonts the script uses; embedded TrueType fonts also work. The verified two-page Unicode-font workflow needs a higher operation allowance (`limits.operations: 100000`). PDF/A color-profile assets and unchanged Node asset loading are not qualified.
+
+Consumer-prepared Avro schema bundles (`avsc/etc/browser/avsc-types`, registered as `avsc`) encode and decode records with floating-point values, binary fields, unions and nested values. Serialized bytes are checked against native Avro. Its complete Node entry still requires `util.deprecate`. `util.debuglog` honors the invocation's initial `NODE_DEBUG` selection and writes through bounded stderr. React PDF's Yoga renderer requires guest WebAssembly and remains unavailable even after fonts are bundled.
 
 PDF.js supports byte-backed parsing, page information, metadata and text extraction through `getDocument({ data: bytes })`. Its bundled worker runs in-process. Canvas rendering, URL fetching, and external font/WASM assets are not currently supported. Guest web primitives include Blob, structured cloning with ArrayBuffer transfer, URL, DOMException, AbortController and Web Streams; they do not grant network access.
 

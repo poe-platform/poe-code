@@ -662,3 +662,29 @@ support from import-only smoke tests or substitute APIs.
   complete archive workflow and checks actual ZIP symlink mode bits in addition
   to the baseline, ExcelJS, PDFKit and TypeScript workflows (5,338,018 compressed
   bytes, five WASM modules). No default-library expansion or publication.
+
+- Directory/archive support is verified on remote main as c589ad7660. Its CI
+  reached the build job and remains in progress. New actual-package probes:
+  Arrow 21.2.0 numeric/Unicode IPC roundtrips pass native decoding; Mammoth 1.13.1
+  now reads a virtual DOCX path through its Node entry and returns expected HTML.
+  Avsc 5.7.9's schema entry reproduced missing util.debuglog at import and then
+  Buffer.writeFloatLE during serialization. Added guest debug logging with an
+  initial NODE_DEBUG selection, literal/wildcard categories, lazy optimization
+  callback and bounded stderr; disabled logging does not format arguments.
+- Float/double Buffer reads and writes use guest DataView storage, preserve
+  shared-view offsets and match native Node bytes, coercions and bounds errors.
+  Tests cover signed zero, subnormals, finite overflow, NaN/infinities, invalid
+  values/offsets and unchanged bytes after rejection. Prepared Avro schema records
+  match native serialized bytes including long strings, binary fields, unions,
+  nested records, invalid-record rejection and recovery. Avsc is pinned only as
+  a development test input. Its full Node entry still needs util.deprecate.
+- React PDF 4.9.2 initially failed on Node font asset loading. Preparing its
+  browser-compatible asset dependencies and registering all standard PDFKit fonts
+  gets past that boundary; rendering then reproducibly fails in Yoga because
+  WebAssembly is absent from the guest. This is not counted as renderer support.
+- Verification passes 245 units, 45 integrations, 14 public boundary cases,
+  scoped lint/typecheck, manifest metadata consistency and maintained workspace
+  build. Workerd passes optional Avro, Arrow and Mammoth workflows plus prior
+  libraries; native Avro/Arrow independently decode the returned worker bytes.
+  Combined test payload is 5,538,615 compressed bytes with five WASM modules.
+  No new default selection, npm publication or deployed-worker claim.

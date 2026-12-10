@@ -9,7 +9,7 @@ use crate::vfs::{bytes_to_stream_string, stream_string_to_bytes};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::path::absolute_operand;
 use crate::vfs::{
-    EntryIdentity, FileStat, SafeBashFs, VfsEntryKind, basename_posix_path, normalize_posix_path,
+    EntryIdentity, FileStat, VfsEntryKind, basename_posix_path, normalize_posix_path,
     resolve_posix_path,
 };
 use std::collections::{BTreeMap, VecDeque};

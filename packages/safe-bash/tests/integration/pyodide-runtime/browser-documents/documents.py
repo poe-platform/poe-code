@@ -139,17 +139,26 @@ def nofollow_exclusive_probe():
             finally:
                 os.close(descriptor)
             outcomes[name] = "created"
-    # Characterize the deliberately distinct nonexclusive capability. MEMFS
-    # supports regular-file O_NOFOLLOW; the bridge still refuses it as ENOTSUP.
+    # FUSE and MEMFS both open regular files without following final symlinks.
     try:
         descriptor = os.open(regular, os.O_RDONLY | os.O_NOFOLLOW)
     except OSError as error:
         outcomes["nonexclusive_regular"] = error.errno
     else:
-        os.close(descriptor)
+        try:
+            assert os.read(descriptor, 64) == b"preserve existing bytes"
+        finally:
+            os.close(descriptor)
         outcomes["nonexclusive_regular"] = "opened"
-    expected_nonexclusive = "opened" if os.environ.get("PROBE_PROFILE") == "memfs" else errno.ENOTSUP
-    expected = {"fresh file": "created", "existing regular": errno.EEXIST, "target directory": errno.EEXIST, **{name: errno.EEXIST for name in links}, "nonexclusive_regular": expected_nonexclusive}
+    for name in links:
+        try:
+            descriptor = os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError as error:
+            outcomes["nonexclusive_" + name] = error.errno
+        else:
+            os.close(descriptor)
+            outcomes["nonexclusive_" + name] = "opened"
+    expected = {"fresh file": "created", "existing regular": errno.EEXIST, "target directory": errno.EEXIST, **{name: errno.EEXIST for name in links}, "nonexclusive_regular": "opened", **{"nonexclusive_" + name: errno.ELOOP for name in links}}
     assert outcomes == expected, {"actual": outcomes, "expected": expected}
     assert (directory / "fresh file").read_bytes() == b"created exclusive bytes"
     assert regular.read_bytes() == b"preserve existing bytes"
@@ -157,7 +166,7 @@ def nofollow_exclusive_probe():
     assert not absent.exists()
     for name, target in links.items():
         assert os.readlink(directory / name) == str(target)
-    return {"assertions": ["exclusive nofollow fresh create", "existing regular/directory and dangling/regular/directory/self-loop symlinks EEXIST", "targets and symlinks preserved", "nonexclusive nofollow capability unchanged"], "outcomes": outcomes}
+    return {"assertions": ["exclusive nofollow fresh create", "existing regular/directory and dangling/regular/directory/self-loop symlinks EEXIST", "targets and symlinks preserved", "nonexclusive nofollow regular reads and symlinks ELOOP"], "outcomes": outcomes}
 
 
 def docx_probe():

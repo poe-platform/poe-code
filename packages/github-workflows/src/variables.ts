@@ -1,6 +1,6 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
-import { resolve } from "@poe-code/config-extends";
+import { resolveDocuments } from "@poe-code/config-extends";
 import { isMap, parseDocument, stringify } from "yaml";
 import { hasOwnErrorCode } from "./errors.js";
 
@@ -240,7 +240,7 @@ export async function loadVariables(
 
   parseProjectVariables(projectVariablesPath, projectVariablesContent);
 
-  const resolved = await resolve(
+  const resolved = await resolveDocuments(
     [
       {
         source: "document",
@@ -253,7 +253,7 @@ export async function loadVariables(
       }
     ],
     {
-      fs: { readFile },
+      readDocument: filePath => readFile(filePath, "utf8"),
       autoExtend: true
     }
   );

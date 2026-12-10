@@ -167,7 +167,7 @@ fn input_file<'a>(
     shell_text: bool,
     raw: bool,
 ) -> Result<ChunkReader<'a>, String> {
-    let opened = crate::commands::coreutils::open_record_input(&path, "/", fs, budget, false);
+    let opened = crate::commands::coreutils::open_record_input(&path, "/", fs, budget, false, 65536);
     let read_error = move |e| {
         let e = super::super::coreutils::stream_file_error(e, "readStream", &path);
         if shell_text {

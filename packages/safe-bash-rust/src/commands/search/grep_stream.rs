@@ -401,7 +401,7 @@ pub(super) fn run(
                     return Ok(());
                 }
                 let mut next =
-                    super::super::coreutils::open_record_input(&path, "/", fs, budget, false)?;
+                    super::super::coreutils::open_record_input(&path, "/", fs, budget, false, 65536)?;
                 let mut bytes = Vec::new();
                 loop {
                     next(&mut bytes)?;

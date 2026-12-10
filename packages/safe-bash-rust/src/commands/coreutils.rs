@@ -658,11 +658,13 @@ pub(super) fn open_record_input<'a>(
     fs: &'a dyn FuseFileSystem,
     budget: &'a ExecutionBudget,
     stat_first: bool,
+    chunk_size: usize,
 ) -> Result<crate::vfs::ChunkReader<'a>, String> {
     use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, run_fuse_future};
     let path = absolute_operand(cwd, name);
     let options = FuseReadOptions {
         resolution: budget.fuse_path_options(&path)?,
+        chunk_size: chunk_size.min(65536),
         ..Default::default()
     };
     let stream = run_fuse_future(read_fuse_file_stream(
@@ -792,7 +794,7 @@ impl CommandInput<'_> {
         if name == "-" {
             return self.read_stdin(consume);
         }
-        let mut next = open_record_input(name, cwd, fs, budget, stat_first)?;
+        let mut next = open_record_input(name, cwd, fs, budget, stat_first, 65536)?;
         let mut chunk = Vec::new();
         loop {
             next(&mut chunk)?;
@@ -1333,7 +1335,7 @@ fn run_head_or_tail(
         let mut source = if file == "-" {
             None
         } else {
-            match open_record_input(file, cwd, fs, budget, true) {
+            match open_record_input(file, cwd, fs, budget, true, 65536) {
                 Ok(input) => Some(input),
                 Err(error) => {
                     stderr.push_str(&format!("{name}: {error}\n"));
@@ -2393,7 +2395,7 @@ fn cmd_sort<'fs>(
         let file = if name == "-" {
             None
         } else {
-            Some(open_record_input(name, cwd, fs, budget, false)?)
+            Some(open_record_input(name, cwd, fs, budget, false, 65536)?)
         };
         Ok(SortInput {
             file,
@@ -4441,7 +4443,7 @@ impl<'a> TableReader<'a> {
         if name == "-" {
             return Ok(Self::default());
         }
-        let file = open_record_input(name, cwd, fs, budget, true)?;
+        let file = open_record_input(name, cwd, fs, budget, true, 65536)?;
         Ok(Self {
             file: Some(file),
             ..Self::default()
@@ -14007,7 +14009,7 @@ fn cmd_fmt(
         let mut reader = if f == "-" {
             None
         } else {
-            match open_record_input(f, cwd, fs, budget, false) {
+            match open_record_input(f, cwd, fs, budget, false, 65536) {
                 Ok(reader) => Some(reader),
                 Err(e) => {
                     stderr.push_str(&describe_error(&e));

@@ -7791,7 +7791,7 @@ fn run_grep_engine(
                     // bounded streaming read as the record matcher.
                     let read = (|| {
                         let mut reader =
-                            super::coreutils::open_record_input(path, "/", fs, budget, false)?;
+                            super::coreutils::open_record_input(path, "/", fs, budget, false, 65536)?;
                         let (mut bytes, mut chunk) = (Vec::new(), Vec::new());
                         loop {
                             reader(&mut chunk)?;

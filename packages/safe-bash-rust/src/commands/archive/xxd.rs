@@ -43,7 +43,7 @@ fn read_input(
         })?;
         status.map(|_| ())
     } else {
-        let mut next = crate::commands::coreutils::open_record_input(name, cwd, fs, budget, false)?;
+        let mut next = crate::commands::coreutils::open_record_input(name, cwd, fs, budget, false, 65536)?;
         let mut chunk = Vec::new();
         loop {
             next(&mut chunk)?;

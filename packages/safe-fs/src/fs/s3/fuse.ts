@@ -434,7 +434,13 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       const node = inode(ino), held = fh === undefined ? undefined : file(ino, fh);
       return run(node, controls, async () => {
         if (node === rootNode && prefix) node.metadata = await head(prefix, controls) ?? {};
-        return stat(node, held?.metadata, held?.dirty);
+        const attr = stat(node, held?.metadata, held?.dirty);
+        if (controls.expected !== undefined) {
+          const expected = revisions.get(controls.expected), actual = attr.revision && revisions.get(attr.revision);
+          if (!actual) throw new FsError('ENOTSUP');
+          if (!expected || expected.key !== actual.key || expected.etag !== actual.etag) throw new FsError('EAGAIN');
+        }
+        return attr;
       }, held);
     },
     async getpath(ino, controls = {}) { const node = inode(ino); return run(node, controls, async () => {

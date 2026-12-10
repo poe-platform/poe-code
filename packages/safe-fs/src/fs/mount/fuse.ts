@@ -851,6 +851,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         const held = fh === undefined ? undefined : file(ino, fh), node = held?.node ?? inode(ino);
         return invoke(async () => {
           options.signal?.throwIfAborted();
+          if (node.backing === undefined && options.expected !== undefined) fail("ENOTSUP");
           const attr = node.backing === undefined ? virtualStat : await dispatch(node.mount, node.mount.core.getattr!, options, node.backing, held?.backing, options);
           options.signal?.throwIfAborted();
           return mountStat(node.mount, node.route, attr);

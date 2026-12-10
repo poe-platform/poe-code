@@ -429,8 +429,16 @@ class WebDavTransport {
         node.references -= count; retire(node);
       },
       async getattr(ino, fh, options = {}) {
-        if (fh !== undefined) return handle(ino, fh).stat;
-        const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options)); return describe(node);
+        const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
+        if (!held && !node.stat) update(node, await inspect(node.path, options));
+        const attr = held?.stat ?? describe(node);
+        options.signal?.throwIfAborted();
+        if (options.expected !== undefined) {
+          const expected = revisions.get(options.expected), actual = attr.revision && revisions.get(attr.revision);
+          if (!actual) return error("ENOTSUP");
+          if (!expected || expected.node !== actual.node || expected.etag !== actual.etag) return error("EAGAIN");
+        }
+        return attr;
       },
       async access(ino, mask, options = {}) {
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");

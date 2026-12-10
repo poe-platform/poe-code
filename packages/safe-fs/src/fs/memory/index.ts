@@ -952,6 +952,7 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         location(targetParent, targetName, "checkLink", options);
       },
       link: async (ino, parent, bytes, options = {}) => {
+        if ("preserveIdentity" in options && options.preserveIdentity && options.backup?.rename) return fail("EINVAL", "link");
         const node = inode(ino, "link").node;
         const target = location(parent, bytes, "link", options);
         if (node.type === "directory") return fail("EPERM", "link");

@@ -645,3 +645,25 @@ test('unrelated anonymous files do not multiply namespace growth charges', async
         await core.destroy();
     }
 });
+
+for (const contents of ['x', 'xx']) test(`displacement quota charges the old retained inode at its new name and ${contents.length} replacement bytes`, async () => {
+    const { core } = fixture(5);
+    await writeFuseFile(core, '/file', bytes('1234'));
+    const original = await core.lookup(core.root, bytes('file'));
+    const handle = await core.open(original.ino);
+    try {
+        const replacement = core.publish!(core.root, bytes('file'), toByteSource(bytes(contents)), {
+            expected: original.attr.revision!, backup: { parent: core.root, name: bytes('saved'), expected: null, rename: true },
+        });
+        if (contents.length === 1) {
+            const entry = await replacement; await core.forget(entry.ino, 1);
+            assert.deepEqual(await readFuseFile(core, '/saved'), bytes('1234'));
+            assert.deepEqual(await readFuseFile(core, '/file'), bytes(contents));
+        } else {
+            await assert.rejects(replacement, { code: 'ENOSPC' });
+            await assert.rejects(core.lookup(core.root, bytes('saved')), { code: 'ENOENT' });
+            assert.deepEqual(await readFuseFile(core, '/file'), bytes('1234'));
+        }
+        assert.deepEqual(await core.read(original.ino, handle, 0n, 4), bytes('1234'));
+    } finally { await core.release(original.ino, handle); await core.forget(original.ino, 1); await core.destroy(); }
+});

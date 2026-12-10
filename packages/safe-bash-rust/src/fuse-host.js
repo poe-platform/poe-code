@@ -9,11 +9,11 @@ const unchangedArgs = new Set(["forget", "releasedir", "release", "destroy"]);
 const wireOptions = new Set(["access", "open", "write", "append", "create", "mkdir", "setattr", "rename", "symlink", "link", "unlink", "rmdir",
   "checkEntries", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup"]);
 
-export function bindExternalFs(shell, backing, options, freeSlots, providedDevices) {
+export function bindExternalFs(shell, backing, options, freeSlots, providedDevices, domains) {
   const x = shell.exports, driver = fuseDriver(shell);
   const devices = providedDevices ? backing : createDeviceFuseFileSystem(backing, undefined, "null");
   const fs = scopeFuseFileSystem(devices, () => {}, options.signal ?? new AbortController().signal);
-  const refs = fuseReferences(true);
+  const refs = fuseReferences(true, undefined, domains);
   refs.root(fs.root);
   const table = x.__indirect_function_table, slot = freeSlots.pop() ?? table.grow(1);
   let nextStream = 1, closing;

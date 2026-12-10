@@ -13,8 +13,8 @@ const wireOptions = new Set(["access", "open", "write", "append", "release", "cr
 const cleanup = new Set(["forget", "release", "releasedir"]);
 function swapSetattr(args) { [args[1], args[2]] = [args[2], args[1]]; }
 
-function retainedView(requestFrame, registerSource, rootBytes, limitBytes, owned, stopExecutions) {
-  const refs = fuseReferences(false, invoke);
+function retainedView(requestFrame, registerSource, rootBytes, limitBytes, owned, domains, stopExecutions) {
+  const refs = fuseReferences(false, invoke, domains);
   async function invoke(op, args, options) {
     const sources = [];
     const register = source => {
@@ -90,13 +90,13 @@ export async function createFuseFileSystem(request, registerSource) {
   return retainedView(request, registerSource, root, limits, false);
 }
 
-export function nativeFuseView(shell, owned, stopExecutions) {
+export function nativeFuseView(shell, owned, domains, stopExecutions) {
   const root = nativeRequest(shell, encodeRequest("root", []), undefined, true);
   const viewScope = decodeResult("root", root, { token: (_kind, scope) => scope });
   const request = (frame, signal, sync) => nativeRequest(shell, frame, signal, sync, undefined, viewScope);
   const limits = request(encodeRequest("pathLimits", []), undefined, true);
   return retainedView((frame, { signal }) => request(frame, signal), fuseDriver(shell).source,
-    root, limits, owned, stopExecutions);
+    root, limits, owned, domains, stopExecutions);
 }
 
 export function companionFuseView(fs, ready, signal) {

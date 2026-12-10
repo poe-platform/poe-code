@@ -3,10 +3,10 @@ import { FsError } from "@poe-code/safe-fs/contracts";
 let nextHostScope = 1n << 63n, nextDomain = 1n;
 const hostDomains = new WeakMap();
 
-export function fuseReferences(host, call) {
+export function fuseReferences(host, call, sharedDomains) {
   if (host && nextHostScope >= 1n << 64n) throw new FsError("ENOSPC", { syscall: "fuse" });
   const scope = host ? nextHostScope++ : 0n, byKey = new Map(), byObject = new WeakMap();
-  const domains = new Map(), revisions = new Map(), revisionKeys = new WeakMap();
+  const domains = sharedDomains ?? new Map(), revisions = new Map(), revisionKeys = new WeakMap();
   const leases = new Map(), leaseKeys = new WeakMap();
   let next = 1n;
   const fail = code => { throw new FsError(code, { syscall: "fuse" }); };
@@ -83,6 +83,7 @@ export function fuseReferences(host, call) {
     domainKey(value) {
       let id = hostDomains.get(value);
       if (!id) { id = nextDomain++; hostDomains.set(value, id); }
+      sharedDomains?.set("2/" + id, value);
       return { tag: 2, scope: id };
     },
     domain(tag, id) {
@@ -146,7 +147,8 @@ export function fuseReferences(host, call) {
     },
     async close(retire = true) {
       const pending = [...leases.values()];
-      byKey.clear(); domains.clear(); revisions.clear(); leases.clear();
+      byKey.clear(); revisions.clear(); leases.clear();
+      if (!sharedDomains) domains.clear();
       if (!retire) return;
       const settled = await Promise.allSettled(pending.map(({ kind, value }) => kind === "cleanup" ? value.close() : value.restore()));
       for (const item of settled) if (item.status === "rejected") throw item.reason;

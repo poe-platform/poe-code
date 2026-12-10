@@ -1,0 +1,31 @@
+name: CI terminal-png
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/terminal-png/**
+      - .github/workflows/ci-github-terminal-png.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/terminal-png/**
+      - .github/workflows/ci-github-terminal-png.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-terminal-png-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: terminal-png

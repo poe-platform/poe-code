@@ -110,3 +110,50 @@ test("pending guest source reads retain falsy abort reasons", async () => {
     assert.equal(closed, 1);
   }
 });
+
+test("concurrent JSPI callbacks restore distinct linear stacks with identical arguments", { skip: typeof WebAssembly.Suspending !== "function" }, async () => {
+  const { adapterBytes, createSuspendingCallback } = await import("./stream-adapter.js");
+  const { createFuseImports, fuseDriver } = await import("./fuse-driver.js");
+  const module = new WebAssembly.Module(adapterBytes);
+  const imports = createFuseImports((read, resume) => createSuspendingCallback(module, read, resume));
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const sp = new WebAssembly.Global({ value: "i32", mutable: true }, 64);
+  const shell = { exports: { memory, __stack_pointer: sp } };
+  imports.attach(shell.exports);
+  const blocked = [], restored = [];
+  const callback = fuseDriver(shell).suspend(() => new Promise(resolve => blocked.push(resolve)), () => {
+    restored.push(new Uint8Array(memory.buffer)[sp.value]);
+    sp.value = 64;
+    return 0;
+  });
+  const invoke = WebAssembly.promising(callback);
+  function start(value) {
+    sp.value = 48;
+    new Uint8Array(memory.buffer)[48] = value;
+    const pending = invoke(7, 8, 9);
+    assert.equal(sp.value, 64);
+    return pending;
+  }
+  const first = start(1), second = start(2);
+  blocked[1](); await second;
+  blocked[0](); await first;
+  assert.deepEqual(restored, [2, 1]);
+});
+
+test("batch publication routes interleaved pulls and closes by source index", async () => {
+  const chunks = [];
+  const publication = hostPublication(async sources => {
+    const [left, right] = sources.map(source => source[Symbol.asyncIterator]());
+    const first = right.next(), second = left.next();
+    chunks.push((await first).value, (await second).value);
+    await Promise.all([left.return(), right.return()]);
+    return [];
+  }, String, 2);
+  assert.deepEqual(await publication.status(), { tag: 0, index: 1 });
+  assert.throws(() => publication.step({ tag: 0, chunk: Uint8Array.of(5) }, 0));
+  assert.deepEqual(await publication.step({ tag: 0, chunk: Uint8Array.of(7) }, 1), { tag: 0, index: 0 });
+  assert.deepEqual(await publication.step({ tag: 0, chunk: Uint8Array.of(8) }, 0), { tag: 1, index: 0 });
+  assert.deepEqual(await publication.step({ tag: 2 }, 0), { tag: 1, index: 1 });
+  assert.deepEqual(await publication.step({ tag: 2 }, 1), { tag: 2, value: [] });
+  assert.deepEqual(chunks, [Uint8Array.of(7), Uint8Array.of(8)]);
+});

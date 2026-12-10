@@ -1,1 +1,1 @@
-export { createRustWasmBash, WasmFileSystem, ShellLimitError } from "./index.js";
+export { createRustWasmBash, ShellLimitError } from "./index.js";

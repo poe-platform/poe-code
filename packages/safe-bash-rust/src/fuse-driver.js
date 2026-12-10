@@ -15,9 +15,10 @@ export function createFuseImports(suspendingCallback) {
   let active;
   const context = {
     enter(cell) { const previous = active; active = cell; return previous; },
-    errors: callsByCell,
+    calls: callsByCell,
+    signal(cell) { return callsByCell.get(cell)?.signal; },
     capture(error, cell = active) {
-      const errors = callsByCell.get(cell);
+      const errors = callsByCell.get(cell)?.errors;
       if (!errors) return undefined;
       const marker = "EIO:fuse-host:" + cell.toString(16) + ":" + errors.size.toString(16);
       errors.set(marker, error);
@@ -37,7 +38,7 @@ export function createFuseImports(suspendingCallback) {
       calls.set(id, call);
       x.__stack_pointer.value = top;
       active = undefined;
-      try { call.value = await run(a, b, c, call.active); }
+      try { call.value = await run(a, b, c, call.active ?? null); }
       catch (error) { call.error = error; call.failed = true; }
     }, (a, b, c, id) => {
       const call = calls.get(id);
@@ -68,21 +69,15 @@ export function createFuseImports(suspendingCallback) {
       resolve?.();
     },
     fuse_source: suspend(async (id, action) => {
-      const item = sources.get(id >>> 0);
-      if (!item) throw new FsError("EBADF", { syscall: "publish" });
+      const producer = sources.get(id >>> 0);
+      if (!producer) throw new FsError("EBADF", { syscall: "publish" });
       const out = new Writer();
-      try {
-        if (action === 0) {
-          const result = await item.producer.next();
+      if (action === 0) {
+          const result = await producer.next();
           out.bool(!result.done);
           if (!result.done) out.bytes(result.value);
-        } else if (action === 1) await item.producer.close();
-        else throw new FsError("EINVAL", { syscall: "publish" });
-      } catch (error) {
-        item.error = error;
-        item.failed = true;
-        throw error;
-      }
+      } else if (action === 1) await producer.close();
+      else throw new FsError("EINVAL", { syscall: "publish" });
       return out.finish();
     }, (call, _id, _action, pointer) => reply(call, pointer)),
   };
@@ -96,9 +91,9 @@ export function createFuseImports(suspendingCallback) {
         source(source, signal) {
           if (!hasJspi) throw new FsError("ENOTSUP", { syscall: "publish" });
           if (nextSource > 0xffffffff) throw new FsError("ENOSPC", { syscall: "publish" });
-          const id = nextSource++, item = { producer: guestSource(source, signal) };
-          sources.set(id, item);
-          return { id, item, async retire() { sources.delete(id); await item.producer.close(); } };
+          const id = nextSource++, producer = guestSource(source, signal);
+          sources.set(id, producer);
+          return { id, async retire() { sources.delete(id); await producer.close(); } };
         },
       });
     },
@@ -107,7 +102,7 @@ export function createFuseImports(suspendingCallback) {
 
 export function fuseDriver(shell) { return drivers.get(shell.exports); }
 
-export function nativeRequest(shell, data, signal, synchronous = false, invoke = shell.exports.safe_bash_fuse_request) {
+export function nativeRequest(shell, data, signal, synchronous = false, invoke = shell.exports.safe_bash_fuse_request, viewScope = 0n) {
   signal?.throwIfAborted();
   const x = shell.exports, driver = fuseDriver(shell);
   const input = shell._allocBytes(data);
@@ -117,7 +112,7 @@ export function nativeRequest(shell, data, signal, synchronous = false, invoke =
   const cleanup = () => {
     signal?.removeEventListener("abort", cancel);
     if (answer) shell._freeBytes(answer);
-    if (cell) { driver.context.errors.delete(cell.ptr); shell._freeBytes(cell); }
+    if (cell) { driver.context.calls.delete(cell.ptr); shell._freeBytes(cell); }
     shell._freeBytes(input);
   };
   const receive = length => {
@@ -128,8 +123,8 @@ export function nativeRequest(shell, data, signal, synchronous = false, invoke =
     if (length < 0) {
       const message = decoder.decode(value);
       if (errors.has(message)) throw errors.get(message);
-      signal?.throwIfAborted();
       const code = message.split(":", 1)[0];
+      if (code === "ECANCELED") signal?.throwIfAborted();
       throw new FsError(isErrnoCode(code) ? code : "EIO", { syscall: "fuse", message: message.slice(message.indexOf(":") + 1).trim() });
     }
     return value;
@@ -137,8 +132,8 @@ export function nativeRequest(shell, data, signal, synchronous = false, invoke =
   try {
     cell = shell._allocBytes(new Uint8Array(4));
     signal?.addEventListener("abort", cancel, { once: true });
-    const args = [shell.sessionId, input.ptr, input.len, cell.ptr];
-    driver.context.errors.set(cell.ptr, errors);
+    const args = [shell.sessionId, input.ptr, input.len, cell.ptr, viewScope];
+    driver.context.calls.set(cell.ptr, { errors, signal });
     const previous = driver.context.enter(cell.ptr);
     try {
       if (synchronous || !driver.hasJspi) {

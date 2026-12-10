@@ -278,21 +278,31 @@ const publication = record([
   ["remove", guardFields[0][1], []], ...guardFields,
 ]);
 const published = extendedEntry([["cleanup", optional(cleanup)]]);
-const publicationStatus = {
-  put(w, status, refs) {
-    w.u8(status.tag);
-    if (status.tag === 2) published.put(w, status.value, refs);
-    else if (status.tag === 3) w.string(status.error);
-    else if (status.tag > 3) throw new RangeError("Invalid publication status");
-  },
-  get(r, refs) {
-    const tag = r.u8();
-    if (tag === 2) return { tag, value: published.get(r, refs) };
-    if (tag === 3) return { tag, error: r.string() };
-    if (tag < 2) return { tag };
-    throw new RangeError("Invalid publication status");
-  },
-};
+const batchFiles = array(record([
+  ["parent", inode], ["name", bytes], ["source", u32], ["expected", requiredEntry],
+  ["maxBytes", optional(count)], ["mode", optional(u32)], ["atimeNs", optional(i128)], ["mtimeNs", optional(i128)],
+]));
+const batchResult = array(entry);
+function publicationStatus(batch) {
+  const value = batch ? batchResult : published;
+  return {
+    put(w, status, refs) {
+      w.u8(status.tag);
+      if (status.tag === 2) value.put(w, status.value, refs);
+      else if (status.tag === 3) w.string(status.error);
+      else if (status.tag < 2 && batch) w.u32(status.index);
+      else if (status.tag > 3) throw new RangeError("Invalid publication status");
+    },
+    get(r, refs) {
+      const tag = r.u8();
+      if (tag === 2) return { tag, value: value.get(r, refs) };
+      if (tag === 3) return { tag, error: r.string() };
+      if (tag < 2) return batch ? { tag, index: r.u32() } : { tag };
+      throw new RangeError("Invalid publication status");
+    },
+  };
+}
+const singleStatus = publicationStatus(false), batchStatus = publicationStatus(true);
 const publicationStep = {
   put(w, step) {
     w.u8(step.tag);
@@ -342,8 +352,11 @@ const operations = {
   checkEntries: [[record(guardFields)], empty],
   publish: [[inode, bytes, u32, publication], published],
   publishSymlink: [[inode, bytes, bytes, publication], entry],
-  publishBegin: [[inode, bytes, publication], record([["stream", u32], ["status", publicationStatus]])],
-  publishStep: [[u32, publicationStep], publicationStatus],
+  publishBatch: [[batchFiles, record(guardFields)], batchResult],
+  publishBatchBegin: [[batchFiles, record(guardFields)], record([["stream", u32], ["status", batchStatus]])],
+  publishBatchStep: [[u32, u32, publicationStep], batchStatus],
+  publishBegin: [[inode, bytes, publication], record([["stream", u32], ["status", singleStatus]])],
+  publishStep: [[u32, publicationStep], singleStatus],
   removeRecursive: [[inode, bytes, remove], empty],
   removeTree: [[inode, bytes, record([["expected", revision], ...guardFields])], empty],
   prepareTreeCleanup: [[inode, bytes, inode, record(guardFields)], cleanup],

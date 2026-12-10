@@ -222,21 +222,21 @@ mod tests {
     #[test]
     fn exclusive_output_acquisition_cannot_truncate_another_openers_file() {
         let fs = MemoryVfs::new().fuse();
-        let options = OpenFuseOutputOptions {
-            flag: FuseCreateFlag::WriteExclusive,
-            mode: Some(0o600),
-            ..Default::default()
-        };
         let start = std::sync::Barrier::new(4);
         let winner = std::thread::scope(|scope| {
             let jobs: Vec<_> = (0..4u8)
                 .map(|index| {
-                    let (fs, options, start) = (&fs, &options, &start);
+                    let (fs, start) = (&fs, &start);
                     scope.spawn(move || {
+                        let options = OpenFuseOutputOptions {
+                            flag: FuseCreateFlag::WriteExclusive,
+                            mode: Some(0o600),
+                            ..Default::default()
+                        };
                         start.wait();
                         (
                             index,
-                            run_fuse_future(write_fuse_file(fs, b"/output", &[index], options)),
+                            run_fuse_future(write_fuse_file(fs, b"/output", &[index], &options)),
                         )
                     })
                 })

@@ -7,12 +7,12 @@ pub(super) struct CommandFuse<'a> {
 }
 
 impl CommandFuse<'_> {
-    fn file_mode(&self, parent: FuseInode, mode: Option<u32>, operation: &FuseOptions<'_>) -> Result<Option<u32>, String> {
+    fn creation_mode(&self, parent: FuseInode, mode: Option<u32>, default_mode: u32, operation: &FuseOptions<'_>) -> Result<Option<u32>, String> {
         if mode.is_some() { return Ok(mode); }
         let parent = self.inner.getattr(parent, None, &FuseGetattrOptions {
             operation: operation.clone(), expected: None,
         })?;
-        Ok(parent.permissions.then_some(0o666 & !self.mask))
+        Ok(parent.permissions.then_some(default_mode & !self.mask))
     }
 }
 
@@ -86,7 +86,7 @@ impl FuseFileSystem for CommandFuse<'_> {
     fn create<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(async move {
             let selected = FuseCreateOptions {
-                mode: self.file_mode(parent, options.mode, &options.mutation.operation)?,
+                mode: self.creation_mode(parent, options.mode, 0o666, &options.mutation.operation)?,
                 synchronization: options.synchronization,
                 write_operation: options.write_operation,
                 mutation: FuseMutationOptions {
@@ -103,7 +103,10 @@ impl FuseFileSystem for CommandFuse<'_> {
         })
     }
     fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
-        self.inner.mkdir(parent, name, mode.or(Some(0o777 & !self.mask)), options)
+        Box::pin(async move {
+            let mode = self.creation_mode(parent, mode, 0o777, &options.mutation.operation)?;
+            self.inner.mkdir(parent, name, mode, options).await
+        })
     }
     fn unlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
         self.inner.unlink(parent, name, options)
@@ -141,7 +144,7 @@ impl FuseFileSystem for CommandFuse<'_> {
                 return self.inner.publish(parent, name, source, options).await;
             }
             let selected = FusePublicationOptions {
-                mode: self.file_mode(parent, None, &options.mutation.operation)?,
+                mode: self.creation_mode(parent, None, 0o666, &options.mutation.operation)?,
                 mutation: FuseMutationOptions {
                     operation: options.mutation.operation.clone(),
                     entries: options.mutation.entries, ancestors: options.mutation.ancestors,
@@ -171,7 +174,7 @@ impl FuseFileSystem for CommandFuse<'_> {
         Box::pin(async move {
             let mut files = files;
             for file in &mut files {
-                file.mode = self.file_mode(file.parent, file.mode, &mutation.operation)?;
+                file.mode = self.creation_mode(file.parent, file.mode, 0o666, &mutation.operation)?;
             }
             self.inner.publish_batch(files, mutation).await
         })
@@ -276,6 +279,9 @@ mod tests {
         {
             let inner = CommandFuse { inner: &outer, mask: 0o002 };
             run_fuse_future(io::write_fuse_file(&inner, b"/inner", b"two", &Default::default())).unwrap();
+            run_fuse_future(io::mkdir_fuse_path(&inner, b"/inner-directory", &Default::default())).unwrap();
+            run_fuse_future(io::mkdir_fuse_path(&inner, b"/zero-directory",
+                &io::FuseMkdirPathOptions { mode: Some(0), ..Default::default() })).unwrap();
         }
         run_fuse_future(io::write_fuse_file(&outer, b"/after", b"three", &Default::default())).unwrap();
         run_fuse_future(io::write_fuse_file(&outer, b"/explicit", b"before",
@@ -286,6 +292,7 @@ mod tests {
         for (path, expected) in [
             (b"/outer".as_slice(), 0o600), (b"/inner", 0o664), (b"/after", 0o600),
             (b"/explicit", 0o666), (b"/directory", 0o700), (b"/explicit-directory", 0o770),
+            (b"/inner-directory", 0o775), (b"/zero-directory", 0),
         ] { assert_eq!(mode(&fs, path), expected); }
         let entry = fs.lookup(fs.root(), b"explicit", &Default::default()).unwrap();
         let published = run_fuse_future(outer.publish(fs.root(), b"explicit",

@@ -1,7 +1,7 @@
 use safe_bash_rust::vfs::dirname_posix_path;
 #[path = "support/fuse_async.rs"]
 mod fuse_async;
-use safe_bash_rust::vfs::MemoryVfs;
+use safe_bash_rust::vfs::{MemoryVfs, VfsEntryKind};
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
@@ -2605,8 +2605,10 @@ fn creation_admission_omits_default_modes_and_refuses_private_effects() {
     for script in [
         "umask 077; : > /private",
         "umask 077; : >> /private",
+        "mkdir -m 0 /private",
         "mkdir -p -m 755 /private/nested",
         "umask 077; mkdir /private",
+        "umask 077; mkdir -p /private/nested",
         "mktemp /denied.XXXXXX",
         "mktemp -d /denied.XXXXXX",
         "mktemp",
@@ -2640,4 +2642,30 @@ fn creation_admission_omits_default_modes_and_refuses_private_effects() {
     let result = shell.exec("printf replaced > /new").unwrap();
     assert_ne!(result.exit_code, 0);
     assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/new", &Default::default())).unwrap(), b"data");
+}
+
+#[test]
+fn mkdir_omits_modes_without_provider_permissions() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+
+    for script in [
+        "mkdir /parent; mkdir /parent/child",
+        "mkdir -p /parent/child",
+        "mkdir -pv /parent/child",
+        "env mkdir -p /parent/child",
+    ] {
+        let storage = MemoryVfs::new();
+        let mut provider = PartialFs::new(&storage);
+        provider.permissions = false;
+        let fs = Arc::new(provider);
+        let mut shell = Shell::new(fs.clone(), ShellOptions {
+            cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+        });
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.exit_code, 0, "{script}: {result:?}");
+        assert_eq!(*fs.directory_modes.lock().unwrap(), [None, None], "{script}");
+        let created = stat_fuse_path(&storage.fuse(), b"/parent/child", &Default::default()).unwrap();
+        assert_eq!(created.metadata.kind, VfsEntryKind::Directory, "{script}");
+    }
 }

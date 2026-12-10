@@ -135,6 +135,9 @@ it.each(["discovery", "run", "codegen", "replay"])(
   async (operation) => {
     const fs = createMemoryFuseFileSystem();
     const failure = new Error("lookup failed");
+    fs.lookup = async () => {
+      throw failure;
+    };
     fs.getattr = async () => {
       throw failure;
     };

@@ -294,7 +294,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         const raw = output.Body;
         let source: ByteSource;
         if (raw instanceof Uint8Array) source = toByteSource(raw);
-        else if (raw && Symbol.asyncIterator in raw) {
+        else if (raw && typeof raw === 'object' && Symbol.asyncIterator in raw) {
           const iterator = raw[Symbol.asyncIterator]();
           let returned = false;
           releaseBody = () => {
@@ -311,21 +311,18 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
             }
           };
           source = { [Symbol.asyncIterator]: () => ({
-            async next() {
-              const next = await iterator.next();
-              if (!next.done && !(next.value instanceof Uint8Array)) throw new FsError('EIO');
-              return next;
-            },
+            next: () => iterator.next(),
             async return() {
               releaseBody?.();
               return { done: true, value: undefined };
             },
           }) };
         }
-        else if (raw && 'transformToByteArray' in raw) source = { async *[Symbol.asyncIterator]() { yield await abortable(raw.transformToByteArray(), scoped.signal); } };
+        else if (raw && typeof raw === 'object' && 'transformToByteArray' in raw) source = { async *[Symbol.asyncIterator]() { yield await abortable(raw.transformToByteArray(), scoped.signal); } };
         else throw new FsError('EIO');
+        const expectedSize = range ? Number(range.end - range.start) : node.metadata.ContentLength!;
         if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted
-          || range && output.ContentLength !== undefined && output.ContentLength !== Number(range.end - range.start)) {
+          || output.ContentLength !== undefined && output.ContentLength !== expectedSize) {
           const error = controls.signal?.aborted ? controls.signal.reason
             : new FsError(node.metadata.ETag && output.ETag !== node.metadata.ETag ? 'EAGAIN' : 'EIO');
           close(error);
@@ -334,7 +331,19 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         }
         const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
           ? { ...output, ContentLength: node.metadata.ContentLength } : output;
-        return { source, metadata: range ? node.metadata : metadata, signal: scoped.signal, close };
+        const iterator = source[Symbol.asyncIterator]();
+        let received = 0;
+        const checked: ByteSource = { [Symbol.asyncIterator]: () => ({
+          async next() {
+            const next = await iterator.next();
+            if (next.done ? received !== expectedSize
+              : !(next.value instanceof Uint8Array) || next.value.length > expectedSize - received) throw new FsError('EIO');
+            if (!next.done) received += next.value.length;
+            return next;
+          },
+          return: () => iterator.return?.() ?? Promise.resolve({ done: true, value: undefined }),
+        }) };
+        return { source: checked, metadata: range ? node.metadata : metadata, signal: scoped.signal, close };
       });
       return await abortable(acquired, scoped.signal);
     } catch (error) { close(); throw error; }

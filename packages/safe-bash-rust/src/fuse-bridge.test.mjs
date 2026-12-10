@@ -3,7 +3,7 @@ import test from "node:test";
 import { FsError, createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
 import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createFuseFileSystem } from "./fuse-bridge.js";
-import { createFuseImports } from "./fuse-driver.js";
+import { createFuseImports, fuseDriver, nativeRequest } from "./fuse-driver.js";
 import { bindExternalFs } from "./fuse-host.js";
 import { guestSource } from "./fuse-sources.js";
 import { fuseReferences } from "./fuse-refs.js";
@@ -237,4 +237,51 @@ for (const operation of ["openSnapshot", "openReadRange"]) test(`${operation} br
     await assert.rejects(fs[operation](...args, { signal: AbortSignal.abort(reason) }), error => error === reason);
   } finally { await fs.destroy(); }
   assert.deepEqual(called, ["root", "pathLimits", operation]);
+});
+
+test("native FUSE replies preserve provider diagnostics and the requested operation", () => {
+  const memory = { buffer: new ArrayBuffer(4096) };
+  let next = 8, failure;
+  const allocations = new Set();
+  const shell = {
+    sessionId: 1,
+    _allocBytes(bytes) {
+      const ptr = next;
+      next += bytes.length;
+      new Uint8Array(memory.buffer, ptr, bytes.length).set(bytes);
+      allocations.add(ptr);
+      return {ptr, len: bytes.length};
+    },
+    _freeBytes({ptr}) { allocations.delete(ptr); },
+    exports: {
+      memory, __stack_pointer: {value: 4096},
+      safe_bash_fuse_request(_session, _input, _length, cell) {
+        const text = typeof failure === "string" ? failure : fuseDriver(shell).context.capture(failure);
+        const result = shell._allocBytes(new TextEncoder().encode(text));
+        new DataView(memory.buffer).setUint32(cell, result.ptr, true);
+        return -result.len;
+      },
+    },
+  };
+  createFuseImports(() => {}).attach(shell.exports);
+  for (const [operation, text, code, reason] of [
+    ["lookup", "ENOENT: missing entry", "ENOENT", "missing entry"],
+    ["open", "EACCES: provider says: denied", "EACCES", "provider says: denied"],
+  ]) {
+    const frame = new Writer();
+    frame.string(operation);
+    failure = text;
+    assert.throws(() => nativeRequest(shell, frame.finish(), undefined, true), error => {
+      assert.equal(error.code, code);
+      assert.equal(error.syscall, operation);
+      assert.equal(error.message, `${code}: ${reason}, ${operation}`);
+      return true;
+    });
+    assert.equal(allocations.size, 0);
+  }
+  failure = new Error("private host failure");
+  const frame = new Writer();
+  frame.string("lookup");
+  assert.throws(() => nativeRequest(shell, frame.finish(), undefined, true), error => error === failure);
+  assert.equal(allocations.size, 0);
 });

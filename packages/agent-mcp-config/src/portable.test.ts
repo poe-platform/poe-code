@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readText } from "../../config-mutations/testing/native.js";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -15,12 +15,24 @@ async function loadPortableRuntime(entry = "./index.ts") {
     globalName: "runtime",
     logLevel: "silent",
     alias: {
-      "@poe-code/safe-fs/contracts": fileURLToPath(new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)),
-      "toolcraft-design/components/template": fileURLToPath(new URL("../../toolcraft-design/src/components/template.ts", import.meta.url)),
-      "@poe-code/frontmatter": fileURLToPath(new URL("../../frontmatter/src/index.ts", import.meta.url)),
-      "@poe-code/config-mutations": fileURLToPath(new URL("../../config-mutations/src/index.ts", import.meta.url)),
-      "@poe-code/agent-defs": fileURLToPath(new URL("../../agent-defs/src/index.ts", import.meta.url)),
-      "@poe-code/user-error": fileURLToPath(new URL("../../user-error/src/index.ts", import.meta.url))
+      "@poe-code/safe-fs/contracts": fileURLToPath(
+        new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)
+      ),
+      "toolcraft-design/components/template": fileURLToPath(
+        new URL("../../toolcraft-design/src/components/template.ts", import.meta.url)
+      ),
+      "@poe-code/frontmatter": fileURLToPath(
+        new URL("../../frontmatter/src/index.ts", import.meta.url)
+      ),
+      "@poe-code/config-mutations": fileURLToPath(
+        new URL("../../config-mutations/src/index.ts", import.meta.url)
+      ),
+      "@poe-code/agent-defs": fileURLToPath(
+        new URL("../../agent-defs/src/index.ts", import.meta.url)
+      ),
+      "@poe-code/user-error": fileURLToPath(
+        new URL("../../user-error/src/index.ts", import.meta.url)
+      )
     }
   });
   return runInNewContext(`${result.outputFiles[0].text}; runtime`, {
@@ -28,27 +40,46 @@ async function loadPortableRuntime(entry = "./index.ts") {
     Error,
     TextEncoder,
     TextDecoder,
-    setTimeout
+    Uint8Array,
+    ArrayBuffer,
+    AbortController,
+    AbortSignal,
+    setTimeout,
+    clearTimeout
   });
 }
 
 describe("portable MCP configuration", () => {
   it("configures idempotently and preserves conflicting servers without Node built-ins", async () => {
     const runtime = await loadPortableRuntime();
-    const volume = Volume.fromJSON({ "/home/agent/.claude.json": "{}" });
-    const fs = createFsFromVolume(volume).promises;
+    const fs = await createFs({ "/home/agent/.claude.json": "{}" });
     const options = { fs, homeDir: "/home/agent", platform: "linux" };
-    const server = { name: "tools", config: { transport: "stdio", command: "tools", args: ["serve"], env: { A: "a", B: "b" } } };
+    const server = {
+      name: "tools",
+      config: { transport: "stdio", command: "tools", args: ["serve"], env: { A: "a", B: "b" } }
+    };
     await runtime.configure("claude-code", server, options);
-    const before = await fs.readFile("/home/agent/.claude.json", "utf8");
-    await runtime.configure("claude-code", {
-      ...server, config: { ...server.config, env: { B: "b", A: "a" } }
-    }, options);
-    expect(await fs.readFile("/home/agent/.claude.json", "utf8")).toBe(before);
-    await expect(runtime.configure("claude-code", {
-      ...server, config: { ...server.config, args: ["different"] }
-    }, options)).rejects.toThrow("different configuration");
+    const before = await readText(fs, "/home/agent/.claude.json");
+    await runtime.configure(
+      "claude-code",
+      {
+        ...server,
+        config: { ...server.config, env: { B: "b", A: "a" } }
+      },
+      options
+    );
+    expect(await readText(fs, "/home/agent/.claude.json")).toBe(before);
+    await expect(
+      runtime.configure(
+        "claude-code",
+        {
+          ...server,
+          config: { ...server.config, args: ["different"] }
+        },
+        options
+      )
+    ).rejects.toThrow("different configuration");
     await runtime.unconfigure("claude-code", server, options);
-    expect(JSON.parse(await fs.readFile("/home/agent/.claude.json", "utf8"))).toEqual({});
+    expect(JSON.parse(await readText(fs, "/home/agent/.claude.json"))).toEqual({});
   });
 });

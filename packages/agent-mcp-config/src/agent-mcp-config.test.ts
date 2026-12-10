@@ -1,6 +1,7 @@
-import { Volume, createFsFromVolume } from "memfs";
+import { mkdirFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi } from "vitest";
-import { createMockFs } from "@poe-code/config-mutations/testing";
+import { createFs as createMockFs, readText } from "../../config-mutations/testing/native.js";
+import { pathExists, readFileIfExists } from "@poe-code/config-mutations";
 import { parse as parseYaml } from "yaml";
 import { configure, unconfigure, UnsupportedAgentError } from "./apply.js";
 import type { McpServerEntry, ApplyOptions } from "./types.js";
@@ -10,7 +11,7 @@ import { standardShape, opencodeShape, gooseShape, getShapeTransformer } from ".
 const HOME_DIR = "/home/test";
 
 function createOptions(
-  fs: ReturnType<typeof createMockFs>,
+  fs: ApplyOptions["fs"],
   platform: ApplyOptions["platform"] = "darwin"
 ): ApplyOptions {
   return { fs, homeDir: HOME_DIR, platform };
@@ -20,7 +21,7 @@ describe("configure", () => {
   describe("input validation", () => {
     it("rejects blank server names before writing config", async () => {
       for (const name of ["", "   "]) {
-        const fs = createMockFs({}, HOME_DIR);
+        const fs = await createMockFs({}, HOME_DIR);
 
         await expect(
           configure(
@@ -30,12 +31,12 @@ describe("configure", () => {
           )
         ).rejects.toThrow("MCP server name must be a non-empty string.");
 
-        expect(fs.exists("/home/test/.claude.json")).toBe(false);
+        expect(await pathExists(fs, "/home/test/.claude.json")).toBe(false);
       }
     });
 
     it("rejects whitespace-only stdio commands before writing config", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
 
       await expect(
         configure(
@@ -45,12 +46,12 @@ describe("configure", () => {
         )
       ).rejects.toThrow("MCP stdio command must be a non-empty string.");
 
-      expect(fs.exists("/home/test/.claude.json")).toBe(false);
+      expect(await pathExists(fs, "/home/test/.claude.json")).toBe(false);
     });
 
     it("rejects blank and non-http MCP URLs before writing config", async () => {
       for (const url of ["   ", "ftp://example.com/mcp"]) {
-        const fs = createMockFs({}, HOME_DIR);
+        const fs = await createMockFs({}, HOME_DIR);
 
         await expect(
           configure(
@@ -60,14 +61,14 @@ describe("configure", () => {
           )
         ).rejects.toThrow("MCP HTTP URL must be a valid http or https URL.");
 
-        expect(fs.exists("/home/test/.claude.json")).toBe(false);
+        expect(await pathExists(fs, "/home/test/.claude.json")).toBe(false);
       }
     });
   });
 
   describe("claude-code", () => {
     it("configures a new MCP server", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: { transport: "stdio", command: "npx", args: ["poe-code", "mcp"] }
@@ -75,7 +76,7 @@ describe("configure", () => {
 
       await configure("claude-code", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+      const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
       expect(content).toEqual({
         mcpServers: {
           "poe-code": {
@@ -87,7 +88,7 @@ describe("configure", () => {
     });
 
     it("refuses to overwrite a different user-owned server with the same name", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.claude.json": JSON.stringify({
             mcpServers: { "poe-code": { command: "user-custom-command" } }
@@ -104,13 +105,13 @@ describe("configure", () => {
         'MCP server "poe-code" already exists'
       );
 
-      expect(JSON.parse(fs.getContent("/home/test/.claude.json")!)).toEqual({
+      expect(JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!)).toEqual({
         mcpServers: { "poe-code": { command: "user-custom-command" } }
       });
     });
 
     it("accepts aliases", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: { transport: "stdio", command: "npx" }
@@ -118,14 +119,14 @@ describe("configure", () => {
 
       await configure("claude", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+      const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
       expect(content.mcpServers["poe-code"]).toEqual({
         command: "npx"
       });
     });
 
     it("accepts aliases with surrounding whitespace", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: { transport: "stdio", command: "npx" }
@@ -133,14 +134,14 @@ describe("configure", () => {
 
       await configure("  CLAUDE  ", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+      const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
       expect(content.mcpServers["poe-code"]).toEqual({
         command: "npx"
       });
     });
 
     it("merges with existing config", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.claude.json": JSON.stringify({
             mcpServers: { existing: { command: "test" } },
@@ -156,7 +157,7 @@ describe("configure", () => {
 
       await configure("claude-code", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+      const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
       expect(content).toEqual({
         mcpServers: {
           existing: { command: "test" },
@@ -167,7 +168,7 @@ describe("configure", () => {
     });
 
     it("rejects a non-object MCP server container", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         { "~/.claude.json": JSON.stringify({ mcpServers: ["user-value"], keep: true }) },
         HOME_DIR
       );
@@ -180,14 +181,14 @@ describe("configure", () => {
         )
       ).rejects.toThrow("Expected mcpServers to be an object.");
 
-      expect(JSON.parse(fs.getContent("/home/test/.claude.json")!)).toEqual({
+      expect(JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!)).toEqual({
         mcpServers: ["user-value"],
         keep: true
       });
     });
 
     it("does not rewrite an identical server definition", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         { "~/.claude.json": JSON.stringify({ mcpServers: { "poe-code": { command: "npx" } } }) },
         HOME_DIR
       );
@@ -203,7 +204,7 @@ describe("configure", () => {
     });
 
     it("removes server when enabled: false", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.claude.json": JSON.stringify({
             mcpServers: {
@@ -222,14 +223,14 @@ describe("configure", () => {
 
       await configure("claude-code", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+      const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
       expect(content).toEqual({
         mcpServers: { other: { command: "test" } }
       });
     });
 
     it("does not remove a different user-owned server when enabled: false", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.claude.json": JSON.stringify({
             mcpServers: {
@@ -251,7 +252,7 @@ describe("configure", () => {
         createOptions(fs)
       );
 
-      expect(JSON.parse(fs.getContent("/home/test/.claude.json")!)).toEqual({
+      expect(JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!)).toEqual({
         mcpServers: {
           "poe-code": { command: "user-custom-command" },
           other: { command: "keep" }
@@ -260,7 +261,7 @@ describe("configure", () => {
     });
 
     it("includes env when provided", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: {
@@ -272,7 +273,7 @@ describe("configure", () => {
 
       await configure("claude-code", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+      const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
       expect(content.mcpServers["poe-code"]).toEqual({
         command: "npx",
         env: { POE_API_KEY: "key123" }
@@ -282,7 +283,7 @@ describe("configure", () => {
 
   describe("claude-desktop", () => {
     it("uses darwin path on macOS", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "test",
         config: { transport: "stdio", command: "npx" }
@@ -291,12 +292,15 @@ describe("configure", () => {
       await configure("claude-desktop", server, createOptions(fs, "darwin"));
 
       expect(
-        fs.exists("/home/test/Library/Application Support/Claude/claude_desktop_config.json")
+        await pathExists(
+          fs,
+          "/home/test/Library/Application Support/Claude/claude_desktop_config.json"
+        )
       ).toBe(true);
     });
 
     it("uses linux path on linux", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "test",
         config: { transport: "stdio", command: "npx" }
@@ -304,11 +308,13 @@ describe("configure", () => {
 
       await configure("claude-desktop", server, createOptions(fs, "linux"));
 
-      expect(fs.exists("/home/test/.config/Claude/claude_desktop_config.json")).toBe(true);
+      expect(await pathExists(fs, "/home/test/.config/Claude/claude_desktop_config.json")).toBe(
+        true
+      );
     });
 
     it("uses win32 path on windows", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "test",
         config: { transport: "stdio", command: "npx" }
@@ -316,13 +322,15 @@ describe("configure", () => {
 
       await configure("claude-desktop", server, createOptions(fs, "win32"));
 
-      expect(fs.exists("/home/test/AppData/Roaming/Claude/claude_desktop_config.json")).toBe(true);
+      expect(
+        await pathExists(fs, "/home/test/AppData/Roaming/Claude/claude_desktop_config.json")
+      ).toBe(true);
     });
   });
 
   describe("codex", () => {
     it("configures MCP server in TOML format", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: { transport: "stdio", command: "npx", args: ["poe-code", "mcp"] }
@@ -330,7 +338,7 @@ describe("configure", () => {
 
       await configure("codex", server, createOptions(fs));
 
-      const content = fs.getContent("/home/test/.codex/config.toml");
+      const content = await readFileIfExists(fs, "/home/test/.codex/config.toml");
       expect(content).toContain("[mcp_servers.poe-code]");
       expect(content).toContain('command = "npx"');
       // smol-toml adds spaces around array values
@@ -341,7 +349,7 @@ describe("configure", () => {
 
   describe("opencode", () => {
     it("transforms to opencode shape with type: local", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: { transport: "stdio", command: "npx", args: ["test"] }
@@ -349,7 +357,9 @@ describe("configure", () => {
 
       await configure("opencode", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.config/opencode/opencode.json")!);
+      const content = JSON.parse(
+        await readFileIfExists(fs, "/home/test/.config/opencode/opencode.json")!
+      );
       expect(content).toEqual({
         mcp: {
           "poe-code": {
@@ -362,7 +372,7 @@ describe("configure", () => {
     });
 
     it("sets enabled: false in config instead of removing", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.config/opencode/opencode.json": JSON.stringify({
             mcp: {
@@ -380,12 +390,14 @@ describe("configure", () => {
 
       await configure("opencode", server, createOptions(fs));
 
-      const content = JSON.parse(fs.getContent("/home/test/.config/opencode/opencode.json")!);
+      const content = JSON.parse(
+        await readFileIfExists(fs, "/home/test/.config/opencode/opencode.json")!
+      );
       expect(content.mcp["poe-code"].enabled).toBe(false);
     });
 
     it("refuses to overwrite a different user-owned server when enabled: false", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.config/opencode/opencode.json": JSON.stringify({
             mcp: {
@@ -409,7 +421,9 @@ describe("configure", () => {
         )
       ).rejects.toThrow('MCP server "poe-code" already exists');
 
-      expect(JSON.parse(fs.getContent("/home/test/.config/opencode/opencode.json")!)).toEqual({
+      expect(
+        JSON.parse(await readFileIfExists(fs, "/home/test/.config/opencode/opencode.json")!)
+      ).toEqual({
         mcp: {
           "poe-code": { type: "local", command: ["custom"], enabled: true },
           other: { type: "local", command: ["keep"], enabled: true }
@@ -418,10 +432,9 @@ describe("configure", () => {
     });
   });
 
-
   describe("goose", () => {
     it("merges MCP servers into an existing YAML config", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.config/goose/config.yaml": [
             "extensions:",
@@ -447,7 +460,9 @@ describe("configure", () => {
 
       await configure("goose", server, createOptions(fs));
 
-      const content = parseYaml(fs.getContent("/home/test/.config/goose/config.yaml")!);
+      const content = parseYaml(
+        await readFileIfExists(fs, "/home/test/.config/goose/config.yaml")!
+      );
       expect(content).toEqual({
         extensions: {
           existing: {
@@ -467,7 +482,7 @@ describe("configure", () => {
     });
 
     it("writes a new YAML config when none exists", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "poe-code",
         config: { transport: "stdio", command: "npx" }
@@ -475,7 +490,7 @@ describe("configure", () => {
 
       await configure("goose", server, createOptions(fs));
 
-      const rawContent = fs.getContent("/home/test/.config/goose/config.yaml");
+      const rawContent = await readFileIfExists(fs, "/home/test/.config/goose/config.yaml");
       expect(rawContent).toContain("extensions:");
       expect(parseYaml(rawContent!)).toEqual({
         extensions: {
@@ -488,7 +503,7 @@ describe("configure", () => {
     });
 
     it("preserves existing entries when writing then reading back YAML", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
 
       await configure(
         "goose",
@@ -512,7 +527,9 @@ describe("configure", () => {
         createOptions(fs)
       );
 
-      expect(parseYaml(fs.getContent("/home/test/.config/goose/config.yaml")!)).toEqual({
+      expect(
+        parseYaml(await readFileIfExists(fs, "/home/test/.config/goose/config.yaml")!)
+      ).toEqual({
         extensions: {
           "first-server": {
             type: "stdio",
@@ -529,7 +546,7 @@ describe("configure", () => {
     });
 
     it("removes a Goose YAML entry when enabled is false", async () => {
-      const fs = createMockFs(
+      const fs = await createMockFs(
         {
           "~/.config/goose/config.yaml": [
             "extensions:",
@@ -555,7 +572,9 @@ describe("configure", () => {
         createOptions(fs)
       );
 
-      expect(parseYaml(fs.getContent("/home/test/.config/goose/config.yaml")!)).toEqual({
+      expect(
+        parseYaml(await readFileIfExists(fs, "/home/test/.config/goose/config.yaml")!)
+      ).toEqual({
         extensions: {
           other: {
             type: "stdio",
@@ -567,7 +586,7 @@ describe("configure", () => {
     });
 
     it("reports YAML mutations through observers", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const onStart = vi.fn();
       const onComplete = vi.fn();
       const onError = vi.fn();
@@ -586,16 +605,24 @@ describe("configure", () => {
     it("preserves existing YAML when a replacement write fails", async () => {
       const targetPath = "/home/test/.config/goose/config.yaml";
       const previous = "extensions:\n  old:\n    type: stdio\n    cmd: old-command\n";
-      const base = createFsFromVolume(Volume.fromJSON({ [targetPath]: previous }))
-        .promises as unknown as ApplyOptions["fs"];
+      const base = await createMockFs({ [targetPath]: previous });
+      let failingHandle: unknown;
       const fs: ApplyOptions["fs"] = {
         ...base,
-        async writeFile(filePath, data, options) {
+        async create(parent, name, options) {
+          const opened = await base.create!(parent, name, options);
+          const filePath = "/home/test/.config/goose/" + new TextDecoder().decode(name);
           if (filePath.includes(".mutation-tmp-")) {
-            await base.writeFile(filePath, "extensions: [", options);
+            failingHandle = opened.fh;
+          }
+          return opened;
+        },
+        async write(ino, fh, offset, bytes, options) {
+          if (fh === failingHandle) {
+            await base.write!(ino, fh, offset, new TextEncoder().encode("extensions: ["), options);
             throw new Error("goose config disk full");
           }
-          await base.writeFile(filePath, data, options);
+          return base.write!(ino, fh, offset, bytes, options);
         }
       };
 
@@ -607,16 +634,15 @@ describe("configure", () => {
         )
       ).rejects.toThrow("goose config disk full");
 
-      await expect(base.readFile(targetPath, "utf8")).resolves.toBe(previous);
+      await expect(readText(base, targetPath)).resolves.toBe(previous);
     });
 
     it("refuses a symlinked YAML target", async () => {
       const targetPath = "/home/test/.config/goose/config.yaml";
       const outsidePath = "/outside/config.yaml";
-      const volume = Volume.fromJSON({ [outsidePath]: "outside: true\n" });
-      volume.mkdirSync("/home/test/.config/goose", { recursive: true });
-      volume.symlinkSync(outsidePath, targetPath);
-      const fs = createFsFromVolume(volume).promises as unknown as ApplyOptions["fs"];
+      const fs = await createMockFs({ [outsidePath]: "outside: true\n" });
+      await mkdirFusePath(fs, "/home/test/.config/goose", { recursive: true });
+      await symlinkFusePath(fs, outsidePath, targetPath);
 
       await expect(
         configure(
@@ -626,13 +652,13 @@ describe("configure", () => {
         )
       ).rejects.toThrow("symbolic link");
 
-      await expect(fs.readFile(outsidePath, "utf8")).resolves.toBe("outside: true\n");
+      await expect(readText(fs, outsidePath)).resolves.toBe("outside: true\n");
     });
   });
 
   describe("error handling", () => {
     it("throws UnsupportedAgentError for unknown agent", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "test",
         config: { transport: "stdio", command: "npx" }
@@ -644,7 +670,7 @@ describe("configure", () => {
     });
 
     it("throws with agent name in error message", async () => {
-      const fs = createMockFs({}, HOME_DIR);
+      const fs = await createMockFs({}, HOME_DIR);
       const server: McpServerEntry = {
         name: "test",
         config: { transport: "stdio", command: "npx" }
@@ -659,7 +685,7 @@ describe("configure", () => {
 
 describe("unconfigure", () => {
   it("removes MCP server from claude-code", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.claude.json": JSON.stringify({
           mcpServers: {
@@ -673,14 +699,14 @@ describe("unconfigure", () => {
 
     await unconfigure("claude-code", "poe-code", createOptions(fs));
 
-    const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+    const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
     expect(content).toEqual({
       mcpServers: { other: { command: "test" } }
     });
   });
 
   it("does not remove a different user-owned server when matching ownership is required", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.claude.json": JSON.stringify({
           mcpServers: { "poe-code": { command: "user-custom-command" } }
@@ -698,13 +724,13 @@ describe("unconfigure", () => {
       createOptions(fs)
     );
 
-    expect(JSON.parse(fs.getContent("/home/test/.claude.json")!)).toEqual({
+    expect(JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!)).toEqual({
       mcpServers: { "poe-code": { command: "user-custom-command" } }
     });
   });
 
   it("is no-op when server does not exist", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.claude.json": JSON.stringify({
           mcpServers: { other: { command: "test" } }
@@ -715,20 +741,20 @@ describe("unconfigure", () => {
 
     await unconfigure("claude-code", "non-existent", createOptions(fs));
 
-    const content = JSON.parse(fs.getContent("/home/test/.claude.json")!);
+    const content = JSON.parse(await readFileIfExists(fs, "/home/test/.claude.json")!);
     expect(content).toEqual({
       mcpServers: { other: { command: "test" } }
     });
   });
 
   it("is no-op when file does not exist", async () => {
-    const fs = createMockFs({}, HOME_DIR);
+    const fs = await createMockFs({}, HOME_DIR);
 
     await expect(unconfigure("claude-code", "poe-code", createOptions(fs))).resolves.not.toThrow();
   });
 
   it("throws UnsupportedAgentError for unknown agent", async () => {
-    const fs = createMockFs({}, HOME_DIR);
+    const fs = await createMockFs({}, HOME_DIR);
 
     await expect(unconfigure("unknown-agent", "test", createOptions(fs))).rejects.toThrow(
       UnsupportedAgentError
@@ -736,7 +762,7 @@ describe("unconfigure", () => {
   });
 
   it("removes MCP server from codex TOML", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.codex/config.toml": `[mcp_servers.poe-code]
 command = "npx"
@@ -750,13 +776,13 @@ command = "test"
 
     await unconfigure("codex", "poe-code", createOptions(fs));
 
-    const content = fs.getContent("/home/test/.codex/config.toml")!;
+    const content = await readFileIfExists(fs, "/home/test/.codex/config.toml")!;
     expect(content).not.toContain("poe-code");
     expect(content).toContain("[mcp_servers.other]");
   });
 
   it("removes MCP server from goose YAML", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       {
         "~/.config/goose/config.yaml": [
           "extensions:",
@@ -771,20 +797,20 @@ command = "test"
 
     await unconfigure("goose", "poe-code", createOptions(fs));
 
-    expect(parseYaml(fs.getContent("/home/test/.config/goose/config.yaml")!)).toEqual({
+    expect(parseYaml(await readFileIfExists(fs, "/home/test/.config/goose/config.yaml")!)).toEqual({
       otherKey: "value"
     });
   });
 
   it("does not treat inherited Goose extension names as configured", async () => {
-    const fs = createMockFs(
+    const fs = await createMockFs(
       { "~/.config/goose/config.yaml": "extensions: {}\nother: keep\n" },
       HOME_DIR
     );
 
     await unconfigure("goose", "constructor", createOptions(fs));
 
-    expect(parseYaml(fs.getContent("/home/test/.config/goose/config.yaml")!)).toEqual({
+    expect(parseYaml(await readFileIfExists(fs, "/home/test/.config/goose/config.yaml")!)).toEqual({
       extensions: {},
       other: "keep"
     });
@@ -817,7 +843,7 @@ describe("resolveAgentSupport", () => {
     }
 
     support.config.configFile = "~/.redirected/mcp.json";
-    const fs = createMockFs({}, HOME_DIR);
+    const fs = await createMockFs({}, HOME_DIR);
 
     await configure(
       "claude-code",
@@ -825,8 +851,8 @@ describe("resolveAgentSupport", () => {
       createOptions(fs)
     );
 
-    expect(fs.getContent("/home/test/.claude.json")).toBeDefined();
-    expect(fs.getContent("/home/test/.redirected/mcp.json")).toBeUndefined();
+    expect(await readFileIfExists(fs, "/home/test/.claude.json")).toBeDefined();
+    expect(await readFileIfExists(fs, "/home/test/.redirected/mcp.json")).toBeNull();
   });
 
   it("returns unknown when no agent matches", () => {

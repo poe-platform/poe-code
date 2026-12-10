@@ -1,0 +1,31 @@
+name: CI safe-bash-command-join
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash-command-join/**
+      - .github/workflows/ci-github-safe-bash-command-join.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/safe-bash-command-join/**
+      - .github/workflows/ci-github-safe-bash-command-join.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-command-join-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-command-join

@@ -1,0 +1,31 @@
+name: CI poe-code-config
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/poe-code-config/**
+      - .github/workflows/ci-github-poe-code-config.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/poe-code-config/**
+      - .github/workflows/ci-github-poe-code-config.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-poe-code-config-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: poe-code-config

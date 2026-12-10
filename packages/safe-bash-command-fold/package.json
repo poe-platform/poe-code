@@ -24,10 +24,10 @@
   },
   "name": "safe-bash-command-fold",
   "devDependencies": {
-    "safe-bash-io-engine": "*",
-    "safe-bash-contracts": "*",
-    "safe-bash-text-stream-engine": "*",
-    "@poe-code/safe-fs": "*"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "version": "0.0.1",
   "type": "module",

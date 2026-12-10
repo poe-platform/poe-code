@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {createBaseCommand, evalSyncBase32} from "./base.js";
 
 for (const [encoding, input, expected, valid] of [
@@ -22,7 +22,7 @@ for (const [encoding, input, expected, valid] of [
     const output: number[] = [], errors: number[] = [];
     const bytes = new TextEncoder().encode(input);
     const result = await createBaseCommand("basenc", Infinity).execute({
-      command: "basenc", args: [`--${encoding}`, "-d"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+      command: "basenc", args: [`--${encoding}`, "-d"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin: (async function* () {if (split) {for (const byte of bytes) yield Uint8Array.of(byte);} else yield bytes;})(),
       stdout: {async write(bytes) {output.push(...bytes);}}, stderr: {async write(bytes) {errors.push(...bytes);}},
       signal: new AbortController().signal

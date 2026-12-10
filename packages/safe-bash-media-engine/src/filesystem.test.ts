@@ -1,16 +1,17 @@
+import { linkFusePath, mkdirFusePath, readFuseFile, readlinkFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from 'vitest';
 import { JobEffectsError } from '@poe-code/remote-execution';
 import { createCanonicalMediaFilesystem } from './filesystem.js';
 import { Volume } from 'memfs';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import type { FuseFileSystem } from '@poe-code/safe-fs/contracts';
 import type { JobBindingOptions } from '@poe-code/remote-execution';
 
 async function files(initial: Record<string, string | null>) {
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   for (const [path, value] of Object.entries(initial)) {
-    await memory.mkdir(value === null ? path : path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
-    if (value !== null) await memory.writeFile(path, new TextEncoder().encode(value));
+    await mkdirFusePath(memory, value === null ? path : path.slice(0, path.lastIndexOf('/')) || '/', { recursive: true });
+    if (value !== null) await writeFuseFile(memory, path, new TextEncoder().encode(value));
   }
   return memory;
 }
@@ -28,15 +29,15 @@ it('exposes guarded retained range resume through the canonical adapter after na
   const credential = {}; let version = 0;
   const bytes = Uint8Array.of(1, 2);
   const memory = await files({ '/a': '' });
-  const write = memory.fuse!.write!;
-  memory.fuse!.write = async (...args) => {
+  const write = memory.write!;
+  memory.write = async (...args) => {
     const count = await write(...args);
     bytes.set(args[3].slice(0, count), Number(args[2])); version++;
     return count;
   };
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47], originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 4, maxHandles: 1, maxIoBytes: 1,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
     async retainOutput(object) { const identity = object.ino; return { identity, async freshness() {
       const observed = version;
@@ -84,9 +85,9 @@ it.each([0, 1, 3])('retrieves %i canonical files alongside binary stream output 
   const stream = new ReadableStream<Uint8Array>({ start(controller) { output = controller; } });
   const binary = new Response(stream).arrayBuffer();
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 8, maxHandles: 3,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       let sequence = 0;
       const access = (request: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native', callbackId: String(++sequence), ...request } as Parameters<typeof input.access>[1]);
@@ -94,7 +95,7 @@ it.each([0, 1, 3])('retrieves %i canonical files alongside binary stream output 
       for (const name of names) {
         const opened = await access({ operation: 'create', path: bytes(name), access: 'write' }) as { handle: string };
         await access({ operation: 'write', handle: opened.handle, position: '0', bytes: [0, 255] });
-        expect(Buffer.from(await memory.readFile('/work/' + name))).toEqual(Buffer.from([0, 255]));
+        expect(Buffer.from(await readFuseFile(memory, '/work/' + name))).toEqual(Buffer.from([0, 255]));
         output.enqueue(Uint8Array.of(1));
       }
       output.close();
@@ -136,7 +137,7 @@ it.each([0, 1, 3])('retrieves %i canonical files alongside binary stream output 
         expect(volume.readFileSync(root + '/' + names[1])).toEqual(Buffer.from([0]));
       } else expect(volume.existsSync(root + '/' + names[1])).toBe(false);
       expect(volume.existsSync(root + '/' + names[2])).toBe(false);
-      for (const name of names) expect(Buffer.from(await memory.readFile('/work/' + name))).toEqual(Buffer.from([0, 255]));
+      for (const name of names) expect(Buffer.from(await readFuseFile(memory, '/work/' + name))).toEqual(Buffer.from([0, 255]));
     }
     if (count) {
       const open = vi.fn(); const mkdir = vi.fn();
@@ -144,7 +145,7 @@ it.each([0, 1, 3])('retrieves %i canonical files alongside binary stream output 
       expect(elsewhere).toMatchObject({ manifest: result.manifest, native: result.native,
         transfer: { state: 'failed', error: expect.objectContaining({ message: expect.stringContaining('destination') }) } });
       expect(open).not.toHaveBeenCalled(); expect(mkdir).not.toHaveBeenCalled();
-      for (const name of names) expect(Buffer.from(await memory.readFile('/work/' + name))).toEqual(Buffer.from([0, 255]));
+      for (const name of names) expect(Buffer.from(await readFuseFile(memory, '/work/' + name))).toEqual(Buffer.from([0, 255]));
     }
   } finally { await adapter.effects.close(); }
 });
@@ -157,11 +158,11 @@ it('preserves live canonical effects and retrieves available files after an earl
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
   let retains = 0;
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 6, maxHandles: 2,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
     async retainOutput(object) {
       if (++retains === 1) throw new Error('retention quota');
-      return retain(memory.fuse!, object);
+      return retain(memory, object);
     },
     async run(input) {
       let sequence = 0;
@@ -169,7 +170,7 @@ it('preserves live canonical effects and retrieves available files after an earl
       for (const name of ['passlog-0.log', 'segment-000.ts']) {
         const opened = await access({ operation: 'create', path: bytes(name), access: 'write' }) as { handle: string };
         await access({ operation: 'write', handle: opened.handle, position: '0', bytes: [0, 255] });
-        expect(Buffer.from(await memory.readFile('/work/' + name))).toEqual(Buffer.from([0, 255]));
+        expect(Buffer.from(await readFuseFile(memory, '/work/' + name))).toEqual(Buffer.from([0, 255]));
       }
       return { exitCode: 1 };
     },
@@ -188,7 +189,7 @@ it('preserves live canonical effects and retrieves available files after an earl
     expect(result).toMatchObject({ native: { state: 'exited', exitCode: 1 }, transfer: { state: 'failed' } });
     expect(result.transfer.cursor.completed).toEqual(new Set(['segment-000.ts']));
     expect(volume.readFileSync('/download/segment-000.ts')).toEqual(Buffer.from([0, 255]));
-    expect(Buffer.from(await memory.readFile('/work/passlog-0.log'))).toEqual(Buffer.from([0, 255]));
+    expect(Buffer.from(await readFuseFile(memory, '/work/passlog-0.log'))).toEqual(Buffer.from([0, 255]));
     expect(volume.readFileSync('/download/prior', 'utf8')).toBe('unrelated');
   } finally { await adapter.effects.close(); }
 });
@@ -200,9 +201,9 @@ it('retrieves an existing file renamed before its first write without including 
   const credential = {};
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 8, maxHandles: 3,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       let sequence = 0;
       const access = (request: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'image', stage: 'native', callbackId: String(++sequence), ...request } as Parameters<typeof input.access>[1]);
@@ -245,16 +246,16 @@ it('keeps live outputs and retrieves independent files after an unqualified rena
   const credential = {}; const failure = new Error('later native failure');
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 6, maxHandles: 2,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       let sequence = 0;
       const access = (request: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native', callbackId: String(++sequence), ...request } as Parameters<typeof input.access>[1]);
       for (const name of ['safe', 'moved']) {
         const opened = await access({ operation: 'create', path: bytes(name), access: 'write' }) as { handle: string };
         await access({ operation: 'write', handle: opened.handle, position: '0', bytes: [0, 255] });
-        expect(Buffer.from(await memory.readFile('/work/' + name))).toEqual(Buffer.from([0, 255]));
+        expect(Buffer.from(await readFuseFile(memory, '/work/' + name))).toEqual(Buffer.from([0, 255]));
       }
       await access({ operation: 'rename', path: bytes('moved'), destination: bytes('renamed') });
       throw failure;
@@ -268,7 +269,7 @@ it('keeps live outputs and retrieves independent files after an unqualified rena
   } });
   expect(result).toMatchObject({ native: { state: 'failed', error: failure.message }, transfer: { state: 'failed' } });
   expect(result.transfer.cursor.completed).toEqual(new Set(['safe']));
-  expect(Buffer.from(await memory.readFile('/work/renamed'))).toEqual(Buffer.from([0, 255]));
+  expect(Buffer.from(await readFuseFile(memory, '/work/renamed'))).toEqual(Buffer.from([0, 255]));
   expect(volume.readFileSync('/download/safe')).toEqual(Buffer.from([0, 255]));
   expect(volume.readFileSync('/download/prior', 'utf8')).toBe('unrelated');
   expect(volume.existsSync('/download/renamed')).toBe(false);
@@ -279,12 +280,12 @@ it('locates a retained output at a freshly opened alias after its original name 
   const credential = {}; const bytes = (path: string) => Array.from(new TextEncoder().encode(path));
   const volume = Volume.fromJSON({ '/work/image': '', '/download/prior': 'unrelated' });
   const memory = await files(volume.toJSON());
-  await memory.link!('/work/image', '/work/alias');
+  await linkFusePath(memory, '/work/image', '/work/alias');
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 8, maxHandles: 2,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       let sequence = 0;
       const access = (request: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'image', stage: 'native', callbackId: String(++sequence), ...request } as Parameters<typeof input.access>[1]);
@@ -318,24 +319,24 @@ it.each(['created', 'truncated'] as const)('does not reconstruct a delayed %s ac
   const credential = {};
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47, 119, 111, 114, 107], originalArgv: [] };
   if (creation === 'created') {
-    const create = memory.fuse!.create!;
-    memory.fuse!.create = async (...args) => {
+    const create = memory.create!;
+    memory.create = async (...args) => {
       const receipt = await create(...args);
       acquired(); await finished;
       return receipt;
     };
   } else {
-    const setattr = memory.fuse!.setattr!;
-    memory.fuse!.setattr = async (...args) => {
+    const setattr = memory.setattr!;
+    memory.setattr = async (...args) => {
       const attr = await setattr(...args);
       acquired(); await finished;
       return attr;
     };
   }
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 4, maxHandles: 1,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native', path: [111, 117, 116] };
       const opening = input.access(credential, { ...common, callbackId: 'create', operation: 'create', access: 'write' });
@@ -355,8 +356,8 @@ it.each(['created', 'truncated'] as const)('does not reconstruct a delayed %s ac
   const open = vi.fn(async () => { throw new Error('Never resurrect an unlinked output'); });
   expect(await adapter.effects.retrieve(invocation.cwd, { async mkdir() {}, open })).toMatchObject({ native: { state: 'exited', exitCode: 1 }, transfer: { state: 'failed' } });
   expect(open).not.toHaveBeenCalled();
-  expect(await memory.stat('/work/out').then(() => true, () => false)).toBe(false);
-  expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(await statFusePath(memory, '/work/out').then(() => true, () => false)).toBe(false);
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   await adapter.effects.close();
 });
 
@@ -367,15 +368,15 @@ it('exposes partial output directories through the canonical adapter when native
   const bytes = (path: string) => Array.from(new TextEncoder().encode(path));
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 4, maxHandles: 1,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native' };
       await input.access(credential, { ...common, callbackId: '1', operation: 'mkdir', path: bytes('generated') });
       await input.access(credential, { ...common, callbackId: '2', operation: 'symlink', path: bytes('alias'), target: bytes('prior') });
-      expect(await memory.readlink!('/work/alias')).toBe('prior');
-      expect((await memory.stat('/work/generated')).type === 'directory').toBe(true);
+      expect(await readlinkFusePath(memory, '/work/alias')).toBe('prior');
+      expect((await statFusePath(memory, '/work/generated')).type === 'directory').toBe(true);
       return { exitCode: 1 };
     },
   });
@@ -396,24 +397,24 @@ it.each(['created', 'truncated'] as const)('reports a live canonical %s output w
   const volume = Volume.fromJSON({ ...(creation === 'truncated' ? { '/work/out': 'old' } : {}), '/work/prior': 'unrelated' });
   const memory = await files(volume.toJSON());
   if (creation === 'created') {
-    const create = memory.fuse!.create!;
-    memory.fuse!.create = async (...args) => {
+    const create = memory.create!;
+    memory.create = async (...args) => {
       const receipt = await create(...args);
       return { ...receipt, attr: { ...receipt.attr, type: 'socket' } };
     };
   } else {
-    const setattr = memory.fuse!.setattr!;
-    memory.fuse!.setattr = async (...args) => ({ ...await setattr(...args), type: 'socket' });
+    const setattr = memory.setattr!;
+    memory.setattr = async (...args) => ({ ...await setattr(...args), type: 'socket' });
   }
   const credential = {};
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: Array.from(new TextEncoder().encode('/work')), originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 2, maxHandles: 1, maxIoBytes: 2,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     run: async input => {
       await expect(input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native', callbackId: '1', operation: 'create', path: Array.from(new TextEncoder().encode('out')), access: 'write' })).rejects.toMatchObject({ code: 'ENOTSUP' });
-      expect(Buffer.from(await memory.readFile('/work/out'))).toEqual(Buffer.alloc(0));
+      expect(Buffer.from(await readFuseFile(memory, '/work/out'))).toEqual(Buffer.alloc(0));
       return { exitCode: 1 };
     },
   });
@@ -426,7 +427,7 @@ it.each(['created', 'truncated'] as const)('reports a live canonical %s output w
     native: { state: 'exited', exitCode: 1 }, transfer: { state: 'failed', error: expect.any(Error) },
   });
   expect(open).not.toHaveBeenCalled();
-  expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   await adapter.effects.close();
 });
 
@@ -436,9 +437,9 @@ it('does not retrieve a retained output at a name replaced by an untracked nativ
   const credential = {};
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47, 119, 111, 114, 107], originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 4,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'image', stage: 'native' };
       const opened = await input.access(credential, { ...common, callbackId: '1', operation: 'open', path: Array.from(new TextEncoder().encode('result')), access: 'write' }) as { handle: string };
@@ -446,7 +447,7 @@ it('does not retrieve a retained output at a name replaced by an untracked nativ
       await input.access(credential, { ...common, callbackId: '3', operation: 'rename', path: Array.from(new TextEncoder().encode('input')), destination: Array.from(new TextEncoder().encode('result')) });
       await input.access(credential, { ...common, callbackId: 'fresh', operation: 'open', path: Array.from(new TextEncoder().encode('result')), access: 'read' });
       await input.access(credential, { ...common, callbackId: '4', operation: 'write', handle: opened.handle, position: '1', bytes: [0] });
-      expect(new TextDecoder().decode(await memory.readFile('/work/result'))).toBe('new');
+      expect(new TextDecoder().decode(await readFuseFile(memory, '/work/result'))).toBe('new');
       return { exitCode: 1 };
     },
   });
@@ -458,7 +459,7 @@ it('does not retrieve a retained output at a name replaced by an untracked nativ
   expect(open).not.toHaveBeenCalled();
   const reader = adapter.effects.download(tree.retainedIdentities[0], 0n, 3n).getReader();
   expect((await reader.read()).value).toEqual(Uint8Array.of(255, 0, 100)); await reader.cancel();
-  expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   await adapter.effects.close();
 });
 
@@ -469,9 +470,9 @@ it('keeps replacement and unlinked identities readable after live canonical writ
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: Array.from(new TextEncoder().encode('/work')), originalArgv: [] };
   const failure = new Error('later encoder failure');
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 20, maxHandles: 4, maxIoBytes: 2,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     async run(input) {
       let sequence = 0;
       const access = (request: object) => input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'image', stage: 'native', callbackId: String(++sequence), ...request } as Parameters<typeof input.access>[1]);
@@ -481,12 +482,12 @@ it('keeps replacement and unlinked identities readable after live canonical writ
       await access({ operation: 'write', handle: replacement.handle, position: '0', bytes: [255, 0] });
       await access({ operation: 'rename', path: Array.from(new TextEncoder().encode('intermediate')), destination: Array.from(new TextEncoder().encode('image')) });
       await access({ operation: 'open', path: Array.from(new TextEncoder().encode('image')), access: 'read' });
-      expect(Buffer.from(await memory.readFile('/work/image'))).toEqual(Buffer.from([255, 0]));
+      expect(Buffer.from(await readFuseFile(memory, '/work/image'))).toEqual(Buffer.from([255, 0]));
       await access({ operation: 'write', handle: old.handle, position: '1', bytes: [2] });
-      expect(Buffer.from(await memory.readFile('/work/image'))).toEqual(Buffer.from([255, 0]));
+      expect(Buffer.from(await readFuseFile(memory, '/work/image'))).toEqual(Buffer.from([255, 0]));
       await access({ operation: 'unlink', path: Array.from(new TextEncoder().encode('image')) });
       await access({ operation: 'write', handle: replacement.handle, position: '1', bytes: [7] });
-      expect(await memory.stat('/work/image').then(() => true, () => false)).toBe(false);
+      expect(await statFusePath(memory, '/work/image').then(() => true, () => false)).toBe(false);
       throw failure;
     },
   });
@@ -512,7 +513,7 @@ it('keeps replacement and unlinked identities readable after live canonical writ
   expect(contents).toEqual([Uint8Array.of(2), Uint8Array.of(7)]);
   const open = vi.fn(async () => { throw new Error('Detached files have no surviving output pathname'); });
   expect((await adapter.effects.retrieve(invocation.cwd, { async mkdir() {}, open })).transfer.state).toBe('failed');
-  expect(open).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(open).not.toHaveBeenCalled(); expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   await adapter.effects.close();
 });
 
@@ -523,13 +524,13 @@ it.each([0, 1, 3, 6])('keeps binary descriptor output independent of %i canonica
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47, 119, 111, 114, 107], originalArgv: [] };
   const names = ['passlog-0.log', 'segment-000.ts', 'intermediate.png', 'passlog-0.log.mbtree', 'segment-001.ts', 'out.m3u8'].slice(0, count);
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 24, maxHandles: 4, maxIoBytes: 10,
-    fs: memory.fuse!,
+    fs: memory,
     handles: { async acquire(fd) {
       expect(fd).toBe(1);
       return { identity: {}, close, async write(bytes) { stream.push(...bytes); return bytes.length; } };
     } },
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     run: async input => {
       let sequence = 0;
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'native', stage: 'native' };
@@ -539,7 +540,7 @@ it.each([0, 1, 3, 6])('keeps binary descriptor output independent of %i canonica
         const file = await input.access(credential, { ...common, callbackId: String(++sequence), operation: 'create', path: Array.from(new TextEncoder().encode(name)), access: 'write' }) as { handle: string };
         await input.access(credential, { ...common, callbackId: String(++sequence), operation: 'write', handle: file.handle, position: '0', bytes: [255, 0] });
         await input.access(credential, { ...common, callbackId: String(++sequence), operation: 'close', handle: file.handle });
-        expect(Buffer.from(await memory.readFile('/work/' + name))).toEqual(Buffer.from([255, 0]));
+        expect(Buffer.from(await readFuseFile(memory, '/work/' + name))).toEqual(Buffer.from([255, 0]));
       }
       return { exitCode: 1 };
     },
@@ -559,7 +560,7 @@ it.each([0, 1, 3, 6])('keeps binary descriptor output independent of %i canonica
   expect(result.native).toEqual({ state: 'exited', exitCode: 1 }); expect(result.transfer.state).toBe('complete');
   expect(result.manifest).toEqual(adapter.effects.inspect());
   expect(retrieved).toEqual(new Map(names.map(name => [name, [255, 0]])));
-  expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   await adapter.effects.close();
 });
 
@@ -569,17 +570,17 @@ it('records only settled generated directory removals before a later native erro
   const credential = {}; const failure = new Error('later encoder failure');
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47, 119, 111, 114, 107], originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation,
-    fs: memory.fuse!,
+    fs: memory,
     credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 100,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: object => retain(memory.fuse!, object),
+    retainOutput: object => retain(memory, object),
     run: async input => {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'hls', stage: 'native' };
       const path = Array.from(new TextEncoder().encode('segments'));
       await input.access(credential, { ...common, callbackId: '1', operation: 'mkdir', path });
-      expect(await memory.stat('/work/segments').then(() => true, () => false)).toBe(true);
+      expect(await statFusePath(memory, '/work/segments').then(() => true, () => false)).toBe(true);
       await input.access(credential, { ...common, callbackId: '2', operation: 'rmdir', path });
-      expect(await memory.stat('/work/segments').then(() => true, () => false)).toBe(false);
+      expect(await statFusePath(memory, '/work/segments').then(() => true, () => false)).toBe(false);
       await expect(input.access(credential, { ...common, callbackId: '3', operation: 'rmdir', path })).rejects.toMatchObject({ code: 'ENOENT' });
       throw failure;
     },
@@ -591,26 +592,26 @@ it('records only settled generated directory removals before a later native erro
   const mkdir = vi.fn(async () => {});
   expect((await adapter.effects.retrieve(invocation.cwd, { mkdir, async open() { throw new Error('No outputs'); } })).transfer.state).toBe('complete');
   expect(mkdir).not.toHaveBeenCalled();
-  expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   await adapter.effects.close();
 });
 
 it('retains metadata-only output from a read-only handle after native failure', async () => {
   const close = vi.fn(async () => {});
   const memory = await files({ '/a': 'x' });
-  await memory.writeFile('/a', Uint8Array.of(255));
+  await writeFuseFile(memory, '/a', Uint8Array.of(255));
   const credential = {}; const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47], originalArgv: [] };
-  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory.fuse!, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
+  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
     async retainOutput(object) {
-      const file = await retain(memory.fuse!, object);
+      const file = await retain(memory, object);
       return { ...file, async close() { await file.close(); await close(); } };
     },
     run: async input => {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'image', stage: 'native' };
       const opened = await input.access(credential, { ...common, callbackId: '1', operation: 'open', path: [47, 97], access: 'read' }) as { handle: string };
       await input.access(credential, { ...common, callbackId: '2', operation: 'metadata', handle: opened.handle, changes: { mode: 0o600 } });
-      expect((await memory.stat('/a')).mode & 0o7777).toBe(0o600);
+      expect((await statFusePath(memory, '/a')).mode & 0o7777).toBe(0o600);
       return { exitCode: 1 };
     },
   });
@@ -629,8 +630,8 @@ it('retains an output linked from a read-only native handle after native closure
   const bytes = Uint8Array.of(0, 255); const outputClose = vi.fn(async () => {});
   const credential = {}; const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47], originalArgv: [] };
   const memory = await files({ '/a': '' });
-  await memory.writeFile('/a', bytes);
-  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory.fuse!, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
+  await writeFuseFile(memory, '/a', bytes);
+  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
     retainOutput: async () => ({ stat: async () => ({ type: 'file', size: 2n }), read: async (p, n) => bytes.slice(Number(p), Number(p) + n), close: outputClose }),
     run: async input => {
@@ -665,16 +666,16 @@ it.each(['failed', 'cancelled'] as const)('retains settled append effects after 
   let bytes = Uint8Array.of(1); const abort = new AbortController();
   const failure = new Error('later encoder failed'); const nativeClose = vi.fn(async () => {}); const outputClose = vi.fn(async () => {});
   const memory = await files({ '/a': '' });
-  await memory.writeFile('/a', bytes);
-  const append = memory.fuse!.append!, release = memory.fuse!.release;
-  memory.fuse!.append = async (ino, fh, value, options) => {
+  await writeFuseFile(memory, '/a', bytes);
+  const append = memory.append!, release = memory.release;
+  memory.append = async (ino, fh, value, options) => {
     const receipt = await append(ino, fh, value.subarray(0, 1), options);
     bytes = Uint8Array.of(...bytes, value[0]);
     return receipt;
   };
-  memory.fuse!.release = async (...args) => { await release(...args); await nativeClose(); };
+  memory.release = async (...args) => { await release(...args); await nativeClose(); };
   const credential = {}; const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47], originalArgv: [] };
-  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory.fuse!, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
+  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
     retainOutput: async () => ({ stat: async () => ({ type: 'file', size: BigInt(bytes.length) }), read: async (p, n) => bytes.slice(Number(p), Number(p) + n), close: outputClose }),
     run: async input => {
@@ -699,14 +700,14 @@ it.each(['failed', 'cancelled'] as const)('retains settled append effects after 
 it('uses live canonical effects and keeps retrieval ownership past native descriptor closure', async () => {
   const bytes = Uint8Array.of(1, 2); let nativeClosed = false;
   const memory = await files({ '/a': '' });
-  const write = memory.fuse!.write!, release = memory.fuse!.release;
-  memory.fuse!.write = async (...args) => { const count = await write(...args); bytes.set(args[3].slice(0, count), Number(args[2])); return count; };
-  memory.fuse!.release = async (...args) => { await release(...args); nativeClosed = true; };
+  const write = memory.write!, release = memory.release;
+  memory.write = async (...args) => { const count = await write(...args); bytes.set(args[3].slice(0, count), Number(args[2])); return count; };
+  memory.release = async (...args) => { await release(...args); nativeClosed = true; };
   const credential = {}; const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: [47], originalArgv: [] };
   const retrievalClosed = vi.fn(async () => {});
-  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory.fuse!, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
+  const adapter = createCanonicalMediaFilesystem({ ...invocation, fs: memory, credential, maxCallbacks: 10, maxHandles: 2, maxIoBytes: 2,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
-    retainOutput: async object => { expect((await memory.fuse!.getattr(object.ino, object.fh)).type).toBe('file'); return { stat: async () => ({ type: 'file', size: 2n }), read: async (p, n) => bytes.slice(Number(p), Number(p) + n), close: retrievalClosed }; },
+    retainOutput: async object => { expect((await memory.getattr(object.ino, object.fh)).type).toBe('file'); return { stat: async () => ({ type: 'file', size: 2n }), read: async (p, n) => bytes.slice(Number(p), Number(p) + n), close: retrievalClosed }; },
     run: async input => {
       const common = { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'output', stage: 'native' };
       const open = await input.access(credential, { ...common, callbackId: '1', operation: 'open', path: [47, 97], access: 'write' }) as { handle: string };
@@ -748,12 +749,12 @@ it('preserves native exit and the last generated directory receipt when retrieva
   const credential = {};
   const invocation = { sessionId: 's', epoch: 'e', buildId: 'b', sourceAuthorityId: 'a', bindingId: 'g', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: Array.from(new TextEncoder().encode('/work')), originalArgv: [] };
   const adapter = createCanonicalMediaFilesystem({ ...invocation, credential, maxCallbacks: 4, maxHandles: 1,
-    fs: memory.fuse!,
+    fs: memory,
     prepare: async () => ({ ...invocation, state: 'ready', entries: [], readiness: [{ kind: 'required', identity: 'tree', state: 'complete' }] }),
     async retainOutput() { throw new Error('Directory-only invocation'); },
     async run(input) {
       await input.access(credential, { sessionId: 's', epoch: 'e', jobId: input.jobId, fileId: 'hls', stage: 'native', callbackId: '1', operation: 'mkdir', path: Array.from(new TextEncoder().encode('generated')) });
-      expect((await memory.stat('/work/generated')).type === 'directory').toBe(true);
+      expect((await statFusePath(memory, '/work/generated')).type === 'directory').toBe(true);
       return { exitCode: 1 };
     },
   });
@@ -768,7 +769,7 @@ it('preserves native exit and the last generated directory receipt when retrieva
     transfer: { state: 'failed', error: reason } });
   expect(result.transfer.cursor.directories).toEqual(new Set(['generated']));
   expect(volume.statSync('/download/generated').isDirectory()).toBe(true);
-  expect(new TextDecoder().decode(await memory.readFile('/work/prior'))).toBe('unrelated');
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/prior'))).toBe('unrelated');
   expect(volume.readFileSync('/download/prior', 'utf8')).toBe('unrelated');
   await adapter.effects.close();
 });

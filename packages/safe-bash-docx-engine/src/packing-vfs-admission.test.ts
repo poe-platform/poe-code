@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, removeFusePath, renameFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { DocumentBudget } from "./budget.js";
 import { admitPackingFiles } from "./packing-vfs-admission.js";
 
 async function fixture() {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir('/tree/nested',{recursive:true});
-  await memory.writeFile('/tree/first.xml',new TextEncoder().encode('first'));
-  await memory.writeFile('/tree/nested/last.xml',new TextEncoder().encode('last'));
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, '/tree/nested',{recursive:true});
+  await writeFuseFile(memory, '/tree/first.xml',new TextEncoder().encode('first'));
+  await writeFuseFile(memory, '/tree/nested/last.xml',new TextEncoder().encode('last'));
   const visited:string[]=[];
-  const filesystem=memory.fuse!,lookup=filesystem.lookup.bind(filesystem);
+  const filesystem=memory,lookup=filesystem.lookup.bind(filesystem);
   filesystem.lookup=async(...args)=>{visited.push(new TextDecoder().decode(args[1]));return lookup(...args);};
   const files = [{ path: "/tree/first.xml", bytes: 5 }, { path: "/tree/nested/last.xml", bytes: 4 }];
   const context = { filesystem, signal: new AbortController().signal, budget: new DocumentBudget() };
@@ -24,14 +24,14 @@ describe("packing VFS admission", () => {
   });
   it("rejects a later symlink without following its target", async () => {
     const { files, context, memory } = await fixture();
-    await memory.unlink(files[1]!.path);
-    await memory.symlink(files[0]!.path, files[1]!.path);
+    await removeFusePath(memory, files[1]!.path);
+    await symlinkFusePath(memory, files[0]!.path, files[1]!.path);
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
   });
   it("rejects a symlink ancestor", async () => {
     const { files, context, memory } = await fixture();
-    await memory.rename("/tree/nested", "/elsewhere");
-    await memory.symlink("/elsewhere", "/tree/nested");
+    await renameFusePath(memory, "/tree/nested", "/elsewhere");
+    await symlinkFusePath(memory, "/elsewhere", "/tree/nested");
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
   });
   it("rejects unsupported file kinds", async () => {
@@ -43,7 +43,7 @@ describe("packing VFS admission", () => {
     const { files, context, memory } = await fixture();
     files[1]!.bytes = 7;
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "invalid-container" });
-    await memory.unlink(files[1]!.path);
+    await removeFusePath(memory, files[1]!.path);
     await expect(admitPackingFiles(files, context)).rejects.toMatchObject({ code: "ENOENT" });
   });
   it("observes cancellation during the final file check", async () => {

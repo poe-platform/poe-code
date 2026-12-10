@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { type ByteSource, toByteSource } from "safe-bash-contracts";
 import { createBaseCommand } from "./base.js";
 
@@ -18,7 +18,7 @@ for (const [input, ignore, expected] of [
     })() : toByteSource(input);
     const result = await createBaseCommand("basenc", Infinity).execute({
       command: "basenc", args: ["--base16", ignore ? "-di" : "-d"],
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin,
       signal: new AbortController().signal,
       stdout: { async write(chunk) { bytes.push(...chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

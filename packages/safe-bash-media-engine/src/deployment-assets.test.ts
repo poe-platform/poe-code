@@ -1,4 +1,4 @@
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, symlinkFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
 import {createHash} from 'node:crypto';
 import {Volume, createFsFromVolume} from 'memfs';
 import {expect, it, vi} from 'vitest';
@@ -85,14 +85,14 @@ it('retains the storage receiver and selected methods across asynchronous verifi
 });
 
 it('verifies injected safe-fs files and symlinks without Node globals',async()=>{
- const f=fixture();const fs=new MemoryFileSystem();
- await fs.mkdir('/assets',{recursive:true});
+ const f=fixture();const fs=createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/assets',{recursive:true});
  for(const file of f.inventory.files){
-  if(file.type==='file')await fs.writeFile(file.path,new Uint8Array(f.volume.readFileSync(file.path) as Uint8Array));
-  else await fs.symlink(file.target!,file.path);
+  if(file.type==='file')await writeFuseFile(fs, file.path,new Uint8Array(f.volume.readFileSync(file.path) as Uint8Array));
+  else await symlinkFusePath(fs, file.target!,file.path);
  }
  vi.stubGlobal('Buffer',undefined);
- try {await verifyMediaDeploymentAssets({...f,assets:undefined,fs:fs.fuse!});}
+ try {await verifyMediaDeploymentAssets({...f,assets:undefined,fs:fs});}
  finally {vi.unstubAllGlobals();}
 });
 

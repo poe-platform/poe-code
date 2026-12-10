@@ -1,14 +1,15 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "./shared.js";
 import { IndexedDocument, closeDocumentResources } from "./document.js";
 
 test("repeated short-line comparisons reuse bounded bytes without skipping work charges", async t => {
   const controller = new AbortController();
-  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, { maxWork: 100_000 });
   const left = new IndexedDocument(budget), right = new IndexedDocument(budget);
@@ -38,7 +39,7 @@ test("repeated short-line comparisons reuse bounded bytes without skipping work 
 });
 
 test("cached short lines still compare exact bytes when line hashes collide", async t => {
-  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   }, {});
   const document = new IndexedDocument(budget);
@@ -54,9 +55,9 @@ test("cached short lines still compare exact bytes when line hashes collide", as
 });
 
 for (const longLine of [false, true]) test(`document spills bytes and line indexes through caller storage: longLine=${longLine}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let opened = 0, closed = 0, written = 0, inFlight = 0, peak = 0;
-  const core = fs.fuse!, anonymous = new Set<FuseFileHandle>();
+  const core = fs, anonymous = new Set<FuseFileHandle>();
   const view: FuseFileSystem = {
     ...core,
     async createAnonymous(...args) {
@@ -100,7 +101,7 @@ for (const longLine of [false, true]) test(`document spills bytes and line index
     assert.equal(peak, 16384);
   } finally { await document.close(); }
   assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("cleanup drains other resources before exposing a close failure", async () => {

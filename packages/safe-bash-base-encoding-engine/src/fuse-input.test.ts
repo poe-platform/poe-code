@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createBaseCommand } from "./base.js";
 
 for (const maximum of [Infinity, 2]) test(`base64 reads a FUSE-only operand and releases its handle, budget ${maximum}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/input", new TextEncoder().encode("hello"));
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/input", new TextEncoder().encode("hello"));
   let acquired = 0, released = 0;
-  const core = backing.fuse!;
+  const core = backing;
   const fs = { ...core,
     async open(...args: Parameters<typeof core.open>) { acquired++; return core.open(...args); },
     async release(...args: Parameters<typeof core.release>) { released++; return core.release(...args); },

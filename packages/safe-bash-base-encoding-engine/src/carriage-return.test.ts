@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
 import {toByteSource} from "safe-bash-contracts";
 import {createBaseCommand} from "./base.js";
 
@@ -16,7 +16,7 @@ for (const [name, encoding, encoded, expected] of [
     let stderr = "";
     const result = await createBaseCommand(name, Infinity).execute({
       command: name, args: [...(encoding ? [`--${encoding}`] : []), ignore ? "-di" : "-d"],
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: split ? (async function* () {for (const byte of new TextEncoder().encode(input)) yield Uint8Array.of(byte);})() : toByteSource(input),
       stdout: {async write(chunk) {bytes.push(...chunk);}},
       stderr: {async write(chunk) {stderr += new TextDecoder().decode(chunk);}},

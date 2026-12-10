@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
-import {MemoryFileSystem,statFusePath} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, statFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { openDocumentStyleModel, WD_STYLE_TYPE } from "./styles-model.js";
 import { Image } from "./image-model.js";
 import { CancellationError, InputTypeError } from "./archive.js";
@@ -281,14 +281,14 @@ it("honors cancellation before internal staged publication", async () => {
 });
 
 it("refuses a stale in-place VFS identity without touching owned input or staging", async () => {
-  const memory=new MemoryFileSystem();await memory.mkdir('/work');
-  await memory.writeFile('/work/input',new TextEncoder().encode('earlier bytes'));
-  const filesystem=memory.fuse!,input={path:'/work/input',stat:await statFusePath(filesystem,'/work/input')};
-  await memory.writeFile(input.path,new TextEncoder().encode('newer unowned bytes'));
+  const memory=createMemoryFuseFileSystem();await mkdirFusePath(memory, '/work');
+  await writeFuseFile(memory, '/work/input',new TextEncoder().encode('earlier bytes'));
+  const filesystem=memory,input={path:'/work/input',stat:await statFusePath(filesystem,'/work/input')};
+  await writeFuseFile(memory, input.path,new TextEncoder().encode('newer unowned bytes'));
   const publish=vi.spyOn(filesystem,'publish');
   const model=await openDocumentStyleModel(undefined,textContext);
   await expect(model.publish({inPlace:true,input},{...textContext,filesystem,encoding:{order:'input',compression:'store'}})).rejects.toMatchObject({code:'conflict'});
-  expect(new TextDecoder().decode(await memory.readFile(input.path))).toBe('newer unowned bytes');
+  expect(new TextDecoder().decode(await readFuseFile(memory, input.path))).toBe('newer unowned bytes');
   expect(publish).not.toHaveBeenCalled();
 });
 
@@ -338,16 +338,16 @@ it("releases commit ownership after a sink failure", async () => {
 });
 
 it("releases retained VFS targets when a model edit overtakes admission", async () => {
-  const memory=new MemoryFileSystem();await memory.mkdir('/work');
-  await memory.writeFile('/work/output',new TextEncoder().encode('unowned output'));
-  const model=await openDocumentStyleModel(undefined,textContext),filesystem=memory.fuse!;
+  const memory=createMemoryFuseFileSystem();await mkdirFusePath(memory, '/work');
+  await writeFuseFile(memory, '/work/output',new TextEncoder().encode('unowned output'));
+  const model=await openDocumentStyleModel(undefined,textContext),filesystem=memory;
   const access=filesystem.access.bind(filesystem);
   vi.spyOn(filesystem,'access').mockImplementation(async(...args)=>{await access(...args);model.styles.add_style('Overtakes admission',WD_STYLE_TYPE.PARAGRAPH);});
   const publish=vi.spyOn(filesystem,'publish'),forget=vi.spyOn(filesystem,'forget');
   await expect(model.publish({output:'/work/output',force:true},{...textContext,filesystem,encoding:{order:'input',compression:'store'}})).rejects.toMatchObject({code:'conflict',published:[]});
   expect(publish).not.toHaveBeenCalled();expect(forget).toHaveBeenCalled();
-  expect(new TextDecoder().decode(await memory.readFile('/work/output'))).toBe('unowned output');
-  expect((await memory.readdir('/work')).map(entry=>entry.name)).toEqual(['output']);
+  expect(new TextDecoder().decode(await readFuseFile(memory, '/work/output'))).toBe('unowned output');
+  expect((await readFuseDirectory(memory, '/work')).map(entry=>new TextDecoder().decode(entry.name))).toEqual(['output']);
 });
 
 it("does not consult supplied metrics for model operations that need no font measurement", async () => {

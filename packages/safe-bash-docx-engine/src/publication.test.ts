@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
-import { MemoryFileSystem, Shell } from "@poe-platform/safe-bash";
-import { createMountFileSystem, ReadOnlyFileSystem, statFusePath } from "@poe-code/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, statFusePath, writeFuseFile, createMountFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs/core";
+
 import { CancellationError, DocumentBudget, createDocument, createDocumentArchive, publishDocumentArchive, publishDocumentFiles, type ArchiveContext } from "./index.js";
 import { readPackage, assertPackageLinks } from "../tests/assertions.js";
 import { assertDocumentEditable, comparePublicationIdentity } from "./publication.js";
@@ -9,11 +10,11 @@ import { archiveSettings, readArchive } from "./archive.js";
 import { textContext, textFixture, w } from "../tests/fixtures/text.js";
 
 it("preserves explicit input comparison through the shell filesystem scope", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array([1]));
-  await fs.writeFile("/output", new Uint8Array([2]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array([1]));
+  await writeFuseFile(fs, "/output", new Uint8Array([2]));
   let comparison: Promise<unknown> | undefined;
-  const shell = new Shell({ fs:fs.fuse! }).use({ name: "publication-comparison", setup(host) {
+  const shell = new Shell({ fs:fs }).use({ name: "publication-comparison", setup(host) {
     host.commands.register({ name: "compare", async execute(context) {
       comparison = Promise.all([statFusePath(context.fs,"/output"),statFusePath(context.fs,"/input")]).then(([left,right])=>comparePublicationIdentity(left,right));
       await comparison.catch(() => {});
@@ -54,11 +55,11 @@ const context = (): ArchiveContext => ({ signal: new AbortController().signal, l
 } });
 const encoding = { order: "name", compression: "store" } as const;
 async function fixture() {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/work");
-  await memory.writeFile("/work/input", new TextEncoder().encode("source"));
-  await memory.writeFile("/work/old", new TextEncoder().encode("original"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work");
+  await writeFuseFile(memory, "/work/input", new TextEncoder().encode("source"));
+  await writeFuseFile(memory, "/work/old", new TextEncoder().encode("original"));
+  const fs = memory;
   fs.publish = vi.fn(fs.publish!.bind(fs));
   fs.forget = vi.fn(fs.forget.bind(fs));
   return { fs, memory, stat: (path: string) => statFusePath(fs,path,{followFinal:false}) };
@@ -76,27 +77,27 @@ describe("document publication", () => {
     const creation = { content: { version: 1, blocks: [{ kind: "paragraph", text: "Harbor ledger" }] } } as const;
     const contextForCreate = { ...context(), filesystem: env.fs, encoding };
     await expect(createDocument(creation, { output: "/work/old" }, contextForCreate)).rejects.toMatchObject({ code: "conflict" });
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/old"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/old"))).toBe("original");
     const publication = { output: "/work/new" };
     const pending = createDocument(creation, publication, contextForCreate);
     publication.output = "/work/wrong";
     await pending;
-    const parts = readPackage(new Uint8Array((await env.memory.readFile("/work/new")) as Buffer));
+    const parts = readPackage(new Uint8Array((await readFuseFile(env.memory, "/work/new")) as Buffer));
     assertPackageLinks(parts);
     expect(new TextDecoder().decode(parts.get("word/document.xml"))).toContain("Harbor ledger");
     const input = { path: "/work/new", stat: await env.stat("/work/new") };
-    await expect(createDocument({ template: new Uint8Array((await env.memory.readFile(input.path)) as Buffer) }, { input, output: input.path, force: true }, contextForCreate)).rejects.toMatchObject({ code: "conflict" });
+    await expect(createDocument({ template: new Uint8Array((await readFuseFile(env.memory, input.path)) as Buffer) }, { input, output: input.path, force: true }, contextForCreate)).rejects.toMatchObject({ code: "conflict" });
     await createDocument(creation, { output: "/work/old", force: true }, contextForCreate);
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/input"))).toBe("source");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/input"))).toBe("source");
   });
   it.each([false, true])("rejects force for binary stdout with dry-run %s", async dryRun => {
     const env = await fixture(); const ctx = context();
     const archive = await createDocumentArchive({}, ctx);
-    const stdout = { write: vi.fn(async (bytes: Uint8Array) => { await env.memory.writeFile("/stdout",bytes); }) };
+    const stdout = { write: vi.fn(async (bytes: Uint8Array) => { await writeFuseFile(env.memory, "/stdout",bytes); }) };
     await expect(publishDocumentArchive(archive, { output: "-", force: true, dryRun }, { ...ctx, filesystem: env.fs, encoding, stdout }))
       .rejects.toMatchObject({ code: "usage" });
     expect(stdout.write).not.toHaveBeenCalled();
-    expect(Object.fromEntries(await Promise.all(['/work/input','/work/old'].map(async path=>[path,new TextDecoder().decode(await env.memory.readFile(path))])))).toEqual({ "/work/input": "source", "/work/old": "original" });
+    expect(Object.fromEntries(await Promise.all(['/work/input','/work/old'].map(async path=>[path,new TextDecoder().decode(await readFuseFile(env.memory, path))])))).toEqual({ "/work/input": "source", "/work/old": "original" });
   });
   it.each([{}, { output: "/work/new", inPlace: true }, { force: true }, { inPlace: true }, { output: "-", json: true }])("rejects invalid intent %j", async options => {
     await expect(run(options)).rejects.toMatchObject({ code: "usage" });
@@ -108,22 +109,22 @@ describe("document publication", () => {
   it("publishes an exclusively created validated package", async () => {
     const env = await fixture();
     const result = await run({ output: "/work/new" }, env);
-    expect(result.published).toEqual([{ path: "/work/new", bytes: (await env.memory.stat("/work/new")).size }]);
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/new")).slice(0, 2)).toBe("PK");
-    expect((await env.memory.readdir("/work")).map(entry=>entry.name).sort()).toEqual(["input", "new", "old"]);
+    expect(result.published).toEqual([{ path: "/work/new", bytes: Number((await statFusePath(env.memory, "/work/new")).size) }]);
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/new")).slice(0, 2)).toBe("PK");
+    expect((await readFuseDirectory(env.memory, "/work")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["input", "new", "old"]);
   });
   it("requires force for existing output and preserves it on invalid archive", async () => {
     const env = await fixture();
     await expect(run({ output: "/work/old" }, env)).rejects.toMatchObject({ code: "conflict" });
     await expect(publishDocumentArchive({ members: [], comment: new Uint8Array() }, { output: "/work/old", force: true }, { ...context(), filesystem: env.fs, encoding })).rejects.toBeDefined();
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/old"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/old"))).toBe("original");
     await run({ output: "/work/old", force: true }, env);
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/input"))).toBe("source");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/input"))).toBe("source");
   });
   it("refuses same and unknown input aliases even with force", async () => {
     const env = await fixture();
     const input = { path: "/work/input", stat: await env.stat("/work/input") };
-    await env.memory.link(input.path,"/work/alias");
+    await linkFusePath(env.memory, input.path,"/work/alias");
     input.stat=await env.stat(input.path);
     await expect(run({ input, output: "/work/alias", force: true }, env)).rejects.toMatchObject({ code: "conflict" });
     const {identityDomain:ignored,...unknown}=await env.stat(input.path);input.stat=unknown;
@@ -132,9 +133,9 @@ describe("document publication", () => {
   it("uses the admitted input snapshot for in-place replacement", async () => {
     const env = await fixture();
     const input = { path: "/work/input", stat: await env.stat("/work/input") };
-    await env.memory.unlink(input.path); await env.memory.writeFile(input.path,new TextEncoder().encode("changed"));
+    await removeFusePath(env.memory, input.path); await writeFuseFile(env.memory, input.path,new TextEncoder().encode("changed"));
     await expect(run({ input, inPlace: true }, env)).rejects.toMatchObject({ code: "conflict", published: [] });
-    expect(new TextDecoder().decode(await env.memory.readFile(input.path))).toBe("changed");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, input.path))).toBe("changed");
     await run({ input: { path: input.path, stat: await env.stat(input.path) }, inPlace: true }, env);
   });
   it("checks native destination write permission in dry-run too", async () => {
@@ -150,19 +151,19 @@ describe("document publication", () => {
   it("preserves a raced output and cleans only owned staging", async () => {
     const env = await fixture(); const publish = vi.mocked(env.fs.publish!).getMockImplementation()!;
     vi.mocked(env.fs.publish!).mockImplementation(async (...args) => {
-      await env.memory.writeFile("/work/new",new TextEncoder().encode("winner")); return publish(...args);
+      await writeFuseFile(env.memory, "/work/new",new TextEncoder().encode("winner")); return publish(...args);
     });
     await expect(run({ output: "/work/new" }, env)).rejects.toMatchObject({ code: "conflict", published: [] });
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/new"))).toBe("winner");
-    expect((await env.memory.readdir("/work")).map(entry=>entry.name).sort()).toEqual(["input", "new", "old"]);
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/new"))).toBe("winner");
+    expect((await readFuseDirectory(env.memory, "/work")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["input", "new", "old"]);
   });
   it("reports uncertain stdout effects after a transport failure", async () => {
     const env = await fixture(); const ctx = context();
     const archive = await createDocumentArchive({}, ctx);
-    const stdout = { write: vi.fn(async (bytes: Uint8Array) => { await env.memory.writeFile("/stdout",bytes.subarray(0, 3)); throw new Error("broken pipe"); }) };
+    const stdout = { write: vi.fn(async (bytes: Uint8Array) => { await writeFuseFile(env.memory, "/stdout",bytes.subarray(0, 3)); throw new Error("broken pipe"); }) };
     await expect(publishDocumentArchive(archive, { output: "-" }, { ...ctx, filesystem: env.fs, encoding, stdout }))
       .rejects.toMatchObject({ code: "sink-failure", stdoutMayBePartial: true });
-    expect((await env.memory.stat("/stdout")).size).toBe(3);
+    expect((await statFusePath(env.memory, "/stdout")).size).toBe(3n);
   });
   it("requires partial extraction intent and reports exactly completed files", async () => {
     const env = await fixture();
@@ -180,22 +181,22 @@ describe("document publication", () => {
     options.output = "/work/input";
     for (const member of archive.members) member.bytes.fill(0);
     await pending;
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/new")).slice(0, 2)).toBe("PK");
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/input"))).toBe("source");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/new")).slice(0, 2)).toBe("PK");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/input"))).toBe("source");
   });
   it("validates stale in-place snapshots even without publication", async () => {
     const env = await fixture();
     const input = { path: "/work/input", stat: await env.stat("/work/input") };
-    await env.memory.writeFile(input.path,new TextEncoder().encode("new source contents"));
+    await writeFuseFile(env.memory, input.path,new TextEncoder().encode("new source contents"));
     await expect(run({ input, inPlace: true, dryRun: true }, env)).rejects.toMatchObject({ code: "conflict" });
     expect(env.fs.publish).not.toHaveBeenCalled();
   });
   it("uses actual mount and read-only wrappers over memfs", async () => {
     const env = await fixture();
-    const mounted = createMountFileSystem({ root: env.memory, mounts: { "/readonly": new ReadOnlyFileSystem(env.memory) } }).fuse!;
+    const mounted = createMountFuseFileSystem([{ path: "/", core: env.memory, readOnly: false }, { path: "/readonly", core: createReadOnlyFuseFileSystem(env.memory), readOnly: false }]);
     await expect(run({ output: "/readonly/work/new", dryRun: true }, { ...env, fs: mounted })).rejects.toMatchObject({ code: "permission" });
     await run({ output: "/work/new" }, { ...env, fs: mounted });
-    expect((await env.memory.stat("/work/new")).type).toBe("file");
+    expect((await statFusePath(env.memory, "/work/new")).type).toBe("file");
   });
   it("reports committed files if cleanup fails and never rolls back output", async () => {
     const env = await fixture();
@@ -205,7 +206,8 @@ describe("document publication", () => {
     await expect(run({ output: "/work/new" }, env)).rejects.toMatchObject({
       code: "sink-failure", published: [{ path: "/work/new", bytes: expect.any(Number) }]
     });
-    expect((await env.memory.stat("/work/new")).type).toBe("file");
+    vi.mocked(env.fs.forget).mockImplementation(forget);
+    expect((await statFusePath(env.memory, "/work/new")).type).toBe("file");
   });
   it("preserves committed receipts when cancellation follows publication", async () => {
     const env = await fixture(); const controller = new AbortController();
@@ -224,7 +226,7 @@ describe("document publication", () => {
     const pending = publishDocumentArchive(archive, { output: "/work/new" }, { ...ctx, filesystem: env.fs, encoding });
     await expect(pending).rejects.toMatchObject({ code: "cancelled", published: [] });
     await expect(pending).rejects.toBeInstanceOf(CancellationError);
-    expect((await env.memory.readdir("/work")).map(entry=>entry.name).sort()).toEqual(["input", "old"]);
+    expect((await readFuseDirectory(env.memory, "/work")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["input", "old"]);
     expect(env.fs.publish).not.toHaveBeenCalled();
     await expect(publishDocumentArchive(archive, { output: "-" }, { ...ctx, encoding, stdout: { async write() {} } })).rejects.toBeInstanceOf(CancellationError);
   });
@@ -242,7 +244,7 @@ describe("document publication", () => {
     const budget = new DocumentBudget({ retainedBytes: baseline.usage.retainedBytes - 1 }, ctx.signal);
     await expect(publishDocumentArchive(archive, { output: "/work/old", force: true }, { ...ctx, filesystem: env.fs, encoding, budget }))
       .rejects.toMatchObject({ code: "limit-exceeded" });
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/old"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/old"))).toBe("original");
   });
   it.each(["documentProtection", "writeProtection", "lock"])("force cannot publish a package containing %s", async name => {
     const env = await fixture(); const ctx = context();
@@ -250,7 +252,7 @@ describe("document publication", () => {
     const resources = name === "lock" ? {} : { settings: { kind: "settings", xml: `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${name} w:enforcement="1"/></w:settings>` } };
     const altered = await readArchive(await textFixture(body, resources), ctx);
     await expect(publishDocumentArchive(altered, { output: "/work/old", force: true }, { ...ctx, filesystem: env.fs, encoding })).rejects.toMatchObject({ code: "unsupported-edit" });
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/old"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/old"))).toBe("original");
   });
 
   it("owns extraction dry-run intent before asynchronous preflight", async () => {
@@ -258,13 +260,13 @@ describe("document publication", () => {
     const pending = publishDocumentFiles([{ path: "/work/new", bytes: Uint8Array.of(1) }], options, { ...context(), filesystem: env.fs });
     options.dryRun = false;
     expect(await pending).toEqual({ published: [] });
-    await expect(env.memory.stat("/work/new")).rejects.toMatchObject({code:"ENOENT"});
+    await expect(statFusePath(env.memory, "/work/new")).rejects.toMatchObject({code:"ENOENT"});
   });
   it("requires typed explicit publication flags", async () => {
     const env = await fixture();
     await expect(run({ output: "/work/old", force: "false" } as unknown as Parameters<typeof run>[0], env)).rejects.toMatchObject({ code: "usage" });
     await expect(publishDocumentFiles([{ path: "/work/a", bytes: Uint8Array.of(1) }, { path: "/work/b", bytes: Uint8Array.of(2) }], { allowPartialOutput: "false" } as unknown as Parameters<typeof publishDocumentFiles>[1], { ...context(), filesystem: env.fs })).rejects.toMatchObject({ code: "usage" });
-    expect(new TextDecoder().decode(await env.memory.readFile("/work/old"))).toBe("original");
+    expect(new TextDecoder().decode(await readFuseFile(env.memory, "/work/old"))).toBe("original");
   });
 
 });
@@ -276,7 +278,7 @@ it.each([
   const ctx = context(), source = await createDocumentArchive({}, ctx), metadata = new TextEncoder().encode(`<data xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${payload}</data>`);
   const archive = { ...source, members: [...source.members.map(member => member.name !== "[Content_Types].xml" ? member : { ...member, bytes: new TextEncoder().encode(new TextDecoder().decode(member.bytes).replace('</Types>', '<Override PartName="/data/item.xml" ContentType="application/xml"/></Types>')) }), { name: "data/item.xml", bytes: metadata, directory: false, modified: new Date("2025-01-01") }] };
   const env = await fixture(); await expect(publishDocumentArchive(archive, { output: "/work/new" }, { ...ctx, encoding, filesystem: env.fs })).resolves.toMatchObject({ published: [{ path: "/work/new" }] });
-  const stored = readPackage(new Uint8Array((await env.memory.readFile("/work/new")) as Buffer)); expect(stored.get("data/item.xml")).toEqual(metadata);
+  const stored = readPackage(new Uint8Array((await readFuseFile(env.memory, "/work/new")) as Buffer)); expect(stored.get("data/item.xml")).toEqual(metadata);
 });
 it("preserves unofficial ancillary relationship spellings without treating them as signature roles", async () => {
   const archive = await readArchive(await textFixture('<w:p/>', { data: { kind: "header", xml: '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p/></w:hdr>' } }), textContext), encode = (value: string) => new TextEncoder().encode(value);

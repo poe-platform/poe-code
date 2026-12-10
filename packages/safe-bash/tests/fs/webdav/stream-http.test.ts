@@ -1,8 +1,9 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "./mock.js";
 
 test("real HTTP streaming abort closes a stalled GET without buffering or draining it", { timeout: 3000 }, async () => {
@@ -13,7 +14,7 @@ test("real HTTP streaming abort closes a stalled GET without buffering or draini
   const server = createServer(async (request, response) => {
     if (request.method === "GET") {
       request.once("close", ready);
-      response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": "1000" });
+      response.writeHead(200, { ETag: mock.etag("/file")!, "Content-Type": "application/octet-stream", "Content-Length": "1000" });
       response.write(new Uint8Array([0, 255, 128]));
       return;
     }
@@ -32,11 +33,11 @@ test("real HTTP streaming abort closes a stalled GET without buffering or draini
   try {
     const address = server.address();
     assert.ok(address && typeof address !== "string");
-    const fs = new WebDavFileSystem({ baseUrl: `http://127.0.0.1:${address.port}/dav/`, fetch, timeoutMs: 1000 });
+    const fs = createWebDavFuseFileSystem({ baseUrl: `http://127.0.0.1:${address.port}/dav/`, fetch, timeoutMs: 1000 });
     const controller = new AbortController();
-    const stream = fs.readStream("/file", { signal: controller.signal });
+    const stream = readFuseFileStream(fs, "/file", { signal: controller.signal });
     assert.deepEqual((await stream.next()).value, new Uint8Array([0, 255, 128]));
-    const rejected = assert.rejects(stream.next(), { code: "ECANCELED" });
+    const rejected = assert.rejects(stream.next(), error => error === controller.signal.reason);
     controller.abort();
     await rejected;
     await disconnected;

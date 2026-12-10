@@ -202,3 +202,17 @@ test("guarded file, symlink and hard-link publication encode backup displacement
   assert.throws(() => encodeRequest("publish", [handle, name, 1, opts], refs), e => e.code === "EINVAL");
   assert.equal(decodeRequest(encodeRequest("link", [handle, handle, name, { expected: null }], refs), refs).args[3].backup, undefined);
 });
+
+test("access preserves an absent or exact appended byte count", () => {
+  const frame = options => encodeRequest("access", [handle, 2, { writeOperation: "append", ...options }], refs);
+  const base = frame({});
+  assert.deepEqual(decodeRequest(base, refs).args[2], { writeOperation: "append" });
+  for (const size of [0n, (1n << 64n) - 1n]) {
+    const withSize = frame({ appendBytes: size });
+    assert.equal(withSize.length, base.length + 8);
+    assert.deepEqual(withSize.subarray(0, -8), base);
+    assert.equal(decodeRequest(withSize, refs).args[2].appendBytes, size);
+    assert.throws(() => decodeRequest(withSize.subarray(0, -1), refs));
+  }
+  for (const size of [1, -1n, 1n << 64n]) assert.throws(() => frame({ appendBytes: size }));
+});

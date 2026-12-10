@@ -330,13 +330,18 @@ const publicationStep = {
     throw new RangeError("Invalid publication step");
   },
 };
+// Access frames without a known append size end after the existing options.
+const appendBytes = {
+  put(w, value) { if (value !== undefined) w.u64(value); },
+  get(r) { return r.offset === r.data.length ? undefined : r.u64(); },
+};
 const empty = { put() {}, get() {} };
 // The argument order here is the retained wire ABI; setattr's public argument order differs.
 const operations = {
   root: [[], inode], pathLimits: [[], record([["maxPathBytes", u32], ["maxPathComponents", u32]])], destroy: [[], empty],
   lookup: [[inode, bytes], entry], forget: [[inode, count], empty],
   sameInode: [[inode, inode], choice([undefined, true, false])],
-  access: [[inode, u32, record([["synchronization", synchronization], ["writeOperation", writeOperation]])], empty],
+  access: [[inode, u32, record([["synchronization", synchronization], ["writeOperation", writeOperation], ["appendBytes", appendBytes]])], empty],
   getattr: [[inode, optional(file)], stat],
   getpath: [[inode], raw],
   getxattr: [[inode, string], optional(bytes)], listxattr: [[inode], array(string)],

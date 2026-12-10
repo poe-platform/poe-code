@@ -8,6 +8,7 @@ struct MoveNode {
     parent: Option<usize>,
     name: Vec<u8>,
     source: FuseEntry,
+    group: Option<usize>,
     link: Option<Vec<u8>>,
     destination: Option<FuseEntry>,
 }
@@ -240,9 +241,59 @@ fn move_across_devices(
                 parent,
                 name,
                 source: entry,
+                group: None,
                 link,
                 destination: None,
             });
+        }
+
+        // One receipt chain per inode. Different providers can issue different
+        // live handles for the same object, including through mount aliases.
+        let mut groups: Vec<(usize, crate::vfs::fuse::FuseStat)> = Vec::new();
+        let mut known = std::collections::HashMap::new();
+        let mut unknown: Vec<(FuseInode, usize)> = Vec::new();
+        for node in &mut tree {
+            if node.source.stat.metadata.kind == VfsEntryKind::Directory
+                || !node
+                    .source
+                    .stat
+                    .metadata
+                    .nlink
+                    .is_some_and(|count| count > 1)
+            {
+                continue;
+            }
+            let identity = fs.storage_identity(node.source.ino, &controls)?;
+            let mut found = identity.as_ref().and_then(|key| known.get(key)).copied();
+            if identity.is_none() {
+                for &(ino, id) in &unknown {
+                    budget.tick_fs_op()?;
+                    if fs.same_inode(node.source.ino, ino, &controls)? == Some(true) {
+                        found = Some(id);
+                        break;
+                    }
+                }
+            }
+            let group = match found {
+                Some(id) => {
+                    if groups[id].1.revision != node.source.stat.revision {
+                        return Err("EAGAIN: move hardlink changed during planning".into());
+                    }
+                    groups[id].0 += 1;
+                    id
+                }
+                None => {
+                    let id = groups.len();
+                    groups.push((1, node.source.stat.clone()));
+                    if let Some(key) = identity {
+                        known.insert(key, id);
+                    } else {
+                        unknown.push((node.source.ino, id));
+                    }
+                    id
+                }
+            };
+            node.group = Some(group);
         }
 
         for index in 0..tree.len() {
@@ -392,27 +443,19 @@ fn move_across_devices(
                     expected: expected_revision(Some(&tree[p].source))?,
                 });
             }
-            let mut aliases = Vec::new();
-            if node
-                .source
-                .stat
-                .metadata
-                .nlink
-                .is_some_and(|count| count > 1)
-                && node.source.stat.metadata.kind != VfsEntryKind::Directory
-            {
-                for (i, other) in tree[..index].iter().enumerate() {
-                    if other.source.stat.revision == node.source.stat.revision
-                        && fs.same_inode(node.source.ino, other.source.ino, &controls)?
-                            == Some(true)
-                    {
-                        aliases.push(i);
-                    }
-                }
-            }
+            let expected = node
+                .group
+                .map(|id| &groups[id].1)
+                .unwrap_or(&node.source.stat);
+            let another_link = node.group.is_some_and(|id| groups[id].0 > 1);
             let removal = FuseRemoveOptions {
-                expected: expected_revision(Some(&node.source))?,
-                return_receipt: parent_index.is_some() || !aliases.is_empty(),
+                expected: Some(
+                    expected
+                        .revision
+                        .clone()
+                        .ok_or("ENOTSUP: move removal revision unavailable")?,
+                ),
+                return_receipt: parent_index.is_some() || another_link,
                 mutation: FuseMutationOptions {
                     operation: controls.clone(),
                     entries: &entries,
@@ -429,24 +472,20 @@ fn move_across_devices(
             if removal.return_receipt {
                 let receipt = receipt
                     .ok_or("EIO: move source removal did not return the requested receipt")?;
-                if !aliases.is_empty()
+                if another_link
                     && (receipt.entry.revision.is_none()
-                        || receipt.entry.revision == node.source.stat.revision
+                        || receipt.entry.revision == expected.revision
                         || receipt.entry.metadata.nlink
-                            != node
-                                .source
-                                .stat
-                                .metadata
-                                .nlink
-                                .and_then(|n| n.checked_sub(1))
-                        || receipt.entry.metadata.size != node.source.stat.metadata.size
-                        || receipt.entry.mtime_ns != node.source.stat.mtime_ns
-                        || receipt.entry.metadata.mode != node.source.stat.metadata.mode)
+                            != expected.metadata.nlink.and_then(|n| n.checked_sub(1))
+                        || receipt.entry.metadata.size != expected.metadata.size
+                        || receipt.entry.mtime_ns != expected.mtime_ns
+                        || receipt.entry.metadata.mode != expected.metadata.mode)
                 {
                     return Err("EIO: invalid hardlink removal receipt".into());
                 }
-                for alias in aliases {
-                    tree[alias].source.stat = receipt.entry.clone();
+                if let Some(id) = node.group {
+                    groups[id].0 -= 1;
+                    groups[id].1 = receipt.entry;
                 }
                 if let Some(p) = parent_index {
                     tree[p].source.stat = receipt.parent;

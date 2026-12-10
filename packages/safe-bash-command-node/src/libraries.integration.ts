@@ -67,6 +67,65 @@ test('bundled library admission obeys the source budget even when the script cat
   assert.match(stderr, /source limit exceeded/);
 });
 
+test('pdf-lib edits PDF forms, preserves attachments and flattens values readable by PDF.js', async () => {
+  const { fs, stdout } = await runLibraryScript(`
+    const { PDFDocument } = require('pdf-lib');
+    const fs = require('fs');
+    const document = await PDFDocument.create();
+    const page = document.addPage([600, 400]);
+    const form = document.getForm();
+    const name = form.createTextField('customer.name');
+    name.setText('Initial customer');
+    name.addToPage(page, { x: 40, y: 320, width: 250, height: 30 });
+    const approved = form.createCheckBox('approved');
+    approved.addToPage(page, { x: 40, y: 270, width: 20, height: 20 });
+    const region = form.createDropdown('region');
+    region.addOptions(['North', 'South']);
+    region.select('South');
+    region.addToPage(page, { x: 40, y: 210, width: 200, height: 30 });
+    await document.attach(new Uint8Array([0, 128, 255, 42]), '日本語.bin', {
+      mimeType: 'application/octet-stream', description: 'Binary attachment',
+    });
+    fs.writeFileSync('/template.pdf', await document.save());
+    const edited = await PDFDocument.load(fs.readFileSync('/template.pdf'));
+    const editedForm = edited.getForm();
+    editedForm.getTextField('customer.name').setText('Café customer');
+    editedForm.getCheckBox('approved').check();
+    editedForm.getDropdown('region').select('North');
+    fs.writeFileSync('/filled.pdf', await edited.save());
+    editedForm.flatten();
+    fs.writeFileSync('/flattened.pdf', await edited.save());
+    const pdfjs = require('pdfjs-dist');
+    const task = pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync('/flattened.pdf')), verbosity: 0 });
+    try {
+      const reopened = await task.promise;
+      const page = await reopened.getPage(1);
+      const text = (await page.getTextContent()).items.map(item => item.str).join(' ');
+      const attachments = [];
+      for (const [id, item] of await reopened.getAttachments()) {
+        attachments.push({ filename: item.filename, content: Array.from(await reopened.getAttachmentContent(id)) });
+      }
+      console.log(JSON.stringify({ text, annotations: (await page.getAnnotations()).length, attachments }));
+    } finally { await task.destroy(); }
+  `, 'module');
+  try {
+    const template = await PDFDocument.load(await readFuseFile(fs, '/template.pdf'));
+    assert.equal(template.getForm().getTextField('customer.name').getText(), 'Initial customer');
+    assert.equal(template.getForm().getCheckBox('approved').isChecked(), false);
+    const filled = await PDFDocument.load(await readFuseFile(fs, '/filled.pdf'));
+    assert.equal(filled.getForm().getTextField('customer.name').getText(), 'Café customer');
+    assert.equal(filled.getForm().getCheckBox('approved').isChecked(), true);
+    assert.deepEqual(filled.getForm().getDropdown('region').getSelected(), ['North']);
+    const flattened = await PDFDocument.load(await readFuseFile(fs, '/flattened.pdf'));
+    assert.equal(flattened.getForm().getFields().length, 0);
+    const result = JSON.parse(stdout);
+    assert.match(result.text, /Café customer/);
+    assert.match(result.text, /North/);
+    assert.equal(result.annotations, 0);
+    assert.deepEqual(result.attachments, [{ filename: '日本語.bin', content: [0, 128, 255, 42] }]);
+  } finally { await fs.destroy(); }
+});
+
 test('bundled JSZip edits a compressed archive and preserves unrelated binary members', async () => {
   const { fs, stdout } = await runLibraryScript(`
     const JSZip = require('jszip');

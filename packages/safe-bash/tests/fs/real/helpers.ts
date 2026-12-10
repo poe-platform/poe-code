@@ -5,20 +5,23 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
 import type { ErrnoCode } from "../../../src/contracts/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
+import { openRealFuseFileSystem } from "../../../src/fs/real/index.js";
 
 export const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 export const text = (data: Uint8Array): string => new TextDecoder().decode(data);
 
 export async function fixture(context: TestContext) {
   const temporary = await native.realpath(await native.mkdtemp(join(tmpdir(), "virtual-bash-real-")));
-  context.after(() => native.rm(temporary, { recursive: true, force: true }));
   const root = join(temporary, "root");
   const outside = join(temporary, "root-other");
   await native.mkdir(root);
   await native.mkdir(outside);
   await native.writeFile(join(outside, "secret"), "outside-secret");
-  const filesystem = await createRealFileSystem({ root });
+  const filesystem = await openRealFuseFileSystem(root);
+  context.after(async () => {
+    await filesystem.destroy();
+    await native.rm(temporary, { recursive: true, force: true });
+  });
   return { temporary, root, outside, filesystem };
 }
 

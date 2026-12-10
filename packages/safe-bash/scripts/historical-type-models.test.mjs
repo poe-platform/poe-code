@@ -9,6 +9,7 @@ import ts from "typescript";
 import { loadBoundaries } from "./integration-inputs.mjs";
 import { readRegularInput } from "./typecheck-integration-inputs.mjs";
 import { admitHistoricalTypeModels, createHistoricalCompilerHost, historicalTypeModelDefinitions, historicalMemoryTypeModelDefinition, historicalPruningTypeModelDefinition, historicalWebDavTypeModelDefinition, historicalPruningConsumerTypeModelDefinition, checkHistoricalSources } from "./historical-type-models.mjs";
+import { currentProfile } from "../tests/plugins/stream-five-public/current-profile.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const actualBoundaries = loadBoundaries(packageRoot);
@@ -81,6 +82,50 @@ test("maintained checker compiles the native current stream profile while preser
   assert.deepEqual(specimen.fileSystem.readFileSync(join(root, path)), original);
   specimen.fileSystem.appendFileSync(join(root, path), "\n");
   assert.throws(() => checkHistoricalSources(root, { ...specimen, boundaries }), /historical harness must remain byte-exact/);
+});
+
+test("current stream profile sets up, snapshots and compares native FUSE entries without a retired facade", async () => {
+  const original = fs.readFileSync(join(packageRoot, "tests/commands/stream-next-stress/independent.review.ts"));
+  const migrated = currentProfile(original).source;
+  const parsed = ts.createSourceFile("current.ts", migrated, ts.ScriptTarget.Latest, true);
+  const selected = new Set(["filesystem", "setup", "snapshot", "assertSameEntry", "intercept"]);
+  const functions = parsed.statements.filter(statement => ts.isFunctionDeclaration(statement) && selected.has(statement.name?.text));
+  assert.equal(functions.length, selected.size);
+  const core = await import("@poe-code/safe-fs/runtime-core");
+  const memory = await import("@poe-code/safe-fs/fs/memory");
+  const roots = [];
+  const source = ts.transpileModule(functions.map(statement => statement.getText(parsed)).join("\n"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.None },
+  }).outputText;
+  const harness = new Script(`(() => { ${source}\nreturn { filesystem, setup, snapshot, assertSameEntry, intercept }; })()`).runInNewContext({
+    ...core, ...memory, roots, assert, Buffer, TextDecoder, base64: value => Buffer.from(value).toString("base64"),
+  });
+  const storage = await harness.filesystem("memory");
+  assert.deepEqual(roots, [storage]);
+  const entries = [
+    { path: "nested", type: "directory" },
+    { path: "nested/résumé", type: "file", bytes: Buffer.from([0, 255, 10]).toString("base64") },
+    { path: "link", type: "symlink", target: "nested/résumé" },
+    { path: "hard", type: "hardlink", target: "nested/résumé" },
+    { path: "other", type: "file", bytes: Buffer.from("different").toString("base64") },
+  ];
+  try {
+    await harness.setup(storage, entries);
+    await harness.assertSameEntry(storage, "/fixture/nested/résumé", "/fixture/hard");
+    await harness.assertSameEntry(storage, "/fixture/nested/résumé", "/fixture/link");
+    await assert.rejects(harness.assertSameEntry(storage, "/fixture/hard", "/fixture/other"), assert.AssertionError);
+    assert.deepEqual(JSON.parse(JSON.stringify(await harness.snapshot(storage))), [
+      { path: "hard", type: "file", bytes: "AP8K" },
+      { path: "link", type: "symlink", target: "nested/résumé" },
+      { path: "nested", type: "directory" },
+      { path: "nested/résumé", type: "file", bytes: "AP8K" },
+      { path: "other", type: "file", bytes: Buffer.from("different").toString("base64") },
+    ]);
+    let reads = 0;
+    const wrapped = harness.intercept(storage, { read(...args) { reads++; return storage.read(...args); } });
+    assert.deepEqual(await core.readFuseFile(wrapped, "/fixture/hard"), Uint8Array.of(0, 255, 10));
+    assert.ok(reads > 0);
+  } finally { await storage.destroy(); }
 });
 
 test("selected historical pruning callers use a hashed declaration without qualifying the old evidence or current runtime", () => {

@@ -295,7 +295,7 @@ impl OverlayFuse {
                     }
                     ancestors
                 };
-                let mtime_ns = Some((crate::vfs::now_ms() * 1_000_000.0) as i128);
+                let mtime_ns = self.shared.layers[0].getattr(upper_parent, None, options)?.mtime_ns;
                 for upper in ancestors {
                     let observations = self.observations(guards)?;
                     self.shared.layers[0].setattr(upper, &FuseAttributes {

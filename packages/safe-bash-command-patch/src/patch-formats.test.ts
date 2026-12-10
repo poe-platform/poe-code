@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
@@ -19,8 +20,8 @@ for (const fixture of fixtures) {
       assert.equal(result.stdout, "patching file target\n");
       assert.equal(result.stderr, "");
       assert.equal(await contents(result.fs, "target"), suffix ? `new\n${suffix}` : "new");
-      await assert.rejects(result.fs.stat("/work/target.orig"), { code: "ENOENT" });
-      await assert.rejects(result.fs.stat("/work/target.rej"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(result.fs, "/work/target.orig"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(result.fs, "/work/target.rej"), { code: "ENOENT" });
     });
   }
   test(`${fixture.format} incomplete replacement boundary counts toward output limit`, async () => {

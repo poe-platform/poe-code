@@ -1,12 +1,13 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { PatchPublication } from "./patch-publication.js";
 
 for (const advertised of [false, undefined]) for (const operation of ["write", "mkdir"] as const) {
   test(`patch refuses ${operation} without affirmative publication authority: ${advertised}`, async () => {
-    const memory = createMemoryFileSystem(), fs = memory.fuse!;
+    const memory = createMemoryFuseFileSystem(), fs = memory;
     const getattr = fs.getattr.bind(fs);
     fs.getattr = async (...args) => {
       const attr = { ...await getattr(...args) };
@@ -26,7 +27,7 @@ for (const advertised of [false, undefined]) for (const operation of ["write", "
       }, undefined), /filesystem does not support conditional patch publication/u);
       assert.equal(mutations, 0);
       assert.equal(chunks, 0);
-      assert.deepEqual(await memory.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(memory, "/"), []);
     } finally { await publication.close(); }
   });
 }

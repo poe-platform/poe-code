@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, run } from "./helpers.test.js";
@@ -21,7 +22,7 @@ for (const format of ["unified", "context"]) for (const date of epochDates) {
       const fs = await filesystem();
       const input = creation(format, date);
       assert.equal((await run("patch", ["--dry-run", ...target], { fs, input })).exitCode, 0);
-      await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
       const forward = await run("patch", target, { fs, input });
       assert.equal(forward.exitCode, 0, forward.stderr);
       assert.equal(await contents(fs, "target"), "new\n");
@@ -29,7 +30,7 @@ for (const format of ["unified", "context"]) for (const date of epochDates) {
       assert.equal(await contents(fs, "target"), "new\n");
       const reverse = await run("patch", ["-R", ...target], { fs, input });
       assert.equal(reverse.exitCode, 0, reverse.stderr);
-      await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
     });
   }
 }
@@ -53,7 +54,7 @@ for (const format of ["unified", "context"]) {
   test(`${format} epoch does not bypass header path validation`, async () => {
     const result = await run("patch", ["/work/target", "-p2"], { input: creation(format, epochDates[0]!, "a/../target") });
     assert.equal(result.exitCode, 2);
-    await assert.rejects(result.fs.stat("/work/target"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(result.fs, "/work/target"), { code: "ENOENT" });
   });
 }
 
@@ -77,8 +78,8 @@ test("--atomic epoch create/delete sequence and later conflict preserve namespac
   const result = await run("patch", ["--atomic"], { fs, input: create + remove });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "patching file target\npatching file target\n");
-  await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
   const failed = await run("patch", ["--atomic"], { fs, input: create + remove.replace("-new\n", "-wrong\n") });
   assert.equal(failed.exitCode, 1);
-  await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
 });

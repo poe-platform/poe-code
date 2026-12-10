@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { run, replacement } from "./helpers.test.js";
@@ -17,7 +18,7 @@ for (const example of cases) {
         input: Buffer.from(example.patch),
       });
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(await result.fs.readFile("/work/target"), new TextEncoder().encode(reverse ? example.old : example.next));
+      assert.deepEqual(await readFuseFile(result.fs, "/work/target"), new TextEncoder().encode(reverse ? example.old : example.next));
     });
   }
 }
@@ -28,8 +29,8 @@ test("rejected hunks retain NUL bytes without changing the target", async () => 
     files: { target: "different\0\n" }, input: Buffer.from(patch),
   });
   assert.equal(result.exitCode, 1, result.stderr);
-  assert.deepEqual(await result.fs.readFile("/work/target"), new TextEncoder().encode("different\0\n"));
-  assert.deepEqual(await result.fs.readFile("/work/target.rej"), new TextEncoder().encode(patch));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), new TextEncoder().encode("different\0\n"));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target.rej"), new TextEncoder().encode(patch));
 });
 
 test("named patch input and stdout preserve NUL bytes", async () => {
@@ -41,7 +42,7 @@ test("named patch input and stdout preserve NUL bytes", async () => {
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(Buffer.concat(output), Buffer.from(example.next));
-  assert.deepEqual(await result.fs.readFile("/work/target"), new TextEncoder().encode(example.old));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), new TextEncoder().encode(example.old));
 });
 
 test("NUL in a filename is still rejected", async () => {
@@ -50,5 +51,5 @@ test("NUL in a filename is still rejected", async () => {
   });
   assert.equal(result.exitCode, 2);
   assert.ok(result.stderr.includes("unsupported or empty patch filename"), result.stderr);
-  assert.deepEqual(await result.fs.readFile("/work/target"), new TextEncoder().encode("old\n"));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), new TextEncoder().encode("old\n"));
 });

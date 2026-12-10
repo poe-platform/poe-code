@@ -7,7 +7,7 @@ for (const method of ["lookup", "getattr", "open"] as const) {
   test(`followup ${method} failure between publications reports the committed prefix`, async () => {
     const backing = await filesystem({ first: "old\n", second: "old\n", third: "old\n" });
     const writes: string[] = [];
-    const core = backing.fuse!;
+    const core = backing;
     const work = await core.lookup(core.root, new TextEncoder().encode("work"));
     const second = await core.lookup(work.ino, new TextEncoder().encode("second"));
     const fuse = new Proxy(core, {

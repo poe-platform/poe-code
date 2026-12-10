@@ -1,4 +1,4 @@
-import { resolveFusePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, type FuseInode, symlinkFusePath, readFuseDirectory, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
@@ -7,7 +7,7 @@ import { contents, filesystem, replacement, run } from "./helpers.test.js";
 for (const input of ["./changes", "nested/../changes", "/work/nested/../changes"]) {
   for (const dryRun of [false, true]) test(`patch retains identity for dot-segment input ${input} dry=${dryRun}`, async () => {
     const fs = await filesystem({ target: "old\n", changes: replacement, "nested/sentinel": "untouched\n" });
-    const core = fs.fuse!, retained = await resolveFusePath(core, "/work/changes");
+    const core = fs, retained = await resolveFusePath(core, "/work/changes");
     const reads: FuseInode[] = [];
     const observed = new Proxy(core, { get(target, property) {
       if (property === "open") return async (...args: Parameters<typeof core.open>) => {
@@ -31,7 +31,7 @@ for (const input of ["./changes", "nested/../changes", "/work/nested/../changes"
 
 test("patch input dot segments do not hide a symlink ancestor", async () => {
   const fs = await filesystem({ target: "old\n", changes: replacement, "nested/sentinel": "untouched\n" });
-  await fs.symlink("nested", "/work/link");
+  await symlinkFusePath(fs, "nested", "/work/link");
   const result = await run("patch", ["-i", "link/../changes"], { fs });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /symlink paths are unsupported/u);
@@ -44,7 +44,7 @@ for (const transport of ["plain", "mail", "crlf"]) test(`patch stages ${transpor
   t.mock.method(Budget.prototype, "read", () => { assert.fail("whole-file patch read"); });
   t.mock.method(Budget.prototype, "split", () => { assert.fail("whole-file patch split"); });
   let spills = 0, completed = false;
-  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core);
+  const core = fs, anonymous = core.createAnonymous!.bind(core);
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
     const entry = await anonymous(...args);
     if (!completed) spills++;
@@ -68,7 +68,7 @@ for (const transport of ["plain", "mail", "crlf"]) test(`patch stages ${transpor
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(fs, "target"), "new\n".repeat(count));
   assert.ok(spills > 0);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
 
 for (const failure of ["write", "cancel"]) test(`staged patch input closes producer and storage after ${failure}`, async t => {
@@ -76,7 +76,7 @@ for (const failure of ["write", "cancel"]) test(`staged patch input closes produ
   const controller = new AbortController();
   const reason = new Error("patch input storage stopped");
   let opened = 0, closed = 0, writes = 0, producerClosed = false;
-  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const core = fs, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
   const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
     const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
@@ -108,19 +108,19 @@ for (const failure of ["write", "cancel"]) test(`staged patch input closes produ
   }
   assert.ok(writes > 0); assert.equal(closed, opened); assert.ok(producerClosed);
   assert.equal(await contents(fs, "target"), "old\n");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
 
 test("patch file ingestion uses retained reads and detects changes before publication", async () => {
   const fs = await filesystem({ target: "old\n", patch: replacement });
-  const core = fs.fuse!, retained = await resolveFusePath(core, "/work/patch");
+  const core = fs, retained = await resolveFusePath(core, "/work/patch");
   let reads = 0;
   const observed = new Proxy(core, { get(target, key) {
     if (key === "read") return async (...args: Parameters<typeof core.read>) => {
       const bytes = await target.read(...args);
       if (args[0] === retained.ino) {
         reads++;
-        await fs.writeFile("/work/patch", new TextEncoder().encode(replacement + "\n"));
+        await writeFuseFile(fs, "/work/patch", new TextEncoder().encode(replacement + "\n"));
       }
       return bytes;
     };

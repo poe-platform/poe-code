@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "safe-bash-diff-engine/shared";
@@ -32,14 +33,14 @@ for (const format of ["normal", "context"]) test(`${format} patch conversion rep
   } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(fs, "target"), "new\n".repeat(count));
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
 
 for (const failure of ["write", "cancel"]) test(`converted patch storage cleans up after ${failure}`, async t => {
   const fs = await filesystem({ target: "old\n" });
   const controller = new AbortController(), reason = new Error("conversion stopped");
   let inputComplete = false, opened = 0, closed = 0, failed = false;
-  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const core = fs, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
   const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
   const conversions = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
@@ -77,5 +78,5 @@ for (const failure of ["write", "cancel"]) test(`converted patch storage cleans 
   }
   assert.ok(failed); assert.equal(closed, opened);
   assert.equal(await contents(fs, "target"), "old\n");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });

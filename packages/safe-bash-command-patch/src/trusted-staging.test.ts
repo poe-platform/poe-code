@@ -1,14 +1,15 @@
+import { mkdirFusePath, readFuseDirectory, renameFusePath, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FuseMutationOptions } from "@poe-code/safe-fs/contracts";
+import { type FuseMutationOptions } from "@poe-code/safe-fs/runtime-core";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
 
 for (const failure of ["none", "write", "cancel", "publish", "destination"] as const) {
   test(`private conditional publication streams bounded chunks and cleans ownership: ${failure}`, async t => {
     const old = "a".repeat(40000), next = "b".repeat(40000);
     const fs = await filesystem({ target: `${old}\n` });
-    await fs.chmod("/work/target", 0o640);
-    const core = fs.fuse!, publish = core.publish!.bind(core);
+    await setattrFusePath(fs, "/work/target", { mode: 0o640 });
+    const core = fs, publish = core.publish!.bind(core);
     const controller = new AbortController(), reason = new Error("publication stopped");
     let writes = 0, closed = false;
     t.mock.method(core as Required<typeof core>, "publish", async (...args: Parameters<typeof publish>) => {
@@ -26,7 +27,7 @@ for (const failure of ["none", "write", "cancel", "publish", "destination"] as c
             yield chunk;
           }
           if (failure === "publish") throw reason;
-          if (failure === "destination") await fs.writeFile("/work/target", new TextEncoder().encode("concurrent\n"));
+          if (failure === "destination") await writeFuseFile(fs, "/work/target", new TextEncoder().encode("concurrent\n"));
         } finally { closed = true; }
       } };
       return publish(...args);
@@ -40,23 +41,23 @@ for (const failure of ["none", "write", "cancel", "publish", "destination"] as c
     }
     assert.ok(writes >= 2); assert.equal(closed, true);
     assert.equal(await contents(fs, "target"), `${failure === "none" ? next : failure === "destination" ? "concurrent" : old}\n`);
-    assert.equal((await fs.stat("/work/target")).mode & 0o777, 0o640);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+    assert.equal((await statFusePath(fs, "/work/target")).mode! & 0o777, 0o640);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
   });
 }
 
 test("patch refuses unavailable atomic publication before creating output", async () => {
-  const fs = await filesystem({ target: "old\n" }), core = fs.fuse!;
+  const fs = await filesystem({ target: "old\n" }), core = fs;
   const fuse = new Proxy(core, { get(target, key) { return key === "publish" ? undefined : Reflect.get(target, key, target); } });
   const result = await run("patch", [], { fs, fuse, input: replacement });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /filesystem does not support conditional patch publication/u);
   assert.equal(await contents(fs, "target"), "old\n");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
 
 test("patch refuses a directory without atomic publication before reporting changes", async t => {
-  const fs = await filesystem({ target: "old\n" }), core = fs.fuse!;
+  const fs = await filesystem({ target: "old\n" }), core = fs;
   const lookup = core.lookup.bind(core), getattr = core.getattr.bind(core);
   t.mock.method(core, "lookup", async (...args: Parameters<typeof lookup>) => {
     const entry = await lookup(...args);
@@ -70,11 +71,11 @@ test("patch refuses a directory without atomic publication before reporting chan
   assert.equal(result.stderr, "patch: filesystem does not support conditional patch publication\n");
   assert.equal(publish.mock.callCount(), 0);
   assert.equal(await contents(fs, "target"), "old\n");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });
 
 test("patch refuses unavailable destination revisions before publication", async t => {
-  const fs = await filesystem({ target: "old\n" }), core = fs.fuse!;
+  const fs = await filesystem({ target: "old\n" }), core = fs;
   const lookup = core.lookup.bind(core), getattr = core.getattr.bind(core);
   t.mock.method(core, "lookup", async (...args: Parameters<typeof lookup>) => {
     const entry = await lookup(...args);
@@ -89,14 +90,14 @@ test("patch refuses unavailable destination revisions before publication", async
 });
 
 test("patch publication retains its parent when the pathname is replaced", async t => {
-  const fs = await filesystem({ "dir/target": "old\n" }), core = fs.fuse!, publish = core.publish!.bind(core);
+  const fs = await filesystem({ "dir/target": "old\n" }), core = fs, publish = core.publish!.bind(core);
   let swapped = false;
   t.mock.method(core as Required<typeof core>, "publish", async (...args: Parameters<typeof publish>) => {
     if (!swapped) {
       swapped = true;
-      await fs.rename("/work/dir", "/work/retained");
-      await fs.mkdir("/work/dir");
-      await fs.writeFile("/work/dir/target", new TextEncoder().encode("sentinel\n"));
+      await renameFusePath(fs, "/work/dir", "/work/retained");
+      await mkdirFusePath(fs, "/work/dir");
+      await writeFuseFile(fs, "/work/dir/target", new TextEncoder().encode("sentinel\n"));
     }
     return publish(...args);
   });
@@ -107,7 +108,7 @@ test("patch publication retains its parent when the pathname is replaced", async
 });
 
 test("patch keeps atomic ancestry guards for every output operation", async () => {
-  const fs = await filesystem(), core = fs.fuse!, operations: string[] = [];
+  const fs = await filesystem(), core = fs, operations: string[] = [];
   const check = (name: string, options: FuseMutationOptions) => {
     assert.equal("trusted" in options, false);
     assert.ok(options.ancestors?.length);
@@ -132,5 +133,5 @@ test("patch keeps atomic ancestry guards for every output operation", async () =
   const removed = await run("patch", ["-p0", "-R"], { fs, fuse, input: creation });
   assert.equal(removed.exitCode, 0, removed.stderr);
   assert.deepEqual(operations, ["mkdir", "publish", "unlink", "rmdir"]);
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });

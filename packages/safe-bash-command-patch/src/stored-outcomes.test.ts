@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
@@ -39,7 +40,7 @@ test("patch parsing and reversal do not retain hunk descriptor arrays", async t 
 
 for (const failure of ["none", "write", "cancel"]) test(`outcome records spill and clean up after ${failure}`, async t => {
   const fs = await filesystem(), controller = new AbortController(), reason = new Error("outcome storage stopped");
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const documents = new TargetDocuments(new Budget(context, {})), store = new OutcomeStore(documents);
   const hunk: Hunk = { oldStart: 1, oldCount: 1, newStart: 1, newCount: 1, lines: [{ kind: "-", text: "old\n" }, { kind: "+", text: "new\n" }] };
@@ -50,7 +51,7 @@ for (const failure of ["none", "write", "cancel"]) test(`outcome records spill a
   } });
   const outcomes = store.create({ oldPath: "target", newPath: "target", oldEpoch: false, newEpoch: false, hunks });
   let opened = 0, closed = 0, writes = 0;
-  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const core = fs, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
   const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
     const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
@@ -84,5 +85,5 @@ for (const failure of ["none", "write", "cancel"]) test(`outcome records spill a
       assert.equal(outcomes.length, 8192);
     }
   } finally { await store.close(); await documents.close(); }
-  assert.ok(writes > 0); assert.equal(closed, opened); assert.deepEqual(await fs.readdir("/work"), []);
+  assert.ok(writes > 0); assert.equal(closed, opened); assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });

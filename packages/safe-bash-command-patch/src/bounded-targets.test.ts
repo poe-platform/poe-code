@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget, ToolError } from "safe-bash-diff-engine/shared";
@@ -13,7 +14,7 @@ for (const args of [[], ["--atomic"]]) test(`multiple GNU patch targets share bo
   const block = new Uint8Array(32768).fill(120);
   let input = "";
   for (let index = 0; index < 24; index++) {
-    await fs.writeStream(`/work/file${index}`, { async *[Symbol.asyncIterator]() {
+    await writeFuseFile(fs, `/work/file${index}`, { async *[Symbol.asyncIterator]() {
       yield block; yield new TextEncoder().encode("\nold\n");
     } });
     input += `--- file${index}\n+++ file${index}\n@@ -2 +2 @@\n-old\n+new\n`;
@@ -35,15 +36,15 @@ for (const args of [[], ["--atomic"]]) test(`multiple GNU patch targets share bo
   assert.ok(peak <= 20 * 16384, `aggregate cache grew to ${peak} bytes`);
   assert.equal(resident(), 0);
   for (let index = 0; index < 24; index++) {
-    assert.equal(new TextDecoder().decode((await fs.readFile(`/work/file${index}`)).subarray(-5)), "\nnew\n");
+    assert.equal(new TextDecoder().decode((await readFuseFile(fs, `/work/file${index}`)).subarray(-5)), "\nnew\n");
   }
-  assert.equal((await fs.readdir("/work")).length, 24);
+  assert.equal((await readFuseDirectory(fs, "/work")).length, 24);
 });
 
 test("asymmetric patch matching rejects at the GNU boundary within 10,000 work units", async () => {
   const fs = await filesystem();
   const context: CommandContext = {
-    command: "patch", args: [], cwd: "/work", env: {}, fs: fs.fuse!,
+    command: "patch", args: [], cwd: "/work", env: {}, fs,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -58,14 +59,14 @@ test("asymmetric patch matching rejects at the GNU boundary within 10,000 work u
     await assert.rejects(applyStoredHunks(original, patch, 0, budget, false, { partial: false }, documents), error =>
       error instanceof ToolError && error.exitCode === 1 && error.message === "hunk 1 does not match target");
   } finally { await documents.close(); }
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });
 
 for (const args of [[], ["--atomic"], ["--dry-run"], ["-D", "FEATURE"], ["--merge=diff3"], ["-b"]]) {
   test(`patch stages long targets with bounded reads and writes: ${args}`, async t => {
     const fs = await filesystem();
     const block = new Uint8Array(16384).fill(120);
-    await fs.writeStream("/work/target", { async *[Symbol.asyncIterator]() {
+    await writeFuseFile(fs, "/work/target", { async *[Symbol.asyncIterator]() {
       for (let index = 0; index < 32; index++) yield block;
       yield new TextEncoder().encode("\nold\n");
     } });
@@ -75,7 +76,7 @@ for (const args of [[], ["--atomic"], ["--dry-run"], ["-D", "FEATURE"], ["--merg
       return read.call(this, path, ...args);
     });
     let opens = 0, closed = 0, writes = 0;
-    const core = fs.fuse!, handles = new Set();
+    const core = fs, handles = new Set();
     const observed = new Proxy(core, { get(target, key) {
       if (key === "open") return async (...args: Parameters<typeof core.open>) => {
         const handle = await target.open(...args); opens++; handles.add(handle); return handle;
@@ -100,12 +101,12 @@ for (const args of [[], ["--atomic"], ["--dry-run"], ["-D", "FEATURE"], ["--merg
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(opens > 0); assert.equal(closed, opens);
     assert.equal(writes > 0, !args.includes("--dry-run"));
-    const bytes = await fs.readFile("/work/target");
+    const bytes = await readFuseFile(fs, "/work/target");
     const suffix = args.includes("--dry-run") ? "\nold\n" : args.includes("-D") ? "\n#ifndef FEATURE\nold\n#else\nnew\n#endif\n" : "\nnew\n";
     assert.equal(bytes.length, block.length * 32 + suffix.length);
     assert.ok(bytes.subarray(0, block.length * 32).every(byte => byte === 120));
     assert.equal(new TextDecoder().decode(bytes.subarray(block.length * 32)), suffix);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), args.includes("-b") ? ["target", "target.orig"] : ["target"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), args.includes("-b") ? ["target", "target.orig"] : ["target"]);
   });
 }
 
@@ -113,7 +114,7 @@ for (const failure of ["none", "spill", "write", "finish", "publish", "cancel"] 
   test(`caller storage and retained publication retire after ${failure}`, async () => {
     const fs = await filesystem();
     const block = new Uint8Array(16384).fill(120);
-    await fs.writeStream("/work/target", { async *[Symbol.asyncIterator]() {
+    await writeFuseFile(fs, "/work/target", { async *[Symbol.asyncIterator]() {
       for (let i = 0; i < 16; i++) yield block;
       yield new TextEncoder().encode("\nold\n");
     } });
@@ -121,7 +122,7 @@ for (const failure of ["none", "spill", "write", "finish", "publish", "cancel"] 
     const reason = new Error("injected target failure");
     let storage = 0, storageClosed = 0, reads = 0, readsClosed = 0;
     let writes = 0, outstanding = 0, maximum = 0, publications = 0;
-    const core = fs.fuse!, scratch = new Set(), handles = new Set();
+    const core = fs, scratch = new Set(), handles = new Set();
     const observed = new Proxy(core, { get(target, key) {
       if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => {
         const entry = await target.createAnonymous!(...args); storage++; scratch.add(entry.fh); return entry;
@@ -168,8 +169,8 @@ for (const failure of ["none", "spill", "write", "finish", "publish", "cancel"] 
     assert.equal(storageClosed, storage); assert.equal(readsClosed, reads);
     assert.ok(maximum <= 16384); assert.equal(outstanding, 0);
     assert.equal(publications, failure === "none" ? 1 : 0);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
-    const bytes = await fs.readFile("/work/target");
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
+    const bytes = await readFuseFile(fs, "/work/target");
     assert.equal(new TextDecoder().decode(bytes.subarray(-5)), failure === "none" ? "\nnew\n" : "\nold\n");
   });
 }

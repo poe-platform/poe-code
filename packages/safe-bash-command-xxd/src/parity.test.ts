@@ -118,16 +118,119 @@ test("EBCDIC matches native for every byte across full and partial display rows"
   }
 });
 
-// Little-endian spacing uses fixed modern expectations in index.test.ts.
-test("-R always colors byte classes in hex, binary and EBCDIC dumps", async () => {
-  const input = Uint8Array.from({ length: 256 }, (_, byte) => byte);
-  for (const mode of [[], ["-b"], ["-E"], ["-p"], ["-i"]]) {
-    const args = ["-Ralways", "-c", "16", ...mode];
-    const result = await run(args, input);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(result.stdout, execFileSync("/usr/bin/xxd", args, { input }).toString());
+function ansiCells(output: string) {
+  const cells: [string, string][] = [];
+  let style = "0";
+  for (const [index, part] of output.split("\x1b[").entries()) {
+    let text = part;
+    if (index > 0) {
+      const end = part.indexOf("m");
+      style = part.slice(0, end);
+      assert.ok(["0", "1;31", "1;32", "1;33", "1;34", "1;37"].includes(style), `Unexpected SGR: ${style}`);
+      text = part.slice(end + 1);
+    }
+    for (const character of text) cells.push([character, style]);
   }
+  assert.equal(style, "0", "output must restore the default style");
+  return cells;
+}
+
+test("colored cells ignore equivalent SGR grouping and retain color and intensity", () => {
+  const expected = [["3", "1;32"], ["0", "1;32"], ["3", "1;32"], ["1", "1;32"]];
+  assert.deepEqual(ansiCells("\x1b[1;32m30\x1b[0m\x1b[1;32m31\x1b[0m"), expected);
+  assert.deepEqual(ansiCells("\x1b[1;32m3031\x1b[0m"), expected);
+  assert.notDeepEqual(ansiCells("\x1b[1;31m3031\x1b[0m"), expected);
+  assert.notDeepEqual(ansiCells("3031"), expected);
+  assert.throws(() => ansiCells("\x1b[32m3031\x1b[0m"));
 });
+
+// Fixed cells for bytes 00..ff. Digits are bold ANSI foreground colors:
+// 1 red (other), 2 green (printable), 3 yellow (whitespace), 4 blue (ff), 7 white (00).
+// Native xxd versions differ in SGR grouping and whether binary digits are colored.
+const colorFixtures = [
+  { mode: [], rows: [
+    ["................", "7111111113311311"],
+    ["................", "1111111111111111"],
+    [" !\"#$%&'()*+,-./", "2222222222222222"],
+    ["0123456789:;<=>?", "2222222222222222"],
+    ["@ABCDEFGHIJKLMNO", "2222222222222222"],
+    ["PQRSTUVWXYZ[\\]^_", "2222222222222222"],
+    ["`abcdefghijklmno", "2222222222222222"],
+    ["pqrstuvwxyz{|}~.", "2222222222222221"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111111"],
+    ["................", "1111111111111114"],
+  ] },
+  { mode: ["-E"], rows: [
+    ["................", "7111131111111311"],
+    ["................", "1111111111111111"],
+    ["................", "1111131111111111"],
+    ["................", "1111111111111111"],
+    [" ...........<(+|", "2111111111122222"],
+    ["&.........!$*);~", "2111111111222222"],
+    ["-/.........,%_>?", "2211111111122222"],
+    [".........`:#@'=\"", "1111111112222222"],
+    [".abcdefghi......", "1222222222111111"],
+    [".jklmnopqr^.....", "1222222222211111"],
+    ["..stuvwxyz...[..", "1122222222111211"],
+    [".............]..", "1111111111111211"],
+    ["{ABCDEFGHI......", "2222222222111111"],
+    ["}JKLMNOPQR......", "2222222222111111"],
+    ["\\.STUVWXYZ......", "2122222222111111"],
+    ["0123456789......", "2222222222111114"],
+  ] },
+];
+
+for (const { mode, rows } of colorFixtures) {
+  for (const binary of [false, true]) {
+    for (const columns of [16, 13]) {
+      const args = ["-Ralways", "-c", String(columns), ...mode, ...(binary ? ["-b"] : [])];
+      test(`${args.join(" ")} preserves every byte's colored cells and row alignment`, async () => {
+        const characters = rows.map(row => row[0]).join("");
+        const colors = rows.map(row => row[1]).join("");
+        const input = Uint8Array.from({ length: 256 }, (_, byte) => byte);
+        const expected: [string, string][] = [];
+        for (let offset = 0; offset < input.length; offset += columns) {
+          const spans: [string, string][] = [[`${offset.toString(16).padStart(8, "0")}: `, "0"]];
+          const row = input.subarray(offset, offset + columns);
+          for (const [index, byte] of row.entries()) {
+            if (index > 0 && (binary || index % 2 === 0)) spans.push([" ", "0"]);
+            // The supported binary contract colors only the character column.
+            spans.push([byte.toString(binary ? 2 : 16).padStart(binary ? 8 : 2, "0"), binary ? "0" : `1;3${colors[byte]}`]);
+          }
+          const characterColumn = binary ? (columns === 16 ? 155 : 128) : (columns === 16 ? 51 : 44);
+          spans.push([" ".repeat(characterColumn - spans.reduce((length, [text]) => length + text.length, 0)), "0"]);
+          for (const byte of row) spans.push([characters[byte]!, `1;3${colors[byte]}`]);
+          spans.push(["\n", "0"]);
+          for (const [text, style] of spans) {
+            for (const character of text) expected.push([character, style]);
+          }
+        }
+        const result = await run(args, input);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(ansiCells(result.stdout), expected);
+      });
+    }
+  }
+}
+
+for (const [mode, expected] of [
+  ["-p", "000941c1ff\n"],
+  ["-i", "  0x00, 0x09, 0x41, 0xc1, 0xff\n"],
+]) {
+  test(`-R always leaves ${mode} output uncolored`, async () => {
+    const result = await run(["-Ralways", mode!], Uint8Array.of(0, 9, 65, 193, 255));
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, expected);
+  });
+}
 
 test("color escapes preserve partial row alignment", async () => {
   for (const mode of [[], ["-b"], ["-e"], ["-E"]]) {

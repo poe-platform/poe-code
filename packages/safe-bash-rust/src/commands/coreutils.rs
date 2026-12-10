@@ -14319,14 +14319,7 @@ fn publish_split_piece<'a>(
                     mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default()
                 }))?;
             }
-            let mut offset = 0;
-            while offset < bytes.len() {
-                budget.tick_fs_op()?;
-                let chunk = &bytes[offset..bytes.len().min(offset.saturating_add(65536))];
-                let count = fs.write(ino, fh, offset as u64, chunk, &mutation)?;
-                if count == 0 || count > chunk.len() { return Err("EIO: invalid split output write count".to_owned()); }
-                offset += count;
-            }
+            write_retained_bytes(fs, budget, ino, fh, bytes, &mutation)?;
             fs.flush(ino, fh, operation)
         })();
         let released = fs.release(ino, fh, &FuseReleaseOptions { discard: written.is_err() });
@@ -14360,6 +14353,27 @@ fn publish_split_piece<'a>(
         target,
         published: Some(published.entry),
     })
+}
+
+fn write_retained_bytes(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    ino: crate::vfs::fuse::FuseInode,
+    fh: crate::vfs::fuse::FuseFileHandle,
+    bytes: &[u8],
+    mutation: &crate::vfs::fuse::FuseMutationOptions<'_>,
+) -> Result<(), String> {
+    let mut offset = 0;
+    while offset < bytes.len() {
+        budget.tick_fs_op()?;
+        let chunk = &bytes[offset..bytes.len().min(offset.saturating_add(65536))];
+        let count = fs.write(ino, fh, offset as u64, chunk, mutation)?;
+        if count == 0 || count > chunk.len() {
+            return Err("EIO: invalid output write count".into());
+        }
+        offset += count;
+    }
+    Ok(())
 }
 
 fn read_split_input<'a>(
@@ -20530,7 +20544,7 @@ fn ensure_install_dirs(
         let operand = absolute_operand(cwd, &current);
         let mode = final_mode.filter(|_| parts.peek().is_none());
         use crate::vfs::fuse::{FuseAttributes, FuseMutationOptions, FuseSetattrOptions};
-        use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, mkdir_fuse_path, resolve_fuse_path, run_fuse_future};
+        use crate::vfs::fuse_runtime::{resolve_fuse_parent, resolve_fuse_path, run_fuse_future};
         let resolution = budget.fuse_path_options(&operand).map_err(fail)?;
         let bytes = stream_string_to_bytes(&operand);
         match resolve_fuse_path(fs, &bytes, &resolution) {
@@ -20542,18 +20556,37 @@ fn ensure_install_dirs(
                     let old = entry.entry.stat.metadata.mode & 0o7777;
                     let wanted = old & !mask | bits;
                     if old != wanted {
-                        let expected = entry.entry.stat.revision.clone().ok_or("ENOTSUP: directory revision unavailable")?;
-                        run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(wanted), ..Default::default() }, None,
-                            &FuseSetattrOptions { expected: Some(expected), mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &entry.ancestors, ..Default::default() } }))
+                        let mut options = FuseSetattrOptions {
+                            mutation: FuseMutationOptions { operation: resolution.operation.clone(), ..Default::default() },
+                            ..Default::default()
+                        };
+                        if entry.entry.stat.atomic_publication {
+                            options.expected = Some(entry.entry.stat.revision.clone().ok_or("ENOTSUP: directory revision unavailable")?);
+                            options.mutation.ancestors = &entry.ancestors;
+                        }
+                        run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(wanted), ..Default::default() }, None, &options))
                             .map_err(|e| format!("cannot change permissions of {label}: {}", file_error_reason(&e)))?;
                     }
                 }
                 entry.forget().map_err(fail)?;
             }
             Err(e) if file_error_reason(&e) == "No such file or directory" => {
-                run_fuse_future(mkdir_fuse_path(fs, &bytes, &FuseMkdirPathOptions {
-                    resolution, recursive: false, mode: Some(mode.map_or(0o755, |(bits, _)| bits)),
-                })).map_err(fail)?;
+                let parent = resolve_fuse_parent(fs, &bytes, &resolution).map_err(fail)?;
+                let wanted = mode.map_or(0o755, |(bits, _)| bits);
+                let mutation = || FuseMutationOptions { operation: resolution.operation.clone(), ..Default::default() };
+                let created = run_fuse_future(fs.mkdir(
+                    parent.path.entry.ino, &parent.name, Some(wanted),
+                    &crate::vfs::fuse::FuseMkdirOptions { mutation: mutation(), ..Default::default() },
+                )).map_err(fail)?;
+                let chmod = if created.entry.stat.metadata.mode & 0o7777 != wanted {
+                    run_fuse_future(fs.setattr(created.entry.ino, &FuseAttributes {
+                        mode: Some(wanted), ..Default::default()
+                    }, None, &FuseSetattrOptions { mutation: mutation(), ..Default::default() })).map(|_| ())
+                } else {
+                    Ok(())
+                };
+                let forgotten = fs.forget(created.entry.ino, 1);
+                chmod.and(forgotten).map_err(fail)?;
                 if verbose {
                     out_buf.push_str(&format!("install: creating directory {label}\n"));
                 }
@@ -20615,6 +20648,47 @@ fn install_account(text: Option<&str>, kind: &str) -> Result<bool, String> {
     u32::from_str_radix(digits, base)
         .map(|id| id != u32::MAX)
         .map_err(|_| format!("invalid {kind} {quoted}"))
+}
+
+fn create_install_file(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    target: &crate::vfs::fuse_runtime::FusePublicationTarget<'_>,
+    bytes: &[u8],
+    mode: u32,
+    times: Option<&crate::vfs::fuse::FuseStat>,
+    operation: &crate::vfs::fuse::FuseOptions<'_>,
+) -> Result<crate::vfs::fuse::FuseEntry, String> {
+    use crate::vfs::fuse::{
+        FuseAttributes, FuseCreateFlag, FuseCreateOptions, FuseMutationOptions,
+        FuseReleaseOptions, FuseSetattrOptions, FuseWriteOperation,
+    };
+    use crate::vfs::fuse_runtime::run_fuse_future;
+    let mutation = || FuseMutationOptions { operation: operation.clone(), ..Default::default() };
+    let created = run_fuse_future(fs.create(target.parent, &target.name, &FuseCreateOptions {
+        flag: FuseCreateFlag::WriteExclusive,
+        write_operation: Some(FuseWriteOperation::Write),
+        mode,
+        mutation: mutation(),
+        ..Default::default()
+    }))?;
+    let ino = created.entry.ino;
+    let written = (|| {
+        write_retained_bytes(fs, budget, ino, created.fh, bytes, &mutation())?;
+        run_fuse_future(fs.setattr(ino, &FuseAttributes {
+            mode: Some(mode),
+            atime_ns: times.and_then(|stat| stat.atime_ns),
+            mtime_ns: times.and_then(|stat| stat.mtime_ns),
+            ..Default::default()
+        }, Some(created.fh), &FuseSetattrOptions { mutation: mutation(), ..Default::default() }))?;
+        fs.flush(ino, created.fh, operation)
+    })();
+    let released = fs.release(ino, created.fh, &FuseReleaseOptions { discard: written.is_err() });
+    if let Err(error) = written.and(released) {
+        fs.forget(ino, 1)?;
+        return Err(error);
+    }
+    Ok(created.entry)
 }
 
 fn cmd_install(
@@ -21036,9 +21110,10 @@ fn cmd_install(
             };
             let mut backup = None;
             if let Some(entry) = &target.entry {
-                if backup_mode != BackupMode::Numbered && installed.get(&target.canonical_path).is_some_and(|prior| {
-                    entry.stat.revision.as_ref() == Some(prior)
-                }) {
+                if backup_mode != BackupMode::Numbered
+                    && let Some(prior) = installed.get(&target.canonical_path)
+                    && fs.same_inode(*prior, entry.ino, &resolution.operation).map_err(create_error)? != Some(false)
+                {
                     return Err(format!("will not overwrite just-created {dst_label} with {src_label}"));
                 }
                 let stat = &entry.stat.metadata;
@@ -21067,32 +21142,75 @@ fn cmd_install(
                     backup = Some((backup_target, label));
                 }
             }
-            let bytes = super::read_observed_file(fs, budget, src_entry, &src_options.operation).map_err(create_error)?;
-            let source_binding = [source.entry_binding().map_err(create_error)?];
-            let mut ancestors = target.ancestors.clone();
-            ancestors.extend_from_slice(&source.ancestors);
-            let backup_options = match &backup {
-                Some((b, _)) => Some(FusePublicationBackup {
-                    mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &b.ancestors, ..Default::default() },
-                    parent: b.parent, name: b.name.clone(), expected: b.expected_revision().map_err(create_error)?,
-                }),
-                None => None,
-            };
-            let options = FusePublicationOptions {
-                mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &ancestors, entries: &source_binding, ..Default::default() },
-                expected: target.expected_revision().map_err(create_error)?, mode: Some(target_mode),
-                atime_ns: preserve_ts.then_some(src_entry.stat.atime_ns).flatten(),
-                mtime_ns: preserve_ts.then_some(src_entry.stat.mtime_ns).flatten(),
-                backup: backup_options, ..Default::default()
-            };
+            let ordinary = backup.is_none() && !fs.getattr(target.parent, None, &resolution.operation)
+                .map_err(create_error)?.atomic_publication;
+            let bytes = if ordinary {
+                super::read_retained_file(fs, budget, src_entry, &src_options.operation, src_entry.stat.revision.as_ref())
+            } else {
+                super::read_observed_file(fs, budget, src_entry, &src_options.operation)
+            }.map_err(create_error)?;
             budget.add_output_bytes(bytes.len()).map_err(create_error)?;
-            let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options)).map_err(create_error)?;
-            let revision = published.entry.stat.revision.clone();
-            fs.forget(published.entry.ino, 1).map_err(create_error)?;
-            if sources.len() > 1 && let Some(revision) = revision {
-                installed.insert(target.canonical_path.clone(), revision);
+            let entry = if ordinary {
+                if let Some(entry) = &target.entry
+                    && entry.stat.metadata.kind == VfsEntryKind::File
+                {
+                    let same = fs.same_inode(src_entry.ino, entry.ino, &resolution.operation).map_err(create_error)?;
+                    let unknown = "cannot establish source/destination identity: Operation not supported";
+                    match same {
+                        None => return Err(unknown.into()),
+                        Some(true) if source.name == target.name => {
+                            match fs.same_inode(source.parent, target.parent, &resolution.operation).map_err(create_error)? {
+                                Some(true) => return Err(format!("{src_label} and {dst_label} are the same file")),
+                                None => return Err(unknown.into()),
+                                Some(false) => {}
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if target.entry.is_some() {
+                    run_fuse_future(fs.unlink(target.parent, &target.name, &crate::vfs::fuse::FuseRemoveOptions {
+                        mutation: FuseMutationOptions { operation: resolution.operation.clone(), ..Default::default() },
+                        ..Default::default()
+                    })).map_err(|e| format!("cannot remove {dst_label}: {}", file_error_reason(&e)))?;
+                    if verbose {
+                        out_buf.push_str(&format!("removed {dst_label}\n"));
+                    }
+                }
+                if verbose {
+                    out_buf.push_str(&format!("{src_label} -> {dst_label}\n"));
+                }
+                create_install_file(fs, budget, &target, &bytes, target_mode, preserve_ts.then_some(&src_entry.stat), &resolution.operation)
+                    .map_err(create_error)?
+            } else {
+                let source_binding = [source.entry_binding().map_err(create_error)?];
+                let mut ancestors = target.ancestors.clone();
+                ancestors.extend_from_slice(&source.ancestors);
+                let backup_options = match &backup {
+                    Some((b, _)) => Some(FusePublicationBackup {
+                        mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &b.ancestors, ..Default::default() },
+                        parent: b.parent, name: b.name.clone(), expected: b.expected_revision().map_err(create_error)?,
+                    }),
+                    None => None,
+                };
+                let options = FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &ancestors, entries: &source_binding, ..Default::default() },
+                    expected: target.expected_revision().map_err(create_error)?, mode: Some(target_mode),
+                    atime_ns: preserve_ts.then_some(src_entry.stat.atime_ns).flatten(),
+                    mtime_ns: preserve_ts.then_some(src_entry.stat.mtime_ns).flatten(),
+                    backup: backup_options, ..Default::default()
+                };
+                let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options)).map_err(create_error)?;
+                published.entry
+            };
+            if sources.len() > 1 {
+                if let Some(prior) = installed.insert(target.canonical_path.clone(), entry.ino) {
+                    fs.forget(prior, 1).map_err(create_error)?;
+                }
+            } else {
+                fs.forget(entry.ino, 1).map_err(create_error)?;
             }
-            if verbose {
+            if verbose && !ordinary {
                 if target.entry.is_some() && backup.is_none() { out_buf.push_str(&format!("removed {dst_label}\n")); }
                 out_buf.push_str(&format!("{src_label} -> {dst_label}"));
                 if let Some((_, label)) = &backup { out_buf.push_str(&format!(" (backup: {label})")); }
@@ -21103,6 +21221,12 @@ fn cmd_install(
         if let Err(e) = result {
             exit_code = 1;
             err_buf.push_str(&format!("install: {e}\n"));
+        }
+    }
+    for ino in installed.into_values() {
+        if let Err(error) = fs.forget(ino, 1) {
+            err_buf.push_str(&format!("install: {error}\n"));
+            exit_code = 1;
         }
     }
     BuiltinOutcome {
@@ -23999,22 +24123,87 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    struct RealCommandTree(std::path::PathBuf);
+
+    #[cfg(target_os = "linux")]
+    impl RealCommandTree {
+        fn new(name: &str) -> Self {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+            std::fs::create_dir_all(&root).unwrap();
+            let path = root.join(format!("{name}-real-test-{}", std::process::id()));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Drop for RealCommandTree {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn install_creates_and_replaces_real_files_with_requested_attributes() {
+        use std::os::unix::fs::MetadataExt;
+        use crate::vfs::real::RealFuse;
+
+        let tree = RealCommandTree::new("install");
+        let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+        let install = |operands: &[&str]| cmd_install(
+            &args(operands), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default(),
+        );
+        let source = tree.0.join("file");
+        let dest = tree.0.join("copy");
+        let alias = tree.0.join("alias");
+        let data = vec![0x6b; 65537];
+        std::fs::write(&source, &data).unwrap();
+        let stamp = std::time::UNIX_EPOCH + std::time::Duration::new(1_234_567_890, 123_456_789);
+        std::fs::File::open(&source).unwrap().set_times(
+            std::fs::FileTimes::new().set_accessed(stamp).set_modified(stamp)
+        ).unwrap();
+        let result = install(&["-p", "-m", "0676", "file", "copy"]);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        let before = std::fs::metadata(&dest).unwrap();
+        assert_eq!(before.mode() & 0o7777, 0o676);
+        assert_eq!(before.accessed().unwrap(), stamp);
+        assert_eq!(before.modified().unwrap(), stamp);
+        assert_eq!(std::fs::read(&dest).unwrap(), data);
+
+        std::fs::hard_link(&dest, &alias).unwrap();
+        std::fs::write(&source, b"replacement").unwrap();
+        let result = install(&["file", "copy"]);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_ne!(std::fs::metadata(&dest).unwrap().ino(), before.ino());
+        assert_eq!(std::fs::read(&alias).unwrap(), data);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"replacement");
+
+        let dir = tree.0.join("dir");
+        let result = install(&["-d", "-m", "0777", "dir"]);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(std::fs::metadata(&dir).unwrap().mode() & 0o7777, 0o777);
+        let result = install(&["-d", "-m", "0700", "dir"]);
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(std::fs::metadata(&dir).unwrap().mode() & 0o7777, 0o700);
+        let result = install(&["file", "file", "dir"]);
+        assert_eq!(result.exit_code, 1);
+        assert!(result.stderr.contains("will not overwrite just-created"), "{}", result.stderr);
+
+        std::fs::write(&source, b"must not be copied").unwrap();
+        let result = install(&["-b", "file", "copy"]);
+        assert_eq!(result.exit_code, 1);
+        assert!(!tree.0.join("copy~").exists());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"replacement");
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn split_uses_pinned_real_outputs_and_refuses_input_aliases_before_truncate() {
         use std::os::unix::fs::MetadataExt;
         use crate::vfs::real::RealFuse;
 
-        struct Tree(std::path::PathBuf);
-        impl Drop for Tree {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
-        std::fs::create_dir_all(&root).unwrap();
-        let path = root.join(format!("split-real-test-{}", std::process::id()));
-        std::fs::create_dir(&path).unwrap();
-        let tree = Tree(path);
+        let tree = RealCommandTree::new("split");
         let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
         assert!(!fs.getattr(fs.root(), None, &Default::default()).unwrap().atomic_publication);
 

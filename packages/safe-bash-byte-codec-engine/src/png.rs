@@ -67,7 +67,7 @@ impl<'a> PixelDecoder<'a> {
                 u16::from(*self.transparency.get(index).unwrap_or(&255)) * 257]);
         }
         let transparent = self.transparency.len() >= self.channels * 2
-            && samples[..self.channels].iter().zip(self.transparency.chunks_exact(2))
+            && samples[..self.channels].iter().zip(self.transparency.as_chunks::<2>().0)
                 .all(|(&sample, key)| sample == u16::from_be_bytes([key[0], key[1]]));
         let alpha = if transparent { 0 } else { u16::MAX };
         let scale = u16::MAX / ((1u32 << self.depth) - 1) as u16;

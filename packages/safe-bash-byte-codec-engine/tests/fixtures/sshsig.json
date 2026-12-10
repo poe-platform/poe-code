@@ -1,0 +1,26 @@
+{
+  "payload": "signed payload: Zażółć\n",
+  "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBl/ayPhbIUyxqvIOPrNXqeJvgx2spIDNAOb+os9No1h",
+  "vectors": [
+    {
+      "algorithm": "sha256",
+      "valid": true,
+      "armor": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgGX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWEAAAAEZmlsZQAAAAAAAAAGc2hhMjU2AAAAUwAAAAtzc2gtZWQyNTUxOQAAAEAZa52TAn6SvqA2o74paH3AzaCwDWnliDLQhdZKid5gbFeX8GLdk78q/DLqZJghsjcfHVNzyqN4sXoyqVpkGGUB\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "algorithm": "sha512",
+      "valid": true,
+      "armor": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgGX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWEAAAAEZmlsZQAAAAAAAAAGc2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEB5IjLRtN8s55Okk+JDXvRHg7qY+meHJJrKc3f0VKxEOSk79w+l1ijxKIGqo1bIHuSFsHRR+YqBJdzHrsn5eecE\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "algorithm": "sha1",
+      "valid": false,
+      "armor": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgGX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWEAAAAEZmlsZQAAAAAAAAAEc2hhMQAAAFMAAAALc3NoLWVkMjU1MTkAAABAOFUsYPlpl7pubnwPk/7zF6nKNcNS6agJWEhuc960UpMWSaIv5cCsajSUvbfG4oANYAH6RSgHaMiKs/naCSSQAw==\n-----END SSH SIGNATURE-----\n"
+    },
+    {
+      "algorithm": "unknown",
+      "valid": false,
+      "armor": "-----BEGIN SSH SIGNATURE-----\nU1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgGX9rI+FshTLGq8g4+s1ep4m+DHaykgM0A5v6iz02jWEAAAAEZmlsZQAAAAAAAAAHdW5rbm93bgAAAFMAAAALc3NoLWVkMjU1MTkAAABA732Gi6RRc8pWAVQrQL86ovuc+cteHkO4FJyu5nFVhUfSLa8OgGsVTGxNaBbGAVGTYId75ypVYaQ5SptiSgQiCA==\n-----END SSH SIGNATURE-----\n"
+    }
+  ]
+}

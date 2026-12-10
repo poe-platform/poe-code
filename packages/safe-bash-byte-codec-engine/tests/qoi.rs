@@ -8,7 +8,7 @@ fn decoder_matches_independent_pixels_across_opcode_and_output_boundaries() {
             (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
         };
         let mut expected = hex(fields[1]);
-        if fields[0] == "0" { for pixel in expected.chunks_exact_mut(4) { pixel[3] = 255; } }
+        if fields[0] == "0" { for pixel in expected.as_chunks_mut::<4>().0 { pixel[3] = 255; } }
         let mut input = hex(fields[2]);
         input.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 1, 99]);
         for window in [1, 2, 3, 7, 4096] {

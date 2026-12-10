@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {createHash, createPublicKey, verify} from "node:crypto";
 import {formatSshSignature, parseSshSignature, sshSignaturePayload} from "./ssh.js";
 
-const fixture: {payload: string; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../../safe-bash-command-ssh/tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+const fixture: {payload: string; vectors: {algorithm: string; valid: boolean; armor: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
 for (const vector of fixture.vectors.filter(vector => vector.valid)) {
   test(`shared Rust SSHSIG codec preserves OpenSSH ${vector.algorithm} signatures`, () => {
     const parsed = parseSshSignature(vector.armor);

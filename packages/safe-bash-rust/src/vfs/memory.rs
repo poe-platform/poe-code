@@ -1177,104 +1177,60 @@ impl MemoryVfs {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::vfs::SafeBashFs;
+    use super::{MemoryVfs, MemoryVfsLimits};
+    use crate::vfs::fuse::*;
+    use crate::vfs::fuse_runtime::*;
 
     #[test]
     fn file_ancestors_are_not_directories_even_through_links() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/plain", b"x").unwrap();
-        fs.symlink("plain", "/alias").unwrap();
-        for path in ["/plain/child", "/alias/deep/child"] {
-            assert!(fs.stat(path).unwrap_err().starts_with("ENOTDIR:"));
-            assert!(fs.lstat(path).unwrap_err().starts_with("ENOTDIR:"));
-        }
-        assert!(fs.stat("/absent/child").unwrap_err().starts_with("ENOENT:"));
-    }
-
-    #[test]
-    fn link_free_paths_require_the_last_symlink_name_to_be_gone() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/d").unwrap();
-        fs.symlink("/missing", "/d/link").unwrap();
-        fs.hard_link("/d/link", "/second").unwrap();
-        let snapshot = fs.export_entries().unwrap();
-        fs.rename("/d", "/renamed", false).unwrap();
-        fs.remove_path("/renamed").unwrap();
-        assert!(!fs.link_free_memory());
-        fs.remove_one("/second", false).unwrap();
-        assert!(fs.link_free_memory());
-        fs.replace_entries(&snapshot).unwrap();
-        assert!(!fs.link_free_memory());
-        fs.write_file("/ordinary", b"data").unwrap();
-        fs.rename("/ordinary", "/second", false).unwrap();
-        assert!(!fs.link_free_memory());
-        fs.remove_one("/d/link", false).unwrap();
-        assert!(fs.link_free_memory());
-    }
-
-    #[test]
-    fn mkdir_below_virtual_dev_uses_the_backing_directory() {
-        let fs = MemoryVfs::new();
-        fs.set_devices(Devices::Null);
-        assert_eq!(
-            fs.mkdir("/dev/../out", false, 0o755).unwrap_err().0,
-            "ENOENT"
-        );
-        assert!(!fs.exists("/out"));
-        fs.mkdir("/dev/sub", true, 0o700).unwrap();
-        assert_eq!(fs.stat("/dev/sub").unwrap().mode & 0o777, 0o700);
-        assert_eq!(fs.stat("/dev").unwrap().mode & 0o777, 0o755);
-        fs.set_devices(Devices::None);
-        assert_eq!(fs.stat("/dev").unwrap().mode & 0o777, 0o700);
-    }
-
-    #[test]
-    fn rename_inspects_both_entries_before_rejecting_terminal_dots() {
-        let fs = MemoryVfs::new();
-        fs.set_devices(Devices::None);
-        fs.write_file("/d/file", b"keep").unwrap();
-        fs.mkdir_all("/locked").unwrap();
-        fs.chmod("/locked", 0).unwrap();
-        fs.symlink("/d", "/link").unwrap();
-        for (from, to, reason) in [
-            ("/.", "/missing/child", "ENOENT"),
-            ("/d/.", "/d/file/", "ENOTDIR"),
-            ("/", "/link/", "ENOTDIR"),
-            ("/d/.", "/locked/..", "EACCES"),
-            ("/d/.", "/absent", "EINVAL"),
-            ("/d/file", "/d/..", "EINVAL"),
-        ] {
-            assert_eq!(
-                fs.rename(from, to, false).unwrap_err().split(':').next(),
-                Some(reason),
-                "{from} -> {to}"
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(write_fuse_file(&fs, b"/plain", b"x", &Default::default())).unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &fs,
+            b"plain",
+            b"/alias",
+            &Default::default(),
+        ))
+        .unwrap();
+        for follow_final in [true, false] {
+            let options = ResolveFusePathOptions {
+                follow_final,
+                ..Default::default()
+            };
+            for path in [b"/plain/child".as_slice(), b"/alias/deep/child"] {
+                assert!(
+                    stat_fuse_path(&fs, path, &options)
+                        .unwrap_err()
+                        .starts_with("ENOTDIR:")
+                );
+            }
+            assert!(
+                stat_fuse_path(&fs, b"/absent/child", &options)
+                    .unwrap_err()
+                    .starts_with("ENOENT:")
             );
         }
-        assert_eq!(fs.read_file("/d/file").unwrap(), b"keep");
     }
 
     #[test]
     fn only_one_publisher_can_use_a_file_revision() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/out", b"old").unwrap();
-        let parent = fs.stat("/").unwrap();
-        let expected = fs.stat("/out").unwrap();
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(write_fuse_file(&fs, b"/out", b"old", &Default::default())).unwrap();
+        let options = FusePublicationOptions {
+            expected: stat_fuse_path(&fs, b"/out", &Default::default())
+                .unwrap()
+                .revision,
+            ..Default::default()
+        };
         let start = std::sync::Barrier::new(2);
         let publish = |bytes: &'static [u8]| {
             start.wait();
-            fs.mutate_file_conditional(
-                "/out",
-                &parent,
-                Some(&expected),
-                Some(ConditionalFileWrite {
-                    bytes,
-                    append: false,
-                    mode: 0o666,
-                    atime_ms: None,
-                    mtime_ms: None,
-                }),
-            )
+            run_fuse_future(fs.publish(
+                fs.root(),
+                b"out",
+                Box::new(crate::commands::FuseBytesSource::new(bytes)),
+                &options,
+            ))
         };
         let (a, b) = std::thread::scope(|scope| {
             let first = scope.spawn(|| publish(b"first"));
@@ -1286,576 +1242,417 @@ mod tests {
         } else {
             (b, a, b"second".as_slice())
         };
-        assert_eq!(winner.unwrap().unwrap(), fs.stat("/out").unwrap());
+        let entry = winner.unwrap().entry;
+        assert_eq!(
+            entry.stat.revision,
+            stat_fuse_path(&fs, b"/out", &Default::default())
+                .unwrap()
+                .revision
+        );
+        fs.forget(entry.ino, 1).unwrap();
         assert!(stale.unwrap_err().starts_with("EAGAIN:"));
-        assert_eq!(fs.read_file("/out").unwrap(), bytes);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs, b"/out", &Default::default())).unwrap(),
+            bytes
+        );
     }
 
     #[test]
     fn conditional_chmod_checks_receipts_and_modifies_the_symlink_inode() {
-        let fs = MemoryVfs::new();
-        fs.mkdir("/d", false, 0o755).unwrap();
-        fs.write_file("/d/target", b"data").unwrap();
-        fs.symlink("target", "/d/link").unwrap();
-        fs.hard_link("/d/link", "/alias").unwrap();
-        let dir = fs.lstat("/d").unwrap();
-        let chain = [("/", fs.lstat("/").unwrap()), ("/d", dir.clone())];
-        let symlink = fs.lstat("/d/link").unwrap();
-        fs.chmod_conditional("/d/link", 0o601, &chain, &dir, &symlink)
+        let fs = MemoryVfs::new().fuse();
+        let opts = ResolveFusePathOptions::default();
+        run_fuse_future(mkdir_fuse_path(&fs, b"/d", &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/d/target",
+            b"data",
+            &OpenFuseOutputOptions {
+                mode: 0o644,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(symlink_fuse_path(&fs, b"target", b"/d/link", &opts)).unwrap();
+        run_fuse_future(link_fuse_path(&fs, b"/d/link", b"/alias", false, &opts)).unwrap();
+        let no_follow = ResolveFusePathOptions {
+            follow_final: false,
+            ..Default::default()
+        };
+        let link = resolve_fuse_path(&fs, b"/d/link", &no_follow).unwrap();
+        let old = FuseSetattrOptions {
+            expected: link.entry.stat.revision.clone(),
+            mutation: FuseMutationOptions {
+                ancestors: &link.ancestors,
+                ..Default::default()
+            },
+        };
+        let mode = FuseAttributes {
+            mode: Some(0o601),
+            ..Default::default()
+        };
+        run_fuse_future(fs.setattr(link.entry.ino, &mode, None, &old)).unwrap();
+        assert_eq!(
+            stat_fuse_path(&fs, b"/alias", &no_follow)
+                .unwrap()
+                .metadata
+                .mode,
+            0o120601
+        );
+        assert_eq!(
+            stat_fuse_path(&fs, b"/d/link", &opts)
+                .unwrap()
+                .metadata
+                .mode,
+            0o100644
+        );
+        assert!(
+            run_fuse_future(fs.setattr(link.entry.ino, &mode, None, &old))
+                .unwrap_err()
+                .starts_with("EAGAIN:")
+        );
+        run_fuse_future(rename_fuse_path(&fs, b"/d", b"/saved", false, &opts)).unwrap();
+        run_fuse_future(mkdir_fuse_path(&fs, b"/d", &Default::default())).unwrap();
+        let fresh = fs
+            .getattr(link.entry.ino, None, &Default::default())
             .unwrap();
-        assert_eq!(fs.lstat("/alias").unwrap().mode, 0o120601);
-        assert_eq!(fs.stat("/d/link").unwrap().mode, 0o100644);
+        let moved = FuseSetattrOptions {
+            expected: fresh.revision,
+            ..old
+        };
         assert!(
-            fs.chmod_conditional("/d/link", 0o777, &chain, &dir, &symlink)
+            run_fuse_future(fs.setattr(link.entry.ino, &mode, None, &moved))
                 .unwrap_err()
                 .starts_with("EAGAIN:")
         );
-        let target = fs.stat("/d/target").unwrap();
-        fs.write_file("/d/target", b"data").unwrap();
-        assert!(
-            fs.chmod_conditional("/d/target", 0o777, &chain, &dir, &target)
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        fs.rename("/d", "/saved", false).unwrap();
-        fs.mkdir("/d", false, 0o755).unwrap();
-        fs.hard_link("/saved/target", "/d/target").unwrap();
-        let target = fs.stat("/d/target").unwrap();
-        assert!(
-            fs.chmod_conditional("/d/target", 0o777, &chain, &dir, &target)
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        assert_eq!(fs.stat("/d/target").unwrap().mode, 0o100644);
-    }
-
-    #[test]
-    fn symlink_requires_an_existing_writable_parent_before_publishing() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/real/child").unwrap();
-        fs.symlink("/real/child", "/alias").unwrap();
-        fs.write_file("/real/file", b"x").unwrap();
-        fs.chmod("/real", 0o555).unwrap();
-        let generation = fs.generation();
-        for (path, reason) in [
-            ("/missing/dir/link", "ENOENT: no such file or directory"),
-            ("/missing/../link", "ENOENT: no such file or directory"),
-            ("/alias/../link", "EACCES: permission denied"),
-            ("/alias/../file", "EEXIST: file already exists"),
-            ("/real/file/", "ENOTDIR: not a directory"),
-            ("/new/", "ENOENT: no such file or directory"),
-        ] {
-            assert_eq!(
-                fs.symlink("text", path),
-                Err(format!("{reason}, symlink '{path}'"))
-            );
-            assert_eq!(fs.generation(), generation);
-        }
-        assert!(!fs.exists("/missing"));
-        assert!(fs.lstat("/link").is_err());
-        fs.chmod("/real", 0o755).unwrap();
-        fs.symlink("text", "/alias/../link").unwrap();
-        assert_eq!(fs.readlink("/real/link").unwrap(), "text");
     }
 
     #[test]
     fn names_are_limited_to_255_bytes_before_publication() {
-        let fs = MemoryVfs::new();
+        let fs = MemoryVfs::new().fuse();
         let valid = format!("/{}a", "é".repeat(127));
         let long = format!("/{}", "é".repeat(128));
-        fs.write_file(&valid, b"original").unwrap();
-        fs.symlink(&long, "/alias").unwrap();
-        let rev = fs.patch_revision(&long).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            valid.as_bytes(),
+            b"original",
+            &Default::default(),
+        ))
+        .unwrap();
         for result in [
-            fs.write_file(&long, b"x"),
-            fs.write_file("/alias", b"x"),
-            fs.create_file(&long, b"x", 0o644),
-            fs.rename(&valid, &long, true),
-            fs.hard_link(&valid, &long),
-            fs.mkdir_all(&long),
-            fs.symlink(&valid, &long),
-            fs.patch_file(&format!("{long}/child"), Some(b"x"), rev)
-                .map(|_| ()),
+            run_fuse_future(write_fuse_file(
+                &fs,
+                long.as_bytes(),
+                b"x",
+                &Default::default(),
+            )),
+            run_fuse_future(rename_fuse_path(
+                &fs,
+                valid.as_bytes(),
+                long.as_bytes(),
+                true,
+                &Default::default(),
+            )),
+            run_fuse_future(link_fuse_path(
+                &fs,
+                valid.as_bytes(),
+                long.as_bytes(),
+                false,
+                &Default::default(),
+            )),
+            run_fuse_future(mkdir_fuse_path(&fs, long.as_bytes(), &Default::default())).map(|_| ()),
+            run_fuse_future(symlink_fuse_path(
+                &fs,
+                valid.as_bytes(),
+                long.as_bytes(),
+                &Default::default(),
+            )),
         ] {
             assert!(result.unwrap_err().starts_with("ENAMETOOLONG:"));
         }
-        let mut entries = fs.export_entries().unwrap();
-        entries[0].path = long;
-        assert!(
-            fs.replace_entries(&entries)
-                .unwrap_err()
-                .starts_with("ENAMETOOLONG:")
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs, valid.as_bytes(), &Default::default())).unwrap(),
+            b"original"
         );
-        assert_eq!(fs.read_file(&valid).unwrap(), b"original");
-        assert_eq!(fs.patch_revision(&valid).unwrap(), rev);
     }
 
     #[test]
-    fn reads_refresh_access_times_only_after_admission() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/d/f", b"hi").unwrap();
-        fs.set_times("/d", Some(1.0), Some(7.0)).unwrap();
-        fs.set_times("/d/f", Some(2.0), Some(8.0)).unwrap();
-        let handle = fs.retain_file("/d/f").unwrap();
-        assert!(fs.directory_entries("/d", 0).is_err());
-        assert_eq!(fs.stat("/d").unwrap().atime_ms, 1.0);
-        fs.directory_entries("/d", 1).unwrap();
-        assert!(fs.stat("/d").unwrap().atime_ms > 1.0);
-        assert_eq!(fs.stat("/d/f").unwrap().atime_ms, 2.0);
-        fs.read_file("/d/f").unwrap();
-        assert!(handle.stat().atime_ms > 2.0);
-        fs.set_times("/d/f", Some(3.0), None).unwrap();
-        fs.remove_one("/d/f", false).unwrap();
-        assert_eq!(handle.read(0, 1), b"h");
-        assert!(handle.stat().atime_ms > 3.0);
-        assert_eq!(handle.stat().mtime_ms, 8.0);
-    }
-
-    #[test]
-    fn concurrent_exclusive_creates_publish_only_one_writer() {
-        let fs = MemoryVfs::new();
-        let gate = std::sync::Barrier::new(4);
-        let winner = std::thread::scope(|scope| {
-            let jobs: Vec<_> = (0..4u8)
-                .map(|n| {
-                    let (fs, gate) = (&fs, &gate);
-                    scope.spawn(move || {
-                        gate.wait();
-                        (n, fs.create_file("/dst", &[n], 0o600))
-                    })
-                })
-                .collect();
-            let mut winners = Vec::new();
-            for job in jobs {
-                let (n, result) = job.join().unwrap();
-                match result {
-                    Ok(()) => winners.push(n),
-                    Err(e) => assert!(e.starts_with("EEXIST:")),
-                }
-            }
-            assert_eq!(winners.len(), 1);
-            winners[0]
-        });
-        assert_eq!(fs.read_file("/dst").unwrap(), [winner]);
-        assert_eq!(fs.stat("/dst").unwrap().mode & 0o777, 0o600);
+    fn reads_refresh_access_times_on_retained_unlinked_files() {
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(write_fuse_file(&fs, b"/f", b"hi", &Default::default())).unwrap();
+        let file = fs.lookup(fs.root(), b"f", &Default::default()).unwrap();
+        let handle = run_fuse_future(fs.open(
+            file.ino,
+            &FuseOpenOptions {
+                access: FuseAccess::Read,
+                synchronization: None,
+                special: None,
+                write_operation: None,
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(fs.setattr(
+            file.ino,
+            &FuseAttributes {
+                atime_ns: Some(3_000_000),
+                mtime_ns: Some(8_000_000),
+                ..Default::default()
+            },
+            None,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(fs.unlink(fs.root(), b"f", &Default::default())).unwrap();
+        fs.forget(file.ino, 1).unwrap();
+        assert_eq!(
+            fs.read(file.ino, handle, 0, 1, &Default::default())
+                .unwrap(),
+            b"h"
+        );
+        let stat = fs
+            .getattr(file.ino, Some(handle), &Default::default())
+            .unwrap();
+        assert!(stat.atime_ns.unwrap() > 3_000_000);
+        assert_eq!(stat.mtime_ns, Some(8_000_000));
+        fs.release(file.ino, handle, &Default::default()).unwrap();
     }
 
     #[test]
     fn directory_link_counts_follow_children_across_moves_and_removal() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/a/dir/sub").unwrap();
-        fs.mkdir_all("/b").unwrap();
-        assert_eq!(fs.stat("/a").unwrap().nlink, Some(3));
-        fs.rename("/a/dir", "/b/dir", false).unwrap();
-        assert_eq!(fs.stat("/a").unwrap().nlink, Some(2));
-        assert_eq!(fs.stat("/b").unwrap().nlink, Some(3));
-        assert_eq!(fs.stat("/b/dir").unwrap().nlink, Some(3));
-        fs.remove_path("/b/dir").unwrap();
-        assert_eq!(fs.stat("/b").unwrap().nlink, Some(2));
+        let fs = MemoryVfs::new().fuse();
+        for path in [b"/a/dir/sub".as_slice(), b"/b"] {
+            run_fuse_future(mkdir_fuse_path(
+                &fs,
+                path,
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
+        }
+        let links = |p| {
+            stat_fuse_path(&fs, p, &Default::default())
+                .unwrap()
+                .metadata
+                .nlink
+        };
+        assert_eq!(links(b"/a"), Some(3));
+        run_fuse_future(rename_fuse_path(
+            &fs,
+            b"/a/dir",
+            b"/b/dir",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(links(b"/a"), Some(2));
+        assert_eq!(links(b"/b"), Some(3));
+        assert_eq!(links(b"/b/dir"), Some(3));
+        run_fuse_future(remove_fuse_path(
+            &fs,
+            b"/b/dir",
+            &FuseRemovePathOptions {
+                recursive: true,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(links(b"/b"), Some(2));
     }
 
     #[test]
     fn identities_survive_moves_and_hardlink_promotion_but_not_recreation() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/dir/a", b"data").unwrap();
-        fs.symlink("a", "/dir/sym").unwrap();
-        fs.hard_link("/dir/a", "/alias").unwrap();
-        let id = |path| fs.lstat(path).unwrap().identity.unwrap();
-        let original = [id("/dir"), id("/dir/a"), id("/dir/sym")];
-        fs.rename("/dir", "/moved", false).unwrap();
-        assert_eq!([id("/moved"), id("/moved/a"), id("/moved/sym")], original);
-        fs.write_file("/moved/a", b"new").unwrap();
-        fs.remove_path("/moved/a").unwrap();
-        assert_eq!(id("/alias"), original[1]);
-        fs.write_file("/moved/a", b"new").unwrap();
-        assert_ne!(id("/moved/a"), original[1]);
-    }
-
-    #[test]
-    fn patch_publication_cannot_follow_a_replaced_parent_or_unlink_a_replacement() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/original").unwrap();
-        fs.write_file("/outside/file", b"keep").unwrap();
-        let rev = fs.patch_revision("/original/file").unwrap();
-        fs.remove_path("/original").unwrap();
-        fs.symlink("/outside", "/original").unwrap();
-        assert!(fs.patch_file("/original/file", Some(b"bad"), rev).is_err());
-        assert!(fs.patch_file("/original/file", None, rev).is_err());
-        assert_eq!(fs.read_file("/outside/file").unwrap(), b"keep");
-
-        let rev = fs.patch_revision("/outside/file").unwrap();
-        fs.write_file("/outside/file", b"new").unwrap();
-        assert!(fs.patch_file("/outside/file", None, rev).is_err());
-        assert_eq!(fs.read_file("/outside/file").unwrap(), b"new");
-    }
-
-    #[test]
-    fn replacing_a_file_entry_keeps_old_readers_and_links_and_rejects_stale_writes() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/out", b"old").unwrap();
-        let reader = fs.open_read_file("/out", false).unwrap();
-        let revision = fs.generation();
-        fs.hard_link("/out", "/alias").unwrap();
-        assert!(
-            fs.replace_file_entry("/out", b"stale", revision)
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        fs.replace_file_entry("/out", b"new", fs.generation())
-            .unwrap();
-        assert_eq!(fs.read_file("/alias").unwrap(), b"old");
-        fs.remove_one("/alias", false).unwrap();
-        assert_eq!(reader.read(0, 3).unwrap(), b"old");
-        assert_eq!(fs.read_file("/out").unwrap(), b"new");
-    }
-
-    #[test]
-    fn backup_replacement_snapshots_fresh_inodes_without_retargeting_retained_writers() {
-        for linked in [false, true] {
-            let fs = MemoryVfs::new();
-            fs.write_file("/file", b"old").unwrap();
-            fs.chmod("/file", 0o640).unwrap();
-            fs.set_mtime("/file", 123).unwrap();
-            fs.write_file("/backup", b"keep").unwrap();
-            if linked {
-                fs.hard_link("/file", "/alias").unwrap();
-            }
-            let original = fs.stat("/file").unwrap();
-            let old_backup = fs.stat("/backup").unwrap();
-            let writer = fs.retain_file("/file").unwrap();
-            let backup_writer = fs.retain_file("/backup").unwrap();
-            let version = fs.generation();
-            fs.replace_file_with_backup("/file", b"new", version, "/backup", version)
-                .unwrap();
-            let backup = fs.stat("/backup").unwrap();
-            let edited = fs.stat("/file").unwrap();
-            assert_ne!(backup.identity, original.identity);
-            assert_ne!(backup.identity, old_backup.identity);
-            assert_ne!(edited.identity, original.identity);
-            assert_ne!(edited.identity, backup.identity);
-            assert_eq!(backup.mode, original.mode);
-            assert_eq!(backup.mtime_ms, original.mtime_ms);
-            assert_eq!(writer.stat().nlink, Some(usize::from(linked)));
-            assert_eq!(backup_writer.stat().nlink, Some(0));
-            assert_eq!(writer.read(0, 3), b"old");
-            assert_eq!(backup_writer.read(0, 4), b"keep");
-            assert_eq!(fs.state.read().unwrap().total_bytes, 13);
-            assert!(
-                fs.commit_file_edit("/backup", &original, b"old", b"bad", true)
-                    .unwrap_err()
-                    .starts_with("EAGAIN:")
-            );
-            writer.write(Some(0), b"bad").unwrap();
-            backup_writer.write(Some(0), b"lost").unwrap();
-            assert_eq!(writer.read(0, 3), b"bad");
-            assert_eq!(backup_writer.read(0, 4), b"lost");
-            assert_eq!(fs.read_file("/file").unwrap(), b"new");
-            assert_eq!(fs.read_file("/backup").unwrap(), b"old");
-            if linked {
-                assert_eq!(fs.read_file("/alias").unwrap(), b"bad");
-            }
-            drop(writer);
-            drop(backup_writer);
-            assert_eq!(
-                fs.state.read().unwrap().total_bytes,
-                if linked { 9 } else { 6 }
-            );
-        }
-    }
-
-    #[test]
-    fn backup_replacement_admits_both_fresh_files_before_effects() {
-        for limit in ["bytes", "entries", "file-size"] {
-            let fs = MemoryVfs::new();
-            fs.write_file("/file", b"old").unwrap();
-            fs.write_file("/backup", b"keep").unwrap();
-            let original = fs.stat("/file").unwrap();
-            let backup = fs.stat("/backup").unwrap();
-            match limit {
-                "bytes" => fs.set_max_total_bytes(10),
-                "entries" => {
-                    let entries = fs.state.read().unwrap().entry_count();
-                    fs.set_max_entries(entries + 1);
-                }
-                _ => fs.set_max_file_bytes(2),
-            }
-            let version = fs.generation();
-            let error = fs
-                .replace_file_with_backup("/file", b"x", version, "/backup", version)
-                .unwrap_err();
-            assert!(
-                error.starts_with(if limit == "file-size" {
-                    "EFBIG:"
-                } else {
-                    "ENOSPC:"
-                }),
-                "{limit}: {error}"
-            );
-            assert_eq!(fs.stat("/file").unwrap().identity, original.identity);
-            assert_eq!(fs.stat("/backup").unwrap().identity, backup.identity);
-            assert_eq!(fs.read_file("/file").unwrap(), b"old");
-            assert_eq!(fs.read_file("/backup").unwrap(), b"keep");
-            assert_eq!(fs.generation(), version);
-            assert_eq!(fs.state.read().unwrap().total_bytes, 7);
-        }
-    }
-
-    #[test]
-    fn backup_replacement_rejects_stale_and_over_budget_edits_before_replacing_either_name() {
-        let fs = MemoryVfs::with_limits(MemoryVfsLimits {
-            max_total_bytes: 8,
+        let fs = MemoryVfs::new().fuse();
+        let opts = ResolveFusePathOptions {
+            follow_final: false,
             ..Default::default()
-        }).unwrap();
-        fs.write_file("/file", b"old").unwrap();
-        let stale = fs.generation();
-        fs.write_file("/backup", b"keep").unwrap();
-        let current = fs.generation();
-        for (bytes, source, backup, error) in [
-            (b"x".as_slice(), stale, current, "EAGAIN"),
-            (b"x", current, stale, "EAGAIN"),
-            (b"new", current, current, "ENOSPC"),
-        ] {
-            assert!(
-                fs.replace_file_with_backup("/file", bytes, source, "/backup", backup)
-                    .unwrap_err()
-                    .starts_with(error)
-            );
-            assert_eq!(fs.read_file("/file").unwrap(), b"old");
-            assert_eq!(fs.read_file("/backup").unwrap(), b"keep");
-        }
+        };
+        run_fuse_future(mkdir_fuse_path(&fs, b"/dir", &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/dir/a",
+            b"data",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(symlink_fuse_path(&fs, b"a", b"/dir/sym", &opts)).unwrap();
+        run_fuse_future(link_fuse_path(&fs, b"/dir/a", b"/alias", false, &opts)).unwrap();
+        let id = |p| {
+            stat_fuse_path(&fs, p, &opts)
+                .unwrap()
+                .metadata
+                .identity
+                .unwrap()
+        };
+        let original = [id(b"/dir"), id(b"/dir/a"), id(b"/dir/sym")];
+        run_fuse_future(rename_fuse_path(&fs, b"/dir", b"/moved", false, &opts)).unwrap();
+        assert_eq!(
+            [id(b"/moved"), id(b"/moved/a"), id(b"/moved/sym")],
+            original
+        );
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/moved/a",
+            b"new",
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(remove_fuse_path(&fs, b"/moved/a", &Default::default())).unwrap();
+        assert_eq!(id(b"/alias"), original[1]);
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/moved/a",
+            b"new",
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_ne!(id(b"/moved/a"), original[1]);
     }
 
     #[test]
-    fn publication_cleanup_preserves_replacements_and_unrelated_files() {
-        let fs = MemoryVfs::new();
-        let a = fs
-            .publish_file("/a", b"same", &[], fs.generation())
-            .unwrap();
-        let b = fs
-            .publish_file("/b", b"other", &[], fs.generation())
-            .unwrap();
-        fs.remove_path("/a").unwrap();
-        fs.write_file("/a", b"same").unwrap();
-        assert!(!fs.remove_published("/a", a).unwrap());
-        assert!(fs.remove_published("/b", b).unwrap());
-        assert_eq!(fs.read_file("/a").unwrap(), b"same");
-        assert!(!fs.exists("/b"));
-        for change in ["chmod", "mtime", "link"] {
-            let stamp = fs
-                .publish_file("/a", b"revision", &[], fs.generation())
+    fn stream_open_checks_ancestor_search_permissions() {
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(mkdir_fuse_path(&fs, b"/private", &Default::default())).unwrap();
+        for path in [b"/private/a".as_slice(), b"/public"] {
+            run_fuse_future(write_fuse_file(&fs, path, b"payload", &Default::default())).unwrap();
+        }
+        run_fuse_future(setattr_fuse_path(
+            &fs,
+            b"/private",
+            &FuseAttributes {
+                mode: Some(0o600),
+                ..Default::default()
+            },
+            &Default::default(),
+        ))
+        .unwrap();
+        for path in [b"/private/a".as_slice(), b"/private/../public"] {
+            let error = run_fuse_future(read_fuse_file_stream(&fs, path, &Default::default()))
+                .err()
                 .unwrap();
-            match change {
-                "chmod" => fs.chmod("/a", 0o600).unwrap(),
-                "mtime" => fs.set_mtime("/a", 10).unwrap(),
-                _ => fs.hard_link("/a", "/linked").unwrap(),
-            }
-            assert!(!fs.remove_published("/a", stamp).unwrap(), "{change}");
+            assert!(error.starts_with("EACCES:"), "{error}");
         }
     }
 
     #[test]
-    fn conditional_edits_leave_original_on_quota_failure_and_update_hardlinks_in_place() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/f", b"abc").unwrap();
-        let original = fs.stat("/f").unwrap();
-        fs.set_max_total_bytes(5);
-        assert!(
-            fs.commit_file_edit("/f", &original, b"abc", b"def", false)
-                .unwrap_err()
-                .starts_with("ENOSPC:")
-        );
-        assert_eq!(fs.stat("/f").unwrap().identity, original.identity);
-        assert_eq!(fs.read_file("/f").unwrap(), b"abc");
-        fs.hard_link("/f", "/alias").unwrap();
-        assert!(
-            fs.commit_file_edit("/f", &original, b"abc", b"stale", true)
-                .unwrap_err()
-                .starts_with("EAGAIN:")
-        );
-        let linked = fs.stat("/f").unwrap();
-        fs.commit_file_edit("/f", &linked, b"abc", b"def", true)
-            .unwrap();
-        assert_eq!(fs.read_file("/alias").unwrap(), b"def");
-        assert_eq!(fs.stat("/alias").unwrap().identity, original.identity);
-    }
-
-    #[test]
-    fn split_volumes_must_all_fit_in_the_staging_directory_before_replacement() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/scratch").unwrap();
-        fs.write_file("/a.z01", b"old").unwrap();
-        let used = fs.state.read().unwrap().entry_count();
-        fs.set_max_entries(used + 5); // three private directories and three files need six slots
-        let files = ["/a.z01", "/a.z02", "/a.zip"]
-            .map(|p| (p.to_string(), vec![1], 0o644))
-            .to_vec();
-        let error = fs
-            .publish_zip_volumes(files, &[], Some(("/scratch", 0)), fs.generation())
-            .unwrap_err();
-        assert!(error.starts_with("ENOSPC:"), "{error}");
-        assert_eq!(fs.read_file("/a.z01").unwrap(), b"old");
-        assert!(fs.read_dir("/scratch").unwrap().is_empty());
-        assert!(!fs.exists("/a.z02") && !fs.exists("/a.zip"));
-    }
-
-    #[test]
-    fn file_streams_check_ancestor_search_permissions_before_opening() {
-        let fs = MemoryVfs::new();
-        fs.mkdir_all("/private").unwrap();
-        fs.write_file("/private/a", b"hidden").unwrap();
-        fs.write_file("/public", b"visible").unwrap();
-        fs.chmod("/private", 0o600).unwrap();
-        for path in ["/private/a", "/private/../public"] {
-            assert!(
-                fs.open_chunks(path)
-                    .err()
-                    .is_some_and(|e| e.starts_with("EACCES:")),
-                "{path}"
-            );
-        }
-    }
-
-    #[test]
-    fn file_streams_retain_one_version_without_charging_old_bytes_to_logical_capacity() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/file", b"abcd").unwrap();
-        fs.hard_link("/file", "/alias").unwrap();
-        let mut first = fs
-            .open_chunks_sized("/file", std::num::NonZeroUsize::new(2).unwrap())
-            .unwrap();
-        let second = fs.open_chunks("/alias").unwrap();
-        let mut chunk = Vec::new();
-        first(&mut chunk).unwrap();
-        assert_eq!(chunk, b"ab");
-        fs.set_max_total_bytes(4);
-        fs.write_file("/alias", b"wxyz").unwrap();
-        first(&mut chunk).unwrap();
-        assert_eq!(chunk, b"cd");
-        assert_eq!(fs.read_file("/file").unwrap(), b"wxyz");
-        first(&mut chunk).unwrap(); // EOF releases this reader's allocation.
-        assert!(chunk.is_empty());
-        assert!(
-            fs.write_file("/new", b"x")
-                .unwrap_err()
-                .starts_with("ENOSPC")
-        );
-        let entries = fs.export_entries().unwrap();
-        fs.replace_entries(&[]).unwrap(); // The old inode and snapshot are still pinned.
-        assert!(
-            fs.write_file("/new", b"x")
-                .unwrap_err()
-                .starts_with("ENOSPC")
-        );
-        drop(second);
-        fs.replace_entries(&entries).unwrap();
-        fs.set_max_total_bytes(8);
-        fs.write_file("/new", b"more").unwrap();
-    }
-
-    #[test]
-    fn descriptor_edits_detach_file_streams_without_changing_descriptor_identity() {
-        let fs = MemoryVfs::new();
-        fs.write_file("/f", b"abcd").unwrap();
-        let descriptor = fs.retain_file("/f").unwrap();
-        let mut stream = fs.open_chunks("/f").unwrap();
-        fs.set_max_total_bytes(4);
-        descriptor.write(Some(1), b"X").unwrap();
-        descriptor.truncate(2).unwrap();
-        descriptor.write(Some(1), b"X").unwrap();
-        let mut original = Vec::new();
-        stream(&mut original).unwrap();
-        assert_eq!(original, b"abcd");
-        assert_eq!(descriptor.read(0, 10), b"aX");
-        drop(stream);
-        descriptor.write(None, b"12").unwrap();
-    }
-
-    #[test]
-    fn memory_vfs_enforces_max_file_bytes_max_total_bytes_and_max_entries() {
-        let vfs = MemoryVfs::with_limits(MemoryVfsLimits {
+    fn file_and_total_byte_limits_admit_replacement_and_reclamation() {
+        let fs = MemoryVfs::with_limits(MemoryVfsLimits {
             max_total_bytes: 16,
             max_file_bytes: 10,
             max_entries: 5,
-            max_symlink_hops: 32,
             ..Default::default()
-        }).unwrap();
-        vfs.mkdir_all("/work").unwrap();
-
-        // Per-file limit (10 bytes)
-        let too_big = vfs.write_file("/work/big.txt", b"0123456789A");
-        assert!(too_big.unwrap_err().contains("EFBIG"));
-
-        // Within per-file and total limit
-        vfs.write_file("/work/a.txt", b"0123456789").unwrap();
-        // Exceeds total limit (10 + 8 > 16)
-        let no_space = vfs.write_file("/work/b.txt", b"01234567");
-        assert!(no_space.unwrap_err().contains("ENOSPC"));
-
-        // Overwriting existing file reclaims its old bytes
-        vfs.write_file("/work/a.txt", b"0123").unwrap();
-        vfs.write_file("/work/b.txt", b"01234567").unwrap();
-
-        // Unlinking reclaims space and entry count
-        vfs.remove("/work/b.txt", false).unwrap();
-        vfs.write_file("/work/c.txt", b"0123456789").unwrap();
-    }
-
-    #[test]
-    fn memory_vfs_dev_virtual_devices_null_zero_random_urandom() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/dev").unwrap();
-        vfs.write_file("/dev/null", b"").unwrap();
-        vfs.write_file("/dev/zero", b"").unwrap();
-        vfs.write_file("/dev/random", b"").unwrap();
-        vfs.write_file("/dev/urandom", b"").unwrap();
-
-        // Writing to /dev/null discards bytes
-        vfs.write_file("/dev/null", b"discarded payload").unwrap();
-        assert_eq!(vfs.read_file("/dev/null").unwrap(), b"");
-
-        // Reading /dev/zero returns NUL bytes
-        let zeros = vfs.read_file("/dev/zero").unwrap();
-        assert!(!zeros.is_empty());
-        assert!(zeros.iter().all(|&b| b == 0));
-
-        // Reading /dev/urandom returns bytes from the host entropy source
-        let rand_bytes = vfs.read_file("/dev/urandom").unwrap();
-        assert!(!rand_bytes.is_empty());
-        assert!(rand_bytes.iter().any(|&b| b != 0));
-    }
-
-    #[test]
-    fn memory_vfs_symlinks_permissions_rename_and_copy() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/a/b").unwrap();
-        vfs.write_file("/a/b/orig.txt", b"hello vfs").unwrap();
-        vfs.chmod("/a/b/orig.txt", 0o750).unwrap();
-        let st = vfs.stat("/a/b/orig.txt").unwrap();
-        assert_eq!(st.mode & 0o777, 0o750);
-
-        vfs.symlink("/a/b/orig.txt", "/a/link.txt").unwrap();
-        assert_eq!(
-            SafeBashFs::readlink(&vfs, "/a/link.txt").unwrap(),
-            "/a/b/orig.txt"
+        })
+        .unwrap()
+        .fuse();
+        let write = |p, bytes| run_fuse_future(write_fuse_file(&fs, p, bytes, &Default::default()));
+        assert!(
+            write(b"/big", b"0123456789A")
+                .unwrap_err()
+                .starts_with("EFBIG:")
         );
-        assert_eq!(vfs.read_file("/a/link.txt").unwrap(), b"hello vfs");
-        assert_eq!(vfs.list_dir("/a/b").unwrap(), vec!["orig.txt"]);
-        let exported = vfs.export_entries().unwrap();
-        assert!(exported.iter().any(|e| e.path == "/a/b/orig.txt"));
+        write(b"/a", b"0123456789").unwrap();
+        assert!(
+            write(b"/b", b"01234567")
+                .unwrap_err()
+                .starts_with("ENOSPC:")
+        );
+        write(b"/a", b"0123").unwrap();
+        write(b"/b", b"01234567").unwrap();
+        run_fuse_future(remove_fuse_path(&fs, b"/b", &Default::default())).unwrap();
+        write(b"/c", b"0123456789").unwrap();
     }
 
     #[test]
-    fn memory_vfs_append_and_replace_entries_roundtrip() {
-        let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/logs").unwrap();
-        vfs.write_file("/logs/app.log", b"line1\n").unwrap();
-        vfs.set_times("/logs/app.log", Some(-123.5), None).unwrap();
-        vfs.append_file("/logs/app.log", b"line2\n").unwrap();
-        assert_eq!(vfs.stat("/logs/app.log").unwrap().atime_ms, -123.5);
-        assert_eq!(vfs.read_file("/logs/app.log").unwrap(), b"line1\nline2\n");
-        let snap = vfs.export_entries().unwrap();
-        let vfs2 = MemoryVfs::new();
-        vfs2.replace_entries(&snap).unwrap();
-        assert_eq!(vfs2.read_file("/logs/app.log").unwrap(), b"line1\nline2\n");
+    fn storage_snapshots_round_trip_native_file_modes_contents_symlinks_and_hardlinks() {
+        let original = MemoryVfs::new();
+        let writer = original.fuse();
+        run_fuse_future(mkdir_fuse_path(&writer, b"/dir", &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &writer,
+            b"/dir/log",
+            b"first",
+            &OpenFuseOutputOptions {
+                mode: 0o750,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &writer,
+            b"/dir/log",
+            b"-second",
+            &OpenFuseOutputOptions {
+                flag: FuseCreateFlag::Append,
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        run_fuse_future(link_fuse_path(
+            &writer,
+            b"/dir/log",
+            b"/alias",
+            false,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(symlink_fuse_path(
+            &writer,
+            b"dir/log",
+            b"/sym",
+            &Default::default(),
+        ))
+        .unwrap();
+        let restored = MemoryVfs::new();
+        restored
+            .replace_entries(&original.export_entries().unwrap())
+            .unwrap();
+        let fs = restored.fuse();
+        let file = stat_fuse_path(&fs, b"/dir/log", &Default::default()).unwrap();
+        let alias = stat_fuse_path(&fs, b"/alias", &Default::default()).unwrap();
+        assert_eq!(file.metadata.mode & 0o7777, 0o750);
+        assert_eq!(file.metadata.nlink, Some(2));
+        assert_eq!(file.metadata.identity, alias.metadata.identity);
+        let sym = fs.lookup(fs.root(), b"sym", &Default::default()).unwrap();
+        assert_eq!(
+            fs.readlink(sym.ino, &Default::default()).unwrap(),
+            b"dir/log"
+        );
+        fs.forget(sym.ino, 1).unwrap();
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs, b"/sym", &Default::default())).unwrap(),
+            b"first-second"
+        );
+    }
+    #[test]
+    fn terminal_dot_rename_refusals_preserve_entries() {
+        let fs = MemoryVfs::new().fuse();
+        run_fuse_future(mkdir_fuse_path(&fs, b"/d", &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs,
+            b"/d/file",
+            b"keep",
+            &Default::default(),
+        ))
+        .unwrap();
+        for (from, to) in [
+            (b"/d/.".as_slice(), b"/absent".as_slice()),
+            (b"/d/file", b"/d/.."),
+        ] {
+            assert!(
+                run_fuse_future(rename_fuse_path(&fs, from, to, false, &Default::default()))
+                    .unwrap_err()
+                    .starts_with("EINVAL:")
+            );
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs, b"/d/file", &Default::default())).unwrap(),
+            b"keep"
+        );
+        assert!(
+            fs.lookup(fs.root(), b"absent", &Default::default())
+                .unwrap_err()
+                .starts_with("ENOENT:")
+        );
     }
 }

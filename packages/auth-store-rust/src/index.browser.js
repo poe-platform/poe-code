@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError } from "@poe-code/safe-fs/core";
 import { policy } from "./portable-policy.js";
 
@@ -33,7 +34,7 @@ export class SafeFsSecretStore {
   async get() {
     await this.assertSafePath();
     let bytes;
-    try { bytes = await this.fs.readFile(this.filePath); }
+    try { bytes = await readFuseFile(this.fs, this.filePath); }
     catch (error) { if (ownCode(error, "ENOENT")) return null; throw error; }
     try {
       const document = JSON.parse(new TextDecoder().decode(bytes));
@@ -61,28 +62,33 @@ export class SafeFsSecretStore {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, this.key, new TextEncoder().encode(value)));
     const document = JSON.stringify({ version: 1, iv: encodeBase64(iv), authTag: encodeBase64(sealed.subarray(sealed.length - 16)), ciphertext: encodeBase64(sealed.subarray(0, sealed.length - 16)) });
-    await this.fs.mkdir(policy(2, this.filePath), { recursive: true, mode: 0o700 });
+    await mkdirFusePath(this.fs, policy(2, this.filePath), { recursive: true, mode: 0o700 });
     await this.assertSafePath();
     const staging = `${this.filePath}.${crypto.randomUUID()}.tmp`;
-    await this.fs.writeFile(staging, new TextEncoder().encode(document), { flag: "wx", mode: 0o600 });
-    try { await this.fs.rename(staging, this.filePath); }
-    catch (error) {
-      try { await this.fs.rm(staging); }
-      catch (cleanup) { throw new AggregateError([error, cleanup], "Credential publication and cleanup failed"); }
+    let created = false;
+    try {
+      await writeFuseFile(this.fs, staging, new TextEncoder().encode(document), { flag: "wx", mode: 0o600 });
+      created = true;
+      await renameFusePath(this.fs, staging, this.filePath);
+    } catch (error) {
+      if (created || !ownCode(error, "EEXIST")) {
+        try { await removeFusePath(this.fs, staging, { force: true }); }
+        catch (cleanup) { throw new AggregateError([error, cleanup], "Credential publication and cleanup failed"); }
+      }
       throw error;
     }
   }
 
   async delete() {
     await this.assertSafePath();
-    try { await this.fs.rm(this.filePath); }
+    try { await removeFusePath(this.fs, this.filePath); }
     catch (error) { if (!ownCode(error, "ENOENT")) throw error; }
   }
 
   async assertSafePath() {
     for (const current of policy(1, this.filePath)) {
       try {
-        if ((await this.fs.lstat(current)).type === "symlink") throw new Error("Refusing encrypted credential path through symbolic link");
+        if ((await statFusePath(this.fs, current, { followFinal: false })).type === "symlink") throw new Error("Refusing encrypted credential path through symbolic link");
       } catch (error) { if (ownCode(error, "ENOENT")) return; throw error; }
     }
   }

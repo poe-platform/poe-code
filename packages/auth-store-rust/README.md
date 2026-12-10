@@ -1,7 +1,7 @@
 # auth-store-rust
 
 Credential storage with reusable Rust policy, native Node bindings and a portable
-WebAssembly entry point. This private additive package uses the existing safe-fs
+WebAssembly entry point. This private additive package uses the native FUSE safe-fs
 error and filesystem type contracts; it adds no new third-party dependencies.
 
 - AES-256-GCM encrypted files compatible with `auth-store`.

@@ -27,7 +27,14 @@ function retainedView(requestFrame, registerSource, rootBytes, limitBytes, owned
       if (op === "publish") args[2] = register(args[2]);
       if (op === "publishBatch") args[0] = args[0].map(file => ({ ...file, source: register(file.source) }));
       if (op === "setattr") swapSetattr(args);
-      const frame = encodeRequest(op, args, refs);
+      let frame;
+      try { frame = encodeRequest(op, args, refs); }
+      catch (error) {
+        if (error instanceof RangeError || error instanceof TypeError) {
+          throw new FsError("EINVAL", { syscall: op, message: error.message });
+        }
+        throw error;
+      }
       const data = await requestFrame(frame, { signal: options?.signal });
       const result = decodeResult(op, data, refs);
       refs.acquire(op, args, result);

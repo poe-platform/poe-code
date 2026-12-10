@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, setattrFusePath } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createLsCommand } from "./index.js";
 
@@ -20,13 +20,13 @@ for (const [args, expected] of [
   [["-l", "--time-style=+"], ""],
 ] as const) {
   test(`ls ${args.join(" ")} formats file timestamps`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/a", new Uint8Array());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/a", new Uint8Array());
     const instant = Date.parse("2020-01-02T03:04:05Z");
-    await fs.utimes("/a", instant, instant);
+    await setattrFusePath(fs, "/a", { atimeNs: BigInt(instant) * 1000000n, mtimeNs: BigInt(instant) * 1000000n });
     let stdout = "", stderr = "";
     const context: CommandContext = {
-      command: "ls", args: [...args, "a"], fs: fs.fuse!, cwd: "/", env: { TZ: "UTC" },
+      command: "ls", args: [...args, "a"], fs, cwd: "/", env: { TZ: "UTC" },
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -39,12 +39,12 @@ for (const [args, expected] of [
 }
 
 test("ls bounds custom timestamp widths before producing output", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new Uint8Array());
   for (const limits of [{ maxFormatWidth: 64 }, { maxOutputBytes: 64 }]) {
     let stdout = "", stderr = "";
     const result = await createLsCommand({ limits }).execute({
-      command: "ls", args: ["-l", "--time-style=+%1000000000Y", "a"], fs: fs.fuse!, cwd: "/", env: {},
+      command: "ls", args: ["-l", "--time-style=+%1000000000Y", "a"], fs, cwd: "/", env: {},
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

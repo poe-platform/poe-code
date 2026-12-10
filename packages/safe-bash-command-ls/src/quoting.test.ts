@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createLsCommand } from "./index.js";
 
 async function list(args: string[], name = "a b", env: Record<string, string> = { LC_ALL: "C.UTF-8" }) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/data");
-  await fs.writeFile(`/data/${name}`, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/data");
+  await writeFuseFile(fs, `/data/${name}`, new Uint8Array());
   let stdout = "", stderr = "";
   const context: CommandContext = {
-    command: "ls", args, cwd: "/data", env, fs: fs.fuse!,
+    command: "ls", args, cwd: "/data", env, fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

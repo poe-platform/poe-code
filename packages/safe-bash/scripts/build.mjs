@@ -309,7 +309,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
       if (manifest.devDependencies?.["safe-bash-media-engine"] !== undefined) {
         const packages = {
           "safe-bash-media-engine": { dependencies: { saxes: "^6.0.0", "@poe-code/remote-execution": "*", "@poe-code/safe-fs": "*", "@noble/hashes": "2.4.0" }, devDependencies: { "safe-bash-checksum-engine": "*" }, routes: { ".": "index" } },
-          "@poe-code/remote-execution": { dependencies: { "@poe-code/safe-fs": "*" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
+          "@poe-code/remote-execution": { dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, routes: { ".": "index", "./protocol": "protocol", "./binary": "binary", "./wire": "wire.generated" } },
         };
         peerPaths ??= {};
         for (const [name, profile] of Object.entries(packages)) {

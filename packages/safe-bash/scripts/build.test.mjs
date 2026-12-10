@@ -71,7 +71,7 @@ for (const defect of ["none", "public", "closure", "build-closure", "source", "l
     devDependencies: defect === "build-closure" ? { forbidden: "*" } : { "safe-bash-checksum-engine": "*" },
     exports: { ".": { ...route, ...(defect === "source" ? { types: "./src/index.d.ts" } : {}), ...(defect === "mixed-native" ? { browser: "./dist/server.js" } : {}) } } };
   const remote = { name: "@poe-code/remote-execution", version: "0.0.1", private: true, type: "module",
-    dependencies: { "@poe-code/safe-fs": "*" }, exports: Object.fromEntries([".", "./protocol", "./binary", "./wire"].map(name => {
+    dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, exports: Object.fromEntries([".", "./protocol", "./binary", "./wire"].map(name => {
       const file = name === "." ? "index" : name.slice(2) === "wire" ? "wire.generated" : name.slice(2);
       return [name, Object.fromEntries(Object.entries(route).map(([condition, value]) => [condition, value.replace("index", file)]))];
     })) };

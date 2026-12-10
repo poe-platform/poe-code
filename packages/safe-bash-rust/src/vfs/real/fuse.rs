@@ -1052,7 +1052,7 @@ impl FuseFileSystem for RealFuse {
             let path = CString::new(format!("/proc/self/fd/{}", node.file.as_raw_fd())).unwrap();
             let parent = self.node(&state, parent)?;
             mutation(&options.mutation)?;
-            if matches!(options.expected, FuseExpected::Revision(_)) {
+            if options.backup.is_some() || matches!(options.expected, FuseExpected::Revision(_)) {
                 return Err("ENOTSUP: guarded real link unavailable".into());
             }
             status(

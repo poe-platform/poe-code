@@ -1,18 +1,19 @@
+import { mkdirFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { collectBytes, toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createCurlCommand, type NetworkCommandsOptions } from "../../../src/commands/network/index.js";
 
-export async function fixture(): Promise<MemoryFileSystem> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+export async function fixture(): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   return fs;
 }
 
 export interface RunOptions {
-  fs?: FileSystem;
+  fs?: FuseFileSystem;
   stdin?: string | Uint8Array | ByteSource;
   signal?: AbortSignal;
   stdout?: ByteSink;
@@ -24,7 +25,7 @@ export async function run(args: readonly string[], options: RunOptions = {}) {
   const stderr: Uint8Array[] = [];
   const fs = options.fs ?? await fixture();
   const context: CommandContext = {
-    command: "curl", args, cwd: "/work", env: { HTTP_PROXY: "http://untrusted.invalid", HOME: "/never-read" }, fs: fs.fuse!,
+    command: "curl", args, cwd: "/work", env: { HTTP_PROXY: "http://untrusted.invalid", HOME: "/never-read" }, fs: fs,
     signal: options.signal ?? new AbortController().signal,
     stdin: typeof options.stdin === "string" || options.stdin instanceof Uint8Array || options.stdin === undefined
       ? toByteSource(options.stdin ?? "") : options.stdin,

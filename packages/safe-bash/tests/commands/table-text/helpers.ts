@@ -1,11 +1,12 @@
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { type ByteSource, type CommandContext, toByteSource } from "../../../src/contracts/index.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { type ByteSource, type CommandContext, toByteSource } from "../../../src/contracts/index.js";
+
 import { createTableTextCommands, type TableTextCommandsOptions } from "../../../src/commands/table-text/index.js";
 import type { TableCase } from "./cases.js";
 
 export async function runTable(fixture: TableCase, options: TableTextCommandsOptions = {}, overrides: Partial<CommandContext> = {}, chunkBytes = 7) {
-  const fs = overrides.fs ?? createMemoryFileSystem().fuse!;
+  const fs = overrides.fs ?? createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work", { recursive: true });
   for (const [name, hex] of Object.entries(fixture.files)) await writeFuseFile(fs, `/work/${name}`, Buffer.from(hex, "hex"));
   const stdin = Buffer.from(fixture.stdinHex, "hex");

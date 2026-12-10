@@ -89,6 +89,7 @@ for (const length of [12, undefined]) {
               yield new Uint8Array(4);
             }
           }
+          return undefined;
         };
         if (isGet) getResponse = message;
         const request = Object.assign(new EventEmitter(), {

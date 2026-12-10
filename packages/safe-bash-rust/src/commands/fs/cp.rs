@@ -307,13 +307,13 @@ fn copy_leaf(
     let mut entries = vec![source.entry_binding()?, link.entry_binding()?];
     let mut ancestors = source.ancestors.clone();
     ancestors.extend_from_slice(&link.ancestors);
-    ancestors.extend_from_slice(&target.ancestors);
+    ancestors.extend_from_slice(parent_bindings(target));
     if let Some(prior) = previous {
         entries.push(prior.entry_binding()?);
         ancestors.extend_from_slice(&prior.ancestors);
     }
     if let Some(backup) = backup {
-        ancestors.extend_from_slice(&backup.ancestors);
+        ancestors.extend_from_slice(parent_bindings(backup));
     }
     let mutation = || FuseMutationOptions {
         operation: controls.clone(),
@@ -337,59 +337,48 @@ fn copy_leaf(
         },
         ..Default::default()
     };
+    let backup = backup
+        .map(|b| {
+            Ok::<_, String>(FusePublicationBackup {
+                mutation: FuseMutationOptions {
+                    operation: controls.clone(),
+                    ancestors: parent_bindings(b),
+                    ..Default::default()
+                },
+                parent: b.parent,
+                name: b.name.clone(),
+                expected: b.expected_revision()?,
+                rename: true,
+            })
+        })
+        .transpose()?;
     if settings.hard_link || previous.is_some() {
         let from = previous.and_then(|p| p.entry.as_ref()).unwrap_or(entry);
-        let options = FuseLinkOptions {
-            mutation: mutation(),
-            expected: expected
-                .clone()
-                .map_or(FuseExpected::Absent, FuseExpected::Revision),
-        };
-        let Some(backup) = backup else {
-            return run_fuse_future(fs.link(from.ino, target.parent, &target.name, &options));
-        };
-        let old = existing.ok_or("ENOENT: missing backup source")?;
-        let old_revision = expected.ok_or("ENOTSUP: backup requires a versioned source")?;
-        rename_observed(
-            fs,
-            controls,
-            target,
-            old_revision.clone(),
-            backup,
-            backup.expected_revision()?,
-            false,
-        )?;
-        let result = run_fuse_future(fs.link(
+        return run_fuse_future(fs.link(
             from.ino,
             target.parent,
             &target.name,
             &FuseLinkOptions {
-                expected: FuseExpected::Absent,
                 mutation: mutation(),
+                expected: expected.map_or(FuseExpected::Absent, FuseExpected::Revision),
+                backup,
             },
         ));
-        if result.is_err() {
-            let displaced = fs.lookup(backup.parent, &backup.name, controls)?;
-            let restored = (|| {
-                if different(fs, old.ino, displaced.ino, controls)? {
-                    return Err("EAGAIN: copy backup changed".into());
-                }
-                let revision = displaced
-                    .stat
-                    .revision
-                    .clone()
-                    .ok_or("ENOTSUP: backup has no conditional revision")?;
-                rename_observed(fs, controls, backup, revision, target, None, true)
-            })();
-            return combine_cleanup(
-                result,
-                combine_cleanup(restored, fs.forget(displaced.ino, 1)),
-            );
-        }
-        return result;
+    }
+    if let Some(text) = symbolic {
+        return run_fuse_future(fs.publish_symlink(
+            target.parent,
+            &target.name,
+            text,
+            &FusePublicationOptions {
+                mutation: mutation(),
+                expected,
+                backup,
+                ..Default::default()
+            },
+        ));
     }
     if settings.attributes_only
-        && symbolic.is_none()
         && !replace
         && backup.is_none()
         && let Some(current) = existing
@@ -425,39 +414,17 @@ fn copy_leaf(
         } else {
             st.metadata.size
         }),
-        mode: if symbolic.is_some() {
-            None
-        } else if settings.mode || replace || backup.is_some() || existing.is_none() {
+        mode: if settings.mode || replace || backup.is_some() || existing.is_none() {
             Some(st.metadata.mode & 0o7777)
         } else {
             existing.map(|existing| existing.stat.metadata.mode & 0o7777)
         },
-        atime_ns: if symbolic.is_none() {
-            attrs.atime_ns
-        } else {
-            None
-        },
-        mtime_ns: if symbolic.is_none() {
-            attrs.mtime_ns
-        } else {
-            None
-        },
-        preserve_identity: symbolic.is_none() && existing.is_some() && !replace && backup.is_none(),
-        backup: backup
-            .map(|b| {
-                Ok::<_, String>(FusePublicationBackup {
-                    mutation: Default::default(),
-                    parent: b.parent,
-                    name: b.name.clone(),
-                    expected: b.expected_revision()?,
-                })
-            })
-            .transpose()?,
+        atime_ns: attrs.atime_ns,
+        mtime_ns: attrs.mtime_ns,
+        preserve_identity: existing.is_some() && !replace && backup.is_none(),
+        backup,
         ..Default::default()
     };
-    if let Some(text) = symbolic {
-        return run_fuse_future(fs.publish_symlink(target.parent, &target.name, text, &options));
-    }
     let bytes: Box<dyn FuseByteSource + '_> = if settings.attributes_only {
         Box::new(crate::commands::FuseBytesSource::new(&[]))
     } else {
@@ -700,7 +667,7 @@ fn copy_entry<'a>(
             let entries = [source.entry_binding()?, link.entry_binding()?];
             let mut guards = source.ancestors.clone();
             guards.extend_from_slice(&link.ancestors);
-            guards.extend_from_slice(&target.ancestors);
+            guards.extend_from_slice(parent_bindings(&target));
             Some(
                 run_fuse_future(fs.mkdir(
                     target.parent,
@@ -739,16 +706,13 @@ fn copy_entry<'a>(
             if crosses {
                 return Ok(());
             }
-            let mut children = directory_entries(fs, budget, src)
+            let mut children = retained_directory_entries(fs, budget, input)
                 .map_err(|e| copy_error(&e, "readdir", src))?
                 .into_iter()
                 .map(|child| bytes_to_stream_string(&child.name))
                 .collect::<Vec<_>>();
             children.sort_unstable_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-            let observed_source = resolve_operand(fs, budget, src, true)?;
-            if different(fs, observed_source.entry.ino, input.ino, controls)?
-                || observed_source.entry.stat.revision != input.stat.revision
-            {
+            if fs.getattr(input.ino, None, controls)?.revision != input.stat.revision {
                 return Err(format!("EAGAIN: recursive copy source changed '{src}'"));
             }
             for name in children {
@@ -811,7 +775,15 @@ fn copy_entry<'a>(
         {
             let (path, numbered) = backup_path(dst, *mode, suffix, fs, budget)?;
             let backup = observed(fs, budget, &path, false)?;
+            if same_binding(fs, &direct, &backup, controls)? {
+                return Err(format!("EEXIST: backup aliases the destination '{path}'"));
+            }
             if let Some(b) = &backup.entry {
+                if let Some(old) = direct_entry
+                    && !different(fs, old.ino, b.ino, controls)?
+                {
+                    return Err(format!("EEXIST: backup aliases the destination '{path}'"));
+                }
                 if numbered {
                     return Err(format!("EEXIST: numbered backup already exists '{path}'"));
                 }

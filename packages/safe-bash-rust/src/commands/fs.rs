@@ -7955,7 +7955,7 @@ mod tests {
         for path in ["/dst/a", "/dst/z"] {
             let mut file = resolve_fuse_path(&fs, path.as_bytes(), &Default::default()).unwrap();
             run_fuse_future(fs.setattr(file.entry.ino, &FuseAttributes {
-                mtime_ns: Some(i128::from(u64::MAX) * 1_000_000), ..Default::default()
+                mtime_ns: Some((u64::MAX as f64 as i128) * 1_000_000), ..Default::default()
             }, None, &Default::default())).unwrap();
             file.forget().unwrap();
         }

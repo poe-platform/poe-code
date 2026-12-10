@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { command, evalSyncChecksum } from "./index.js";
 
 const payload = new TextEncoder().encode("hello\n");
 const filename = "/line\nname\\file";
 async function run(args: string[], input = "", changed = false) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile(filename, changed ? new Uint8Array([0]) : payload);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, filename, changed ? new Uint8Array([0]) : payload);
   let stdout = "", stderr = "";
   const result = await command("cksum", "crc", Infinity).execute({
-    command: "cksum", args, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "cksum", args, cwd: "/", env: {}, fs,
     stdin: (async function* () { for (const byte of new TextEncoder().encode(input)) yield Uint8Array.of(byte); })(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -73,10 +73,10 @@ for (const algorithm of ["sha256", "blake2b", "sha3"]) test(`cksum verifies expl
 
 test("sha256sum keeps its hex-only verification format", async () => {
   const generated = await run(["-a", "sha256", "--base64", filename]);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile(filename, payload);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, filename, payload);
   const result = await command("sha256sum", "sha256", Infinity).execute({
-    command: "sha256sum", args: ["-c"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "sha256sum", args: ["-c"], cwd: "/", env: {}, fs,
     stdin: (async function* () { yield new TextEncoder().encode(generated.stdout); })(),
     stdout: { async write() { assert.fail("unexpected verification output"); } },
     stderr: { async write() {} }, signal: new AbortController().signal,

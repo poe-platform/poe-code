@@ -149,10 +149,15 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       if (error instanceof FsError) throw error;
       const record = error as { name?: string; code?: string; $metadata?: { httpStatusCode?: number } };
       const status = record?.$metadata?.httpStatusCode, name = record?.code ?? record?.name;
-      const code = status === 404 || name === 'NoSuchKey' || name === 'NotFound' ? 'ENOENT'
-        : status === 401 || status === 403 || name === 'AccessDenied' ? 'EACCES'
-        : status === 409 || status === 412 || name === 'PreconditionFailed' ? 'EAGAIN'
-        : status === 501 || name === 'NotImplemented' ? 'ENOTSUP' : 'EIO';
+      const code = status === 499 || name === 'AbortError' ? 'ECANCELED'
+        : status === 404 || name === 'NoSuchKey' || name === 'NotFound' || name === 'NoSuchBucket' ? 'ENOENT'
+        : status === 401 || status === 403 || ['AccessDenied', 'InvalidAccessKeyId', 'SignatureDoesNotMatch', 'ExpiredToken'].includes(name ?? '') ? 'EACCES'
+        : status === 409 || status === 412 || status === 429 || status === 503
+          || name === 'PreconditionFailed' || name === 'ConditionalRequestConflict' || name === 'SlowDown' ? 'EAGAIN'
+        : status === 501 || name === 'NotImplemented' ? 'ENOTSUP'
+        : name === 'EntityTooLarge' ? 'EFBIG'
+        : status === 400 || name === 'InvalidArgument' || name === 'InvalidRequest' ? 'EINVAL'
+        : status === 408 || name === 'TimeoutError' || name === 'RequestTimeout' ? 'ETIMEDOUT' : 'EIO';
       throw new FsError(code, { cause: error });
     }
   };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createS3FuseFileSystem } from '../src/fs/s3/fuse.js';
 import { MockS3Client } from '../src/fs/s3/mock.js';
+import { S3ServiceError } from '../src/fs/s3/transport.js';
 import { readFuseFile, writeFuseFile, readFuseDirectory, openFuseFile } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -328,4 +329,18 @@ test('raw S3 guarded resize pins the exact root object and conditional flush rej
     await core.release(entry.ino, fh);
     assert.deepEqual(await readFuseFile(fs, '/file', { maxBytes: 100 }), bytes('replacement'));
     await core.destroy();
+});
+
+for (const [service, status, expected] of [
+    ['SlowDown', 503, 'EAGAIN'], ['ServiceUnavailable', 503, 'EAGAIN'], ['Throttled', 429, 'EAGAIN'],
+    ['RequestTimeout', 408, 'ETIMEDOUT'], ['TimeoutError', 0, 'ETIMEDOUT'],
+    ['InvalidArgument', 400, 'EINVAL'], ['InvalidRequest', 0, 'EINVAL'], ['MetadataTooLarge', 400, 'EINVAL'],
+    ['AbortError', 499, 'ECANCELED'], ['EntityTooLarge', 413, 'EFBIG'],
+    ['InternalError', 500, 'EIO'],
+] as const) test(`S3 maps ${service} to ${expected} and preserves its cause`, async () => {
+    const failure = new S3ServiceError(service, status);
+    const client = new MockS3Client({ buckets: ['bucket'], authorize() { throw failure; } });
+    const fs = createS3FuseFileSystem({ transport: client, bucket: 'bucket' });
+    try { await assert.rejects(fs.lookup(fs.root, bytes('file')), { code: expected, cause: failure }); }
+    finally { await fs.destroy(); }
 });

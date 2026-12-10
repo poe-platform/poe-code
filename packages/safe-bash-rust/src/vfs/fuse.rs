@@ -576,12 +576,13 @@ pub struct FuseAncestorBinding {
 /// not a proof: external providers can implement same_inode without producing
 /// this token, and comparisons across unknown storage domains stay unknown.
 #[doc(hidden)]
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct FuseStorageIdentity(pub(super) StorageIdentity);
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) enum StorageIdentity {
     Memory(EntryIdentity),
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
     Native(u64, u64),
     Synthetic(FuseInode),
 }

@@ -291,7 +291,15 @@ export function input(context: CommandContext, name = "-"): ByteSource {
       let offset = 0n, total = 0;
       try {
         acquisition = openCommandFile({ fs: context.fs, signal: context.signal,
-          ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup }), descriptorCleanup: "caller" },
+          ...(context.registerCleanup === undefined ? {} : { registerCleanup(cleanup: () => void | Promise<void>) {
+            context.registerCleanup!(async () => {
+              try { await cleanup(); }
+              catch (error) {
+                if (context.signal.aborted && Object.is(error, context.signal.reason)) return;
+                throw error;
+              }
+            });
+          } }), descriptorCleanup: "caller" },
           pathOf(context, name), { flag: "r", access: "read" }).then(descriptor => { file = descriptor; });
         await acquisition;
         while (!finished) {

@@ -38019,7 +38019,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
     };
 
     use crate::vfs::fuse::compare_fuse_inodes;
-    use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, resolve_fuse_publication_target, run_fuse_future};
+    use crate::vfs::fuse_runtime::resolve_fuse_publication_target;
     let io_error = |error: String| err_out(&format!("mmdc: E_IO: {error}\n"), 1);
     let publication = (|| -> Result<_, String> {
         if output == "-" { return Ok(None); }
@@ -38074,24 +38074,18 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
             let Some(source) = publication.as_ref().and_then(|(_, source)| source.as_ref()) else {
                 return super::collect_operand(fs, budget, &full);
             };
-            let options = FuseReadOptions {
-                resolution: budget.fuse_path_options(&full)?,
-                max_bytes: Some(budget.limits.max_input_bytes),
-                ..Default::default()
-            };
-            let mut stream = run_fuse_future(read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&full), &options))?;
+            let operation = budget.fuse_path_options(&full)?.operation;
             let expected = source.expected_revision()?;
-            if stream.stat().revision != expected {
-                stream.close()?;
-                return Err("ESTALE: diagram input changed before reading".into());
-            }
-            let mut bytes = Vec::new();
-            for chunk in stream {
-                let chunk = chunk?;
-                bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient diagram input memory")?;
-                bytes.extend_from_slice(&chunk);
-            }
-            Ok(bytes)
+            let entry = source.entry.as_ref().ok_or("ESTALE: diagram input changed before reading")?;
+            super::read_retained_file(fs, budget, entry, &operation, expected.as_ref())
+                .map_err(|error| operation.check().err().unwrap_or_else(|| {
+                    if error.starts_with("EAGAIN:") {
+                        let cleanup = error.find("; file cleanup failed:").map_or("", |index| &error[index..]);
+                        format!("ESTALE: diagram input changed before reading{cleanup}")
+                    } else if let Some(cleanup) = error.strip_prefix("ENOSPC: insufficient memory for input") {
+                        format!("ENOSPC: insufficient diagram input memory{cleanup}")
+                    } else { error }
+                }))
         })();
         match read {
             Ok(bytes) => match String::from_utf8(bytes) {

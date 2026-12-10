@@ -1,11 +1,13 @@
 use super::*;
-use crate::vfs::dirname_posix_path;
+use crate::vfs::fuse::{FuseAncestorBinding, FuseEntry, FuseInode};
+use crate::vfs::fuse_runtime::{FuseRemovePathOptions, remove_fuse_path};
 
 pub(super) fn cmd_rm(
     args: &[String],
     stdin: CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut force = false;
     let mut interactive = "never";
@@ -125,12 +127,9 @@ pub(super) fn cmd_rm(
         }
     }
 
-    let plain = fs.link_free_memory();
-    let direct = interactive == "never" && plain;
     let mut rm = Remove {
         fs,
-        cwd,
-        plain,
+        budget,
         force,
         recursive,
         dir_mode,
@@ -140,9 +139,8 @@ pub(super) fn cmd_rm(
         stdout,
         stderr,
     };
-    let single = targets.len() == 1 && !verbose && (recursive || !dir_mode);
     let mut code = 0;
-    if !direct {
+    {
         for operand in &targets {
             let Ok(path) = command_operand(cwd, operand) else {
                 continue;
@@ -179,10 +177,8 @@ pub(super) fn cmd_rm(
             Err(format!(
                 "EBUSY: refusing to remove root, '.' or '..' '{path}'"
             ))
-        } else if direct {
-            rm.direct(&operand, &path, single)
         } else {
-            rm.guarded(&operand, &path)
+            rm.remove(&operand, &path)
         };
         if let Err(e) = result {
             rm.stderr.push_str(&format!("rm: {e}\n"));
@@ -200,9 +196,8 @@ pub(super) fn cmd_rm(
 }
 
 struct Remove<'a, 'b> {
-    fs: &'a dyn SafeBashFs,
-    cwd: &'a str,
-    plain: bool,
+    fs: &'a dyn FuseFileSystem,
+    budget: &'a ExecutionBudget,
     force: bool,
     recursive: bool,
     dir_mode: bool,
@@ -214,124 +209,27 @@ struct Remove<'a, 'b> {
 }
 
 impl Remove<'_, '_> {
-    fn inspect(&self, path: &str) -> Result<Option<FileStat>, String> {
-        if self.plain
-            && !path.ends_with('/')
-            && self.fs.indexed_directory_entry(path) == Some(false)
-        {
-            return Ok(None);
+    fn preflight(&self, path: &str) -> Result<(), String> {
+        if self.recursive && !self.prompt || !self.dir_mode && !self.prompt {
+            return Ok(());
         }
-        match self.fs.inspect_command_entry(path, false, "lstat") {
-            Ok((_, st)) => Ok(Some(st)),
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => Ok(None),
-            Err(e) => Err(copy_error(&e, "lstat", path)),
-        }
-    }
-
-    fn admit(&self, path: &str, directory: bool) -> Result<(), String> {
-        let mut candidate = path.to_owned();
-        if self.plain && path != "/dev" && !path.starts_with("/dev/") {
-            let clean = normalize_posix_path(path);
-            if direct_memory_capabilities(self.fs, path) {
+        let options = self.budget.fuse_path_options(path)?;
+        let mut parent = resolve_fuse_parent(self.fs, &stream_string_to_bytes(path), &options)?;
+        let result = (|| {
+            if !parent.path.entry.stat.snapshot_rmdir {
                 return Ok(());
             }
-            candidate = clean;
-        }
-        loop {
-            match self
+            let entry = self
                 .fs
-                .inspect_command_entry(&candidate, true, "capabilitiesFor")
-            {
-                Ok((_, st)) => {
-                    if st.mode & 0o170000 == 0o020000
-                        || st.kind == VfsEntryKind::Directory
-                            && matches!(
-                                st.identity,
-                                Some(
-                                    EntryIdentity::Memory(..)
-                                        | EntryIdentity::OverlayDirectory { .. }
-                                )
-                            )
-                            && st.filesystem_type.is_none()
-                    {
-                        if directory && st.uid.is_none() {
-                            self.fs.command_descriptor_op()?;
-                            self.fs.command_descriptor_op()?;
-                            if !self.fs.list_dir(path)?.is_empty() {
-                                return Err(format!(
-                                    "ENOTEMPTY: directory not empty, rmdir '{path}'"
-                                ));
-                            }
-                        }
-                        return Err(format!(
-                            "ENOTSUP: operation not supported, {} '{path}'",
-                            if directory { "rmdir" } else { "rm" }
-                        ));
-                    }
-                    return Ok(());
-                }
-                Err(e) if e.starts_with("ENOENT:") && candidate != "/" => {
-                    candidate = dirname_posix_path(&candidate)
-                }
-                Err(e) => {
-                    return Err(if e.contains(", ") {
-                        e
-                    } else {
-                        copy_error(&e, "lstat", path)
-                    });
-                }
-            }
-        }
-    }
-
-    fn preflight(&self, path: &str) -> Result<(), String> {
-        if let Some(st) = self.inspect(path)? {
-            let dir = st.kind == VfsEntryKind::Directory && !self.recursive;
-            if dir {
-                self.inspect(path)?;
-            }
-            self.admit(path, dir)?;
-        }
-        Ok(())
-    }
-
-    fn direct(&mut self, operand: &str, path: &str, single: bool) -> Result<bool, String> {
-        if single && path != "/dev" && !path.starts_with("/dev/") && !operand.ends_with(['.', '/'])
-        {
-            self.admit(path, false)?;
-        }
-        let dir = if self.dir_mode && !self.recursive {
-            match self.inspect(path)? {
-                None if self.force => return Ok(true),
-                None => return Err(format!("ENOENT: no such file or directory '{path}'")),
-                Some(st) => st.kind == VfsEntryKind::Directory,
-            }
-        } else {
-            false
-        };
-        if (path == "/dev" || path.starts_with("/dev/"))
-            && self
-                .fs
-                .lstat(path)
-                .is_ok_and(|s| s.allocated_bytes == Some(0))
-        {
-            self.fs.command_descriptor_op()?;
-            return Err(format!("EBUSY: resource busy or locked '{path}'"));
-        }
-        let result = if self.recursive {
-            self.fs
-                .command_descriptor_op()
-                .and_then(|_| self.fs.remove_path(path))
-        } else {
-            self.fs.remove_one(path, dir)
-        };
-        if let Err(e) = result
-            && !(self.force && e.starts_with("ENOENT:"))
-        {
-            return Err(copy_error(&e, if dir { "rmdir" } else { "rm" }, path));
-        }
-        self.removed(operand);
-        Ok(true)
+                .lookup(parent.path.entry.ino, &parent.name, &options.operation)?;
+            let result = if entry.stat.metadata.kind == VfsEntryKind::Directory {
+                Err(format!("ENOTSUP: operation not supported, rmdir '{path}'"))
+            } else {
+                Ok(())
+            };
+            combine_cleanup(result, self.fs.forget(entry.ino, 1))
+        })();
+        combine_cleanup(result, parent.path.forget())
     }
 
     fn removed(&mut self, operand: &str) {
@@ -341,26 +239,104 @@ impl Remove<'_, '_> {
         }
     }
 
-    fn guarded(&mut self, operand: &str, path: &str) -> Result<bool, String> {
-        let Some(st) = self.inspect(path)? else {
-            return if self.force {
-                Ok(true)
-            } else {
-                Err(format!("ENOENT: no such file or directory '{path}'"))
-            };
+    fn remove(&mut self, operand: &str, path: &str) -> Result<bool, String> {
+        let options = self.budget.fuse_path_options(path)?;
+        if !self.prompt && !self.dir_mode {
+            let result = run_fuse_future(remove_fuse_path(
+                self.fs,
+                &stream_string_to_bytes(path),
+                &FuseRemovePathOptions {
+                    resolution: options,
+                    force: self.force,
+                    recursive: self.recursive,
+                    expected: None,
+                },
+            ));
+            result.map_err(|error| copy_error(&error, "rm", path))?;
+            self.removed(operand);
+            return Ok(true);
+        }
+        let fs = self.fs;
+        let mut parent = match resolve_fuse_parent(fs, &stream_string_to_bytes(path), &options) {
+            Err(error) if self.force && error.starts_with("ENOENT:") => return Ok(true),
+            other => other?,
         };
-        let dir = st.kind == VfsEntryKind::Directory;
-        if dir && !self.recursive && !self.dir_mode {
+        let result = self.visit(
+            parent.path.entry.ino,
+            &parent.name,
+            &parent.path.ancestors,
+            operand,
+            path,
+            parent.trailing_slash,
+        );
+        combine_cleanup(result, parent.path.forget())
+    }
+
+    fn visit(
+        &mut self,
+        parent: FuseInode,
+        name: &[u8],
+        ancestors: &[FuseAncestorBinding],
+        operand: &str,
+        path: &str,
+        trailing_slash: bool,
+    ) -> Result<bool, String> {
+        let fs = self.fs;
+        let options = self.budget.fuse_path_options(path)?;
+        let entry = match fs.lookup(parent, name, &options.operation) {
+            Err(error) if self.force && error.starts_with("ENOENT:") => return Ok(true),
+            other => other?,
+        };
+        let result = if trailing_slash && entry.stat.metadata.kind != VfsEntryKind::Directory {
+            Err(format!("ENOTDIR: not a directory, rm '{path}'"))
+        } else {
+            self.visit_entry(parent, name, ancestors, &entry, operand, path)
+        };
+        combine_cleanup(result, fs.forget(entry.ino, 1))
+    }
+
+    fn visit_entry(
+        &mut self,
+        parent: FuseInode,
+        name: &[u8],
+        ancestors: &[FuseAncestorBinding],
+        entry: &FuseEntry,
+        operand: &str,
+        path: &str,
+    ) -> Result<bool, String> {
+        let fs = self.fs;
+        let options = self.budget.fuse_path_options(path)?;
+        let directory = entry.stat.metadata.kind == VfsEntryKind::Directory;
+        if directory && !self.dir_mode && !self.recursive {
             return Err(format!("EISDIR: illegal operation on a directory '{path}'"));
         }
-        if self.prompt {
-            if dir && self.recursive {
-                self.fs.command_descriptor_op()?;
-                let names = self
-                    .fs
-                    .list_dir(path)
-                    .map_err(|e| copy_error(&e, "readdir", path))?;
-                if !names.is_empty() {
+        let owner = fs.getattr(parent, None, &options.operation)?;
+        if directory && owner.snapshot_rmdir {
+            return Err(format!("ENOTSUP: operation not supported, rmdir '{path}'"));
+        }
+        if self.prompt && (!owner.conditional_removal || entry.stat.revision.is_none()) {
+            return Err(format!(
+                "ENOTSUP: conditional removal unavailable, rm '{path}'"
+            ));
+        }
+        let mut removed_children = false;
+        if self.recursive && directory {
+            let mut listing = options.clone();
+            listing.root = Some(entry.ino);
+            let children = read_fuse_directory(
+                fs,
+                b".",
+                &FuseReadDirectoryOptions {
+                    resolution: listing,
+                    max_entries: Some(
+                        self.budget.limits.max_memory_bytes
+                            / std::mem::size_of::<FuseDirectoryEntry>(),
+                    ),
+                    max_bytes: Some(self.budget.limits.max_memory_bytes),
+                },
+            )?;
+            if !children.is_empty() {
+                if self.prompt {
                     self.stderr.push_str(&format!(
                         "rm: descend into directory {}? ",
                         display_operand(operand)
@@ -368,24 +344,39 @@ impl Remove<'_, '_> {
                     if !self.answers.yes(true)? {
                         return Ok(false);
                     }
-                    let mut removed = true;
-                    for name in names {
-                        let child = child_disp_path(operand.trim_end_matches('/'), &name);
-                        removed &= self.guarded(&child, &absolute_operand(self.cwd, &child))?;
-                    }
-                    if !removed {
-                        return Ok(false);
-                    }
                 }
+                let mut bindings = ancestors.to_vec();
+                bindings.push(FuseAncestorBinding {
+                    parent,
+                    name: name.to_vec(),
+                    ino: entry.ino,
+                });
+                let mut all = true;
+                for child in children {
+                    let display_name = bytes_to_stream_string(&child.name);
+                    let display = child_disp_path(operand.trim_end_matches('/'), &display_name);
+                    let child_path = child_disp_path(path.trim_end_matches('/'), &display_name);
+                    all &= self.visit(
+                        entry.ino,
+                        &child.name,
+                        &bindings,
+                        &display,
+                        &child_path,
+                        false,
+                    )?;
+                }
+                if !all {
+                    return Ok(false);
+                }
+                removed_children = true;
             }
-            let kind = if dir {
-                "directory"
-            } else if st.kind == VfsEntryKind::Symlink {
-                "symbolic link"
-            } else if st.size == 0 {
-                "regular empty file"
-            } else {
-                "regular file"
+        }
+        if self.prompt {
+            let kind = match entry.stat.metadata.kind {
+                VfsEntryKind::Directory => "directory",
+                VfsEntryKind::Symlink => "symbolic link",
+                _ if entry.stat.metadata.size == 0 => "regular empty file",
+                _ => "regular file",
             };
             self.stderr
                 .push_str(&format!("rm: remove {kind} {}? ", display_operand(operand)));
@@ -393,47 +384,31 @@ impl Remove<'_, '_> {
                 return Ok(false);
             }
         }
-        if dir && (!self.recursive || self.prompt) {
-            self.inspect(path)?;
-            self.admit(path, true)?;
-            self.fs
-                .remove_one(path, true)
-                .map_err(|e| copy_error(&e, "rmdir", path))?;
+        let expected = if removed_children && owner.conditional_removal {
+            fs.getattr(entry.ino, None, &options.operation)?.revision
         } else {
-            let parent = self.fs.access_path(&dirname_posix_path(path), true)?;
-            let canonical = child_disp_path(&parent, &basename_posix_path(path));
-            let current = if self.plain && canonical == path {
-                st.clone()
+            entry.stat.revision.clone()
+        };
+        let remove = FuseRemoveOptions {
+            mutation: FuseMutationOptions {
+                operation: options.operation,
+                ancestors: if self.prompt { ancestors } else { &[] },
+                ..Default::default()
+            },
+            expected: if owner.conditional_removal {
+                expected
             } else {
-                self.inspect(&canonical)?
-                    .filter(|s| {
-                        s.identity == st.identity && s.kind == st.kind && s.revision == st.revision
-                    })
-                    .ok_or_else(|| {
-                        format!("EAGAIN: resource temporarily unavailable, rm '{path}'")
-                    })?
-            };
-            let mut parent_stat = self.fs.inspect_command_entry("/", false, "lstat")?.1;
-            for (end, _) in parent
-                .match_indices('/')
-                .skip(1)
-                .chain((parent != "/").then_some((parent.len(), "")))
-            {
-                parent_stat = self
-                    .fs
-                    .inspect_command_entry(&parent[..end], false, "lstat")?
-                    .1;
-            }
-            let result = if dir {
-                self.fs
-                    .command_descriptor_op()
-                    .and_then(|_| self.fs.remove_path(&canonical))
-            } else {
-                self.fs
-                    .remove_command_entry(&canonical, &parent_stat, &current, self.force)
-            };
-            result.map_err(|e| copy_error(&e, "rm", &canonical))?;
-        }
+                None
+            },
+            ..Default::default()
+        };
+        let result = if directory {
+            fs.rmdir(parent, name, &remove)
+        } else {
+            fs.unlink(parent, name, &remove)
+        };
+        run_fuse_future(result)
+            .map_err(|error| copy_error(&error, if directory { "rmdir" } else { "rm" }, path))?;
         self.removed(operand);
         Ok(true)
     }

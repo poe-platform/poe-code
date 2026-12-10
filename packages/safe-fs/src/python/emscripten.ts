@@ -134,7 +134,7 @@ FS.open = function (inputPath: string, flags: number | string, mode = 438) {
     if ((flags & 1024) && capabilities.appendPosition !== true) throw new FS.ErrnoError(errno.ENOTSUP);
     const seekable = capabilities.seekable === true;
     const retainedStat = rpc('fstat', handle);
-    if (retainedStat.type === 'directory') throw new FS.ErrnoError(errno.ENOTSUP);
+    if (retainedStat.type === 'directory') throw new FS.ErrnoError(errno.EISDIR);
     const retainedNode = node(FS.root, absolute.slice(1), retainedStat);
     return FS.createStream({ node: retainedNode, path: absolute, flags: flags & ~(128 | 512), seekable, position: 0, stream_ops: streamOps, ungotten: [], error: false, handle, pythonCapabilities: capabilities, retained: { references: 1 } });
   } catch (error) { rpc('close', handle); throw error; }

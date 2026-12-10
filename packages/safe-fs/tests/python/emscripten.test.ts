@@ -2,6 +2,23 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Python file open reports EISDIR and releases the acquired directory handle', () => {
+ const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},
+  ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};
+ for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ const request=vi.fn((operation:string) => {
+  if (operation==='realpath') return '/work';
+  if (operation==='open') return 7;
+  if (operation==='fileInfo') return {seekable:false,appendPosition:false};
+  return {type:'directory',mode:0o755};
+ });
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,
+  errno:{EISDIR:31,ENOTSUP:138},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ request.mockClear();
+ assert.throws(()=>FS.open('/work',0),{errno:31});
+ assert.deepEqual(request.mock.calls,[['open','/work',0,0o666],['fileInfo',7],['fstat',7],['close',7]]);
+});
+
 test('Node Python filesystem preserves supplied character-device numbers', () => {
  const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount:()=>{}};
  for(const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};

@@ -536,7 +536,6 @@ test("Pyodide real-runtime verification has explicit opt-in entries and a pinned
     "tests/integration/pyodide-runtime/metadata-path-probe.mjs",
     "tests/integration/pyodide-runtime/host-capability-probe.mjs",
     "tests/integration/pyodide-runtime/cancel-fs.mjs",
-    "tests/integration/pyodide-runtime/stat-identity.mjs",
     "tests/integration/pyodide-runtime/browser-documents/server.mjs",
     "tests/integration/pyodide-runtime/browser-documents/page.mjs",
     "tests/integration/pyodide-runtime/browser-documents/worker.mjs",

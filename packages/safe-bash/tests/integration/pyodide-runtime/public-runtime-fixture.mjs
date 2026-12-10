@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createNodePythonWorker } from 'poe-code/safe-bash/commands/python/node';
+import { createNodePythonWorker } from "@poe-platform/safe-bash/commands/python/node";
 
 export const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL
   ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href;
@@ -36,20 +36,14 @@ export function delayedFileSystem(storage, delayMs = 1) {
       if (typeof value !== 'function') return value;
       return async (...args) => {
         await wait();
-        const result = await value.apply(target, args);
-        if (member !== 'open') return result;
-        handles.add(result);
-        return new Proxy(result, {
-          get(handle, operation) {
-            const method = Reflect.get(handle, operation, handle);
-            if (typeof method !== 'function') return method;
-            return async (...parameters) => {
-              await wait();
-              try { return await method.apply(handle, parameters); }
-              finally { if (operation === 'close') handles.delete(result); }
-            };
-          },
-        });
+        try {
+          const result = await value.apply(target, args);
+          if (member === 'open') handles.add(result);
+          else if (member === 'create' || member === 'createAnonymous') handles.add(result.fh);
+          return result;
+        } finally {
+          if (member === 'release') handles.delete(args[1]);
+        }
       };
     },
   });

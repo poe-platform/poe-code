@@ -1,50 +1,41 @@
-import { createReplySerializer } from './stat-identity.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
-import { MemoryFileSystem } from '../../../../safe-fs/src/fs/memory/index.ts';
-import { ReadOnlyFileSystem } from '../../../../safe-fs/src/fs/readonly/index.ts';
-import { MountFileSystem } from '../../../../safe-fs/src/fs/mount/index.ts';
-import { scopeFileSystem } from '../../../../safe-fs/src/fs/scoped.ts';
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, createMountFuseFileSystem, scopeFuseFileSystem, PythonFileSystem, PythonStatTranslator, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, removeFusePath, linkFusePath } from '@poe-code/safe-fs/core';
 import { FsError } from '../../../../safe-fs/src/contracts/errors.ts';
-import { withFileSystemQuota } from '../../../../safe-fs/src/fs/quota/index.ts';
+import { createQuotaFuseFileSystem } from '../../../../safe-fs/src/fs/quota/index.ts';
 
-// These tests intentionally assert the full contract against the experimental
-// mount. A failure is architecture evidence, not a waived production test.
+// Exercise the production worker and its native filesystem service.
 async function run(context, script, afterOperation, configure) {
-  const serialize = createReplySerializer();
-  let fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
-  await fs.mkdir('/tmp');
+  const metadata = new PythonStatTranslator();
+  let fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
+  await mkdirFusePath(fs, '/tmp');
   fs = await configure?.(fs) ?? fs;
   const shared = new SharedArrayBuffer(1024 * 1024);
   const control = new Int32Array(shared, 0, 2);
   const bytes = new Uint8Array(shared, 8);
-  const handles = new Map();
-  let id = 0;
+  const service = new PythonFileSystem(fs, { cwd: '/work' });
+  const output = [];
   const worker = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: { shared, script } });
   context.after(async () => {
     await worker.terminate();
-    await Promise.all([...handles.values()].map(handle => handle.close()));
+    await service.close();
   });
   worker.on('message', async ({ op, args }) => {
-    if (op === 'done') return;
+    if (!op || op === 'done') return;
     let result, failed = false;
     try {
-      if (op === 'open') { const handle = await fs.open(...args); result = ++id; handles.set(id, handle); }
-      else if (op === 'read') {
-        const buffer = new Uint8Array(args[1]);
-        const count = await handles.get(args[0]).read(buffer, args[2]);
-        result = [...buffer.subarray(0, count)];
-      } else if (op === 'write') result = await handles.get(args[0]).write(Uint8Array.from(args[1]), args[2]);
-      else if (op === 'sync') result = await handles.get(args[0]).sync(args[1]);
-    else if (op === 'fstat') result = await handles.get(args[0]).stat();
-      else if (op === 'ftruncate') result = await handles.get(args[0]).truncate(args[1]);
-      else if (op === 'close') { await handles.get(args[0]).close(); handles.delete(args[0]); }
-      else { if (op === 'writeFile') args[1] = Uint8Array.from(args[1]); result = await fs[op](...args); }
+      if (op === 'stdout' || op === 'stderr') { output.push(new TextDecoder().decode(Uint8Array.from(args[0]))); result = args[0].length; }
+      else if (op === 'stdin') result = [];
+      else {
+        result = await service.dispatch({ op, args });
+        if (['stat', 'lstat', 'fstat'].includes(op)) result = metadata.translate(result);
+        if (result instanceof Uint8Array) result = Array.from(result);
+      }
       await afterOperation?.(fs, op, args);
     } catch (error) { failed = true; result = { code: error.code, message: error.message }; }
-    const serialized = new TextEncoder().encode(serialize(result));
+    const serialized = new TextEncoder().encode(JSON.stringify(result ?? null));
     assert.ok(serialized.length <= bytes.length);
     bytes.set(serialized);
     Atomics.store(control, 1, serialized.length);
@@ -53,7 +44,10 @@ async function run(context, script, afterOperation, configure) {
   });
   await new Promise((resolve, reject) => {
     worker.on('error', reject);
-    worker.on('message', message => { if (message.op === 'done') resolve(); });
+    worker.on('message', message => {
+      if (message.type === 'error') reject(new Error(message.message));
+      if (message.op === 'done') message.exitCode === 0 ? resolve() : reject(new Error(output.join('')));
+    });
   });
   return fs;
 }
@@ -64,30 +58,30 @@ test('mount retains fstat identity after pathname is replaced', { timeout: 15000
 
 test('read-only canonical wrapper rejects Python writes without changing content', { timeout: 15000 }, async context => {
   const fs = await run(context, `import pathlib\np = pathlib.Path('/work/kept')\nassert p.read_bytes() == b'original'\ntry:\n p.write_bytes(b'changed')\nexcept OSError as e:\n assert e.errno == 69\nelse:\n raise AssertionError('readonly write accepted')\n`, undefined, async fs => {
-    await fs.writeFile('/work/kept', new TextEncoder().encode('original'));
-    return new ReadOnlyFileSystem(fs);
+    await writeFuseFile(fs, '/work/kept', new TextEncoder().encode('original'));
+    return createReadOnlyFuseFileSystem(fs);
   });
-  assert.equal(new TextDecoder().decode(await fs.readFile('/work/kept')), 'original');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/kept')), 'original');
 });
 
 test('Python writes honor canonical memory byte quota', { timeout: 15000 }, async context => {
   const fs = await run(context, `import os\nf = os.open('/work/quota', os.O_CREAT | os.O_WRONLY)\nassert os.write(f, b'abcd') == 4\ntry:\n os.write(f, b'e')\nexcept OSError:\n pass\nelse:\n raise AssertionError('memory quota bypassed')\nos.close(f)\n`, undefined, async () => {
-    const limited = new MemoryFileSystem({ maxBytes: 4 });
-    await limited.mkdir('/work');
+    const limited = createMemoryFuseFileSystem({ maxBytes: 4 });
+    await mkdirFusePath(limited, '/work');
     return limited;
   });
-  assert.equal(new TextDecoder().decode(await fs.readFile('/work/quota')), 'abcd');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/quota')), 'abcd');
 });
 
 test('Python operations use nested canonical mounts', { timeout: 15000 }, async context => {
-  const mounted = new MemoryFileSystem();
-  await run(context, `import pathlib\np = pathlib.Path('/work/mounted/shared'); p.write_bytes(b'mounted')\nassert p.read_bytes() == b'mounted'\n`, undefined, async fs => new MountFileSystem({ root: fs, mounts: { '/work/mounted': mounted } }));
-  assert.equal(new TextDecoder().decode(await mounted.readFile('/shared')), 'mounted');
+  const mounted = createMemoryFuseFileSystem();
+  await run(context, `import pathlib\np = pathlib.Path('/work/mounted/shared'); p.write_bytes(b'mounted')\nassert p.read_bytes() == b'mounted'\n`, undefined, async fs => createMountFuseFileSystem([{path:"/",core:fs,readOnly:false},{path:"/work/mounted",core:mounted,readOnly:false}]));
+  assert.equal(new TextDecoder().decode(await readFuseFile(mounted, '/shared')), 'mounted');
 });
 
 test('Python filesystem calls consume the canonical scoped operation budget', { timeout: 15000 }, async context => {
   let operations = 0;
-  await run(context, `import os\nfor i in range(100):\n try:\n  os.stat('/work')\n except OSError:\n  break\nelse:\n raise AssertionError('operation budget bypassed')\n`, undefined, async fs => scopeFileSystem(fs, () => {
+  await run(context, `import os\nfor i in range(100):\n try:\n  os.stat('/work')\n except OSError:\n  break\nelse:\n raise AssertionError('operation budget bypassed')\n`, undefined, async fs => scopeFuseFileSystem(fs, () => {
     if (++operations > 12) throw new FsError('EFBIG');
   }, new AbortController().signal));
   assert.equal(operations, 13);
@@ -100,36 +94,34 @@ test('operation budget refusal of a truncating open preserves canonical content'
     if (op === 'close') admitted = false;
   }, async fs => {
     original = fs;
-    await fs.writeFile('/work/kept', new TextEncoder().encode('original'));
-    return scopeFileSystem(fs, () => { if (!admitted) throw new FsError('EFBIG'); }, new AbortController().signal);
+    await writeFuseFile(fs, '/work/kept', new TextEncoder().encode('original'));
+    return scopeFuseFileSystem(fs, () => { if (!admitted) throw new FsError('EFBIG'); }, new AbortController().signal);
   });
-  assert.equal(new TextDecoder().decode(await original.readFile('/work/kept')), 'original');
+  assert.equal(new TextDecoder().decode(await readFuseFile(original, '/work/kept')), 'original');
 });
 
-test('canonical quota wrapper refuses descriptor open without a bypass or truncation', { timeout: 15000 }, async context => {
+test('canonical quota wrapper refuses descriptor growth without changing content', { timeout: 15000 }, async context => {
   let original;
-  await run(context, `try:\n open('/work/kept', 'wb')\nexcept OSError as e:\n assert e.errno == 138\nelse:\n raise AssertionError('quota descriptor refusal bypassed')\n`, undefined, async fs => {
+  await run(context, `import errno\nwith open('/work/kept', 'ab', buffering=0) as stream:\n try:\n  stream.write(b'!')\n except OSError as e:\n  assert e.errno == errno.ENOSPC\n else:\n  raise AssertionError('quota descriptor limit bypassed')\n`, undefined, async fs => {
     original = fs;
-    await fs.writeFile('/work/kept', new TextEncoder().encode('original'));
-    const quota = withFileSystemQuota(fs, { maxBytes: 100 });
-    assert.equal(quota.capabilities.open, false);
-    return quota;
+    await writeFuseFile(fs, '/work/kept', new TextEncoder().encode('original'));
+    return createQuotaFuseFileSystem(fs, { maxBytes: 8 });
   });
-  assert.equal(new TextDecoder().decode(await original.readFile('/work/kept')), 'original');
+  assert.equal(new TextDecoder().decode(await readFuseFile(original, '/work/kept')), 'original');
 });
 
 test('distinct mounted identity scopes do not alias in Python samefile', { timeout: 15000 }, async context => {
-  const left = new MemoryFileSystem();
-  const right = new MemoryFileSystem();
-  await left.writeFile('/file', Uint8Array.of(1));
-  await right.writeFile('/file', Uint8Array.of(2));
-  const a = await left.stat('/file');
-  const b = await right.stat('/file');
+  const left = createMemoryFuseFileSystem();
+  const right = createMemoryFuseFileSystem();
+  await writeFuseFile(left, '/file', Uint8Array.of(1));
+  await writeFuseFile(right, '/file', Uint8Array.of(2));
+  const a = await statFusePath(left, '/file');
+  const b = await statFusePath(right, '/file');
   assert.equal(a.dev, b.dev);
   assert.equal(a.ino, b.ino);
-  assert.notEqual(a.identityScope, b.identityScope);
+  assert.notEqual(a.identityDomain, b.identityDomain);
   await run(context, `import os\nassert not os.path.samefile('/work/left/file', '/work/right/file'), 'distinct identity scopes collapsed'\n`, undefined,
-    async fs => new MountFileSystem({ root: fs, mounts: { '/work/left': left, '/work/right': right } }));
+    async fs => createMountFuseFileSystem([{path:"/",core:fs,readOnly:false},{path:"/work/left",core:left,readOnly:false},{path:"/work/right",core:right,readOnly:false}]));
 });
 
 test('mount ftruncate modifies the retained object after pathname is replaced', { timeout: 15000 }, async context => {
@@ -148,21 +140,21 @@ s = p.stat()
 assert s.st_atime == 1600000000, s.st_atime
 assert s.st_mtime == 1700000000, s.st_mtime
 `);
-  const stat = await fs.stat('/work/archive timestamp ü');
-  assert.equal(stat.atimeMs, 1600000000000);
-  assert.equal(stat.mtimeMs, 1700000000000);
+  const stat = await statFusePath(fs, '/work/archive timestamp ü');
+  assert.equal(stat.atimeNs, 1600000000000000000n);
+  assert.equal(stat.mtimeNs, 1700000000000000000n);
 });
 
 test('absolute symlink targets stay in the canonical filesystem', { timeout: 15000 }, async context => {
   const fs = await run(context, `import os, pathlib\nos.symlink('/tmp', '/work/link')\npathlib.Path('/work/link/shared').write_bytes(b'canonical')\n`);
-  assert.equal(new TextDecoder().decode(await fs.readFile('/tmp/shared')), 'canonical');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/tmp/shared')), 'canonical');
 });
 
 test('mount revalidates cached node type after another filesystem user replaces the entry', { timeout: 15000 }, async context => {
   await run(context, `import os, pathlib\np = pathlib.Path('/work/type'); p.write_bytes(b'file'); assert p.is_file()\npathlib.Path('/work/trigger').write_bytes(b'go')\nassert os.listdir('/work/type') == []\n`, async (fs, op, args) => {
     if (op === 'open' && args[0] === '/work/trigger') {
-      await fs.rm('/work/type');
-      await fs.mkdir('/work/type');
+      await removeFusePath(fs, '/work/type');
+      await mkdirFusePath(fs, '/work/type');
     }
   });
 });
@@ -180,9 +172,10 @@ for code in ['EAGAIN', 'EBADF', 'EBUSY', 'ECANCELED', 'EFBIG', 'EINTR', 'EINVAL'
 `, undefined, fs => new Proxy(fs, {
     get(target, property) {
       const value = Reflect.get(target, property);
-      if (property === 'stat' || property === 'lstat') return async (path, ...args) => {
-        if (path.startsWith('/work/error-')) throw new FsError(path.slice('/work/error-'.length));
-        return value.call(target, path, ...args);
+      if (property === 'lookup') return async (parent, name, ...args) => {
+        const decoded = new TextDecoder().decode(name);
+        if (decoded.startsWith('error-')) throw new FsError(decoded.slice('error-'.length));
+        return value.call(target, parent, name, ...args);
       };
       return typeof value === 'function' ? value.bind(target) : value;
     },
@@ -190,15 +183,15 @@ for code in ['EAGAIN', 'EBADF', 'EBUSY', 'ECANCELED', 'EFBIG', 'EINTR', 'EINVAL'
 });
 
 test('same canonical storage mounted twice preserves Python identity', { timeout: 15000 }, async context => {
-  const shared = new MemoryFileSystem();
-  await shared.writeFile('/file', Uint8Array.of(1));
-  await shared.link('/file', '/alias');
+  const shared = createMemoryFuseFileSystem();
+  await writeFuseFile(shared, '/file', Uint8Array.of(1));
+  await linkFusePath(shared, '/file', '/alias');
   await run(context, `import os
 assert os.path.samefile('/work/left/file', '/work/right/file')
 assert os.path.samefile('/work/left/file', '/work/right/alias')
 with open('/work/left/file', 'rb') as f:
  assert os.path.samestat(os.fstat(f.fileno()), os.stat('/work/right/alias'))
-`, undefined, fs => new MountFileSystem({ root: fs, mounts: { '/work/left': shared, '/work/right': shared } }));
+`, undefined, fs => createMountFuseFileSystem([{path:"/",core:fs,readOnly:false},{path:"/work/left",core:shared,readOnly:false},{path:"/work/right",core:shared,readOnly:false}]));
 });
 
 test('exclusive creation refuses existing files and dangling symlinks without mutation', { timeout: 15000 }, async context => {
@@ -215,7 +208,7 @@ for path in ['/work/existing', '/work/dangling']:
 assert pathlib.Path('/work/existing').read_bytes() == b'kept'
 assert not pathlib.Path('/work/absent').exists()
 `);
-  assert.equal(new TextDecoder().decode(await fs.readFile('/work/existing')), 'kept');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/existing')), 'kept');
 });
 
 test('exclusive nofollow creation accepts new files and refuses every existing entry', { timeout: 15000 }, async context => {
@@ -267,17 +260,7 @@ else:
 os.close(f)
 `, undefined, fs => new Proxy(fs, {
     get(target, property) {
-      if (property === 'open') return async (...args) => {
-        const descriptor = await target.open(...args);
-        return new Proxy(descriptor, {
-          get(handle, key) {
-            if (key === 'capabilities') return { ...handle.capabilities, synchronization: 'none' };
-            if (key === 'sync') return async () => { throw new FsError('ENOTSUP'); };
-            const method = Reflect.get(handle, key);
-            return typeof method === 'function' ? method.bind(handle) : method;
-          },
-        });
-      };
+      if (property === 'fsync') return async () => { throw new FsError('ENOTSUP'); };
       const value = Reflect.get(target, property);
       return typeof value === 'function' ? value.bind(target) : value;
     },
@@ -297,5 +280,5 @@ for flag in [os.O_SYNC, os.O_DSYNC]:
   raise AssertionError('unsupported synchronization flag accepted')
  assert p.read_bytes() == b'kept'
 `);
-  assert.equal(new TextDecoder().decode(await fs.readFile('/work/synchronized')), 'kept');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/synchronized')), 'kept');
 });

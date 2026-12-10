@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { Worker } from 'node:worker_threads';
-import { PythonFileSystem, PythonStatTranslator, MemoryFileSystem } from 'poe-code/safe-fs/core';
+import { PythonFileSystem, PythonStatTranslator, createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile, statFusePath, symlinkFusePath, readlinkFusePath, resolveFusePath } from '@poe-code/safe-fs/core';
 
 test('product worker ordinary Python reaches delayed canonical storage and temporary files', async () => {
- const fs = new MemoryFileSystem();
- await fs.mkdir('/work'); await fs.mkdir('/tmp');
+ const fs = createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/work'); await mkdirFusePath(fs, '/tmp');
  const service = new PythonFileSystem(fs, {cwd:'/work'});
  const metadata = new PythonStatTranslator();
  const shared = new SharedArrayBuffer(500000);
@@ -20,7 +20,7 @@ test('product worker ordinary Python reaches delayed canonical storage and tempo
  await runPythonWorker({loadRuntime:configuration=>loadPyodide({...configuration,indexURL:new URL('.',workerData.loader).pathname}),start:workerData.start,postMessage:m=>parentPort.postMessage(m)});
  })().catch(e=>parentPort.postMessage({type:'error',message:String(e)}));`, {eval:true, execArgv:[], workerData:{
  runner:new URL('../../../src/commands/python/worker.ts',import.meta.url).href,
- loader:new URL('./node_modules/pyodide/pyodide.mjs',import.meta.url).href,
+ loader:(process.env.SAFE_BASH_PYODIDE_RUNTIME_URL ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href),
  start:{shared,invocation:{args:['-c', "from pathlib import Path; import tempfile; Path('a').write_text('hello'); print(Path('a').read_text()); f=tempfile.TemporaryFile(); f.write(b'abc'); f.seek(0); print(f.read()); f.close()"],cwd:'/work',env:{}},runtimeMount:'/.pyodide-runtime',maxTransferBytes:65536}
  }});
  const output=[];
@@ -41,7 +41,7 @@ test('product worker ordinary Python reaches delayed canonical storage and tempo
  });
  });
  assert.deepEqual(outcome,{type:'exit',exitCode:0}, output.join(''));
- assert.equal(new TextDecoder().decode(await fs.readFile('/work/a')),'hello');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/a')),'hello');
  assert.equal(output.join(''),"hello\nb'abc'\n");
  } finally {await worker.terminate();await service.close();}
 });
@@ -59,14 +59,14 @@ function createWorker({onInitialization} = {}) {
  const {loadPyodide}=await import(workerData.loader);
  await runPythonWorker({loadRuntime:configuration=>{const loading=loadPyodide({...configuration,indexURL:new URL('.',workerData.loader).pathname});parentPort.postMessage({type:"qualification-initializing"});return loading;},start,postMessage:m=>parentPort.postMessage(m)});
  }catch(e){parentPort.postMessage({type:'error',message:String(e)});}
- });`, {eval:true,execArgv:[],workerData:{runner:new URL('../../../src/commands/python/worker.ts',import.meta.url).href,loader:new URL('./node_modules/pyodide/pyodide.mjs',import.meta.url).href}});
+ });`, {eval:true,execArgv:[],workerData:{runner:new URL('../../../src/commands/python/worker.ts',import.meta.url).href,loader:(process.env.SAFE_BASH_PYODIDE_RUNTIME_URL ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href)}});
  return { postMessage:value=>worker.postMessage(value), subscribe(listener,error){const receive=value=>{if(value.type==='qualification-initializing'){onInitialization?.();return;}listener(value);};worker.on('message',receive);worker.on('error',error);return()=>{worker.off('message',receive);worker.off('error',error);};},terminate:async()=>{await worker.terminate();} };
 }
 
 test('Shell Python hard links share canonical storage and preserve filesystem errors', async t => {
- const fs = new MemoryFileSystem();
- await fs.mkdir('/work');
- await fs.writeFile('/work/input', new TextEncoder().encode('abc'));
+ const fs = createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/work');
+ await writeFuseFile(fs, '/work/input', new TextEncoder().encode('abc'));
  const shell = new Shell({ fs, cwd: '/work' }).use(pythonCommands({ createWorker }));
  t.after(() => shell.dispose());
  const source = `import os, pathlib, errno
@@ -98,18 +98,18 @@ print('hard links passed')`;
  const result = await shell.exec("python3 -c '" + source.replaceAll("'", "'\\''") + "'");
  assert.equal(result.exitCode, 0, result.stderr);
  assert.equal(result.stdout, 'hard links passed\n');
- assert.equal(new TextDecoder().decode(await fs.readFile('/work/link')), 'abcX');
- const stat = await fs.stat('/work/link');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/link')), 'abcX');
+ const stat = await statFusePath(fs, '/work/link');
  assert.ok(stat.ino !== undefined);
- assert.equal(stat.ino, (await fs.stat('/work/bytes-link')).ino);
+ assert.equal(stat.ino, (await statFusePath(fs, '/work/bytes-link')).ino);
 });
 
 test('Shell Python hard links preserve readonly and unsupported backend capabilities', async t => {
  for (const profile of ['readonly', 'unsupported']) {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile('/input', new TextEncoder().encode('abc'));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/input', new TextEncoder().encode('abc'));
   if (profile === 'unsupported') Object.defineProperty(memory, 'link', { value: undefined });
-  const fs = profile === 'readonly' ? new ReadOnlyFileSystem(memory) : memory;
+  const fs = profile === 'readonly' ? createReadOnlyFuseFileSystem(memory) : memory;
   const shell = new Shell({ fs }).use(pythonCommands({ createWorker }));
   t.after(() => shell.dispose());
   const source = `import os, errno
@@ -118,16 +118,16 @@ except OSError as error: assert error.errno == errno.${profile === 'readonly' ? 
 else: raise AssertionError('backend unexpectedly supports link')`;
   const result = await shell.exec("python -c '" + source.replaceAll("'", "'\\''") + "'");
   assert.equal(result.exitCode, 0, profile + ': ' + result.stderr);
-  await assert.rejects(memory.stat('/link'), { code: 'ENOENT' });
-  assert.equal(new TextDecoder().decode(await memory.readFile('/input')), 'abc');
+  await assert.rejects(statFusePath(memory, '/link'), { code: 'ENOENT' });
+  assert.equal(new TextDecoder().decode(await readFuseFile(memory, '/input')), 'abc');
  }
 });
 
 test('Shell Python file, alias, module, source pipe and canonical retained descriptors',async(t)=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/work');await fs.mkdir('/tmp');await fs.mkdir('/lib');
- await fs.writeFile('/lib/user.txt',new TextEncoder().encode('canonical lib'));
- await fs.writeFile('/work/helper.py',new TextEncoder().encode('answer = 42\n'));
- await fs.writeFile('/work/document café.py',new TextEncoder().encode(`
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/work');await mkdirFusePath(fs, '/tmp');await mkdirFusePath(fs, '/lib');
+ await writeFuseFile(fs, '/lib/user.txt', new TextEncoder().encode('canonical lib'));
+ await writeFuseFile(fs, '/work/helper.py', new TextEncoder().encode('answer = 42\n'));
+ await writeFuseFile(fs, '/work/document café.py', new TextEncoder().encode(`
 import os, sys, tempfile, errno
 from pathlib import Path
 assert sys.argv[1:] == ['two words']
@@ -189,24 +189,26 @@ print('file passed')
    assert.equal(result.stdout,expected);
   });
  }
- assert.deepEqual(Array.from(await fs.readFile('/work/append')),[65,66]);
+ assert.deepEqual(Array.from(await readFuseFile(fs, '/work/append')),[65,66]);
 });
 
 import { createBytePipe } from '../../../src/contracts/io.ts';
 
 function trackedRuntime(onMessage = () => {}) {
- const storage = new MemoryFileSystem();
+ const storage = createMemoryFuseFileSystem();
  const handles = new Set();
  let terminated = 0;
  const fs = new Proxy(storage, {get(target,key){
-  if(key === 'open') return async (...args)=>{
-   const handle=await target.open(...args);handles.add(handle);
-   return new Proxy(handle,{get(retained,member){
-    if(member === 'close') return async()=>{try{await retained.close();}finally{handles.delete(handle);}};
-    const value=Reflect.get(retained,member,retained);return typeof value === 'function' ? value.bind(retained) : value;
-   }});
+  const value=Reflect.get(target,key,target);
+  if(typeof value !== 'function')return value;
+  return async(...args)=>{
+   try {
+    const result=await value.apply(target,args);
+    if(key==='open')handles.add(result);
+    else if(key==='create'||key==='createAnonymous')handles.add(result.fh);
+    return result;
+   } finally {if(key==='release')handles.delete(args[1]);}
   };
-  const value=Reflect.get(target,key,target);return typeof value === 'function' ? value.bind(target) : value;
  }});
  return {fs,handles,terminated:()=>terminated,createWorker(){
   const endpoint=createWorker();
@@ -263,7 +265,7 @@ test('public Python exchanges bidirectional binary bytes through one-byte shell 
 });
 
 test('public Python ordinary open preserves canonical directory errors',{timeout:15000},async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/work');
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/work');
  const shell=new Shell({fs,cwd:'/work'}).use(pythonCommands({createWorker}));
  const script="try:\n open('/work','rb')\nexcept IsADirectoryError:\n print('EISDIR')\n";
  const result=await shell.exec("python -c '"+script.split("'").join("'\\''")+"'");
@@ -272,22 +274,22 @@ test('public Python ordinary open preserves canonical directory errors',{timeout
 });
 
 test('public Python exclusive creation preserves existing entries and final symlinks',{timeout:15000},async()=>{
- const fs=new MemoryFileSystem();
- await fs.mkdir('/work');await fs.mkdir('/work/directory');
- await fs.writeFile('/work/regular',Uint8Array.of(1,2,3));
- await fs.symlink('missing','/work/dangling');await fs.symlink('self','/work/self');await fs.symlink('regular','/work/link');
+ const fs=createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/work');await mkdirFusePath(fs, '/work/directory');
+ await writeFuseFile(fs, '/work/regular', Uint8Array.of(1,2,3));
+ await symlinkFusePath(fs, 'missing', '/work/dangling');await symlinkFusePath(fs, 'self', '/work/self');await symlinkFusePath(fs, 'regular', '/work/link');
  const shell=new Shell({fs,cwd:'/work'}).use(pythonCommands({createWorker}));
  const script="for name in ('regular','directory','dangling','self','link'):\n try:\n  open(name,'xb')\n except FileExistsError:\n  pass\n else:\n  raise AssertionError(name)\n";
  const result=await shell.exec("python -c '"+script.split("'").join("'\\''")+"'");
  assert.equal(result.exitCode,0,result.stderr);
- assert.deepEqual(Array.from(await fs.readFile('/work/regular')),[1,2,3]);
- assert.equal(await fs.readlink('/work/dangling'),'missing');
- assert.equal(await fs.readlink('/work/self'),'self');
+ assert.deepEqual(Array.from(await readFuseFile(fs, '/work/regular')),[1,2,3]);
+ assert.equal(await readlinkFusePath(fs, '/work/dangling'),'missing');
+ assert.equal(await readlinkFusePath(fs, '/work/self'),'self');
 });
 
 test('public Python descriptor aliases, sparse writes and cwd preserve ordinary file semantics',{timeout:15000},async()=>{
  const runtime=trackedRuntime();
- await runtime.fs.mkdir('/work');await runtime.fs.mkdir('/work/nested');
+ await mkdirFusePath(runtime.fs, '/work');await mkdirFusePath(runtime.fs, '/work/nested');
  const shell=new Shell({fs:runtime.fs,cwd:'/work'}).use(pythonCommands({createWorker:runtime.createWorker}));
  const script=`
 import os, errno
@@ -330,17 +332,17 @@ test('public Python exception closes unclosed application descriptors',{timeout:
  const result=await shell.exec(`python -c 'held=open("/held","wb",buffering=0); held.write(b"persisted"); raise RuntimeError("user failure")'`);
  assert.equal(result.exitCode,1);
  assert.match(result.stderr,/RuntimeError: user failure/);
- assert.deepEqual(await runtime.fs.readFile('/held'),new TextEncoder().encode('persisted'));
+ assert.deepEqual(await readFuseFile(runtime.fs, '/held'),new TextEncoder().encode('persisted'));
  assert.equal(runtime.handles.size,0);
  assert.equal(runtime.terminated(),1);
 });
 
 test('direct Python command initial cwd resolves symlink traversal before dot segments',{timeout:15000},async()=>{
- const fs=new MemoryFileSystem();
- await fs.mkdir('/work');await fs.mkdir('/deep');await fs.mkdir('/deep/nested');
- await fs.symlink('/deep/nested','/work/link');
- await fs.writeFile('/deep/file',new TextEncoder().encode('canonical'));
- await fs.writeFile('/work/file',new TextEncoder().encode('lexical decoy'));
+ const fs=createMemoryFuseFileSystem();
+ await mkdirFusePath(fs, '/work');await mkdirFusePath(fs, '/deep');await mkdirFusePath(fs, '/deep/nested');
+ await symlinkFusePath(fs, '/deep/nested', '/work/link');
+ await writeFuseFile(fs, '/deep/file', new TextEncoder().encode('canonical'));
+ await writeFuseFile(fs, '/work/file', new TextEncoder().encode('lexical decoy'));
  const output=[];const errors=[];
  const command=createPythonCommands({createWorker})[0];
  const result=await command.execute({fs,cwd:'/work/link/..',command:'python',args:['-c','import os; from pathlib import Path; print(os.getcwd()); print(Path("file").read_text())'],env:{},signal:new AbortController().signal,
@@ -350,20 +352,21 @@ test('direct Python command initial cwd resolves symlink traversal before dot se
 });
 
 test('public Python buffered files handle delayed partial descriptor reads and writes',{timeout:15000},async()=>{
- const storage=new MemoryFileSystem();
- await storage.mkdir('/work');
+ const storage=createMemoryFuseFileSystem();
+ await mkdirFusePath(storage, '/work');
  let reads=0,writes=0;
  const fs=new Proxy(storage,{get(target,key){
-  if(key==='open') return async(...args)=>{
-   const handle=await target.open(...args);
-   return new Proxy(handle,{get(retained,member){
-    if(member==='read'||member==='write') return async(buffer,position,options)=>{
-     await new Promise(resolve=>setTimeout(resolve,1));
-     if(member==='read') reads++;else writes++;
-     return retained[member](buffer.subarray(0,3),position,options);
-    };
-    const value=Reflect.get(retained,member,retained);return typeof value==='function'?value.bind(retained):value;
-   }});
+  if(key==='read')return async(ino,fh,offset,size,options)=>{
+   await new Promise(resolve=>setTimeout(resolve,1));reads++;
+   return target.read(ino,fh,offset,Math.min(size,3),options);
+  };
+  if(key==='write')return async(ino,fh,offset,buffer,options)=>{
+   await new Promise(resolve=>setTimeout(resolve,1));writes++;
+   return target.write(ino,fh,offset,buffer.subarray(0,3),options);
+  };
+  if(key==='append')return async(ino,fh,buffer,options)=>{
+   await new Promise(resolve=>setTimeout(resolve,1));writes++;
+   return target.append(ino,fh,buffer.subarray(0,3),options);
   };
   const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
@@ -386,15 +389,15 @@ print('partial I/O passed')
  assert.equal(result.exitCode,0,result.stderr);
  assert.equal(result.stdout,'partial I/O passed\n');
  assert.ok(reads>20);assert.ok(writes>20);
- assert.deepEqual(await storage.readFile('/work/partial'),Uint8Array.from([...Array.from({length:64},(_,index)=>index),...new TextEncoder().encode('append')]));
+ assert.deepEqual(await readFuseFile(storage, '/work/partial'),Uint8Array.from([...Array.from({length:64},(_,index)=>index),...new TextEncoder().encode('append')]));
 });
 
-import { MountFileSystem, ReadOnlyFileSystem } from 'poe-code/safe-fs/core';
+import { createMountFuseFileSystem, createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/core';
 
 test('public Python mounted and readonly backends preserve caller authority',{timeout:15000},async()=>{
- const root=new MemoryFileSystem();const mounted=new MemoryFileSystem();const protectedStorage=new MemoryFileSystem();
- await root.mkdir('/work');await protectedStorage.writeFile('/kept',new TextEncoder().encode('unchanged'));
- const fs=new MountFileSystem({root,mounts:{'/mounted':mounted,'/protected':new ReadOnlyFileSystem(protectedStorage)}});
+ const root=createMemoryFuseFileSystem();const mounted=createMemoryFuseFileSystem();const protectedStorage=createMemoryFuseFileSystem();
+ await mkdirFusePath(root, '/work');await writeFuseFile(protectedStorage, '/kept', new TextEncoder().encode('unchanged'));
+ const fs=createMountFuseFileSystem([{path:'/',core:root,readOnly:false},{path:'/mounted',core:mounted,readOnly:false},{path:'/protected',core:protectedStorage,readOnly:true}]);
  const shell=new Shell({fs,cwd:'/work'}).use(pythonCommands({createWorker}));
  const script=`
 import os, errno
@@ -414,8 +417,8 @@ print('backend authority passed')
  const result=await shell.exec("python -c '"+script.split("'").join("'\\''")+"'");
  assert.equal(result.exitCode,0,result.stderr);
  assert.equal(result.stdout,'backend authority passed\n');
- assert.deepEqual(await mounted.readFile('/data'),new TextEncoder().encode('mounted bytes'));
- assert.deepEqual(await protectedStorage.readFile('/kept'),new TextEncoder().encode('unchanged'));
+ assert.deepEqual(await readFuseFile(mounted, '/data'),new TextEncoder().encode('mounted bytes'));
+ assert.deepEqual(await readFuseFile(protectedStorage, '/kept'),new TextEncoder().encode('unchanged'));
 });
 
 const pythonQuote = value => "'" + value.split("'").join("'\\''") + "'";
@@ -516,7 +519,7 @@ test('user edge: aborting one blocked interpreter preserves its sibling and free
  assert.equal((await running[1]).exitCode,0);
  assert.deepEqual(outputs[1],[new TextEncoder().encode('ready'),Uint8Array.of(255)]);
  assert.equal(outputs[0].length,1);
- assert.deepEqual(await runtime.fs.readFile('/held-1'),Uint8Array.of(255));
+ assert.deepEqual(await readFuseFile(runtime.fs, '/held-1'),Uint8Array.of(255));
  assert.equal(runtime.handles.size,0);assert.equal(runtime.terminated(),3);
 });
 
@@ -526,9 +529,9 @@ for (const mode of ['CPU loop', 'import CPU loop']) {
   let reached;
   const executing = new Promise(resolve => { reached = resolve; });
   const runtime = trackedRuntime(message => { if (message.op === 'stdout') reached(); });
-  await runtime.fs.mkdir('/work');
+  await mkdirFusePath(runtime.fs, '/work');
   const loop = 'import os\nheld=open("/work/held","wb",buffering=0)\nheld.write(b"before abort")\nos.write(1,b"running")\nwhile True: pass\n';
-  await runtime.fs.writeFile('/work/loop.py',new TextEncoder().encode(loop));
+  await writeFuseFile(runtime.fs, '/work/loop.py', new TextEncoder().encode(loop));
   const shell = new Shell({fs:runtime.fs,cwd:'/work'}).use(pythonCommands({createWorker:runtime.createWorker}));
   const writes=[];
   const running=shell.exec('python -c '+pythonQuote(mode === 'CPU loop' ? loop : 'import loop'),{signal:controller.signal,stdout:{async write(bytes){writes.push(Uint8Array.from(bytes));}}});
@@ -557,7 +560,7 @@ for (const mode of ['CPU loop', 'import CPU loop']) {
 
 test('hardening: concurrent Python producer and consumer stream binary data with backpressure and isolated globals',{timeout:20000},async()=>{
  const runtime=trackedRuntime();
- await runtime.fs.mkdir('/work');
+ await mkdirFusePath(runtime.fs, '/work');
  const shell=new Shell({fs:runtime.fs,cwd:'/work'}).use(agentCommands()).use(pythonCommands({createWorker:runtime.createWorker,maxTransferBytes:4096}));
  const producer='import os, builtins\nbuiltins.private=123\nblock=bytes(range(256))*16\nfor _ in range(256): os.write(1,block)\n';
  const consumer='import os, builtins\nassert not hasattr(builtins,"private")\nwhile True:\n chunk=os.read(0,4096)\n if not chunk: break\n os.write(1,chunk)\n os.write(2,chunk)\n';
@@ -581,7 +584,7 @@ test('hardening: concurrent Python producer and consumer stream binary data with
 });
 
 test('hardening: concurrent commands share canonical files while interpreter state and error recovery remain isolated',{timeout:20000},async()=>{
- const fs=new MemoryFileSystem();await fs.mkdir('/work');
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/work');
  let arrivals=0,release;
  const both=new Promise(resolve=>{release=resolve;});
  const workers=[];
@@ -589,7 +592,7 @@ test('hardening: concurrent commands share canonical files while interpreter sta
  const results=await Promise.all(['left','right'].map(name=>shell.exec('python -c '+pythonQuote(`import builtins, os\nassert not hasattr(builtins,"private")\nbuiltins.private="${name}"\nf=open("${name}","wb",buffering=0)\nf.write(b"${name}")\nos.write(1,b"ready")\nassert builtins.private=="${name}"\nf.close()\n`),{stdout:{async write(){if(++arrivals===2)release();await both;}}})));
  assert.deepEqual(results.map(result=>result.exitCode),[0,0]);
  assert.equal(workers.length,2);
- for(const name of ['left','right'])assert.equal(new TextDecoder().decode(await fs.readFile('/work/'+name)),name);
+ for(const name of ['left','right'])assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/'+name)),name);
  const failure=await shell.exec('python -c '+pythonQuote('import builtins; builtins.private=1; raise RuntimeError("expected")'));
  assert.equal(failure.exitCode,1);assert.match(failure.stderr,/RuntimeError: expected/);
  const recovery=await shell.exec('python -c '+pythonQuote('import builtins; assert not hasattr(builtins,"private"); print("clean")'));
@@ -601,7 +604,7 @@ test('hardening: cancellation retires a real worker during runtime initializatio
  const reason=new Error('cancel initialization');
  let terminated=0,starting;
  const initialized=new Promise(resolve=>{starting=resolve;});
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  let first=true;
  const shell=new Shell({fs}).use(pythonCommands({createWorker(){
   const endpoint=createWorker({onInitialization:first?starting:undefined});first=false;
@@ -620,23 +623,18 @@ test('hardening: cancellation retires a real worker during runtime initializatio
 
 for(const mode of ['filesystem', 'import filesystem']) {
  test(`hardening: cancellation retires retained handles in blocked ${mode} reads`,{timeout:15000},async context=>{
-  const runtime=trackedRuntime();await runtime.fs.mkdir('/work');
-  await runtime.fs.writeFile('/work/block.py',new TextEncoder().encode('value=42\n'));
+  const runtime=trackedRuntime();await mkdirFusePath(runtime.fs, '/work');
+  await writeFuseFile(runtime.fs, '/work/block.py', new TextEncoder().encode('value=42\n'));
+  const blockedEntry=await resolveFusePath(runtime.fs,'/work/block.py');
+  context.after(()=>blockedEntry.forget());
   let entered,enabled=true;
   const blocked=new Promise(resolve=>{entered=resolve;});
   const fs=new Proxy(runtime.fs,{get(target,key){
-   if(key==='open')return async(path,...args)=>{
-    const handle=await target.open(path,...args);
-    if(path!=='/work/block.py')return handle;
-    return new Proxy(handle,{get(retained,member){
-     if(member==='read')return async(...readArgs)=>{
-      if(!enabled)return retained.read(...readArgs);
-      const signal=readArgs[2]?.signal;
+   if(key==='read')return async(ino,fh,offset,size,options)=>{
+      if(!enabled||ino!==blockedEntry.ino)return target.read(ino,fh,offset,size,options);
+      const signal=options?.signal;
       assert.ok(signal,'filesystem operation receives invocation cancellation');
       return new Promise((resolve,reject)=>{signal.addEventListener('abort',()=>reject(signal.reason),{once:true});entered();});
-     };
-     const value=Reflect.get(retained,member,retained);return typeof value==='function'?value.bind(retained):value;
-    }});
    };
    const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
   }});
@@ -658,7 +656,7 @@ for(const mode of ['filesystem', 'import filesystem']) {
 }
 
 test('hardening: default JS interoperability has no ambient host globals',{timeout:15000},async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const shell=new Shell({fs}).use(pythonCommands({createWorker}));
  const result=await shell.exec('python -c '+pythonQuote('import js\nfor name in ("process", "fetch", "require", "globalThis", "postMessage", "Worker"):\n assert not hasattr(js,name), "ambient host exposure: "+name\nprint("no ambient globals")'));
  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'no ambient globals\n');
@@ -676,7 +674,7 @@ test('hardening: a pipeline above worker capacity refuses promptly and releases 
 });
 
 test('hardening: native process and thread operations refuse execution explicitly',{timeout:15000},async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const shell=new Shell({fs}).use(pythonCommands({createWorker}));
  const source=`
 import os, subprocess, threading, socket
@@ -704,7 +702,7 @@ print('ctypes system refused')
 });
 
 test('hardening: public Pyodide host filesystem network and package helpers refuse ambient access',{timeout:15000},async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const shell=new Shell({fs}).use(pythonCommands({createWorker}));
  const source=`
 import pyodide_js

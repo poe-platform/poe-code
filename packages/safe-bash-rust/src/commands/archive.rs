@@ -13617,7 +13617,7 @@ mod tests {
             let mut expected = openssl_hex_decode(fields[2]).unwrap();
             expected.push(b'\n');
             let argv = vec!["passwd".into(), format!("-{}", fields[0]), "-salt".into(), salt, "password".into()];
-            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &MemoryVfs::new(), &ExecutionBudget::default()).unwrap();
+            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &MemoryVfs::new().fuse(), &ExecutionBudget::default()).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(crate::vfs::stream_string_to_bytes(&result.stdout), expected, "{line}");
         }

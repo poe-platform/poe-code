@@ -253,7 +253,8 @@ mod tests {
             assert!(matches!(upper.state.try_write(), Err(std::sync::TryLockError::WouldBlock)));
             Ok(())
         }).unwrap();
-        lower.write_bytes("/entry", b"concurrent", false).unwrap();
+        use crate::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};
+        run_fuse_future(write_fuse_file(&low, b"/entry", b"concurrent", &Default::default())).unwrap();
         let result: Result<(), String> = FuseAtomicObservation::commit(&observations, &Default::default(), || panic!("stale namespace commit ran"));
         assert!(result.unwrap_err().starts_with("EAGAIN:"));
         assert!(lower.state.try_write().is_ok()); assert!(upper.state.try_write().is_ok());

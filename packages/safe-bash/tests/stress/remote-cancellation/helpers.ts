@@ -9,6 +9,7 @@ import { MockS3Client, createS3FuseFileSystem } from "../../../src/fs/s3/index.j
 import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { Shell } from "../../../src/shell/node.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
+import { FsError } from "../../../src/contracts/errors.js";
 import type { ByteSource, ShellResult, S3Transport } from "../../../src/index.js";
 import type { FuseFileSystem, S3StreamPutInput } from "poe-code/safe-fs";
 import { MockDav } from "../../fs/webdav/mock.js";
@@ -97,13 +98,19 @@ export function shell(fs: FuseFileSystem, trace: Trace) {
   };
 }
 
-export async function canceled(pending: ReturnType<typeof observe>, trace: Trace, label: string): Promise<void> {
+export async function canceled(pending: ReturnType<typeof observe>, trace: Trace, label: string, shape: "reason" | "wrapped" = "reason"): Promise<void> {
   const started = performance.now();
   const result = await bounded(pending, label);
   assert.equal(result.kind, "error", "filesystem cancellation rejects");
   if (result.kind === "error") {
     trace.event(`settled:error:${(result.error as { code?: string }).code}:waitMs=${Math.round(performance.now() - started)}`);
-    assert.equal((result.error as { code?: string }).code, "ECANCELED");
+    let reason = result.error;
+    if (shape === "wrapped") {
+      assert.ok(reason instanceof FsError);
+      assert.equal(reason.code, "ECANCELED");
+      while (reason instanceof FsError && reason.code === "ECANCELED" && reason.cause !== undefined) reason = reason.cause;
+    }
+    assert.equal(reason, trace.controller.signal.reason);
   }
 }
 

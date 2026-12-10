@@ -1,3 +1,4 @@
+import { readFuseFileStream, renameFusePath, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setImmediate as turn } from "node:timers/promises";
 import { S3RenameError, toByteSource } from "../../../src/index.js";
@@ -22,7 +23,7 @@ audit("S02 S3 pending metadata stops waiting and observes late rejection", async
     assert.equal(options?.abortSignal, trace.controller.signal);
     entered.resolve(); return pending.promise;
   } });
-  const reading = observe(fs.stat("/input", { signal: trace.controller.signal }));
+  const reading = observe(statFusePath(fs, "/input", { signal: trace.controller.signal }));
   await bounded(entered.promise, "HEAD acquisition");
   try {
     trace.abort();
@@ -51,8 +52,8 @@ audit("S03 S3 aggregate GET abort closes cooperative body", async trace => {
 
 audit("S04 S3 noncooperative GET next and late rejecting return are observed", async trace => {
   const body = producer(trace, bytes("first\n"), true);
-  const { fs } = await s3Fixture(trace, { async getObjectStream() { return { Body: body.source, ContentLength: original.length }; } });
-  const stream = fs.readStream!("/input", { signal: trace.controller.signal })[Symbol.asyncIterator]();
+  const { fs } = await s3Fixture(trace, { async getObjectStream(input) { return { Body: body.source, ContentLength: original.length, ETag: input.IfMatch }; } });
+  const stream = readFuseFileStream(fs, "/input", { signal: trace.controller.signal })[Symbol.asyncIterator]();
   assert.deepEqual((await bounded(stream.next(), "first GET chunk")).value, bytes("first\n"));
   const reading = observe(stream.next());
   await bounded(body.entered.promise, "noncooperative GET pull");
@@ -70,7 +71,7 @@ audit("S05 S3 late GET response body is disposed after prompt cancellation", asy
   const response = gate<S3StreamGetOutput>();
   const disposed = gate();
   const { fs } = await s3Fixture(trace, { getObjectStream() { entered.resolve(); return response.promise; } });
-  const stream = fs.readStream!("/input", { signal: trace.controller.signal })[Symbol.asyncIterator]();
+  const stream = readFuseFileStream(fs, "/input", { signal: trace.controller.signal })[Symbol.asyncIterator]();
   const reading = observe(stream.next());
   await bounded(entered.promise, "GET transport entry");
   try {
@@ -120,7 +121,7 @@ audit("S06 S3 aggregate conditional PUT abort preserves old destination", async 
 audit("S07 S3 append staging abort returns pending producer before PUT", async trace => {
   const body = producer(trace, bytes("new"), true);
   const { fs, contents } = await s3Fixture(trace);
-  const writing = observe(fs.writeStream!("/output", body.source, { flag: "a", signal: trace.controller.signal }));
+  const writing = observe(writeFuseFile(fs, "/output", body.source, { flag: "a", signal: trace.controller.signal }));
   await bounded(body.entered.promise, "append pending producer");
   trace.abort();
   await canceled(writing, trace, "S3 append staging");
@@ -200,12 +201,14 @@ audit("S11 S3 rename abort after accepted copy retains documented partial effect
     return result;
   } });
   const client: Awaited<ReturnType<typeof s3Fixture>>["client"] = fixture.client;
-  const result = await bounded(observe(fixture.fs.rename("/input", "/copied", { signal: trace.controller.signal })), "partial rename");
+  const result = await bounded(observe(renameFusePath(fixture.fs, "/input", "/copied", { signal: trace.controller.signal })), "partial rename");
   assert.equal(result.kind, "error");
   if (result.kind === "error") {
     assert.ok(result.error instanceof S3RenameError);
     assert.equal(result.error.code, "ECANCELED");
-    assert.equal(result.error.phase, "copy");
+    // The copy returned its committed receipt; cancellation prevents the delete phase.
+    assert.equal(result.error.phase, "delete");
+    assert.deepEqual(result.error.copiedKeys, ["copied"]);
     assert.deepEqual(result.error.deletedKeys, []);
     trace.event(`settled:${result.error.name}:${result.error.code}:phase=${result.error.phase}:copiedKeys=${JSON.stringify(result.error.copiedKeys)}`);
   }
@@ -219,7 +222,12 @@ audit("S11 S3 rename abort after accepted copy retains documented partial effect
 audit("S12 S3 streaming PUT abort returns pending producer before mock publication", async trace => {
   const body = producer(trace, bytes("new"), true);
   const { fs, contents } = await s3Fixture(trace);
-  const writing = observe(fs.writeStream!("/output", body.source, { signal: trace.controller.signal }));
+  const target = await resolveFusePath(fs, "/output");
+  trace.cleanups.push(target.forget);
+  assert.ok(target.attr.revision);
+  const writing = observe(fs.publish!(fs.root, bytes("output"), body.source, {
+    expected: target.attr.revision, signal: trace.controller.signal,
+  }));
   await bounded(body.entered.promise, "S3 streaming PUT pending producer");
   trace.abort();
   await canceled(writing, trace, "S3 streaming PUT producer abort");
@@ -245,7 +253,7 @@ audit("D02 injected WebDAV pending metadata stops waiting despite noncooperative
     assert.ok(init.signal);
     entered.resolve(); return pending.promise;
   });
-  const reading = observe(fs.stat("/input", { signal: trace.controller.signal }));
+  const reading = observe(statFusePath(fs, "/input", { signal: trace.controller.signal }));
   await bounded(entered.promise, "PROPFIND entry");
   try {
     trace.abort();
@@ -285,8 +293,9 @@ audit("D04 injected WebDAV stalled body releases reader and observes late cancel
     pull() { trace.event("body.pull"); entered.resolve(); return pulled.promise; },
     cancel() { trace.event("body.cancel"); returned.resolve(); return cleanup.promise; },
   }, { highWaterMark: 0 });
-  const { fs } = injectedDav(trace, async (_url, init) => init.method === "GET" ? new Response(body) : undefined);
-  const stream = fs.readStream("/input", { signal: trace.controller.signal });
+  const { fs } = injectedDav(trace, async (_url, init) => init.method === "GET"
+    ? new Response(body, { headers: { ETag: new Headers(init.headers).get("If-Match")! } }) : undefined);
+  const stream = readFuseFileStream(fs, "/input", { signal: trace.controller.signal });
   const reading = observe(stream.next());
   await bounded(entered.promise, "WebDAV pending body pull");
   try {
@@ -312,7 +321,7 @@ audit("D05 injected WebDAV late GET response is canceled after bounded caller se
     if (init.method !== "GET") return undefined;
     entered.resolve(); return pending.promise;
   });
-  const stream = fs.readStream("/input", { signal: trace.controller.signal });
+  const stream = readFuseFileStream(fs, "/input", { signal: trace.controller.signal });
   const reading = observe(stream.next());
   await bounded(entered.promise, "WebDAV GET entry");
   try {
@@ -361,11 +370,16 @@ audit("D07 native HTTP WebDAV PUT abort returns blocked producer and preserves u
     request.on("data", chunk => { trace.event(`PUT.received:${chunk.length}`); uploaded.resolve(); });
     return true;
   });
-  const writing = observe(fs.writeStream("/output", body.source, { signal: trace.controller.signal }));
+  const target = await resolveFusePath(fs, "/output");
+  trace.cleanups.push(target.forget);
+  assert.ok(target.attr.revision);
+  const writing = observe(fs.publish!(fs.root, bytes("output"), body.source, {
+    expected: target.attr.revision, signal: trace.controller.signal,
+  }));
   await bounded(body.entered.promise, "PUT pending producer");
   await bounded(uploaded.promise, "PUT bytes reach server");
   trace.abort();
-  await canceled(writing, trace, "WebDAV PUT producer abort");
+  await canceled(writing, trace, "WebDAV PUT producer abort", "wrapped");
   await bounded(body.returned.promise, "PUT producer return before release");
   await bounded(disconnected.promise, "PUT socket close before fixture teardown");
   assert.deepEqual(mock.files.get("/output"), saved);
@@ -452,10 +466,10 @@ audit("D11 native HTTP WebDAV MOVE accepted before abort is not rolled back", as
     accepted.resolve();
     return true;
   });
-  const moving = observe(fs.rename("/input", "/moved", { signal: trace.controller.signal }));
+  const moving = observe(renameFusePath(fs, "/input", "/moved", { signal: trace.controller.signal }));
   await bounded(accepted.promise, "server accepted MOVE");
   trace.abort();
-  await canceled(moving, trace, "MOVE canceled response wait");
+  await canceled(moving, trace, "MOVE canceled response wait", "wrapped");
   await bounded(disconnected.promise, "MOVE response socket closed");
   assert.equal(mock.files.has("/input"), false);
   assert.equal(text(mock.files.get("/moved")!), text(original));
@@ -473,7 +487,7 @@ audit("D12 native HTTP WebDAV pending metadata abort closes response socket", as
     entered.resolve();
     return true;
   });
-  const reading = observe(fs.stat("/input", { signal: trace.controller.signal }));
+  const reading = observe(statFusePath(fs, "/input", { signal: trace.controller.signal }));
   await bounded(entered.promise, "native PROPFIND awaiting headers");
   trace.abort();
   await canceled(reading, trace, "native WebDAV metadata");

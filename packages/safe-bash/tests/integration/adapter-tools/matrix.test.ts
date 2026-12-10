@@ -1,3 +1,4 @@
+import { accessFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -21,7 +22,7 @@ const profiles = {
   real: { patchPublication: false, sedInPlaceError: sedConditionalWriteError },
   s3: { patchPublication: false, sedInPlaceError: sedMutationError },
   webdav: { patchPublication: false, sedInPlaceError: sedMutationError },
-  mount: { patchPublication: false, sedInPlaceError: sedMutationError },
+  mount: { patchPublication: false, sedInPlaceError: "sed: ENOTSUP: native filesystem cannot compare exact revisions\n" },
   overlay: { patchPublication: true, sedInPlaceError: null },
 };
 const patchPublicationError = "patch: filesystem does not support conditional patch publication\n";
@@ -39,7 +40,7 @@ for (const backend of writableAdapters) {
   const reverseStatus = backend === "s3" ? `${patchStatus}Reversed (or previously applied) patch detected!  Assuming -R.\n` : "";
   const patchError = backend === "s3"
     ? "patch: commit stopped; 0/1 files committed; failing operation may have side effects; path /work/target.txt: ENOTSUP: operation not supported\n"
-    : patchPublicationError;
+    : backend === "webdav" ? "patch: ENOTSUP: operation not supported\n" : patchPublicationError;
   test(`${backend}: independent six-family named-file probes enforce provider guarantees`, options, async context => {
     await withFixture(backend, async ({ exec, fs, dispatched }) => {
       const before = await snapshotTree(fs);
@@ -77,14 +78,14 @@ for (const backend of writableAdapters) {
     await withFixture(backend, async fixture => {
       const { exec, fs, dispatched } = fixture;
       success(await exec(`set -o pipefail; ${todoPipeline} > report.json; status=$?; cat report.json; exit "$status"`));
-      assert.deepEqual(JSON.parse(Buffer.from(await fs.readFile("/work/report.json")).toString()), ["alpha:2", "beta:3"]);
+      assert.deepEqual(JSON.parse(Buffer.from(await readFuseFile(fs, "/work/report.json")).toString()), ["alpha:2", "beta:3"]);
       success(await exec("jq -r '.[]' < report.json"), "alpha:2\nbeta:3\n");
       success(await exec("set -o pipefail; cat < payload.bin | gzip -c > payload.gz"), "");
       success(await exec("set -o pipefail; gzip -dc < payload.gz | sha256sum"), `${digest}  -\n`);
       const diff = await exec("diff -u --label target.txt --label target.txt old.txt new.txt > generated.diff");
       assert.equal(diff.exitCode, 1, diff.stderr);
       assert.equal(diff.stderr, "");
-      assert.equal(Buffer.from(await fs.readFile("/work/generated.diff")).toString(), change);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/generated.diff")).toString(), change);
       const beforeDryRun = await snapshotTree(fs);
       const dryRun = await exec("patch --dry-run -i generated.diff");
       success(dryRun, "checking file target.txt\n");
@@ -111,16 +112,16 @@ for (const backend of writableAdapters) {
   test(`${backend}: binary stdin, compression, hashes and redirected bytes`, options, async () => {
     await withFixture(backend, async ({ exec, fs }) => {
       success(await exec("set -o pipefail; cat | gzip -c | tee stream.gz | gzip -dc > roundtrip.bin", { stdin: payload }), "");
-      assert.deepEqual(await fs.readFile("/work/roundtrip.bin"), payload);
-      assert.deepEqual(new Uint8Array(gunzipSync(await fs.readFile("/work/stream.gz"))), payload);
+      assert.deepEqual(await readFuseFile(fs, "/work/roundtrip.bin"), payload);
+      assert.deepEqual(new Uint8Array(gunzipSync(await readFuseFile(fs, "/work/stream.gz"))), payload);
       const collected: Uint8Array[] = [];
       const result = await exec("cat roundtrip.bin", { stdout: { async write(chunk) { collected.push(new Uint8Array(chunk)); } } });
       success(result);
       assert.deepEqual(result.stdoutBytes, payload);
       assert.deepEqual(new Uint8Array(Buffer.concat(collected)), payload);
       success(await exec("sha256sum roundtrip.bin > checksums && sha256sum -c checksums"), "roundtrip.bin: OK\n");
-      assert.equal(Buffer.from(await fs.readFile("/work/checksums")).toString(), `${digest}  roundtrip.bin\n`);
-      assert.deepEqual(await fs.readFile("/work/payload.bin"), payload);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/checksums")).toString(), `${digest}  roundtrip.bin\n`);
+      assert.deepEqual(await readFuseFile(fs, "/work/payload.bin"), payload);
     });
   });
 
@@ -140,7 +141,7 @@ for (const backend of writableAdapters) {
   test(`${backend === "webdav" ? "webdav configured atomic-empty" : backend}: create, transfer, append, inspect and remove files with explicit copy admission`, options, async () => {
     await withRmdirFixture(backend, async ({ exec, fs }) => {
       success(await exec("mkdir -p scratch/nested && cp old.txt scratch/nested/copy.txt && printf 'gamma\\n' >> scratch/nested/copy.txt && cat scratch/nested/copy.txt"), `${original}gamma\n`);
-      assert.equal(Buffer.from(await fs.readFile("/work/old.txt")).toString(), original);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/old.txt")).toString(), original);
       success(await exec("find scratch -type f | sort"), "scratch/nested/copy.txt\n");
       success(await exec("rm scratch/nested/copy.txt && rmdir scratch/nested && rmdir scratch && test ! -e scratch"), "");
     });
@@ -150,10 +151,10 @@ for (const backend of writableAdapters) {
     await withFixture(backend, async ({ exec, fs }) => {
       const before = await snapshotTree(fs);
       success(await exec("cp payload.bin move-source.bin"), "");
-      assert.deepEqual(await fs.readFile("/work/move-source.bin"), payload);
+      assert.deepEqual(await readFuseFile(fs, "/work/move-source.bin"), payload);
       success(await exec("mv move-source.bin moved.bin"), "");
-      assert.deepEqual(await fs.readFile("/work/moved.bin"), payload);
-      assert.deepEqual(await fs.readFile("/work/payload.bin"), payload);
+      assert.deepEqual(await readFuseFile(fs, "/work/moved.bin"), payload);
+      assert.deepEqual(await readFuseFile(fs, "/work/payload.bin"), payload);
       success(await exec("test ! -e move-source.bin"), "");
       assert.deepEqual(await snapshotTree(fs), { ...before, "/work/moved.bin": payload });
     });
@@ -162,7 +163,7 @@ for (const backend of writableAdapters) {
   test(`${backend}: touch creates an empty file successfully`, options, async () => {
     await withFixture(backend, async ({ exec, fs }) => {
       const result = await exec("touch touched.txt");
-      assert.deepEqual(await fs.readFile("/work/touched.txt"), new Uint8Array(), "inspect partial creation even when touch reports failure");
+      assert.deepEqual(await readFuseFile(fs, "/work/touched.txt"), new Uint8Array(), "inspect partial creation even when touch reports failure");
       success(result, "");
     });
   });
@@ -196,11 +197,11 @@ for (const backend of writableAdapters) {
         assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus), "/work/reverse.log": new TextEncoder().encode(reverseStatus) });
         success(await exec("cat target.txt"), original);
       }
-      assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), original);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), original);
       const diff = await exec(`diff -u --label target.txt --label target.txt target.txt new.txt | tee streamed.diff | patch${profile.patchPublication ? "" : " --dry-run"} > patch.log`);
       success(diff, "");
-      assert.equal(Buffer.from(await fs.readFile("/work/streamed.diff")).toString(), change);
-      assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), profile.patchPublication ? revised : original);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/streamed.diff")).toString(), change);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), profile.patchPublication ? revised : original);
       if (!profile.patchPublication) {
         assert.deepEqual(await snapshotTree(fs), {
           ...beforePatch, "/work/patch.log": new TextEncoder().encode("checking file target.txt\n"),
@@ -233,7 +234,7 @@ for (const backend of writableAdapters) {
       assert.equal(missing.exitCode, 1);
       assert.equal(missing.stderr, "");
       assert.equal(missing.stdout, "");
-      assert.match(Buffer.from(await fs.readFile("/work/error.log")).toString(), /ENOENT.*missing\.txt/);
+      assert.match(Buffer.from(await readFuseFile(fs, "/work/error.log")).toString(), /ENOENT.*missing\.txt/);
       const beforeRedirect = await snapshotTree(fs);
       const redirect = await exec("cat < missing.txt");
       assert.equal(redirect.exitCode, 1);
@@ -242,9 +243,9 @@ for (const backend of writableAdapters) {
       assert.deepEqual(await snapshotTree(fs), beforeRedirect, "missing input redirect preserves namespace and bytes");
       const missingPath = "/work/missing.txt";
       for (const operation of [
-        () => fs.access(missingPath, 4),
-        () => fs.readFile(missingPath),
-        () => fs.stat(missingPath),
+        () => accessFusePath(fs, missingPath, 4),
+        () => readFuseFile(fs, missingPath),
+        () => statFusePath(fs, missingPath),
       ]) {
         await assert.rejects(operation, fsError("ENOENT", missingPath));
         assert.deepEqual(await snapshotTree(fs), beforeRedirect, "failed filesystem lookup preserves namespace and bytes");
@@ -425,9 +426,9 @@ test("mount: cross-backend pipelines and retained named-file reads preserve byte
     assert.deepEqual(inflated.stdoutBytes, payload);
     assert.deepEqual({ ...await snapshotTree(fs), ...await snapshotTree(fs, "/objects") }, before);
     success(await exec("set -o pipefail; gzip -dc < /objects/archive.gz | sha256sum"), `${digest}  -\n`);
-    assert.deepEqual(await fs.readFile("/work/returned.bin"), payload);
-    assert.deepEqual(await fs.readFile("/objects/copied.bin"), payload);
-    assert.deepEqual(await fs.readFile("/objects/seed.bin"), payload);
+    assert.deepEqual(await readFuseFile(fs, "/work/returned.bin"), payload);
+    assert.deepEqual(await readFuseFile(fs, "/objects/copied.bin"), payload);
+    assert.deepEqual(await readFuseFile(fs, "/objects/seed.bin"), payload);
     assert.ok(s3?.requests.some(request => request.operation === "putObject"));
     assert.ok(s3?.requests.some(request => request.operation === "getObject"));
   });
@@ -438,9 +439,9 @@ test("overlay: edit and remove lower files without changing the lower layer", op
     assert.ok(lower);
     const before = await snapshotTree(lower);
     success(await exec("patch -i change.diff > /dev/null && rm old.txt && diff -q target.txt new.txt && test ! -e old.txt"), "");
-    assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), revised);
-    assert.equal(Buffer.from(await lower.readFile("/work/target.txt")).toString(), original);
-    assert.equal(Buffer.from(await lower.readFile("/work/old.txt")).toString(), original);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), revised);
+    assert.equal(Buffer.from(await readFuseFile(lower, "/work/target.txt")).toString(), original);
+    assert.equal(Buffer.from(await readFuseFile(lower, "/work/old.txt")).toString(), original);
     assert.deepEqual(await snapshotTree(lower), before, "staged overlay publication and removal preserve the complete lower layer");
   });
 });
@@ -454,7 +455,7 @@ test("readonly: all six aggregate families can inspect without mutation", option
     success(await exec("set -o pipefail; cat payload.bin | gzip -c | gzip -dc | sha256sum"), `${digest}  -\n`);
     success(await exec("diff -q old.txt target.txt"), "");
     success(await exec("patch --dry-run -i change.diff"));
-    assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), original);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), original);
     assert.deepEqual(await snapshotTree(fs), before);
     allFamiliesDispatched(dispatched);
   });
@@ -478,9 +479,9 @@ for (const source of [
       const before = await snapshotTree(fs);
       const result = await exec(source);
       assert.notEqual(result.exitCode, 0, "readonly mutation must fail");
-      assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), original);
-      assert.equal(Buffer.from(await fs.readFile("/work/old.txt")).toString(), original);
-      assert.deepEqual(await fs.readFile("/work/payload.bin"), payload);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), original);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/old.txt")).toString(), original);
+      assert.deepEqual(await readFuseFile(fs, "/work/payload.bin"), payload);
       success(await exec("test ! -e denied && test ! -e denied.txt && test ! -e payload.bin.gz"), "");
       assert.deepEqual(await snapshotTree(fs), before, "readonly preserves the entire namespace and bytes");
       if (source === "printf 'changed' > target.txt" || source === "printf 'changed' >> target.txt") {
@@ -490,23 +491,23 @@ for (const source of [
         const path = "/work/target.txt";
         if (source === "printf 'changed' >> target.txt") {
           await assert.rejects(
-            () => fs.writeFile(path, new Uint8Array(), { flag: "a" }),
+            () => writeFuseFile(fs, path, new Uint8Array(), { flag: "a" }),
             fsError("EROFS", path),
           );
           assert.deepEqual(await snapshotTree(fs), before, "readonly append-open rejection preserves namespace and bytes");
         }
         const mutation = source === "printf 'changed' > target.txt"
-          ? () => fs.writeFile(path, Buffer.from("changed"), { flag: "w" })
-          : () => fs.appendFile(path, Buffer.from("changed"));
+          ? () => writeFuseFile(fs, path, Buffer.from("changed"), { flag: "w" })
+          : () => writeFuseFile(fs, path, Buffer.from("changed"), { flag: "a" });
         await assert.rejects(mutation, fsError("EROFS", path));
         assert.deepEqual(await snapshotTree(fs), before, "direct readonly rejection preserves namespace and bytes");
       } else if (source === "sed -i 's/beta/BETA/' target.txt") {
         refusal(result, "sed: EROFS: read-only file system\n", 1);
-        await assert.rejects(fs.writeFile("/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
+        await assert.rejects(writeFuseFile(fs, "/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
         assert.deepEqual(await snapshotTree(fs), before, "the readonly provider still enforces EROFS at its write boundary");
       } else if (source === "patch -i change.diff") {
         refusal(result, "patch: EROFS: read-only file system, access\n");
-        await assert.rejects(fs.writeFile("/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
+        await assert.rejects(writeFuseFile(fs, "/work/target.txt", Buffer.from("changed")), fsError("EROFS", "/work/target.txt"));
         assert.deepEqual(await snapshotTree(fs), before);
       } else {
         assert.match(result.stderr, /EROFS/, "actual readonly filesystem error, not an unrelated command failure");

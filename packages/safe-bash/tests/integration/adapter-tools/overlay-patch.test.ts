@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { original, revised, snapshotTree, success, withFixture } from "./fixtures.js";
@@ -12,8 +13,8 @@ for (const atomic of [false, true]) {
       const before = await snapshotTree(fs);
       const lowerBefore = await snapshotTree(lower!);
       success(await exec(`patch --batch -p0${atomic ? " --atomic" : ""}`, { stdin: patch }));
-      assert.equal(Buffer.from(await fs.readFile("/work/created/nested/file.txt")).toString(), "created\n");
-      await assert.rejects(fs.lstat("/work/old.txt"), { code: "ENOENT" });
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/created/nested/file.txt")).toString(), "created\n");
+      await assert.rejects(statFusePath(fs, "/work/old.txt", { followFinal: false }), { code: "ENOENT" });
       success(await exec(`patch --batch -p0 -R${atomic ? " --atomic" : ""}`, { stdin: patch }));
       assert.deepEqual(await snapshotTree(fs), before);
       assert.deepEqual(await snapshotTree(lower!), lowerBefore);
@@ -27,10 +28,10 @@ test("overlay: generated patch replaces lower bytes and reverses upper bytes", o
     const diff = await exec("diff -u --label target.txt --label target.txt old.txt new.txt > generated.diff");
     assert.equal(diff.exitCode, 1, diff.stderr);
     success(await exec("patch -i generated.diff"));
-    assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), revised);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), revised);
     success(await exec("patch -R -i generated.diff"));
-    assert.equal(Buffer.from(await fs.readFile("/work/target.txt")).toString(), original);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/target.txt")).toString(), original);
     assert.deepEqual(await snapshotTree(lower!), before);
-    assert.ok((await fs.readdir("/work")).every(entry => !entry.name.startsWith(".patch-")));
+    assert.ok((await readFuseDirectory(fs, "/work")).every(entry => !new TextDecoder().decode(entry.name).startsWith(".patch-")));
   });
 });

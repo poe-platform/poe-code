@@ -1,3 +1,4 @@
+import { mkdirFusePath, rmdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/index.js";
@@ -10,15 +11,15 @@ for (const nonempty of [false, true]) {
       assert.ok(dav);
       assert.ok(fs.rmdir);
       const path = "/work/refusal";
-      await fs.mkdir(path);
+      await mkdirFusePath(fs, path);
       if (nonempty) {
-        await fs.mkdir(`${path}/nested`);
-        await fs.writeFile(`${path}/child`, Uint8Array.of(0, 255, 128, 10));
-        await fs.writeFile(`${path}/nested/deep`, Uint8Array.of(1, 254, 0));
+        await mkdirFusePath(fs, `${path}/nested`);
+        await writeFuseFile(fs, `${path}/child`, Uint8Array.of(0, 255, 128, 10));
+        await writeFuseFile(fs, `${path}/nested/deep`, Uint8Array.of(1, 254, 0));
       }
       const before = await snapshotTree(fs, "/");
       const backingBefore = [...dav.files].map(([name, value]) => [name, value === null ? null : [...value]]);
-      await assert.rejects(fs.rmdir(path), reason => {
+      await assert.rejects(rmdirFusePath(fs, path), reason => {
         assert.ok(reason instanceof FsError);
         assert.equal(reason.code, code);
         assert.equal(reason.path, path);
@@ -35,8 +36,7 @@ for (const nonempty of [false, true]) {
         const result = await exec(`${command} ${path}`);
         assert.equal(result.exitCode, 1);
         assert.equal(result.stdout, "");
-        // Native removal requires atomic-empty support before inspecting children.
-        const expected = new FsError("ENOTSUP").message;
+        const expected = new FsError(code).message;
         assert.equal(result.stderr, `${command === "rmdir" ? "rmdir" : "rm"}: ${expected}\n`);
         await unchanged();
       }

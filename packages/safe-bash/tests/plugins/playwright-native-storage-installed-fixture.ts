@@ -1,8 +1,8 @@
 export const installedStorageDriver = `
 import { createPlaywrightCli, createPlaywrightAdapter } from '@poe-platform/safe-bash/commands/playwright';
-import { createMemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from '@poe-platform/safe-fs/core';
 export async function qualifyInstalledStorage(browser, origins, prepareStorageOrigin, retireBrowser) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const live = new Set(); let waiting; let releases = 0;
   const prepare = prepareStorageOrigin && (async request => {
     const lease = await prepareStorageOrigin(request); live.add(lease.targetId);
@@ -41,7 +41,7 @@ export async function qualifyInstalledStorage(browser, origins, prepareStorageOr
     await historical.close();
     const before = await context.storageState({ indexedDB: true });
     await context.addInitScript(() => localStorage.setItem('init-witness', 'unexpected'));
-    await fs.writeFile('/empty.json', new TextEncoder().encode('{"cookies":[],"origins":[]}'));
+    await writeFuseFile(fs, '/empty.json', new TextEncoder().encode('{"cookies":[],"origins":[]}'));
     await successful(['state-load', 'empty.json', '--json']);
     const after = client.inspectSessions()[0];
     const pages = context.pages();
@@ -66,7 +66,7 @@ export async function qualifyInstalledStorage(browser, origins, prepareStorageOr
       imported = await donor.storageState({ indexedDB: true });
       imported.origins[0].indexedDB[0].stores[0].records.push({ key: 'null', valueEncoded: { v: 'null' } }, { key: 'native-null', value: null });
     } finally { await donor.close(); }
-    await fs.writeFile('/imported.json', new TextEncoder().encode(JSON.stringify(imported)));
+    await writeFuseFile(fs, '/imported.json', new TextEncoder().encode(JSON.stringify(imported)));
     await successful(['state-load', 'imported.json', '--json']);
     const mutate = () => { localStorage.removeItem('init-witness'); localStorage.setItem('imported', 'mutated'); localStorage.setItem('intervening', 'current'); };
     if (prepareStorageOrigin) {
@@ -83,7 +83,7 @@ export async function qualifyInstalledStorage(browser, origins, prepareStorageOr
       try { await mutationPage.goto(origins[2]); await mutationPage.evaluate(mutate); } finally { await mutationPage.close(); }
     }
     const save = await successful(['state-save', 'saved.json', '--json']);
-    const saved = JSON.parse(new TextDecoder().decode(await fs.readFile('/saved.json')));
+    const saved = JSON.parse(new TextDecoder().decode(await readFuseFile(fs, '/saved.json')));
     await successful(['state-load', 'empty.json', '--raw']);
     const preserved = context.pages().length === 2 && context.pages().every((page, index) => page === pages[index]);
     const inspector = await context.newPage(); await inspector.goto(origins[2]);

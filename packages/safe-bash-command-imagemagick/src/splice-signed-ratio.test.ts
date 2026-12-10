@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,21 +19,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { geometry: "1:2+1+0", columns: 2, rows: 3, offset: 1 },
     ])(`preserves splice ratio offsets for $geometry (${mode})`, async ({ geometry, columns, rows, offset, hash }) => {
         const files = new Map([["in.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.ppm", input);
         const argv = ["in.ppm", "-splice", geometry, "-depth", "8", "rgb:out"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         const expected: number[] = [];
         for (let y = 0; y < 3 + rows; y++) for (let x = 0; x < 4 + columns; x++) {
             if (y < rows || x >= offset && x < offset + columns) expected.push(255, 255, 255);

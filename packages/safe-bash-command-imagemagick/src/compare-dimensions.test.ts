@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli } from "./index.js";
 
 const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
@@ -11,13 +11,13 @@ for (const [width, height] of [[2, 2], [3, 1], [2, 3], [1026, 1]] as const) {
             const images = await Promise.all(([[3, 2], [width, height]] as const).map(([w, h]) =>
                 sharp({ create: { width: w, height: h, channels: 3, background: "red" } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             for (const [name, bytes] of files)
-                await filesystem.writeFile(`/${name}`, bytes);
-            for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
+                await writeFuseFile(filesystem, `/${name}`, bytes);
+            for (const input of [files, { filesystem, cwd: "/" }]) {
                 const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "diff.png"], input);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "0 (0)" });
-                const output = input === files ? files.get("diff.png")! : await filesystem.readFile("/diff.png");
+                const output = input === files ? files.get("diff.png")! : await readFuseFile(filesystem, "/diff.png");
                 expect(await sharp(output).metadata()).toMatchObject({ width: Math.max(3, width), height: Math.max(2, height) });
                 const pixels = await sharp(output).ensureAlpha().raw().toBuffer();
                 expect(Array.from(pixels)).toEqual(Array.from({ length: Math.max(3, width) * Math.max(2, height) }, (_, i) =>

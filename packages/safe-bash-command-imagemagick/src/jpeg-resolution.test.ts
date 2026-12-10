@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runIdentifyCli } from "./index.js";
 
@@ -15,16 +15,16 @@ for (const mode of ["buffered", "retained", "command"]) {
       it(`preserves JPEG resolution provenance (${mode}, tagged=${tagged}, override=${override})`, async () => {
         const input = encodeImage({ ...raster, ...(tagged ? { resolution: { x: 4000, y: 2000, unit: "meter" as const } } : {}) }, { format: "png" }).data;
         expect(readImageMetadata(input).resolution).toEqual(tagged ? { x: 4000, y: 2000, unit: "meter" } : undefined);
-        const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/input.png", input]]);
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["/input.png", ...(override ? ["-units", "PixelsPerInch", "-density", "144x72"] : []), "/output.jpg"];
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-          args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "buffered" ? files.get("/output.jpg")! : await fs.readFile("/output.jpg");
+        const output = mode === "buffered" ? files.get("/output.jpg")! : await readFuseFile(fs, "/output.jpg");
         expect(Array.from(output.subarray(0, 11))).toEqual([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0]);
         expect(Array.from(output.subarray(13, 18))).toEqual(override ? [1, 0, 144, 0, 72] : tagged ? [2, 0, 40, 0, 20] : [0, 0, 1, 0, 1]);
       });
@@ -52,9 +52,9 @@ for (const mode of ["buffered", "retained"] as const) {
   ])(`reads JFIF resolution (${mode}, units=%i, %ix%i)`, async (units, x, y, expected) => {
     const input = encodeImage(raster, { format: "jpeg" }).data;
     input.set([units, 0, x, 0, y], 13);
-    const files = new Map([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.jpg", input);
-    const source = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
+    const files = new Map([["/input.jpg", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.jpg", input);
+    const source = mode === "buffered" ? files : { filesystem, cwd: "/" };
     expect(await runIdentifyCli(["-format", "%x|%y|%U", "/input.jpg"], source))
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     expect(await runConvertCli(["/input.jpg", "-format", "%x|%y|%U", "info:"], source))
@@ -64,9 +64,9 @@ for (const mode of ["buffered", "retained"] as const) {
   it(`retains EXIF resolution alongside a JFIF aspect ratio (${mode})`, async () => {
     const input = encodeImage({ ...raster, orientation: 6, resolution: { x: 150, y: 75, unit: "inch" } }, { format: "jpeg" }).data;
     input.set([0, 0, 1, 0, 1], 13);
-    const files = new Map([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.jpg", input);
-    const source = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
+    const files = new Map([["/input.jpg", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.jpg", input);
+    const source = mode === "buffered" ? files : { filesystem, cwd: "/" };
     expect(await runIdentifyCli(["-format", "%x|%y|%U", "/input.jpg"], source))
       .toEqual({ exitCode: 0, stdout: "150|75|PixelsPerInch", stderr: "" });
     expect(await runConvertCli(["/input.jpg", "-format", "%x|%y|%U", "info:"], source))
@@ -76,12 +76,12 @@ for (const mode of ["buffered", "retained"] as const) {
   it.each(["png", "tiff"] as const)(`does not write JPEG aspect ratio as %s resolution (${mode})`, async format => {
     const input = encodeImage(raster, { format: "jpeg" }).data;
     expect(Array.from(input.subarray(13, 18))).toEqual([0, 0, 1, 0, 1]);
-    const files = new Map([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.jpg", input);
-    const source = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
+    const files = new Map([["/input.jpg", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.jpg", input);
+    const source = mode === "buffered" ? files : { filesystem, cwd: "/" };
     expect(await runConvertCli(["/input.jpg", `/output.${format}`], source))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "buffered" ? files.get(`/output.${format}`)! : await filesystem.readFile(`/output.${format}`);
+    const output = mode === "buffered" ? files.get(`/output.${format}`)! : await readFuseFile(filesystem, `/output.${format}`);
     expect(readImageMetadata(output).resolution).toBeUndefined();
     expect(await runIdentifyCli(["-format", "%x|%y|%U", `/output.${format}`], source))
       .toEqual({ exitCode: 0, stdout: `72|72|${format === "tiff" ? "PixelsPerInch" : "Undefined"}`, stderr: "" });

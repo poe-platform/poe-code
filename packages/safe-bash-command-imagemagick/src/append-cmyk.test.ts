@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,22 +14,22 @@ for (const direction of ["+append", "-append"])
 for (const scenario of ["mixed", "reverse", "convert-first", "same-cmyk", "single-cmyk"] as const)
 it(`appends CMYK pixels in operation order: ${mode}, ${direction}, ${scenario}`, async () => {
     const files = new Map<string, Uint8Array>([["/cmyk.jpg", cmyk], ["/rgb.png", rgb]]);
-    const fs = createMemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const sources = scenario === "single-cmyk" ? ["/cmyk.jpg"]
         : scenario === "same-cmyk" ? ["/cmyk.jpg", "/cmyk.jpg"]
         : scenario === "reverse" ? ["/rgb.png", "/cmyk.jpg"] : ["/cmyk.jpg", "/rgb.png"];
     const args = [...sources, ...(scenario === "convert-first" ? ["-colorspace", "sRGB"] : []), direction, "-colorspace", "sRGB", "/out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
-    const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     if (scenario === "mixed" && direction === "+append") {
         expect(output.data).toEqual(decodeImage(native).data);
     }

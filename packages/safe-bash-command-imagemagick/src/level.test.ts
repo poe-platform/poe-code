@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick Q16 reference pixels; +level uses gamma 1 to isolate channel selection.
@@ -12,14 +12,14 @@ for (const operator of ["-level", "+level"] as const) {
                 raw: { width: 1, height: 1, channels: 3 }
             }).png().toBuffer();
             const files = new Map([["/input.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            if (mode === "retained") await filesystem.writeFile("/input.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            if (mode === "retained") await writeFuseFile(filesystem, "/input.png", input);
             const command = ["/input.png", operator, endpoints, "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(operator === "-level"
                 ? [0x52, 0xa5, 0xf8, 255]
                 : [0x6f, 0x8d, 0xab, 255]);
@@ -38,14 +38,14 @@ for (const operator of ["-level", "+level"] as const) {
                 raw: { width: 1, height: 1, channels: 4 }
             }).png().toBuffer();
             const files = new Map([["/input.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            if (mode === "retained") await filesystem.writeFile("/input.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            if (mode === "retained") await writeFuseFile(filesystem, "/input.png", input);
             const command = ["/input.png", ...args, operator, operator === "-level" ? "10%,80%,1.2" : "10%,80%,1", "/out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected);
         });
 

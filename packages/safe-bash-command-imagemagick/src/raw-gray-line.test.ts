@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -22,16 +22,16 @@ for (const mode of ["command", "sync"] as const) {
             if (mode === "sync") {
                 ({ exitCode, stderr } = runMagickCliSync(argv, files));
             } else {
-                const fs = new MemoryFileSystem();
-                for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+                const fs = createMemoryFuseFileSystem();
+                for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
                 const args = createCommandArguments(argv);
                 ({ exitCode } = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }));
-                expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["in.data", "out"]);
-                files.set("/out", await fs.readFile("/out"));
+                expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["in.data", "out"]);
+                files.set("/out", await readFuseFile(fs, "/out"));
             }
             expect(Buffer.from(files.get("/out")!).toString("hex")).toBe(fails ? "4b454550" : "expected" in testCase ? testCase.expected : packed);
             expect(exitCode).toBe(fails ? 1 : 0);

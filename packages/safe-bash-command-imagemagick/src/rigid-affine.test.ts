@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -8,21 +8,21 @@ const keep = new TextEncoder().encode("KEEP");
 
 for (const mode of ["command", "sync"] as const) {
     async function run(method: string, points: string, output = "rgb:-") {
-        const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input], ["/out.ppm", keep]]);
-        await fs.writeFile("/in.ppm", input);
-        await fs.writeFile("/out.ppm", keep);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/in.ppm", input], ["/out.ppm", keep]]);
+        await writeFuseFile(fs, "/in.ppm", input);
+        await writeFuseFile(fs, "/out.ppm", keep);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", "point", "-distort", method, points, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", output];
         let stderr = "";
         const chunks: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { chunks.push(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : runConvertCliSync(args, files);
         if ("stderr" in result) stderr += result.stderr;
         if ("stdout" in result && typeof result.stdout === "string") chunks.push(Buffer.from(result.stdout));
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) chunks.push(result.stdoutBytes);
-        return { exitCode: result.exitCode, stderr, stdout: Buffer.concat(chunks), output: mode === "command" ? await fs.readFile("/out.ppm") : files.get("/out.ppm")! };
+        return { exitCode: result.exitCode, stderr, stdout: Buffer.concat(chunks), output: mode === "command" ? await readFuseFile(fs, "/out.ppm") : files.get("/out.ppm")! };
     }
 
     // Native ImageMagick Q16-HDRI references, with the six labeled pixels above.

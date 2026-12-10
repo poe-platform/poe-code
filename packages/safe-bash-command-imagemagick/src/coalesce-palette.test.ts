@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 import hashes from "./fixtures/coalesce-palette-hashes.json" with { type: "json" };
 
@@ -20,26 +20,26 @@ const cases = {
 
 for (const mode of ["retained", "buffered", "sync"] as const) {
     it(`${mode}: coalesce promotes palette storage and preserves animation metadata`, async () => {
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.gif", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.gif", input);
         const files = new Map([["/input.gif", input]]);
         const argv = ["/input.gif", "-coalesce", "-format", "%s %r %T %D %g\n", "info:"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: Array.from({ length: 5 }, (_, i) => `${i} DirectClass sRGB  100 None 100x100+0+0\n`).join("") });
     });
     for (const [name, operators] of Object.entries(cases)) {
         it(`${mode}: ${name} PNG pixels match native`, async () => {
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.gif", input);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input.gif", input);
             const files = new Map([["/input.gif", input]]);
             const argv = ["/input.gif", ...operators, "-depth", "8", "PNG32:/frame-%d.png"];
             const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const actual = [];
             for (let i = 0; i < 5; i++) {
-                const bytes = mode === "retained" ? await filesystem.readFile(`/frame-${i}.png`) : files.get(`/frame-${i}.png`)!;
+                const bytes = mode === "retained" ? await readFuseFile(filesystem, `/frame-${i}.png`) : files.get(`/frame-${i}.png`)!;
                 actual.push(createHash("sha256").update(decodeImage(bytes).data).digest("hex"));
             }
             expect(actual).toEqual(hashes[name as keyof typeof hashes]);

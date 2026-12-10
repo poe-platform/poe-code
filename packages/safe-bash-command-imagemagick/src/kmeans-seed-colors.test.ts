@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -14,19 +14,19 @@ it.each([
     [["#f0301020", "#10a04080", "#4050d0c0"], "red;blue", "f03010ff287888ff287888ff", "f0301020287888a0287888a0"],
 ])(`honors supplied kmeans centers %j (retained=${retained})`, async (input, centers, expected, control) => {
     for (const unset of [false, true]) {
-        const files = new Map([["out", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
+        const files = new Map([["out", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
         const argv = ["-seed", "7", ...input.map(color => `xc:${color}`), "+append", "-define", `kmeans:seed-colors=${centers}`,
             ...(unset ? ["+define", "kmeans:seed-colors"] : []), "-kmeans", "2x1", "-depth", "8", "rgba:out"];
         if (retained) {
             const args = createCommandArguments(argv);
-            const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            const result = await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
             const result = await runMagickCli(argv, files);
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        expect(Buffer.from(retained ? await fs.readFile("/out") : files.get("out")!).toString("hex")).toBe(unset ? control : expected);
+        expect(Buffer.from(retained ? await readFuseFile(fs, "/out") : files.get("out")!).toString("hex")).toBe(unset ? control : expected);
     }
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,18 +18,18 @@ it.each([
         ["/in.ppm", Buffer.concat([Buffer.from(`P6\n2 ${height}\n255\n`), Buffer.from("1956931c5996".repeat(height), "hex")])],
         ["/mask.pgm", Buffer.concat([Buffer.from(`P5\n2 ${height}\n255\n`), Buffer.from("00ff".repeat(height), "hex")])],
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = ["/in.ppm", "-colorspace", space, "-write-mask", "/mask.pgm", ...after, "-depth", "8", "rgb:-"];
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);

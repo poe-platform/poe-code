@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand, runIdentifyCli } from "./index.js";
 
@@ -19,12 +19,12 @@ it.each([
   const native = spawnSync(magick, ["identify", "-format", format, "-"], { input: bytes, encoding: "utf8" });
   expect(native.status, native.stderr).toBe(0);
   expect(native.stdout).toBe(expected);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes);
   let stdout = "", stderr = "";
   const result = await createIdentifyCommand().execute({
     command: "identify", args: createCommandArguments(["-format", format, "/input"]).args,
-    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
   });

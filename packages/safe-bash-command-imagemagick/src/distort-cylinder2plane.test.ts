@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -23,21 +23,21 @@ const cases = [
 
 for (const mode of ["command", "sync"] as const) {
     async function run(options: string[]) {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input], ["/out.rgb", keep]]);
-        await fs.writeFile("/in.ppm", input);
-        await fs.writeFile("/out.rgb", keep);
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input], ["/out.rgb", keep]]);
+        await writeFuseFile(fs, "/in.ppm", input);
+        await writeFuseFile(fs, "/out.rgb", keep);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", "point", ...options,
             "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "/out.rgb"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : runConvertCliSync(args, files);
         if ("stdout" in result) stdout += result.stdout;
         if ("stderr" in result) stderr += result.stderr;
-        return { exitCode: result.exitCode, stdout, stderr, output: mode === "command" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")! };
+        return { exitCode: result.exitCode, stdout, stderr, output: mode === "command" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")! };
     }
 
     it.each(cases)(`matches native $options (${mode})`, async ({ options, geometry, hex }) => {

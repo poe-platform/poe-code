@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,19 +20,19 @@ for (const mode of ["command", "retained", "buffered", "sync"]) {
             width === 2 && height === 1 ? [10, 20, 30, 90, 110, 130] : Array.from({ length: width * height * 3 }, (_, i) => (13 * i + 9) % 256)
         )]);
         for (let repeat = 0; repeat < 3; repeat++) {
-            const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", input);
+            const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.ppm", input);
             const args = ["-limit", "thread", "1", "-seed", seed, "/in.ppm", "-virtual-pixel", method, "-shade", "0x45", "-seed", "123", "-depth", "8", "rgba:/out"];
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-            const bytes = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+            const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             expect(createHash("sha256").update(bytes).digest("hex")).toBe(hash);
         }
     });

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 import fixtures from "./affine-projection-fixtures.json" with { type: "json" };
@@ -11,18 +11,18 @@ const keep = new TextEncoder().encode("KEEP");
 
 for (const mode of ["command", "sync"] as const) {
     async function run(options: string[]) {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
-        await fs.writeFile("/in.png", input);
-        await fs.writeFile("/out.png", keep);
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
+        await writeFuseFile(fs, "/in.png", input);
+        await writeFuseFile(fs, "/out.png", keep);
         const args = ["/in.png", ...options, "/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : runConvertCliSync(args, files);
         if ("stderr" in result) stderr += result.stderr;
-        return { exitCode: result.exitCode, stderr, output: mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")! };
+        return { exitCode: result.exitCode, stderr, output: mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")! };
     }
 
     it.each(fixtures.cases)(`matches native AffineProjection $name (${mode})`, async reference => {

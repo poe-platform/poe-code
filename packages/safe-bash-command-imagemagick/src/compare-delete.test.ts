@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync, runConvertCli } from "./index.js";
 
@@ -36,29 +36,29 @@ const cases = [
 for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
     for (const fixture of cases) {
         it(`${mode} compare deletes frames before selecting operands: ${fixture.inputs.join(" ")}`, async () => {
-            const files = new Map([["a.ppm", a], ["b.ppm", b]]), filesystem = new MemoryFileSystem();
+            const files = new Map([["a.ppm", a], ["b.ppm", b]]), filesystem = createMemoryFuseFileSystem();
             if (fixture.inputs.includes("pair.gif")) expect((await runConvertCli(["a.ppm", "b.ppm", "pair.gif"], files)).exitCode).toBe(0);
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", "RMSE", ...fixture.inputs, "diff.ppm"];
             let stdout = "", stderr = "";
             const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
             const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
             const result = mode === "compare" || mode === "magick" ? { ...await command.execute({
                 command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr } : mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(fixture.differs ? 1 : 0);
             expect(result.stderr.trim()).toBe(fixture.differs ? "7753.66 (0.118313)" : "0 (0)");
             expect(result.stdout).toBe("");
-            const diff = decodeImage(mode === "sync" || mode === "buffered" ? files.get("diff.ppm")! : await filesystem.readFile("/diff.ppm"));
+            const diff = decodeImage(mode === "sync" || mode === "buffered" ? files.get("diff.ppm")! : await readFuseFile(filesystem, "/diff.ppm"));
             expect([diff.width, diff.height]).toEqual([3, 2]);
             expect([...diff.data]).toEqual(fixture.rgb.flatMap((value, index) => index % 3 === 2 ? [value, 255] : [value]));
-            expect(await filesystem.readFile("/a.ppm")).toEqual(a);
-            expect(await filesystem.readFile("/b.ppm")).toEqual(b);
+            expect(await readFuseFile(filesystem, "/a.ppm")).toEqual(a);
+            expect(await readFuseFile(filesystem, "/b.ppm")).toEqual(b);
         });
     }
 }
@@ -73,11 +73,11 @@ for (const retained of [false, true]) {
     ]) {
         it(`preserves output on invalid or insufficient stack (${retained}): ${inputs.join(" ")}`, async () => {
             const original = new TextEncoder().encode("KEEP");
-            const files = new Map([["a.ppm", a], ["b.ppm", b], ["diff.ppm", original]]), filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli([...inputs, "diff.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const files = new Map([["a.ppm", a], ["b.ppm", b], ["diff.ppm", original]]), filesystem = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+            const result = await runCompareCli([...inputs, "diff.ppm"], retained ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(2);
-            expect(retained ? await filesystem.readFile("/diff.ppm") : files.get("diff.ppm")).toEqual(original);
+            expect(retained ? await readFuseFile(filesystem, "/diff.ppm") : files.get("diff.ppm")).toEqual(original);
         });
     }
 }

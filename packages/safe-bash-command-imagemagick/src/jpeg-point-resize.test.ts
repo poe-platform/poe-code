@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,20 +20,20 @@ for (const mode of ["sync", "async", "filesystem", "command"]) {
       expected.set(decoded.data.subarray(offset, offset + 4), (y * 32 + x) * 4);
     }
     for (const input of ["/input.png", "/input.jpg"]) for (const before of [false, true]) for (const repage of [false, true]) for (const inline of before ? [false, true] : [false]) {
-      const files = new Map([["/input.jpg", jpeg], ["/input.png", png]]), filesystem = new MemoryFileSystem();
-      for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+      const files = new Map([["/input.jpg", jpeg], ["/input.png", png]]), filesystem = createMemoryFuseFileSystem();
+      for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
       const args = [...(before ? filter : []), input + (inline ? "[32x24!]" : ""), ...(repage ? ["+repage"] : []),
         ...(!before ? filter : []), ...(inline ? [] : ["-resize", "32x24!"]), "/output.png"];
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "async" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "async" ? files : { filesystem, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect("stderr" in result ? result.stderr : stderr).toBe("");
-      const output = decodeImage(mode === "sync" || mode === "async" ? files.get("/output.png")! : await filesystem.readFile("/output.png"));
+      const output = decodeImage(mode === "sync" || mode === "async" ? files.get("/output.png")! : await readFuseFile(filesystem, "/output.png"));
       expect([output.width, output.height]).toEqual([32, 24]);
       expect(output.data, args.join(" ")).toEqual(expected);
     }

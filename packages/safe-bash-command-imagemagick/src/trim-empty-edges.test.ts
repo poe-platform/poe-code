@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,20 +13,20 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
                 const boundsHeight = edges.includes("south") ? 0 : height!;
                 const args = ["-size", size, "xc:white", "-define", `trim:edges=${edges}`,
                     ...(trim ? ["-trim"] : []), "-format", trim ? "%wx%h|%g|%[opaque]" : "%@|%[bounding-box]", "info:"];
-                const fs = new MemoryFileSystem();
+                const fs = createMemoryFuseFileSystem();
                 let result;
                 if (mode === "command") {
                     const argumentValues = createCommandArguments(args);
                     let stdout = "", stderr = "";
                     const status = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
                     });
                     result = { ...status, stdout, stderr };
                 } else result = mode === "sync" ? runMagickCliSync(args, new Map())
-                    : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+                    : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
                 expect(result).toEqual({
                     exitCode: 0,
                     stdout: trim ? `1x1|${size}-1-1|False` : `${boundsWidth}x${boundsHeight}+0+0|0,0 ${boundsWidth},${boundsHeight}`,

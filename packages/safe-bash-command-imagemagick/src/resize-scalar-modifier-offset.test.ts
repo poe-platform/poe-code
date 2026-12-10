@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -32,31 +32,31 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const pixels = Uint8Array.from({ length: 35 }, (_, i) => i + 1);
             const input = Uint8Array.from([...new TextEncoder().encode("P5\n7 5\n255\n"), ...pixels]);
             const keep = new TextEncoder().encode("KEEP");
-            const files = new Map([["/in.pgm", input], ["/out", keep]]), fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const files = new Map([["/in.pgm", input], ["/out", keep]]), fs = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const argumentValues = createCommandArguments([
                 "/in.pgm", operation, geometry, "-format", "%wx%h", "-write", "info:/shape",
                 "-depth", "8", "gray:/out",
             ]);
             let stdout = "", stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-                : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.stdout).toBe("");
             expect(result.exitCode, result.stderr).toBe(dimensions === undefined ? 1 : 0);
-            const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             if (dimensions === undefined) {
                 expect(result.stderr).toContain("negative or zero image size");
                 expect([...output]).toEqual([...keep]);
-                if (mode === "command" || mode === "retained") await expect(fs.stat("/shape")).rejects.toMatchObject({ code: "ENOENT" });
+                if (mode === "command" || mode === "retained") await expect(statFusePath(fs, "/shape")).rejects.toMatchObject({ code: "ENOENT" });
                 else expect(files.has("/shape")).toBe(false);
             } else {
                 expect(result.stderr).toBe("");
-                const shape = mode === "command" || mode === "retained" ? await fs.readFile("/shape") : files.get("/shape")!;
+                const shape = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/shape") : files.get("/shape")!;
                 expect(new TextDecoder().decode(shape)).toBe(dimensions);
                 const [width, height] = dimensions.split("x").map(Number);
                 expect(output.length).toBe(width! * height!);

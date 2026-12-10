@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,19 +18,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["30x-45", "000000000000000000000000000000000000"],
         ...["30", "x45", "30x", "30x45+bad"].map(geometry => [geometry, ""]),
     ])(`matches native shade geometry %s (${mode})`, async (geometry, expected) => {
-        const files = new Map([["/in.ppm", input], ["/out", keep]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
-        await fs.writeFile("/out", keep);
+        const files = new Map([["/in.ppm", input], ["/out", keep]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
+        await writeFuseFile(fs, "/out", keep);
         const args = ["/in.ppm", "-shade", geometry!, "-depth", "8", "rgb:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         const diagnostic = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
-        const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "sync" || mode === "buffered" ? files.get("/out")! : await readFuseFile(fs, "/out");
         expect(result.exitCode, diagnostic).toBe(expected ? 0 : 1);
         if (expected) {
             expect(diagnostic).toBe("");

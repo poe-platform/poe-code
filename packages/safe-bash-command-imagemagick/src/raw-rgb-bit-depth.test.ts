@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = Buffer.from("50360a3220320a3235350a0123456789abcdefff123456", "hex");
@@ -35,23 +35,23 @@ for (const mode of ["command", "sync", "retained"] as const) {
     for (const endian of ["MSB", "LSB"]) {
         it.each(cases)(`packs RGB $depth-bit $layout rows (${mode}, ${endian})`, async ({ depth, layout, hex }) => {
             const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", input);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", input);
             const args = ["/in.ppm", "-depth", String(depth), "-endian", endian, "-interlace", layout,
                 ...(mode === "command" ? ["rgb:-"] : mode === "retained" ? ["-write", "rgb:/out", "null:"] : ["rgb:/out"])];
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+            }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const expected = Buffer.from(hex, "hex");
             if (depth === 16 && endian === "LSB") expected.swap16();
-            const output = mode === "command" ? Buffer.concat(stdout) : mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+            const output = mode === "command" ? Buffer.concat(stdout) : mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
             expect(Buffer.from(output).toString("hex")).toBe(expected.toString("hex"));
         });
     }
@@ -67,10 +67,10 @@ for (const mode of ["sync", "retained"] as const) {
                     Buffer.alloc(width * 3 * sourceDepth / 8, 255), Buffer.alloc(width * 3 * sourceDepth / 8)
                 ]);
                 const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in.ppm", input);
+                const fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in.ppm", input);
                 const args = ["/in.ppm", "-depth", String(depth), "-interlace", layout, "rgb:/out"];
-                const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+                const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
                 const rowBits = width * (layout === "None" ? 3 : 1) * depth;
                 const rowBytes = Math.ceil(rowBits / 8);
@@ -79,7 +79,7 @@ for (const mode of ["sync", "retained"] as const) {
                 const expected = Buffer.concat(layout === "None" ? [white, black]
                     : layout === "Line" ? [white, white, white, black, black, black]
                     : [white, black, white, black, white, black]);
-                expect(Buffer.from(mode === "sync" ? files.get("/out")! : await fs.readFile("/out")).equals(expected)).toBe(true);
+                expect(Buffer.from(mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out")).equals(expected)).toBe(true);
             });
         }
     }

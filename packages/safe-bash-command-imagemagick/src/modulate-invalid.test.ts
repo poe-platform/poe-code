@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -9,20 +9,20 @@ for (const mode of ["buffered", "command", "sync"] as const) {
         const input = encodeImage({ width: 1, height: 1, density: 72, data: Uint8Array.of(25, 100, 220, 255), channels: 3, hasAlpha: false, space: "srgb", depth: "uchar", format: "png" }, { format: "png" }).data;
         const original = encodeImage({ width: 1, height: 1, density: 72, data: Uint8Array.of(255, 0, 0, 255), channels: 3, hasAlpha: false, space: "srgb", depth: "uchar", format: "png" }, { format: "png" }).data;
         const files = new Map([["in.png", input], ["out.png", original]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        await filesystem.writeFile("/out.png", original);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
+        await writeFuseFile(filesystem, "/out.png", original);
         const args = ["in.png", "-modulate", value, "out.png"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(1);
         expect("stderr" in result ? result.stderr : stderr).toContain("-modulate");
-        expect(mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(original);
+        expect(mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")).toEqual(original);
     });
     // ImageMagick 7.1.2 Q16-HDRI reference pixels for geometry forms.
     it.each([
@@ -37,12 +37,12 @@ for (const mode of ["buffered", "command", "sync"] as const) {
         ["80x", [20, 80, 176]],
     ] as const)(`accepts native modulation geometry %s via ${mode}`, async (value, rgb) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const args = ["-size", "1x1", "xc:#1964dc", "-modulate", value, "-depth", "8", "rgba:out.rgba"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "command" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "command" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!;
+        const output = mode === "command" ? await readFuseFile(filesystem, "/out.rgba") : files.get("out.rgba")!;
         expect([...output]).toEqual([...rgb, 255]);
     });
 }

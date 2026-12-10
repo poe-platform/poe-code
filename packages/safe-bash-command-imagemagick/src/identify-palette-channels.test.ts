@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-palette-channels-fixtures.json" with { type: "json" };
@@ -14,22 +14,22 @@ for (const options of [[], ["-ping"], ["+ping"], ["-ping", "+ping"]])
 for (const formatted of [false, true])
 it.each(fixtures)(`${mode} palette channels and summary ${options}, formatted=${formatted}: $name`, async ({ base64, alpha, palette }) => {
     const bytes = new Uint8Array(Buffer.from(base64, "base64")), original = bytes.slice();
-    const path = "/input.png", files = new Map([[path, bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile(path, bytes);
+    const path = "/input.png", files = new Map([[path, bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, path, bytes);
     const args = [...options, ...(formatted ? ["-format", "%r|%[channels]|%[type]"] : []), path];
     let result;
     if (mode === "command") {
         const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runIdentifyCliSync(args, files)
-        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     const ping = options.at(-1) === "-ping" || (!formatted && options.length === 0);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
@@ -38,5 +38,5 @@ it.each(fixtures)(`${mode} palette channels and summary ${options}, formatted=${
         : palette ? "PseudoClass sRGB |srgb  4.0|Palette" : `DirectClass sRGB |srgb  3.0|${ping ? "TrueColor" : "Palette"}`);
     else expect(result.stdout.includes(" 10c ")).toBe(palette && (!alpha || !ping));
     expect(files.get(path)).toEqual(original);
-    expect(await filesystem.readFile(path)).toEqual(original);
+    expect(await readFuseFile(filesystem, path)).toEqual(original);
 });

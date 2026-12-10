@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 it.each(["white", "none"])("preserves montage canvas alpha with translucent borders over %s", async background => {
@@ -16,24 +16,24 @@ it.each(["white", "none"])("preserves montage canvas alpha with translucent bord
     pixels[i] = state & 255;
   }
   const input = await sharp(pixels, {raw: {width: 20, height: 20, channels: 4}}).bmp().toBuffer();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.bmp", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.bmp", input);
   const files = new Map([["/in.bmp", input]]);
   const args = ["-tile", "2x1", "-geometry", "19x19+2+3", "-background", background,
     "-border", "2", "-bordercolor", "#12345680", "/in.bmp", "/in.bmp", "png:/out.png"];
   expect(runMontageCliSync(args, files)).toMatchObject({exitCode: 0, stderr: ""});
-  expect(await runMontageCli(args, {filesystem: fs.fuse!, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
+  expect(await runMontageCli(args, {filesystem: fs, cwd: "/"})).toMatchObject({exitCode: 0, stderr: ""});
   const expected = decodeImage(files.get("/out.png")!);
   expect(expected.hasAlpha).toBe(background === "none");
-  expect(decodeImage(await fs.readFile("/out.png"))).toEqual(expected);
+  expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(expected);
 });
 
 for (const mode of ["command", "buffered", "sync"] as const)
 for (const count of [1, 2, 3])
 it.each([0, 1, 2, 3])(`includes both border sides in fixed montage cells via ${mode}, ${count} tiles, border %i`, async border => {
   const input = readFileSync(new URL("./fixtures/sticker.png", import.meta.url));
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.png", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.png", input);
   const files = new Map([["/in.png", input]]);
   const args = ["-geometry", "40x30+2+5", "-tile", `${count}x1`, "-border", String(border),
     "-bordercolor", "red", ...Array<string>(count).fill("/in.png"), "/out.png"];
@@ -41,7 +41,7 @@ it.each([0, 1, 2, 3])(`includes both border sides in fixed montage cells via ${m
     const argumentValues = createCommandArguments(args);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
@@ -51,7 +51,7 @@ it.each([0, 1, 2, 3])(`includes both border sides in fixed montage cells via ${m
     const result = mode === "sync" ? runMontageCliSync(args, files) : await runMontageCli(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   }
-  const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+  const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
   // Native ImageMagick 7: each 40x30 cell includes two borders and 2x5 padding.
   expect([output.width, output.height]).toEqual([count * (44 + border * 2), 40 + border * 2]);
 });

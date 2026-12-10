@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -8,13 +8,13 @@ const fixture = Buffer.from("444453207c00000007100a00040000000800000010000000000
 const rgb = Buffer.from(("ff0000".repeat(4) + "0000ff".repeat(4)).repeat(4), "hex");
 for (const input of ["in.dds", "dds:in.dds"]) {
     for (const metadata of [false, true]) it(`reads native DXT1 through public magick: ${input}, metadata=${metadata}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.dds", fixture);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.dds", fixture);
         const args = createCommandArguments(metadata ? [input, "-format", "%n %w %h", "info:"] : [input, "-depth", "8", "rgb:-"]);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

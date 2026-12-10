@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -22,16 +22,16 @@ for (const route of ["sync", "map", "sdk", "command"]) {
                 data: Uint8Array.from(samples, value => Math.round(value / 257)),
                 ...(kind === "rgb" ? {} : { data16: samples })
             }, { format: "png" }).data;
-            const filesystem = new MemoryFileSystem(), files = new Map([["/colors.png", bytes]]);
-            await filesystem.writeFile("/colors.png", bytes);
+            const filesystem = createMemoryFuseFileSystem(), files = new Map([["/colors.png", bytes]]);
+            await writeFuseFile(filesystem, "/colors.png", bytes);
             const identify = async (args: string[]) => {
                 if (route === "sync") return runIdentifyCliSync(args, files);
                 if (route === "map") return runIdentifyCli(args, files);
-                if (route === "sdk") return runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+                if (route === "sdk") return runIdentifyCli(args, { filesystem, cwd: "/" });
                 const argumentValues = createCommandArguments(["identify", ...args]);
                 let stdout = "", stderr = "";
                 const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 return { ...status, stdout, stderr };
@@ -44,11 +44,11 @@ for (const route of ["sync", "map", "sdk", "command"]) {
             expect(lines.filter(line => line.trimStart().startsWith("2: (")).length).toBe(count === 1024 ? count : 0);
             expect(await identify(["-verbose", "-format", "%k", "/colors.png"])).toMatchObject({ exitCode: 0, stderr: "", stdout: String(count) });
             if (route === "sdk" && kind === "rgb" && count === 1025) {
-                const histogram = await runConvertCli(["/colors.png", "-format", "%c", "histogram:info:"], { filesystem:filesystem.fuse!, cwd: "/" });
+                const histogram = await runConvertCli(["/colors.png", "-format", "%c", "histogram:info:"], { filesystem, cwd: "/" });
                 expect(histogram).toMatchObject({ exitCode: 0, stderr: "" });
                 expect(histogram.stdout.trimEnd().split("\n")).toHaveLength(count);
             }
-            expect((await filesystem.readdir("/")).map(entry => entry.name)).toEqual(["colors.png"]);
+            expect((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["colors.png"]);
         });
     }
 }

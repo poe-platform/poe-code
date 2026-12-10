@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -20,18 +20,18 @@ for (const mode of ["buffered", "command"] as const) for (const format of ["png"
     ] as const) {
       const output = `/out.${format}`, copy = `/copy.${format}`;
       const files = new Map<string, Uint8Array>([["/in.png", source], [output, new TextEncoder().encode("KEEP")]]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["/in.png", ...options, "-write", copy, output];
       let stderr = "";
       const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
       });
       expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
       for (const path of [copy, output]) {
-        const bytes = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
+        const bytes = mode === "buffered" ? files.get(path)! : await readFuseFile(fs, path);
         expect(await sharp(bytes).metadata()).toMatchObject({ width: 3, height: 9, isProgressive: progressive });
         if (format !== "jpg") expect(await sharp(bytes).raw().toBuffer()).toEqual(Buffer.from(pixels));
       }

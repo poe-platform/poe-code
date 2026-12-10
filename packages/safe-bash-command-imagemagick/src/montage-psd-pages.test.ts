@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -9,13 +9,13 @@ for (const tile of [1, 3])
 for (const adjoin of [[], ["-adjoin"], ["+adjoin"]])
 for (const output of ["/sheet.psd", "psd:-", "/sheet-%d.psd"])
 it(`writes montage PSD pages to ${output} via ${mode}, tile=${tile}, ${adjoin}`, async () => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
   const args = ["-size", "1x1", "xc:red", "xc:blue", "xc:lime", "-geometry", "+0+0", "-tile", `${tile}x1`, "-depth", "8", ...adjoin, output];
   const chunks: Uint8Array[] = [];
   if (mode === "command" || mode === "montage") {
     const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
     const context: CommandContext = {
-      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { expect(new TextDecoder().decode(bytes)).toBe(""); } }, registerCleanup() {}
@@ -23,19 +23,19 @@ it(`writes montage PSD pages to ${output} via ${mode}, tile=${tile}, ${adjoin}`,
     expect((await (mode === "command" ? createMagickCommand() : createMontageCommand()).execute(context)).exitCode).toBe(0);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     if (result.stdoutBytes) chunks.push(result.stdoutBytes);
   }
   const retained = mode === "command" || mode === "montage" || mode === "retained";
-  const names = retained ? (await fs.readdir("/")).map(entry => `/${entry.name}`) : [...files.keys()];
+  const names = retained ? (await readFuseDirectory(fs, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`) : [...files.keys()];
   const pageCount = Math.ceil(3 / tile);
   const separate = output.includes("%d") || adjoin.includes("+adjoin");
   const expectedNames = output === "psd:-" ? [] : separate && (pageCount > 1 || output.includes("%d"))
     ? Array.from({ length: pageCount }, (_, index) => `/sheet-${index}.psd`) : [output];
   expect(names.sort()).toEqual(expectedNames);
   const encoded = output === "psd:-" ? [Buffer.concat(chunks)]
-    : await Promise.all(expectedNames.map(name => retained ? fs.readFile(name) : files.get(name)!));
+    : await Promise.all(expectedNames.map(name => retained ? readFuseFile(fs, name) : files.get(name)!));
   if (output !== "psd:-") expect(chunks).toHaveLength(0);
   let pageIndex = 0;
   for (const bytes of encoded) {

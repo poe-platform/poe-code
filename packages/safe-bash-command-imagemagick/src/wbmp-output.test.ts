@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI fixtures, including byte-padded rows.
@@ -14,14 +14,14 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each(["/out.wbmp", "WBMP:/out.bin", "wbmp:-"])(`writes WBMP ${fixture.width}x${fixture.height} via %s (${mode})`, async output => {
       const { width, height, raster, header, grayHash } = fixture;
       const input = Buffer.concat([Buffer.from(`P4\n${width} ${height}\n`), raster]);
-      const files = new Map<string, Uint8Array>([["/in.pbm", input]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.pbm", input);
+      const files = new Map<string, Uint8Array>([["/in.pbm", input]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.pbm", input);
       const args = ["/in.pbm", "-write", output, "null:"];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       expect(result.exitCode, result.stderr).toBe(0);
       const path = output === "/out.wbmp" ? output : "/out.bin";
-      const bytes = output === "wbmp:-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+      const bytes = output === "wbmp:-" ? result.stdoutBytes! : mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
       const headerBytes = Buffer.from(header, "hex"), stride = Math.ceil(width / 8);
       expect(Buffer.from(bytes.subarray(0, headerBytes.length))).toEqual(headerBytes);
       expect(bytes.length).toBe(headerBytes.length + stride * height);
@@ -37,11 +37,11 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     ["P1\n3 1\n0 1 0\n", "00000301a0"],
     ["P2\n5 1\n65535\n1000 2000 3000 4000 5000\n", "0000050118"],
   ])(`normalizes monochrome final output (${mode}, %s)`, async (source, expected) => {
-    const input = Buffer.from(source), files = new Map([["/in.pbm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pbm", input);
+    const input = Buffer.from(source), files = new Map([["/in.pbm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.pbm", input);
     const args = ["/in.pbm", "/out.wbmp"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out.wbmp") : files.get("/out.wbmp")!)).toEqual(Buffer.from(expected, "hex"));
+    expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out.wbmp") : files.get("/out.wbmp")!)).toEqual(Buffer.from(expected, "hex"));
   });
 }

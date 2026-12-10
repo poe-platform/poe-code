@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -37,21 +37,21 @@ for (const mode of ["sync", "buffered"] as const) {
 
 for (const mode of ["command", "retained"] as const) {
     it(`cancels a paged generated canvas without publishing output in ${mode}`, async () => {
-        const filesystem = new MemoryFileSystem(), keep = new TextEncoder().encode("KEEP");
-        await filesystem.writeFile("/out.ppm", keep);
+        const filesystem = createMemoryFuseFileSystem(), keep = new TextEncoder().encode("KEEP");
+        await writeFuseFile(filesystem, "/out.ppm", keep);
         const controller = new AbortController(), reason = new Error("cancel generated canvas");
         const timer = setTimeout(() => controller.abort(reason), 10);
         const args = ["-size", "100000x100000", "xc:blue", "out.ppm"];
         try {
-            const run = mode === "retained" ? runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" }, undefined, controller.signal)
+            const run = mode === "retained" ? runConvertCli(args, { filesystem, cwd: "/" }, undefined, controller.signal)
                 : createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                     stdin: (async function* () {})(), signal: controller.signal,
                     stdout: { async write() {} }, stderr: { async write() {} },
                 });
             await expect(run).rejects.toBe(reason);
-            expect(await filesystem.readFile("/out.ppm")).toEqual(keep);
-            expect((await filesystem.readdir("/")).map(entry => entry.name)).toEqual(["out.ppm"]);
+            expect(await readFuseFile(filesystem, "/out.ppm")).toEqual(keep);
+            expect((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["out.ppm"]);
         } finally { clearTimeout(timer); }
     });
 }

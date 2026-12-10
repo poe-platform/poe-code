@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,22 +15,22 @@ const cases = [
 for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     it.each(cases)(`${mode}: preserves $space mean-shift results after conversion (filter=$filter)`, async ({ space, filter, expected }) => {
         const files = new Map([["out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", files.get("out")!);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", files.get("out")!);
         const args = ["xc:#10203012", "xc:#8090a093", "xc:#a0b0d0b5", "+append", "-colorspace", space,
             ...(filter ? ["-mean-shift", "3x3+150%"] : []), "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:out"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

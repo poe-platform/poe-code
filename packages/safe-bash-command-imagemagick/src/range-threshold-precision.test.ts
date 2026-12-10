@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -26,18 +26,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 ["/in.png", Buffer.from(input, "base64")],
                 ["/out.png", new TextEncoder().encode("KEEP")],
             ]);
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const argv = ["/in.png", ...Array.from({ length: count }, () => ["-range-threshold", "10,30,60,90%"]).flat(), "PNG32:/out.png"];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} },
             }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+            const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
             const output = decodeImage(bytes);
             expect([output.width, output.height]).toEqual([8, 6]);
             expect(createHash("sha256").update(output.data).digest("hex")).toBe(hashes[count - 1]);

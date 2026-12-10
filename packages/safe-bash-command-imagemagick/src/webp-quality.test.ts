@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -12,13 +12,13 @@ for (const retained of [false, true]) {
       }).flat());
       const input = encodeImage({ format: "png", width: 64, height: 48, data, channels: 4, depth: "uchar", space: "srgb", hasAlpha: true, density: 72 }, { format: "png" }).data;
       const files = new Map([["/in.png", input]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.png", input);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.png", input);
       const outputs: Uint8Array[] = [];
       for (const [quality, define, lossless] of [[20, undefined, false], [90, undefined, false], [100, undefined, true], [100, "false", false], [20, "true", true]] as const) {
-        const result = await runConvertCli(["/in.png", "-quality", String(quality), ...(define ? ["-define", `webp:lossless=${define}`] : []), ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = await runConvertCli(["/in.png", "-quality", String(quality), ...(define ? ["-define", `webp:lossless=${define}`] : []), ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
+        const output = retained ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!;
         const chunks: string[] = [];
         const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
         for (let at = 12; at < output.length;) {
@@ -43,13 +43,13 @@ for (const retained of [false, true]) {
 for (const retained of [false, true]) {
   it(`preserves lossy animation metadata and removes mode overrides (retained=${retained})`, async () => {
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const result = await runConvertCli([
       "-size", "16x16", "-delay", "7", "xc:red", "-delay", "19", "xc:blue", "-loop", "3",
       "-define", "webp:lossless=true", "+define", "webp:lossless", "-quality", "90", "-density", "144", "/out.webp"
-    ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    ], retained ? { filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const bytes = retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!;
+    const bytes = retained ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!;
     for (const page of [0, 1]) {
       const decoded = decodeImage(bytes, { page });
       expect(decoded).toMatchObject({ width: 16, height: 16, density: 72, loop: 3, delay: [70, 190] });

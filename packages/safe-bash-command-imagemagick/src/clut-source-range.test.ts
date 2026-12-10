@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,7 +13,7 @@ it.each([
     ["average16", "3cfd93d3763681813cfd93d376368181"],
 ])(`${mode}: %s clamps above-white source indices (clamp=${clamp})`, async (method, expected) => {
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const args = ["(", "xc:#173e5970", "xc:#b56829cf", "+append", "-channel", "RGB",
         "-evaluate", "add", "150%", "+channel", ...(clamp ? ["-clamp"] : []), ")",
         "(", "(", "xc:#7258b433", "xc:#2ba761cf", "+append", ")", ")",
@@ -22,16 +22,16 @@ it.each([
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" }))
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" }))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    const bytes = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const bytes = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(bytes).toString("hex")).toBe(expected);
 });

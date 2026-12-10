@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,15 +14,15 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 const sourceDepth = source === "ppm8" ? 8 : 16;
                 const header = new TextEncoder().encode(`P6\n1 1\n${sourceDepth === 8 ? 255 : 65535}\n`);
                 const bytes = Uint8Array.from([...header, ...[35, 69, 103].flatMap(value => sourceDepth === 8 ? [value] : [value, value])]);
-                const files = new Map([["/in.ppm", bytes]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/in.ppm", bytes);
+                const files = new Map([["/in.ppm", bytes]]), fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in.ppm", bytes);
                 const args = [source.startsWith("xc:") ? source : "/in.ppm", ...(depth === undefined ? [] : ["-depth", String(depth)]), output];
                 let stdout = "", stderr = "";
                 const result = mode === "sync" ? runConvertCliSync(args, files)
                     : mode === "buffered" ? await runConvertCli(args, files)
-                    : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+                    : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
                     : await createMagickCommand().execute({
-                        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                         stdin: (async function* () {})(), signal: new AbortController().signal,
                         stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
                         stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
@@ -31,7 +31,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
                 const text = output === "txt:-"
                     ? "stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout
-                    : new TextDecoder().decode(mode === "command" || mode === "retained" ? await fs.readFile("/out.txt") : files.get("/out.txt"));
+                    : new TextDecoder().decode(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.txt") : files.get("/out.txt"));
                 expect(text, `${source}, depth=${depth}`).toBe((depth ?? sourceDepth) > 8 ? high : low);
             }
         }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,18 +17,18 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         { placement: "empty parentheses", args: ["im.ppm", "(", "-magnify", "im.ppm", ")"], valid: false },
         { placement: "after input", args: ["im.ppm", "-magnify"], valid: true },
     ])(`requires a current image for magnify: $placement (${mode})`, async ({ args, valid }) => {
-        const files = new Map([["im.ppm", input], ["out", keep]]), fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+        const files = new Map([["im.ppm", input], ["out", keep]]), fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
         const argv = [...args, "-depth", "8", "rgb:out"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         expect.soft(result.exitCode).toBe(valid ? 0 : 1);
         expect.soft(result.stdout).toBe("");
         if (!valid) {

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,47 +23,47 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     { name: "scoped quality", args: ["-respect-parentheses", "(", "67.jpg", "-quality", "45", ")", "83.jpg"], qualities: [45, 83] },
     { name: "quality property does not override encoding", args: ["67.jpg", "-set", "quality", "45"], qualities: [67] },
   ])(`${mode}: $name`, async ({ args, qualities }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     for (const [quality, source] of sources) {
       const bytes = Buffer.from(source, "base64");
       files.set(`${quality}.jpg`, bytes);
-      await fs.writeFile(`/${quality}.jpg`, bytes);
+      await writeFuseFile(fs, `/${quality}.jpg`, bytes);
     }
     const argv = [...args, "-write", "copy-%d.jpg", "out-%d.jpg"];
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
     for (const prefix of ["copy", "out"]) for (const [index, quality] of qualities.entries()) {
       const path = `${prefix}-${index}.jpg`;
-      const bytes = mode === "command" || mode === "retained" ? await fs.readFile(`/${path}`) : files.get(path)!;
+      const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, `/${path}`) : files.get(path)!;
       expect(decodeImage(bytes).quality, path).toBe(quality);
     }
   });
 
   it(`${mode}: inherits source quality for ordinary writes and stdout`, async () => {
     const bytes = Buffer.from(sources.get(67)!, "base64");
-    const fs = new MemoryFileSystem(), files = new Map([["in.jpg", bytes]]);
-    await fs.writeFile("/in.jpg", bytes);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["in.jpg", bytes]]);
+    await writeFuseFile(fs, "/in.jpg", bytes);
     const argv = ["in.jpg", "-write", "copy.jpg", "jpeg:-"];
     const argumentValues = createCommandArguments(argv);
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-    const copy = mode === "command" || mode === "retained" ? await fs.readFile("/copy.jpg") : files.get("copy.jpg")!;
+    const copy = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/copy.jpg") : files.get("copy.jpg")!;
     expect(decodeImage(copy).quality).toBe(67);
     const stdout = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
     expect(decodeImage(stdout).quality).toBe(67);

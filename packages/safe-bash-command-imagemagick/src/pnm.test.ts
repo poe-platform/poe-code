@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // PNG32 fixture and expected P6 bytes verified with native ImageMagick and od.
@@ -15,14 +15,14 @@ for (const sync of [false, true]) for (const fixture of fixtures) {
     for (const destination of ["out.pnm", "pnm:out.bin", "PNM:-"]) for (const write of [false, true]) {
         it(`writes ${fixture.name} PNM to ${destination}, sync=${sync}, write=${write}`, async () => {
             const files = new Map<string, Uint8Array>([["input", fixture.input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input", fixture.input);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input", fixture.input);
             const args = ["input", ...(write ? ["-write", destination, "null:"] : [destination])];
-            const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
             const path = destination === "out.pnm" ? "out.pnm" : "out.bin";
-            const output = destination === "PNM:-" ? result.stdoutBytes : sync ? files.get(path) : await filesystem.readFile("/" + path);
+            const output = destination === "PNM:-" ? result.stdoutBytes : sync ? files.get(path) : await readFuseFile(filesystem, "/" + path);
             expect(Buffer.from(output!)).toEqual(fixture.output);
         });
     }
@@ -30,10 +30,10 @@ for (const sync of [false, true]) for (const fixture of fixtures) {
 
 for (const sync of [false, true]) it(`honors ASCII and depth settings for PNM, sync=${sync}`, async () => {
     const files = new Map<string, Uint8Array>([["input", fixtures[1]!.input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input", fixtures[1]!.input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input", fixtures[1]!.input);
     const args = ["input", "-depth", "4", "-compress", "None", "pnm:-"];
-    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = sync ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(result.stdoutBytes!).toString().trim().split("\n").flatMap(line => line.split(" ")).filter(Boolean)).toEqual(["P2", "2", "1", "255", "51", "170"]);
 });

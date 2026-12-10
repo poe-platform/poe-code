@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,8 +15,8 @@ it.each([
     { filter: "Triangle", depth: "16", source: "second", expected: "7c769881b48dcdb4bc2faaaac8f9a7df86c5" }
 ])(`matches resized Gray $source with $filter at depth $depth (${mode})`, async ({ filter, depth, source, expected }) => {
     const input = Buffer.from("50360a3320320a3235350a0a5a78ff281e3d80e104b4146f20321432cd", "hex");
-    const files = new Map<string, Uint8Array>([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map<string, Uint8Array>([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", input);
     const first = ["/in.ppm", "-colorspace", "Gray"];
     const second = ["/in.ppm", "-rotate", "90", "-negate", "-colorspace", "Gray"];
     const argv = ["-filter", filter, ...(source === "morph"
@@ -26,15 +26,15 @@ it.each([
     const argumentValues = createCommandArguments(argv);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect(Buffer.concat(stderr).toString()).toBe("");
     const output = mode === "command" ? Buffer.concat(stdout)
-        : mode === "filesystem" ? await fs.readFile("/out") : files.get("/out")!;
+        : mode === "filesystem" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

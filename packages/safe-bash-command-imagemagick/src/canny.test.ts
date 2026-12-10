@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-32: 5x5 black PNG with a white point at (2,2),
@@ -28,13 +28,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         for (let i = 0; i < 25; i++) pixels.fill(pixel(i % 5, Math.floor(i / 5)), i * 4, i * 4 + 3);
         const input = await sharp(pixels, { raw: { width: 5, height: 5, channels: 4 } }).png().toBuffer();
         const files = new Map([["input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-canny", geometry, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual([...rows.join("")].flatMap(bit => {
             const value = Number(bit) * 255;
             return [value, value, value, 255];
@@ -59,13 +59,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const input = encodeImage({ width, height, data16, data: Uint8Array.from(data16, value => Math.round(value / 257)),
             format: "png", density: 72, channels: 3, hasAlpha: false, space: "srgb", depth: "ushort" }, { format: "png" }).data;
         expect(decodeImage(input).data16).toEqual(data16);
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-canny", "0x1+10%+30%", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!).data;
         const rows = [
             "00000000000000000000000000000000",
             "00000000000000000000000000000000",
@@ -110,13 +110,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             pixels[offset + 3] = y === 5 && x >= 2 && x <= 29 ? 255 : 0;
         }
         const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", ...(alphaOff ? ["-alpha", "off"] : []), "-canny", "0x1+10%+30%", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!).data;
         const expected = Array.from({ length: width * height }, (_, i) => {
             const y = Math.floor(i / width), value = alphaOff || y === 0 || y === 9 ? 255 : 0;
             return [value, value, value, 255];

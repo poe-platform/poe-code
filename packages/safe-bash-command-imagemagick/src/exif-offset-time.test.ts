@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
@@ -25,14 +25,14 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       dimensions.setUint16(534, 8, true);
       dimensions.setUint16(546, 8, true);
       expect(output.exif).toEqual(expectedExif);
-      const fs = new MemoryFileSystem();
-      for (const [path, data] of files) await fs.writeFile(path, data);
+      const fs = createMemoryFuseFileSystem();
+      for (const [path, data] of files) await writeFuseFile(fs, path, data);
       const run = async (args: string[]) => {
         if (route === "sync") return runIdentifyCliSync(args, files);
         if (route === "buffered") return runIdentifyCli(args, files);
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
-        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
         return { ...result, stdout, stderr };
       };
       const properties = { OffsetTime: offsets[0]!, OffsetTimeOriginal: offsets[1]!, OffsetTimeDigitized: offsets[2]!, DateTimeOriginal: "2023:10:06 22:53:51", SubSecTimeOriginal: "724", Make: "Google", Model: "Pixel 8 Pro" };
@@ -51,12 +51,12 @@ for (const route of ["sync", "buffered", "retained"] as const) {
         expect(runMagickCliSync(["/input.jpg", ...removal, "/removed.png"], files))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(decodeImage(files.get("/removed.png")!).exif).toBeUndefined();
-        await fs.writeFile("/removed.png", files.get("/removed.png")!);
+        await writeFuseFile(fs, "/removed.png", files.get("/removed.png")!);
         const tags = ["OffsetTime", "OffsetTimeOriginal", "OffsetTimeDigitized"];
         expect(await run(["-format", tags.map(tag => `%[EXIF:${tag}]`).join("|"), "/removed.png"]))
           .toEqual({ exitCode: 0, stdout: "||", stderr: tags.map(tag => `identify: unknown image property '%[EXIF:${tag}]'\n`).join("") });
       }
-      expect(await fs.readFile("/input.jpg")).toEqual(bytes);
+      expect(await readFuseFile(fs, "/input.jpg")).toEqual(bytes);
     }
   });
 }

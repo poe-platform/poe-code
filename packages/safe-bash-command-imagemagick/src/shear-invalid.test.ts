@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -9,20 +9,20 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         `${mode}: rejects malformed shear %j without replacing output`, async geometry => {
             const source = await sharp({ create: { width: 7, height: 5, channels: 4, background: "red" } }).png().toBuffer();
             const keep = new TextEncoder().encode("KEEP");
-            const files = new Map([["/in.png", source], ["/out.png", keep]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", source);
-            await fs.writeFile("/out.png", keep);
+            const files = new Map([["/in.png", source], ["/out.png", keep]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.png", source);
+            await writeFuseFile(fs, "/out.png", keep);
             const args = ["/in.png", "-shear", geometry, "PNG32:/out.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-shear'");
-            expect(mode === "buffered" || mode === "sync" ? files.get("/out.png") : await fs.readFile("/out.png")).toEqual(keep);
+            expect(mode === "buffered" || mode === "sync" ? files.get("/out.png") : await readFuseFile(fs, "/out.png")).toEqual(keep);
         }
     );
 }

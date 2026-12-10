@@ -10,14 +10,14 @@ test("imagemagick validates configured limits and accepts unlimited defaults", (
   }
 });
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 
 test("imagemagick enforces limits on file inputs even when file-probe errors are caught", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", new Uint8Array(4));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", new Uint8Array(4));
   await expect(createMagickCommand({ limits: { maxInputBytes: 3 } }).execute({
-    command: "imagemagick", args: createCommandArguments(['in', 'out']).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "imagemagick", args: createCommandArguments(['in', 'out']).args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   })).rejects.toThrow(/input byte limit/);
@@ -30,11 +30,11 @@ async function imageContext(command: CommandDefinition, argv: string[]) {
   const files = new Map<string, Uint8Array>();
   await runConvertCli(["-size", "1x1", "xc:red", "in.png"], files);
   const png = files.get("in.png")!;
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.png", png);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.png", png);
   const output: Uint8Array[] = [];
   const context: CommandContext = {
-    command: command.name, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: command.name, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
     stdin: (async function* () { yield png.subarray(0, 10); yield png.subarray(10); })(),
     signal: new AbortController().signal,
     stdout: { write: async bytes => { output.push(bytes); } }, stderr: { write: async () => {} },
@@ -88,10 +88,10 @@ test("magick enforces a local budget shared by files and chunked stdin", async (
 test("converts dash-prefixed files after -- and normalizes VFS paths", async () => {
   const command = createMagickCommand();
   const { context, png, fs } = await imageContext(command, ["--", "-in.png", "missing/../out.png"]);
-  await fs.writeFile("/-in.png", png);
+  await writeFuseFile(fs, "/-in.png", png);
   const result = await command.execute(context);
   expect(result.exitCode).toBe(0);
-  expect((await fs.readFile("/out.png")).length).toBeGreaterThan(0);
+  expect((await readFuseFile(fs, "/out.png")).length).toBeGreaterThan(0);
 });
 test("convert runner treats option-like operands after -- as filenames", async () => {
   const files = new Map<string, Uint8Array>();

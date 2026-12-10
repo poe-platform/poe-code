@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,17 +14,17 @@ const input = Buffer.concat([Buffer.from("P6\n16 12\n255\n"), pixels]);
 for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     async function run(options: string[]) {
         const destination = Buffer.from("existing output");
-        const files = new Map([["/in.ppm", input], ["/out.ppm", destination]]), fs = new MemoryFileSystem();
-        for (const [path, data] of files) await fs.writeFile(path, data);
+        const files = new Map([["/in.ppm", input], ["/out.ppm", destination]]), fs = createMemoryFuseFileSystem();
+        for (const [path, data] of files) await writeFuseFile(fs, path, data);
         const args = ["/in.ppm", ...options, "/out.ppm"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async data => { stderr += new TextDecoder().decode(data); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         return { ...result, stderr: "stderr" in result ? result.stderr : stderr,
-            output: mode === "buffered" || mode === "sync" ? files.get("/out.ppm")! : await fs.readFile("/out.ppm") };
+            output: mode === "buffered" || mode === "sync" ? files.get("/out.ppm")! : await readFuseFile(fs, "/out.ppm") };
     }
 
     for (const [method, kernels, white] of [

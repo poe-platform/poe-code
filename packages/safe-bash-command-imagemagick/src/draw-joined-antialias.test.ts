@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -52,18 +52,18 @@ it.each([
         "55f39135d32b2a78442540063bb8ca30a05c082c5a0771483c9b7e5fe7ab3079"
     ] }
 ])(`${mode}, width ${width}, ${switches.join(" ")}: antialiased $draw`, async ({ draw, hashes }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const args = ["-size", "40x40", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", String(width),
         ...switches, "-draw", draw, "-depth", "8", "gray:out.gray"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr.push(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, JSON.stringify(result) + Buffer.concat(stderr).toString()).toBe(0);
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.gray") : files.get("out.gray")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.gray") : files.get("out.gray")!;
     const curve = draw.startsWith("circle") || draw.startsWith("ellipse");
     const antialiased = curve
         ? width === 1 ? "ffff00d0ffffffffffffffffffff" : "ffa40022ffffffffffffffffffff"

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -19,14 +19,14 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       else view.setUint16(606, value, true);
       expect(decodeImage(bytes).data).toEqual(decodeImage(jpeg).data);
       const files = new Map([["/input.jpg", bytes]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.jpg", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.jpg", bytes);
       const run = async (args: string[]) => {
         if (route === "sync") return runIdentifyCliSync(args, files);
         if (route === "buffered") return runIdentifyCli(args, files);
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
-        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
         return { ...result, stdout, stderr };
       };
       const explicit = await run(["-format", "%[exif:SensingMethod]", "/input.jpg"]);
@@ -44,7 +44,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
           expect(result.stdout).toContain(`exif:${tag}${verbose ? ": " : "="}${expected}\n`);
         }
       }
-      expect(await fs.readFile("/input.jpg")).toEqual(bytes);
+      expect(await readFuseFile(fs, "/input.jpg")).toEqual(bytes);
       expect(files.get("/input.jpg")).toEqual(bytes);
     }
   });

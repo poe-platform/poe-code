@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => i % 4 === 3 ? 255 : (7 * (Math.floor(i / 4) % 48) + 11 * Math.floor(i / 192)) % 256);
@@ -15,13 +15,13 @@ function compression(bytes: Uint8Array) {
 }
 for (const rows of [undefined, 7]) for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([["None", 1], ["LZW", 5], ["Zip", 8], ["RLE", 32773], ["JPEG", 7]] as const)(`encodes %s TIFF in ${mode} conversion (strip rows: ${rows ?? "default"})`, async (method, tag) => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", ...(rows === undefined ? [] : ["-define", `tiff:rows-per-strip=${rows}`]), "-compress", method, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
             expect(compression(bytes)).toBe(tag);
             const decoded = decodeImage(bytes);
             expect([decoded.width, decoded.height]).toEqual([48, 40]);

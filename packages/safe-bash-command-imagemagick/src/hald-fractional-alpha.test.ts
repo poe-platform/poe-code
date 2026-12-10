@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,7 +13,7 @@ it.each([
     { interpolation: undefined, depth: "16", expected: "0000000000007333" },
 ])(`${mode}: preserves fractional cube alpha, $interpolation, depth=$depth`, async ({ interpolation, depth, expected }) => {
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const cube = ["hald:2", "-alpha", "set", "-channel", "A", "-evaluate", "set", "45%", "+channel"];
     const args = [
         ...(interpolation ? ["xc:#4187c9a0", "(", ...cube, ")", "-interpolate", interpolation, "-hald-clut"]
@@ -26,7 +26,7 @@ it.each([
         const chunks: Uint8Array[] = [];
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -35,9 +35,9 @@ it.each([
         output = Buffer.concat(chunks);
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
     }
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

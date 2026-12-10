@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,16 +15,16 @@ for (const mode of ["buffered", "sync", "command"] as const) {
     ])(`matches native $operator $geometry via ${mode}`, async ({ operator, geometry, expected }) => {
         const input = new TextEncoder().encode("P3\n3 1\n255\n15 80 145 17 152 231 195 208 65\n");
         const files = new Map([["/a.ppm", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        if (mode === "command") for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        if (mode === "command") for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["/a.ppm", operator, geometry, "-endian", "MSB", "-depth", "16", "rgb:/out"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-            argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
             : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,15 +15,15 @@ it.each([
     // Native ImageMagick 7.1.2-35 Q16-HDRI: both endpoints and the midpoint.
     const args = ["xc:#d14590", "xc:#238955", "-colorspace", "CMYK",
         ...(channels ? ["-channel", channels] : []), "-morph", "1", "+channel", "+append", "-depth", "8", "cmyk:/out"];
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
     let stderr = "";
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-        fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+        fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
-    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(output).toString("hex")).toBe(hex);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -20,15 +20,15 @@ for (const route of ["sync", "map", "sdk", "identify", "magick", "info"] as cons
         if (route === "sync") result = runIdentifyCliSync(args, files);
         else if (route === "map") result = await runIdentifyCli(args, files);
         else {
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.pgm", pgm);
-            if (route === "sdk") result = await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.pgm", pgm);
+            if (route === "sdk") result = await runIdentifyCli(args, { filesystem, cwd: "/" });
             else {
                 const command = route === "identify" ? createIdentifyCommand() : createMagickCommand();
                 const argumentValues = createCommandArguments(route === "info" ? [...options, input, "-format", format, "info:"] : route === "magick" ? ["identify", ...args] : args);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };

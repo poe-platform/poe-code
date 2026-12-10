@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readExifTextProperties } from "./exif-text.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import fixture from "./exif-camera-fixture.json" with { type: "json" };
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -10,12 +10,12 @@ const tags = ["Make", "Model", "Orientation", "DateTimeOriginal", "FNumber", "Ex
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const identify of [true, false]) {
     it(`reads camera EXIF and enumerates tags (${mode}, identify=${identify})`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/photo.jpg", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/photo.jpg", bytes);
       const run = (format: string) => {
         const args = identify ? ["identify", "-format", format, "/photo.jpg"] : ["/photo.jpg", "-format", format, "info:"];
         const files = new Map([["/photo.jpg", bytes]]);
-        return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       };
       expect(await run(tags.map(tag => `%[exif:${tag}]`).join("|"))).toEqual({ exitCode: 0, stderr: "", stdout: "Canon|EOS 5D|6|2024:01:02 03:04:05|14/5|1/125|200|50/1|50/1,30/1,0/1|300/1" });
       const result = await run("%[exif:*]");

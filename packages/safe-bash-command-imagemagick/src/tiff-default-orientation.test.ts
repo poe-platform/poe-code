@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
@@ -25,13 +25,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const native = spawnSync(magick, ["identify", "-format", "%[orientation]", "-"], { input: data, encoding: "utf8" });
     expect(native.status, native.stderr).toBe(0);
     expect(native.stdout).toBe(expected);
-    const files = new Map([["/input.tif", data]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", data);
-    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map([["/input.tif", data]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.tif", data);
+    const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
     expect(await runIdentifyCli(["-format", "%[orientation]", "/input.tif"], input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     const args = ["/input.tif", "/output.png"];
     expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
     expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, data: pixels, orientation: orientation ?? 1 });
     const converted = spawnSync(magick, ["identify", "-format", "%[orientation]", "-"], { input: output, encoding: "utf8" });
     expect(converted.status, converted.stderr).toBe(0);

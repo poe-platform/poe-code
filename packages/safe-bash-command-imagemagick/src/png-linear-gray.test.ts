@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,15 +12,15 @@ const expected = Buffer.from("dnZ2HsvLy4eOjo7wn5+fWWpqasKCgoIr2NjYlFhYWP2srKxmc3
 for (const mode of ["command", "buffered", "sync"] as const) {
     it(`${mode}: reads linear grayscale PNG state and converts every pixel to sRGB`, async () => {
         const files = new Map<string, Uint8Array>([["linear.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/linear.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/linear.png", input);
         const run = async (argv: string[]) => {
             if (mode === "sync") return runMagickCliSync(argv, files);
             if (mode === "buffered") return runMagickCli(argv, files);
             const args = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -32,7 +32,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         expect.soft(metadata.stdout.trimEnd()).toBe("LinearGray|1");
         const result = await run(["linear.png", "-colorspace", "sRGB", "PNG32:out.png"]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual([...expected]);
         expect(readImageMetadata(output).gamma).toBe(0.45455);
     });

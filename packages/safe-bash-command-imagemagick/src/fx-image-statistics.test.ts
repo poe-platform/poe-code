@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -14,8 +14,8 @@ const fixtures = [
 
 for (const retained of [false, true]) for (const identify of [false, true]) {
   it.each(fixtures)(`honors image qualifiers in FX statistics for $path (retained=${retained}, identify=${identify})`, async ({ path, bytes, mean, width, height }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, bytes);
     const expressions = ["u.mean", "mean", "u.w", "u.h",
       ...["mean", "standard_deviation", "minima", "maxima", "median"].flatMap(statistic =>
         ["", ".r", ".g", ".b"].map(channel => `u.${statistic}${channel}-${statistic}${channel}`))];
@@ -26,7 +26,7 @@ for (const retained of [false, true]) for (const identify of [false, true]) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(), registerCleanup() {},
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -42,12 +42,12 @@ for (const retained of [false, true]) for (const identify of [false, true]) {
 for (const retained of [false, true]) {
   it(`evaluates qualified statistics in pixel FX (retained=${retained})`, async () => {
     const { path, bytes } = fixtures[1]!;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, bytes);
     const files = new Map([[path, bytes]]);
-    const result = await runMagickCli([path, "-fx", "u.mean", "/result.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const result = await runMagickCli([path, "-fx", "u.mean", "/result.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/result.png") : files.get("/result.png")!).data))
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/result.png") : files.get("/result.png")!).data))
       .toEqual([96, 96, 96, 255, 96, 96, 96, 255]);
   });
 }

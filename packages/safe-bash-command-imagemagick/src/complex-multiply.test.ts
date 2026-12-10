@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,27 +20,27 @@ it.each([
         expected: ["6060a0a0e0e0ffff", "181830304848ffff"] },
     { name: "reject an unknown operator", inputs: 2, operation: "Bogus", after: [], expected: [] },
 ])(`${mode}: complex $name`, async ({ inputs, operation, after, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
     const seed = new TextEncoder().encode("KEEP");
     for (const index of [0, 1]) {
         files.set(`/r-${index}.png`, seed);
-        await fs.writeFile(`/r-${index}.png`, seed);
+        await writeFuseFile(fs, `/r-${index}.png`, seed);
     }
     const argv = ["xc:#406080", "xc:#102030", "xc:#204060", "xc:#081018"].slice(0, inputs)
         .concat(["-complex", operation, ...after, "+adjoin", "PNG64:/r-%d.png"]);
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(expected.length ? 0 : 1);
     expect("stderr" in result ? result.stderr : stderr).toEqual(expected.length ? "" : expect.stringContaining("unsupported complex operator"));
     for (const index of [0, 1]) {
         const path = `/r-${index}.png`;
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile(path) : files.get(path)!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
         if (!expected.length) {
             expect(bytes).toEqual(seed);
             continue;

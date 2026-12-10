@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,19 +12,19 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
             ["empty group", ["xc:blue", "(", option, "xc:#345caa", ")"], false],
             ["after input", ["xc:#345caa", option], true],
         ] as const)(`${mode}: ${option} %s preserves native status, pixels and warnings`, async (_placement, operation, valid) => {
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
             const args = [...operation, "-depth", "8", "rgb:-"];
             const stdout: number[] = [];
             let stderr = "";
             const result = mode === "magick" || mode === "convert" ? {
                 ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                    command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout.push(...bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }), stdout: "", stdoutBytes: Uint8Array.from(stdout), stderr,
             } : mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
             expect.soft(result.exitCode).toBe(valid ? 0 : 1);
             expect.soft(result.stdout).toBe("");
             expect.soft([...(result.stdoutBytes ?? [])]).toEqual(valid

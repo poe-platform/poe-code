@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const inputs = ["xc:#12457890", "xc:#75432180", "xc:#22bb4499", "xc:#80808060", "xc:#40404070"];
@@ -17,21 +17,21 @@ const cases = [
 for (const mode of ["command", "buffered", "sync", "retained"] as const)
 for (const output of ["info", "rgba"] as const)
 it.each(cases)(`${mode}: +combine $colorspace with $count planes preserves or replaces alpha (${output})`, async ({ colorspace, count, channels, rgba }) => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const files = new Map<string, Uint8Array>();
     const args = [...inputs.slice(0, count), "+combine", colorspace,
         ...(output === "info" ? ["-format", "%[channels]|%[opaque]", "info:/out"]
             : ["-colorspace", "sRGB", "-depth", "8", "rgba:/out"])];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex"))
         .toBe(output === "info" ? `${channels}|False` : rgba);
 });

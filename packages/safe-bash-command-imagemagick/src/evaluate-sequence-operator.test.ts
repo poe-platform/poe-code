@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI parses only the first option token.
@@ -27,17 +27,17 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
         { operator: "", hex: "" },
         { operator: " , ", hex: "" },
     ])(`${mode}: evaluate-sequence operator '$operator'`, async ({ operator, hex }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const args = ["xc:red", "xc:blue", "-evaluate-sequence", operator, "-depth", "8", "rgb:-"];
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(hex ? 0 : 1);
         const error = "stderr" in result ? result.stderr : stderr;
         if (hex) expect(error).toBe("");

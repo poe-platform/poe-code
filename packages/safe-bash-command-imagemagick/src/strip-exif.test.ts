@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli, runMagickCliSync } from "./index.js";
 
@@ -8,15 +8,15 @@ for (const input of ["jpeg", "png"] as const) {
   for (const mode of ["buffered", "retained", "sync"] as const) for (const output of ["jpeg", "png"] as const) {
     it.each(["keep", "strip", "orient-strip", "strip-orient", "thumbnail", "thumbnail-same", "resize"])(`EXIF operation=%s (${input}/${mode}/${output})`, async operation => {
       const orient = operation === "orient-strip" || operation === "strip-orient";
-      const fs = new MemoryFileSystem(), files = new Map([["/input", fixture]]);
-      await fs.writeFile("/input", fixture);
+      const fs = createMemoryFuseFileSystem(), files = new Map([["/input", fixture]]);
+      await writeFuseFile(fs, "/input", fixture);
       const path = `/output.${output}`;
       const thumbnail = operation.startsWith("thumbnail");
       const keep = operation === "keep" || operation === "resize";
       const options = thumbnail ? ["-thumbnail", operation === "thumbnail-same" ? "100%" : "50%"] : operation === "resize" ? ["-resize", "50%"] : operation === "strip-orient" ? ["-strip", "-auto-orient"] : orient ? ["-auto-orient", "-strip"] : operation === "strip" ? ["-strip"] : [];
       const args = ["/input", ...options, path];
-      expect(mode === "sync" ? runMagickCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      const bytes = mode !== "retained" ? files.get(path)! : await fs.readFile(path);
+      expect(mode === "sync" ? runMagickCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      const bytes = mode !== "retained" ? files.get(path)! : await readFuseFile(fs, path);
       // Inspect the encoded profile marker independently of the decoder's metadata handling.
       expect(new TextDecoder("latin1").decode(bytes).includes(output === "jpeg" ? "Exif\0\0" : "eXIf")).toBe(keep);
       const image = decodeImage(bytes);

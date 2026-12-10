@@ -1,28 +1,28 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["map", "sync", "retained", "command"] as const) {
     async function run(options: string[], format = "%[intent]") {
         const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", files.get("/out")!);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", files.get("/out")!);
         const args = ["xc:#2060b080", ...options, "-format", format, "info:/out"];
         let result;
         if (mode === "command") {
             let stdout = "", stderr = "";
             const argumentValues = createCommandArguments(args);
             const status = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        return { ...result, output: new TextDecoder().decode(mode === "map" || mode === "sync" ? files.get("/out") : await fs.readFile("/out")) };
+            : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        return { ...result, output: new TextDecoder().decode(mode === "map" || mode === "sync" ? files.get("/out") : await readFuseFile(fs, "/out")) };
     }
 
     it.each(["saturation", "Perceptual", "Relative", "Absolute", "Undefined", "pErCePtUaL"])(`preserves rendering intent spelling (${mode}): %s`, async intent => {

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
@@ -10,12 +10,12 @@ for (const mode of ["sync", "command"] as const) {
         const pixels = Uint8Array.of(18, 52, 86, 255, 171, 205, 239, 255);
         const { data } = encodeImage({ width: 2, height: 1, format: "png", space: "srgb", depth: "uchar", density: 72, channels: 4, hasAlpha: true, data: pixels }, { format: "png" });
         const files = new Map([["input.png", data]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", data);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", data);
         const args = ["input.png", "-repage", page, "out.miff"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
-        const bytes = mode === "sync" ? files.get("out.miff")! : await filesystem.readFile("/out.miff");
+        const bytes = mode === "sync" ? files.get("out.miff")! : await readFuseFile(filesystem, "/out.miff");
         const end = bytes.indexOf(26) + 1;
         const expectedPage = page === "0x0+2-3" ? "4x0+2-3" : page;
         expect(new TextDecoder().decode(bytes.subarray(0, end))).toContain(`page=${expectedPage}\n`);

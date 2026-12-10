@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,14 +12,14 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         "(", "xc:red", "-repage", `${canvas}+0+0`, "-set", "dispose", "None", ")",
         "(", "xc:lime", "-repage", `${canvas}${middle}`, "-set", "dispose", disposal, ")",
         "(", "xc:blue", "-repage", `${canvas}${last}`, "-set", "dispose", "None", ")", "-coalesce"];
-      const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+      const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
       const run = async (output: string[]) => {
         const args = [...input, ...output];
         let stdout = "", stderr = "";
         const chunks: Uint8Array[] = [];
         if (mode === "command") {
           const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async chunk => { chunks.push(chunk.slice()); stdout += new TextDecoder().decode(chunk); } },
             stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
           return { ...result, stdout, stderr, stdoutBytes: Buffer.concat(chunks) };
         }
         return mode === "sync" ? runConvertCliSync(args, files)
-          : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       };
       const pixels = disposal === "Background"
         ? "ff0000ffffffffffffff000000ff00ffffffff0000ffffff0000ff"

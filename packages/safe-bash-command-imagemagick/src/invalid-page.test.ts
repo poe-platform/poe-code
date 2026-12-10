@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -17,9 +17,9 @@ for (const mode of ["public", "sync"] as const) {
             255, 255, 0, 0, 255, 255, 255, 0, 255
         ]), { raw: { width: 3, height: 2, channels: 3 } }).png().toBuffer();
         for (const outputKind of ["info", "flatten", "png"] as const) {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/input.png", input);
-            await fs.writeFile("/out.png", new TextEncoder().encode("KEEP"));
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/input.png", input);
+            await writeFuseFile(fs, "/out.png", new TextEncoder().encode("KEEP"));
             const files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
             const args = [...(options[0] === "-page" ? [...options, "/input.png"] : ["/input.png", ...options]), ...(outputKind === "info"
                 ? ["-format", "%wx%h|%g", "info:"]
@@ -27,7 +27,7 @@ for (const mode of ["public", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stdout = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { async write() {} }
@@ -37,7 +37,7 @@ for (const mode of ["public", "sync"] as const) {
                 expect("stdout" in result ? result.stdout : stdout).toBe(`3x2|${page}`);
                 continue;
             }
-            const bytes = mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+            const bytes = mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
             const output = decodeImage(bytes);
             const expanded = outputKind === "flatten" && offset;
             expect([output.width, output.height]).toEqual(expanded ? [7, 4] : [3, 2]);

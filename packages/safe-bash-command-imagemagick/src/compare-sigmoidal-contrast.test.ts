@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync, runConvertCliSync } from "./index.js";
 
@@ -10,22 +10,22 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
         const marker = new TextEncoder().encode("KEEP");
         const files = new Map([["a.ppm", input.slice()], ["diff.ppm", marker]]);
         if (args.includes("ink.miff")) expect(runConvertCliSync(["a.ppm", "-colorspace", "CMYK", "ink.miff"], files).exitCode).toBe(0);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         let result;
         if (mode === "compare" || mode === "magick") {
             const command = mode === "compare" ? createCompareCommand() : createMagickCommand();
             const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
             let stdout = "", stderr = "";
             result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () { })(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr };
         } else result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
-        const read = async (name: string) => mode === "sync" || mode === "buffered" ? files.get(name)! : filesystem.readFile(`/${name}`);
+            : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+        const read = async (name: string) => mode === "sync" || mode === "buffered" ? files.get(name)! : readFuseFile(filesystem, `/${name}`);
         expect(await read("a.ppm")).toEqual(input);
         expect(await read("diff.ppm")).toEqual(marker);
         return result;

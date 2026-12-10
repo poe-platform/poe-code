@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -16,16 +16,16 @@ it.each([
 ])(`${mode}: $operation preserves working samples (depth=$depth, edit=$edit, width=${width})`, async ({ operation, depth, edit, expected }) => {
   const pixels = [10, 20, 30, 90, 110, 130];
   const input = new Uint8Array([...new TextEncoder().encode(`P6\n${width} 1\n255\n`), ...Array.from({ length: width * 3 }, (_, index) => pixels[index % pixels.length]!)]);
-  const files = new Map([["/in.ppm", input]]), fs = createMemoryFileSystem();
-  await fs.writeFile("/in.ppm", input);
+  const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.ppm", input);
   const args = ["/in.ppm", "(", "+clone", ...(edit ? ["-evaluate", "Add", "3%"] : []), ")", "-evaluate-sequence", operation, "-depth", String(depth), "-endian", "MSB", "rgb:/out.rgb"];
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   }) : mode === "sync" ? runConvertCliSync(args, files)
-    : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0 });
-  const output = mode === "map" || mode === "sync" ? files.get("/out.rgb")! : await fs.readFile("/out.rgb");
+  const output = mode === "map" || mode === "sync" ? files.get("/out.rgb")! : await readFuseFile(fs, "/out.rgb");
   expect(Buffer.from(output).toString("hex")).toBe(expected.repeat(width / 2));
 });

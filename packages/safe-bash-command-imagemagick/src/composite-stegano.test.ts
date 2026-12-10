@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createCompositeCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
 
@@ -19,29 +19,29 @@ const cases = [
 
 for (const route of ["magick", "composite", "filesystem", "map", "sync"] as const)
 it.each(cases)(`${route}: composite $name`, async ({ options, hex, size }) => {
-    const encoder = new TextEncoder(), fs = new MemoryFileSystem();
+    const encoder = new TextEncoder(), fs = createMemoryFuseFileSystem();
     const files = new Map([
         ["left.ppm", encoder.encode("P3\n3 1\n255\n10 20 30  40 50 60  70 80 90\n")],
         ["right.ppm", encoder.encode(size ? `P3\n${size[0]} ${size[1]}\n255\n${"101 111 121 ".repeat(size[0]! * size[1]!)}\n`
             : "P3\n3 1\n255\n101 111 121  131 141 151  161 171 181\n")],
         ["out.raw", encoder.encode("KEEP")]
     ]);
-    for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+    for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
     const argv = [...options, "left.ppm", "right.ppm", "rgb:out.raw"];
     let stdout = "", stderr = "";
     const command = route === "magick" ? createMagickCommand() : createCompositeCommand();
     const argumentValues = createCommandArguments(route === "magick" ? ["composite", ...argv] : argv);
     const result = route === "magick" || route === "composite" ? await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runCompositeCliSync(argv, files)
-        : await runCompositeCli(argv, route === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runCompositeCli(argv, route === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     expect("stdout" in result ? result.stdout : stdout).toBe("");
-    const bytes = route === "map" || route === "sync" ? files.get("out.raw")! : await fs.readFile("/out.raw");
+    const bytes = route === "map" || route === "sync" ? files.get("out.raw")! : await readFuseFile(fs, "/out.raw");
     expect(Buffer.from(bytes).toString("hex")).toBe(hex);
 });
 
@@ -50,12 +50,12 @@ it.each([
     { args: ["-stegano"], diagnostic: "missing argument" },
     { args: ["-stegano", "invalid", "left.ppm", "right.ppm", "rgb:out.raw"], diagnostic: "invalid argument" }
 ])(`rejects an invalid stegano offset without replacing output (filesystem=${retained}): $args`, async ({ args, diagnostic }) => {
-    const files = new Map([["out.raw", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out.raw", files.get("out.raw")!);
-    const result = await runCompositeCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const files = new Map([["out.raw", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out.raw", files.get("out.raw")!);
+    const result = await runCompositeCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(diagnostic);
     expect(result.stderr).toContain("-stegano");
-    expect(new TextDecoder().decode(retained ? await fs.readFile("/out.raw") : files.get("out.raw")!)).toBe("KEEP");
+    expect(new TextDecoder().decode(retained ? await readFuseFile(fs, "/out.raw") : files.get("out.raw")!)).toBe("KEEP");
 });

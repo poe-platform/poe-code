@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -15,18 +15,18 @@ for (const mode of ["buffered", "command"] as const) {
   it.each(fixtures)(`drops invalid decompressed PNG ICC profiles: $name (${mode})`, async ({ name, base64 }) => {
     const input = Buffer.from(base64, "base64");
     const files = new Map([["/in.png", input], ["/out.png", Buffer.from("keep")]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/in.png", "/out.png"];
     let stderr = "";
     const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
     });
     const warning = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
     expect(result.exitCode, warning).toBe(0);
-    const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");
+    const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
     const decoded = decodeImage(output);
     expect(decoded.data).toEqual(Uint8Array.of(17, 34, 51, 255));
     expect(decoded.icc).toEqual(name === "iccvalid" ? decodeImage(input).icc : undefined);

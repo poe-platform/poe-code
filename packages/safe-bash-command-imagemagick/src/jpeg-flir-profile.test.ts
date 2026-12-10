@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,20 +13,20 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it(`preserves FLIR APP1 bytes and honors explicit profile removal (${mode})`, async () => {
     expect(createHash("sha256").update(input).digest("hex")).toBe("3e217e288a21ac765cfe0e4f072e98efc84310bc574464a64a41e6a6ae1a90b9");
     expect(createHash("sha256").update(profile).digest("hex")).toBe("b58a38ca427a21c9b6dee73e680c587538537ffb3a190b9354afc3b4b762bf7a");
-    const files = new Map<string, Uint8Array>([["/input.jpg", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.jpg", input);
+    const files = new Map<string, Uint8Array>([["/input.jpg", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.jpg", input);
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       return { ...result, stdout, stderr };
     };
-    const read = async (name: string) => mode === "retained" || mode === "command" ? filesystem.readFile(name) : files.get(name)!;
+    const read = async (name: string) => mode === "retained" || mode === "command" ? readFuseFile(filesystem, name) : files.get(name)!;
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[profiles]", "/input.jpg"]))
         .toMatchObject({ exitCode: 0, stdout: "app1,exif", stderr: "" });
@@ -49,7 +49,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       ["without-exif", Buffer.concat([input.subarray(0, 20), input.subarray(3186)]), "app1"]
     ] as const) {
       files.set(`/${name}.jpg`, control);
-      await filesystem.writeFile(`/${name}.jpg`, control);
+      await writeFuseFile(filesystem, `/${name}.jpg`, control);
       expect(await run(["identify", "-format", "%[profiles]", `/${name}.jpg`])).toMatchObject({ exitCode: 0, stdout: profiles });
       expect(await run([`/${name}.jpg`, "/control.jpg"])).toMatchObject({ exitCode: 0, stderr: "" });
       expect(readImageMetadata(await read("/control.jpg")).app1).toEqual(name === "without-flir" ? undefined : profile);

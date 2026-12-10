@@ -1,6 +1,6 @@
 import fixtures from "./shear-cmyk-fixtures.json" with { type: "json" };
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -21,30 +21,30 @@ const cases = [
 
 for (const mode of ["command", "sync"] as const) {
     it.each(fixtures)(`matches every native CMYKA sample for $options (${mode})`, async ({ options, hex }) => {
-        const files = new Map<string, Uint8Array>([["/in.pam", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pam", input);
+        const files = new Map<string, Uint8Array>([["/in.pam", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pam", input);
         const args = ["/in.pam", "-colorspace", "CMYK", ...options, "-depth", "8", "cmyka:/out"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect(Buffer.from(mode === "command" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(hex);
+        expect(Buffer.from(mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(hex);
     });
     it.each(cases)(`preserves $name (${mode})`, async ({ options, rgba }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>([["/in.pam", input], ["/out", Buffer.from("KEEP")]]);
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = ["/in.pam", ...options, "-crop", "1x1+0+0", "+repage", "-depth", "8", "rgba:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : runConvertCliSync(args, files);
         if ("stderr" in result) stderr += result.stderr;
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-        expect(Buffer.from(mode === "command" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(rgba);
+        expect(Buffer.from(mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(rgba);
     });
 }

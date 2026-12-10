@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
@@ -8,16 +8,16 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         it(`preserves BMP pixel channels (${mode}, ${variant})`, async () => {
             const opaque = variant === "rgb";
             const input = sharp(new Uint8Array(opaque ? [255, 0, 0, 0, 255, 0, 0, 0, 255] : [255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0]), { raw: { width: 3, height: 1, channels: opaque ? 3 : 4 } }).png().toBufferSync();
-            const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.png", input);
+            const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.png", input);
             const defines = variant.startsWith("bmp3") || variant === "reset" ? ["-define", "bmp:format=bmp3"] : [];
             if (variant === "bmp3-alpha" || variant === "reset") defines.push("-define", "bmp3:alpha=true");
             if (variant === "bmp3-opaque") defines.push("-define", "bmp3:alpha=false");
             if (variant === "reset") defines.push("+define", "bmp:format", "+define", "bmp3:alpha");
-            const result = mode === "sync" ? runConvertCliSync(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], files) : await runConvertCli(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = mode === "sync" ? runConvertCliSync(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], files) : await runConvertCli(["/in.png", ...defines, "-write", "/copy.bmp", "/out.bmp"], mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             for (const path of ["/copy.bmp", "/out.bmp"]) {
-                const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+                const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
                 const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
                 const alpha = ["default", "bmp3-alpha", "reset"].includes(variant);
                 expect(view.getUint16(28, true)).toBe(alpha ? 32 : 24);
@@ -36,10 +36,10 @@ for (const transparent of [false, true]) {
         const width = 1100, height = 2;
         const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 && transparent ? 0 : i * 37 % 256);
         const input = sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBufferSync();
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        expect(await runConvertCli(["/in.png", "/out.bmp"], { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
-        const bytes = await filesystem.readFile("/out.bmp");
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
+        expect(await runConvertCli(["/in.png", "/out.bmp"], { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stderr: "" });
+        const bytes = await readFuseFile(filesystem, "/out.bmp");
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         expect(view.getUint16(28, true)).toBe(32);
         expect(view.getUint32(66, true)).toBe(0xff000000);

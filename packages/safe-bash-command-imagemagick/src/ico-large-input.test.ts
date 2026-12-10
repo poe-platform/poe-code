@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { inflateSync } from "node:zlib";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: magick -size <width>x<height> xc:red input.ico
@@ -37,13 +37,13 @@ const fixtures = [
 it.each(["sync", "buffered", "retained"] as const)("reads native ICO bitmap dimensions beyond directory bytes (%s)", async mode => {
     for (const fixture of fixtures) for (const output of ["info:", "out.png"]) {
         const bytes = new Uint8Array(inflateSync(Buffer.from(fixture.deflated, "base64")));
-        const files = new Map([["input.ico", bytes]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ico", bytes);
+        const files = new Map([["input.ico", bytes]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.ico", bytes);
         const args = ["input.ico", "-format", "%wx%h:%[pixel:p{0,0}]", output];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result, `${fixture.width}x${fixture.height} ${output}`).toMatchObject({ exitCode: 0, stderr: "", stdout: output === "info:" ? fixture.expected : "" });
         if (output === "out.png") {
-            const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+            const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
             expect(image).toMatchObject({ width: fixture.width, height: fixture.height });
             expect(image.data).toEqual(Uint8Array.from({ length: fixture.width * fixture.height * 4 }, (_, index) => index % 4 === 0 || index % 4 === 3 ? 255 : 0));
         }

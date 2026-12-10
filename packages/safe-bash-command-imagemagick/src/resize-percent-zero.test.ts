@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,20 +23,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ]);
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.ppm", input], ["/out", original]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        await filesystem.writeFile("/out", original);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        await writeFuseFile(filesystem, "/out", original);
         const args = ["/in.ppm", option, geometry, "PNG64:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(exitCode);
         const output = mode === "command" || mode === "retained"
-            ? await filesystem.readFile("/out") : files.get("/out")!;
+            ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         if (exitCode === 1) {
             expect(output).toEqual(original);
         } else {

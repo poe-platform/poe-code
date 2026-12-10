@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,7 +13,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { trim: false, separate: true, size: 3 },
     ])(`${mode}: keeps extra channels aligned after empty trim (trim=$trim, separate=$separate, size=$size)`, async ({ trim, separate, geometry, size }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const argv = ["-size", "3x1", "xc:#404040", "-duplicate", "3",
             "(", "+size", "xc:#202020", "xc:#808080", "xc:#c0c0c0", "+append", ")", "-combine",
             ...(trim ? ["-trim"] : []),
@@ -23,12 +23,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(data) { chunks.push(data.slice()); } },
             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const warnings = "stderr" in result ? result.stderr : stderr;
         if (trim) expect(warnings).toContain("geometry does not contain image");

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,19 +22,19 @@ for (const route of ["command", "buffered", "retained", "sync"])
               view.setUint16(18, orientation === "no-tag" ? 72 : orientation, true);
               bytes = Buffer.from([...bytes.subarray(0, 2), 255, 225, 0, 34, 69, 120, 105, 102, 0, 0, ...profile, ...bytes.subarray(2)]);
             }
-            const files = new Map([["/input.jpg", bytes]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/input.jpg", bytes);
+            const files = new Map([["/input.jpg", bytes]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/input.jpg", bytes);
             for (const property of ["Orientation", "Make"]) {
               const args = [...(ping ? ["-ping"] : []), ...(quiet ? ["-quiet"] : []), ...(regard ? ["-regard-warnings"] : []), "-format", `%[EXIF:${property}]\\n`, "/input.jpg"];
               let stdout = "", stderr = "";
               const argumentValues = createCommandArguments(args);
               const result = route === "command" ? { ...await createIdentifyCommand().execute({
-                command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
               }), stdout, stderr } : route === "sync" ? runIdentifyCliSync(args, files)
-                : await runIdentifyCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runIdentifyCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
               const present = property === "Orientation" && typeof orientation === "number";
               expect(result).toEqual({
                 exitCode: !present && regard ? 1 : 0,

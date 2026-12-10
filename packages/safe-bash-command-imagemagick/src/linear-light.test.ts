@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompositeCli, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,16 +17,16 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "Over control", input: ["xc:#b02050", "xc:#3090c0"], compose: "Over", operation: ["-composite"], hex: "30309090c0c0ffff" }
     ])(`${mode}: LinearLight $name`, async ({ input, compose = "LinearLight", operation, hex }) => {
         const argv = [...input, "-compose", compose, ...operation, "-depth", "16", "-endian", "MSB", "rgba:-"];
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = mode === "command" ? Buffer.concat(stdout)
@@ -37,21 +37,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 
 for (const retained of [false, true]) {
     it(`composite command applies LinearLight, retained=${retained}`, async () => {
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         for (const [path, pixels] of [
             ["/overlay.png", [48, 144, 192, 255]],
             ["/base.png", [176, 32, 80, 255]]
         ] as const) {
             const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
             files.set(path, bytes);
-            await filesystem.writeFile(path, bytes);
+            await writeFuseFile(filesystem, path, bytes);
         }
         const result = await runCompositeCli([
             "-compose", "LinearLight", "/overlay.png", "/base.png", "/out.png"
-        ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        ], retained ? { filesystem, cwd: "/" } : files);
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([...output.data]).toEqual([17, 65, 209, 255]);
     });
 }

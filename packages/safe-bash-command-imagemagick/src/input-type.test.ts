@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,13 +15,13 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     ])(`retains the requested input type without converting pixels (${mode}): $input`, async ({ input, format, expected }) => {
         const fixture = new TextEncoder().encode("P3\n1 1\n255\n255 0 0\n");
         const files = new Map([["input.ppm", fixture]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ppm", fixture);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.ppm", fixture);
         const args = [...input, "-format", format ?? "%[type]|%[pixel:p{0,0}];", "info:"];
         let stdout = "", stderr = "";
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -29,7 +29,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             expect(result.exitCode).toBe(0);
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             stdout = result.stdout;
             stderr = result.stderr;

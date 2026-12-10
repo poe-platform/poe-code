@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -13,17 +13,17 @@ it.each([
 ] as const)(`matches native unsharp virtual pixels %j %j (${mode})`, async (before, after, expected) => {
     const input = Buffer.concat([Buffer.from("P6\n9 9\n255\n"), Buffer.from(Array.from({ length: 243 }, (_, i) => (i * 71 + 13) % 256))]);
     const files = new Map<string, Uint8Array>([["/image.ppm", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/image.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/image.ppm", input);
     const args = [...before, "/image.ppm", ...after, "-unsharp", "2x1+1+0.05", "-depth", "8", "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);
     expect(result.exitCode).toBe(0);
-    const output = mode === "sync" ? files.get("/out.rgb")! : await fs.readFile("/out.rgb");
+    const output = mode === "sync" ? files.get("/out.rgb")! : await readFuseFile(fs, "/out.rgb");
     expect(output).toHaveLength(243);
     expect(createHash("sha256").update(output).digest("hex")).toBe(expected);
 });
@@ -42,16 +42,16 @@ it.each([
     ["vertical-tile", "000019ff906072ff"]
 ])(`matches native unsharp border %s (${mode})`, async (method, expected) => {
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const args = ["xc:#504060", "xc:#a08090", "+append", "-virtual-pixel", method, "-unsharp", "0x1", "-depth", "8", "rgba:/out.rgba"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);
     expect(result.exitCode).toBe(0);
-    const output = mode === "sync" ? files.get("/out.rgba")! : await fs.readFile("/out.rgba");
+    const output = mode === "sync" ? files.get("/out.rgba")! : await readFuseFile(fs, "/out.rgba");
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });
 
@@ -69,17 +69,17 @@ it.each([
 ] as const)(`matches native %sx%s unsharp %s (${mode})`, async (width, height, method, expected) => {
     const input = Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`), Buffer.from(Array.from({ length: width * height * 3 }, (_, i) => (i * 71 + 13) % 256))]);
     const files = new Map<string, Uint8Array>([["/image.ppm", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/image.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/image.ppm", input);
     const args = ["/image.ppm", "-background", "#204080", "-virtual-pixel", method, "-unsharp", "0x1", "-depth", "8", "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext);
     expect(result.exitCode).toBe(0);
-    const output = mode === "sync" ? files.get("/out.rgb")! : await fs.readFile("/out.rgb");
+    const output = mode === "sync" ? files.get("/out.rgb")! : await readFuseFile(fs, "/out.rgb");
     expect(output).toHaveLength(width * height * 3);
     expect(createHash("sha256").update(output).digest("hex")).toBe(expected);
 });

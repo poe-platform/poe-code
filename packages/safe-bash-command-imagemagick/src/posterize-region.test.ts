@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,16 +21,16 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const argv = ["-seed", "42", `xc:#9050c0${alpha}`, `xc:#a07030${alpha}`, "+append",
             ...(region ? ["-region", region] : []), "+dither", "-posterize", "3",
             ...after, ...(region ? ["+region"] : []), "-depth", depth, "-endian", "MSB", "rgba:/out"];
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli } from "./index.js";
 import { compareImageSteps } from "./compare-kernel.js";
 
@@ -15,10 +15,10 @@ for (const retained of [false, true]) {
             const images = await Promise.all([rowsA, identical ? rowsA : rowsB].map(rows =>
                 sharp(Uint8Array.from(rows.flatMap(row => Array.from({ length: 8 }, () => row).flat())), { raw: { width: 8, height: 6, channels: 3 } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             for (const [name, bytes] of files)
-                await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", "SSIM", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                await writeFuseFile(filesystem, `/${name}`, bytes);
+            const result = await runCompareCli(["-metric", "SSIM", "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(identical ? 0 : 1);
             expect(result.stderr).toBe(identical ? "0 (0)" : "106.146 (0.00161969)");
         });

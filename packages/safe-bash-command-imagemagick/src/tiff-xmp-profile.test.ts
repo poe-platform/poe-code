@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,20 +24,20 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const creator of ["Adobe Photoshop CS5 Windows", "QA TIFF Creator"]) it(`preserves TIFF XMP in PNG and removes it explicitly (${mode}, ${creator})`, async () => {
     const { input, xmp } = fixture(creator);
     const pixels = decodeImage(original);
-    const files = new Map([["/input.tif", input as Uint8Array]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", input);
+    const files = new Map([["/input.tif", input as Uint8Array]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.tif", input);
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       return { ...result, stdout, stderr };
     };
-    const read = async (name: string) => mode === "retained" || mode === "command" ? filesystem.readFile(name) : files.get(name)!;
+    const read = async (name: string) => mode === "retained" || mode === "command" ? readFuseFile(filesystem, name) : files.get(name)!;
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[profiles]|%[xmp:CreatorTool]", "/input.tif"]))
         .toMatchObject({ exitCode: 0, stdout: `icc,iptc,xmp|${creator}`, stderr: "" });

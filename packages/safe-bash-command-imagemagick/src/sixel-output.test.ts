@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 const input = Buffer.concat([
@@ -15,18 +15,18 @@ for (const retained of [false, true]) {
     for (const write of [false, true]) {
       it(`writes terminal graphics (${output}, retained=${retained}, write=${write})`, async () => {
         const files = new Map<string, Uint8Array>([["/grid.ppm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/grid.ppm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/grid.ppm", input);
         const result = await runConvertCli(["/grid.ppm", "-sample", "256x128!",
-          ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          ...(write ? ["-write", output, "/out.png"] : [output])], retained ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = output.startsWith("SIXEL:") ? output.slice(6) : output;
-        const bytes = retained ? await filesystem.readFile(path) : files.get(path)!;
+        const bytes = retained ? await readFuseFile(filesystem, path) : files.get(path)!;
         const text = new TextDecoder().decode(bytes);
         expect(text.startsWith('\x1bP0;1;0q"1;1;256;128')).toBe(true);
         expect(text.endsWith("\x1b\\")).toBe(true);
         expect(text).toContain("#0;2;");
-        if (write) expect((retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!).subarray(0, 8))
+        if (write) expect((retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!).subarray(0, 8))
           .toEqual(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
       });
     }

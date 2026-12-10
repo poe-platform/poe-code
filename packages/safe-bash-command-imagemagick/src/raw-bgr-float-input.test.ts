@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI imports floating BGR in RGB order.
@@ -28,11 +28,11 @@ for (const mode of ["file", "stream", "sync"] as const) {
                     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(output);
                     return;
                 }
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in", input);
+                const fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in", input);
                 const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal,
                     stdin: (async function* () { for (const byte of input) yield Uint8Array.of(byte); })(),
                     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
@@ -50,23 +50,23 @@ for (const mode of ["file", "sync"] as const) {
     for (const { coder } of coders) {
         it.each(samples)(`${mode}: rejects truncated $depth-bit floating ${coder} without replacing output`, async ({ depth, hex }) => {
             const keep = new TextEncoder().encode("KEEP"), input = Buffer.from(hex.slice(0, coder.length * depth / 4 - 2), "hex");
-            const files = new Map<string, Uint8Array>([["/in", input], ["/out", keep]]), fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const files = new Map<string, Uint8Array>([["/in", input], ["/out", keep]]), fs = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const args = ["-size", "1x1", "-depth", String(depth), "-endian", "MSB", "-define", "quantum:format=floating-point", `${coder}:/in`, "+define", "quantum:format", "-depth", "8", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("unexpected end-of-file");
-            expect(mode === "sync" ? files.get("/out") : await fs.readFile("/out")).toEqual(keep);
+            expect(mode === "sync" ? files.get("/out") : await readFuseFile(fs, "/out")).toEqual(keep);
         });
         it.each(["unsigned", "reset"])(`${mode}: keeps integer ${coder} channel order with %s quantum format`, async format => {
             const input = Buffer.from(samples[0]!.hex.slice(0, coder.length * 4), "hex");
-            const files = new Map([["/in", input]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in", input);
+            const files = new Map([["/in", input]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in", input);
             const options = format === "reset" ? ["-define", "quantum:format=floating-point", "+define", "quantum:format"] : ["-define", "quantum:format=unsigned"];
             const args = ["-size", "1x1", "-depth", "16", "-endian", "MSB", ...options, `${coder}:/in`, "-depth", "8", "rgba:/out"];
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+            const output = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
             expect(Buffer.from(output).toString("hex")).toBe(`3a3834${coder === "bgr" ? "ff" : coder === "bgra" ? "30" : "cf"}`);
         });
     }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const) {
@@ -19,7 +19,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     { inputs: ["xc:red", "(", "xc:lime", "xc:blue", "+delete", ")"], hex: "ff000000ff00ffffff" },
   ])(`${mode} deletes selected montage inputs before layout: $inputs`, async ({ inputs, hex }) => {
     const args = ["-background", "white", "-geometry", "1x1+0+0", "-tile", "3x", ...inputs, "-depth", "8", "rgb:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const chunks: Uint8Array[] = [];
@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
       const result = await command.execute({
         command: command.name, args: mode === "magick" ? ["montage", ...args] : args,
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -68,7 +68,7 @@ for (const mode of ["sync", "retained"] as const) {
     ]) {
       const args = ["-geometry", "+0+0", "-tile", "2x1", ...inputs, "png:-"];
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+        : await runMontageCli(args, { filesystem: (createMemoryFuseFileSystem()), cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       outputs.push(result.stdoutBytes!);
     }

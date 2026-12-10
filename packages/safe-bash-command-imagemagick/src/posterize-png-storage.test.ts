@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,17 +10,17 @@ const expected = Buffer.from("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 for (const mode of ["public", "memory", "sync"] as const) {
   it.each([false, true])(`preserves posterized RGBA pixels and PNG storage, mode=${mode}, PNG32=%s`, async explicit => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/rgba.png", source);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/rgba.png", source);
     const files = new Map([["/rgba.png", source as Uint8Array]]);
     const args = ["/rgba.png", "-posterize", "2", `${explicit ? "PNG32:" : ""}/out.png`];
     const result = mode === "public" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
     expect(result.exitCode).toBe(0);
-    const output = mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(Array.from(expected));
     expect(Array.from(output.slice(24, 26))).toEqual(explicit ? [8, 6] : [4, 3]);
   });

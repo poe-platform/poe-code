@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,16 +20,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         ["RGB control", [...palette, "-depth", "8", "rgb:-"], "c2403b679079b6cb3f453abcbe3fcf"],
     ] as const) {
         it(`${mode} writes ${name} bytes`, async () => {
-            const fs = new MemoryFileSystem(), files = new Map([["in.ppm", ppm], ["uyvy.ppm", uyvyInput]]);
-            await fs.writeFile("/in.ppm", ppm);
-            await fs.writeFile("/uyvy.ppm", uyvyInput);
+            const fs = createMemoryFuseFileSystem(), files = new Map([["in.ppm", ppm], ["uyvy.ppm", uyvyInput]]);
+            await writeFuseFile(fs, "/in.ppm", ppm);
+            await writeFuseFile(fs, "/uyvy.ppm", uyvyInput);
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(args, files)
                 : mode === "buffered" ? await runConvertCli(args, files)
-                : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+                : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
                 : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk.slice()); } },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -40,10 +40,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");
             expect(files.has("uyvy:-")).toBe(false);
-            expect((await fs.readdir("/")).map(entry => entry.name)).not.toContain("uyvy:-");
+            expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).not.toContain("uyvy:-");
             expect(Buffer.concat(chunks).toString("hex")).toBe(hex);
             if (args.some(arg => arg === "-write")) for (const path of [args.some(arg => arg === "out.uyvy") ? "out.uyvy" : "out.pal", "out.bin"]) {
-                const data = mode === "sync" || mode === "buffered" ? files.get(path)! : await fs.readFile(`/${path}`);
+                const data = mode === "sync" || mode === "buffered" ? files.get(path)! : await readFuseFile(fs, `/${path}`);
                 expect(Buffer.from(data).toString("hex")).toBe(hex);
             }
         });

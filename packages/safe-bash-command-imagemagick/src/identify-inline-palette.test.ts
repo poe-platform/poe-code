@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixture from "./identify-inline-palette-fixture.json" with { type: "json" };
@@ -15,8 +15,8 @@ it.each([
     { selector: "[80x80]", dimensions: "80x80", canvas: "80x80+0+0", colors: 495 }
 ])(`keeps inline palette slots consistent with storage class (${route}, ${ping}): $selector`, async ({ selector, dimensions, canvas, colors }) => {
     const bytes = Buffer.from(fixture.base64, "base64"), path = "/input.png";
-    const filesystem = new MemoryFileSystem(), files = new Map([[path, bytes]]);
-    await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem(), files = new Map([[path, bytes]]);
+    await writeFuseFile(filesystem, path, bytes);
     for (const formatted of [false, true]) {
         const args = [...ping, ...(formatted ? ["-format", "%r|%k|%[type]|%G|%wx%h"] : []), path + selector];
         let result;
@@ -24,11 +24,11 @@ it.each([
             const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
             result = { ...status, stdout, stderr };
-        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
         const transformed = ping[0] === "+ping" || formatted && ping[0] !== "-ping";
         const palette = !transformed || selector !== "[80x80]";
         const stdout = formatted

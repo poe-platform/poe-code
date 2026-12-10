@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,18 +17,18 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             { options: ["-frame", "1x1"], expected: `5x5|${decorated}` },
             { options: ["-shave", "1x1"], expected: `1x1|${shaved}` },
         ]) {
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
             const argv = ["-size", "3x3", "gradient:#334411-#77aaee", "-repage", page,
                 ...options, "-format", "%wx%h|%g", "info:"];
             let stdout = "", stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout,
                 stderr: "stderr" in result ? result.stderr : stderr }, argv.join(" "))
                 .toEqual({ exitCode: 0, stdout: expected, stderr: "" });

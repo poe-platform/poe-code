@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,20 +20,20 @@ it.each(cases)(`honors $name during morph blending (${mode})`, async ({ first, s
         ["mask.pgm", Buffer.from("P2\n2 1\n255\n255 0\n")],
         ["out", Buffer.from("KEEP")]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
     const argv = ["(", "a.ppm", ...first, ")", "(", "b.ppm", ...second, ")",
         "-morph", "1", "-delete", "0,2", "-endian", "MSB", "-depth", "8", "rgb:out"];
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(argv, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(mode === "command" ? stderr : "stderr" in result ? result.stderr : "").toBe("");
-    const bytes = mode === "command" || mode === "filesystem" ? await fs.readFile("/out") : files.get("out")!;
+    const bytes = mode === "command" || mode === "filesystem" ? await readFuseFile(fs, "/out") : files.get("out")!;
     expect(Buffer.from(bytes).toString("hex")).toBe(hex);
 });

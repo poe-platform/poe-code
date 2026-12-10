@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
@@ -13,16 +13,16 @@ const fixtures = new Map([
 for (const mode of ["sync", "buffered", "retained", "compare", "magick", "magick-cli"] as const) {
     const run = async (args: string[]) => {
         const files = new Map(fixtures);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, data] of files) await filesystem.writeFile(`/${name}`, data);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, data] of files) await writeFuseFile(filesystem, `/${name}`, data);
         if (mode === "sync") return runCompareCliSync(args, files);
         if (mode === "magick-cli") return runMagickCli(["compare", ...args], files);
-        if (mode === "buffered" || mode === "retained") return runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        if (mode === "buffered" || mode === "retained") return runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
         let stdout = "", stderr = "";
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         return { ...result, stdout, stderr };

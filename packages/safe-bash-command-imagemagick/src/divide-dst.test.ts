@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runCompositeCli, runCompositeCliSync, runMagickCli } from "./index.js";
 
 const native = spawnSync("magick", ["-version"]);
@@ -15,21 +15,21 @@ for (const entry of ["map", "sync", "filesystem", "magick"] as const) {
     { sourceAlpha: 0, destinationAlpha: 0, expected: [255, 255, 255, 0] },
   ])(`DivideDst matches native via ${entry} alpha=$sourceAlpha/$destinationAlpha`, async ({ sourceAlpha, destinationAlpha, expected }) => {
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     for (const [path, pixels] of [
       ["/overlay.png", [200, 20, 50, sourceAlpha]],
       ["/base.png", [30, 100, 220, destinationAlpha]],
     ] as const) {
       const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
       files.set(path, bytes);
-      await fs.writeFile(path, bytes);
+      await writeFuseFile(fs, path, bytes);
     }
     const args = ["-compose", "DivideDst", "/overlay.png", "/base.png", "/out.png"];
     const result = entry === "sync" ? runCompositeCliSync(args, files)
-      : entry === "magick" ? await runMagickCli(["/base.png", "/overlay.png", "-compose", "DivideDst", "-composite", "/out.png"], { filesystem: fs.fuse!, cwd: "/" })
-      : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : entry === "magick" ? await runMagickCli(["/base.png", "/overlay.png", "-compose", "DivideDst", "-composite", "/out.png"], { filesystem: fs, cwd: "/" })
+      : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    expect([...decodeImage(entry === "filesystem" || entry === "magick" ? await fs.readFile("/out.png") : files.get("/out.png")!).data]).toEqual(expected);
+    expect([...decodeImage(entry === "filesystem" || entry === "magick" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!).data]).toEqual(expected);
   });
 }
 

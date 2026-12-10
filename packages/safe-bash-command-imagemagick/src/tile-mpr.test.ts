@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -9,20 +9,20 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const colors = [[255, 0, 0, 255], [0, 255, 0, 255]];
         const pattern = await sharp(new Uint8Array(colors.flat()), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["/pattern.png", pattern]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/pattern.png", pattern);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/pattern.png", pattern);
         const retained = mode === "retained" || mode === "command";
-        const read = (path: string) => retained ? filesystem.readFile(path) : files.get(path)!;
+        const read = (path: string) => retained ? readFuseFile(filesystem, path) : files.get(path)!;
         const run = async (argv: string[]) => {
             if (mode === "sync") return runConvertCliSync(argv, files);
-            if (mode !== "command") return runConvertCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            if (mode !== "command") return runConvertCli(argv, retained ? { filesystem, cwd: "/" } : files);
             const args = createCommandArguments(argv);
             let stderr = "";
             const context = {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem.fuse!,
+                registerCleanup() {}, fs: filesystem,
             } as unknown as CommandContext;
             return { ...await createMagickCommand().execute(context), stderr };
         };
@@ -54,7 +54,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             expect((await run([...args, "/out.png"])).exitCode).toBe(1);
             expect(await read("/out.png")).toEqual(output);
         }
-        const names = retained ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()].map(path => path.slice(1));
+        const names = retained ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)) : [...files.keys()].map(path => path.slice(1));
         expect(names.sort()).toEqual(["out.png", "pattern.png"]);
     });
 }

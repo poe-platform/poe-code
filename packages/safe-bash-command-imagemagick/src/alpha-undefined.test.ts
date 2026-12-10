@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,21 +17,21 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${execution}: $color $alpha $output`, async ({ color, alpha, output, hex, exitCode }) => {
         const argv = [`xc:${color}`, ...alpha, ...output];
         const files = new Map([["out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = execution === "sync" ? runMagickCliSync(argv, files)
             : execution === "buffered" ? await runMagickCli(argv, files)
-            : execution === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+            : execution === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
             : { ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr };
         expect(result).toMatchObject({ exitCode, stdout: "", stderr: exitCode ? "magick: Unsupported alpha mode: bogus\n" : "" });
-        const bytes = execution === "command" || execution === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const bytes = execution === "command" || execution === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(hex);
     });
 }

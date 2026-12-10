@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,16 +18,16 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 "-fill", "lime", "-draw", "point 3,1", "-fill", "blue", "-draw", "point 4,2",
                 "-gravity", gravity, "-crop", geometry,
                 ...(output === "info" ? ["-format", "%s:%wx%h%O;", "info:"] : ["-depth", "8", "rgb:-"])];
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const stdout = "stdout" in result ? result.stdout : Buffer.concat(chunks).toString();

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -12,19 +12,19 @@ const plane = (channel: number) => new Uint8Array([...new TextEncoder().encode("
 for (const mode of ["sync", "async", "retained", "command"] as const) {
     it.each(["R", "G", "B"])(`separates %s into an independent grayscale operand (${mode})`, async channel => {
         const files = new Map([["/a.ppm", ppm], ["/plane.pgm", plane("RGB".indexOf(channel))]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["-metric", "RMSE", "(", "/a.ppm", "-channel", channel, "-separate", "+channel", ")", "/plane.pgm", "/diff.ppm"];
         let stdout = "", stderr = "";
         const args = createCommandArguments(["compare", ...argv]);
         const result = mode === "sync" ? runCompareCliSync(argv, files)
             : mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-            : await runCompareCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runCompareCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(mode === "command" ? { ...result, stdout, stderr } : result).toMatchObject({ exitCode: 0, stdout: "", stderr: "0 (0)" });
-        expect(decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/diff.ppm") : files.get("/diff.ppm")!)).toMatchObject({ width: 3, height: 2 });
+        expect(decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/diff.ppm") : files.get("/diff.ppm")!)).toMatchObject({ width: 3, height: 2 });
     });
 }
 
@@ -52,8 +52,8 @@ for (const bits of [8, 16]) {
         const gray = new Uint8Array([...new TextEncoder().encode(`P5\n2 1\n${max}\n`),
             ...[18, 19].flatMap(value => bits === 16 ? [18, value] : [value])]);
         const files = new Map([["a.ppm", image], ["red.pgm", gray]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
         for (const args of [
             ["(", "a.ppm", "-channel", "R", "-separate", "+channel", ")", "red.pgm", "null:"],
             ["-channel", "R", "-separate", "a.ppm", "red.pgm", "null:"],
@@ -61,7 +61,7 @@ for (const bits of [8, 16]) {
             ["a.ppm", "-separate", "null:"],
         ]) {
             const result = await runCompareCli(args, files);
-            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
+            expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(result.exitCode).toBe(args.includes("red.pgm") ? 0 : 1);
             const native = spawnSync("magick", ["compare", ...args.map(arg => files.has(arg)
@@ -82,8 +82,8 @@ it("matches the reported red and green planes and the changed red-plane RMSE", a
         ...[samples, changed].map((values, index) => [index ? "b.ppm" : "a.ppm", new Uint8Array([...new TextEncoder().encode("P6\n3 2\n255\n"), ...values])] as const),
         ...[0, 1].map(channel => [channel ? "green.pgm" : "red.pgm", new Uint8Array([...new TextEncoder().encode("P5\n3 2\n255\n"), ...samples.filter((_, index) => index % 3 === channel)])] as const),
     ]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
     for (const [input, channel, reference, stderr, exitCode] of [
         ["a.ppm", "R", "red.pgm", "0 (0)", 0],
         ["a.ppm", "G", "green.pgm", "0 (0)", 0],
@@ -91,6 +91,6 @@ it("matches the reported red and green planes and the changed red-plane RMSE", a
     ] as const) {
         const args = ["-metric", "RMSE", "(", input, "-channel", channel, "-separate", "+channel", ")", reference, "diff.ppm"];
         expect(await runCompareCli(args, files)).toMatchObject({ exitCode, stderr });
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode, stderr });
+        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toMatchObject({ exitCode, stderr });
     }
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,19 +18,19 @@ for (const format of ["info", "rgba"] as const) {
     ])(`${mode} ${format}: $name retains native alpha activation`, async ({ operations, channels, hex }) => {
         const original = new TextEncoder().encode("KEEP");
         const files = new Map([["out", original]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out", original);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/out", original);
         const args = ["-size", "2x1", "xc:red", ...operations, "-format", "%wx%h %g %[channels]", "-depth", "8", `${format}:out`];
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem.fuse!,
+            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs: filesystem,
         } as unknown as CommandContext;
         const result = mode === "command" ? await createMagickCommand().execute(context)
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "map" || mode === "sync" ? files.get("out")! : await filesystem.readFile("/out");
+        const output = mode === "map" || mode === "sync" ? files.get("out")! : await readFuseFile(filesystem, "/out");
         if (format === "info") expect(new TextDecoder().decode(output)).toBe(`2x1 2x1+0+0 ${channels}`);
         else expect(Buffer.from(output).toString("hex")).toBe(hex);
     });

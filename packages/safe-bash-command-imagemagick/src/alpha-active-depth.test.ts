@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,21 +13,21 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
             it.each(["on", "set", "activate"])(`${execution}: alpha %s preserves active 16-bit samples (${output}, extract=${extract})`, async mode => {
                 const argv = ["in.png", "-alpha", mode, ...(extract ? ["-alpha", "extract"] : []), output];
                 const files = new Map<string, Uint8Array>([["in.png", input]]);
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in.png", input);
+                const fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in.png", input);
                 const args = createCommandArguments(argv);
                 let stderr = "";
                 const result = execution === "sync" ? runMagickCliSync(argv, files)
                     : execution === "buffered" ? await runMagickCli(argv, files)
-                    : execution === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+                    : execution === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
                     : await createMagickCommand().execute({
-                        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                     });
                 expect(result.exitCode, stderr).toBe(0);
                 expect(stderr).toBe("");
-                const image = decodeImage(execution === "command" || execution === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+                const image = decodeImage(execution === "command" || execution === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
                 const samples = [...decodeImage(input).data16!];
                 expect(samples.filter((_, index) => index % 4 === 3)).toEqual([0, 17, 15000, 65535]);
                 expect([...image.data16!]).toEqual(extract ? samples.map((_, index) => index % 4 === 3 ? 65535 : samples[index - index % 4 + 3]) : samples);

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,19 +16,19 @@ for (const backend of ["buffered", "retained", "sync", "command"] as const) {
         ["Dst", "#3876b4", "#d29153", "0c37a1c7b71f1b97438d5360233e9137693407ccaf2f13bbd700bd29ffe38209"]
     ] as const)(`matches native vignette %s for %s on %s (${backend})`, async (compose, source, background, expected) => {
         const sentinel = new TextEncoder().encode("KEEP");
-        const files = new Map([["/out", sentinel]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out", sentinel);
+        const files = new Map([["/out", sentinel]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/out", sentinel);
         const args = ["-size", "6x4", `xc:${source}`, "-background", background,
             "-compose", compose, "-vignette", "0x0+1+1", "-depth", "8", "rgba:/out"];
         let stderr = "";
         const result = backend === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : backend === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, backend === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, backend === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const pixels = backend === "retained" || backend === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const pixels = backend === "retained" || backend === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(pixels).toHaveLength(6 * 4 * 4);
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(expected);
     });

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -13,13 +13,13 @@ for (const retained of [false, true]) {
     ])(`writes page offsets $page (retained=${retained}, write=${write})`, async ({ page, origin }) => {
       const input = Buffer.concat([Buffer.from("P6\n2 1\n255\n"), Buffer.from([10, 20, 30, 90, 110, 130])]);
       const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.ppm", input);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.ppm", input);
       const result = await runConvertCli(["/in.ppm", ...page, "-orient", "BottomRight",
         ...(write ? ["-write", "tga:/out.tga", "/final.png"] : ["/out.tga"])],
-      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = retained ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
+      const output = retained ? await readFuseFile(filesystem, "/out.tga") : files.get("/out.tga")!;
       expect([...output.subarray(8, 12)]).toEqual(origin);
       expect([...output.subarray(12, 18)]).toEqual([2, 0, 1, 0, 24, 0x10]);
       expect([...output.subarray(18, 24)]).toEqual([30, 20, 10, 130, 110, 90]);
@@ -54,19 +54,19 @@ for (const mode of ["buffered", "retained"]) {
             depth: "uchar", hasAlpha: kind === "RGBA", density: 72 },
           { format: "png", ...(kind === "P" ? { palette: true, pngColorType: 3 as const } : {}) }).data;
           expect(input[25]).toBe(kind === "P" ? 3 : kind === "L" ? 0 : kind === "RGBA" ? 6 : 2);
-          const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-          await filesystem.writeFile("/in.png", input);
+          const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+          await writeFuseFile(filesystem, "/in.png", input);
           const args = ["/in.png", ...(name ? ["-orient", name] : []), "-compress", compression,
             ...(write ? ["-write", "tga:/out.tga", "/final.png"] : ["/out.tga"])];
-          expect(await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-          const output = mode === "retained" ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
+          expect(await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+          const output = mode === "retained" ? await readFuseFile(filesystem, "/out.tga") : files.get("/out.tga")!;
           expect(output[17]).toBe(descriptor | (kind === "RGBA" ? 8 : 0));
           expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, data: Uint8Array.from(order.flatMap(i => pixels[i]!)) });
           if (name === "BottomRight" && kind === "RGB") {
             expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe("245384ff991177ffffee00ff0000ffff00ff00ffff0000ff");
           }
           if (write) {
-            const final = mode === "retained" ? await filesystem.readFile("/final.png") : files.get("/final.png")!;
+            const final = mode === "retained" ? await readFuseFile(filesystem, "/final.png") : files.get("/final.png")!;
             expect(decodeImage(final).data).toEqual(Uint8Array.from(pixels.flat()));
           }
         });

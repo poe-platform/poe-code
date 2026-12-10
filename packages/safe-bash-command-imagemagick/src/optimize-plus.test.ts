@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,17 +15,17 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { selection: "in.gif[0]", delays: [80], colors: [0], widths: [3] },
   ])(`${mode} matches native OptimizePlus timing: %j`, async ({ selection, delays, colors, widths }) => {
     const files = new Map<string, Uint8Array>([["in.gif", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.gif", input);
     const args = [selection, "-layers", "OptimizePlus", "out.gif"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const bytes = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     const output = decodeImage(bytes, { animated: true });
     expect(output.delay).toEqual(delays);
     expect(output.loop).toBe(delays.length > 1 ? decodeImage(input, { animated: true }).loop : undefined);
@@ -61,20 +61,20 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   it.each(uncoalesced.flatMap(fixture => [false, true].map(coalesce => ({ ...fixture, coalesce }))))(`${mode} validates OptimizePlus input: $error, coalesce=$coalesce`, async ({ input, error, coalesce }) => {
     const bytes = Buffer.from(input, "base64"), keep = new TextEncoder().encode("keep");
     const files = new Map<string, Uint8Array>([["in.gif", bytes], ["out.gif", keep]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", bytes);
-    await filesystem.writeFile("/out.gif", keep);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.gif", bytes);
+    await writeFuseFile(filesystem, "/out.gif", keep);
     const args = ["in.gif", ...(coalesce ? ["-coalesce"] : []), "-layers", "OptimizePlus", "out.gif"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     if (coalesce) {
       expect(result.exitCode).toBe(0);
-      const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+      const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
       expect(decodeImage(output, { animated: true }).loop).toBe(4);
       if (error === "images are not the same size") {
         expect(decodeImage(output, { animated: true }).delay).toEqual([30, 150]);
@@ -88,7 +88,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     }
     expect(result.exitCode).toBe(1);
     expect("stderr" in result ? result.stderr : stderr).toContain(error);
-    expect(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gif") : files.get("out.gif")).toEqual(keep);
+    expect(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")).toEqual(keep);
   });
 }
 
@@ -97,17 +97,17 @@ const fuzzInput = Buffer.from("R0lGODlhAwABAPAAAGRkZAAAACH/C05FVFNDQVBFMi4wAwEDA
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   it.each(["0%", "5%", "3276.75"])(`${mode} honors OptimizePlus fuzz %s`, async fuzz => {
     const files = new Map<string, Uint8Array>([["in.gif", fuzzInput]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", fuzzInput);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.gif", fuzzInput);
     const args = ["in.gif", "-fuzz", fuzz, "-layers", "OptimizePlus", "out.gif"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+    const bytes = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
     const output = decodeImage(bytes, { animated: true });
     expect(output.delay).toEqual([30, 60]);
     expect(output.loop).toBe(4);

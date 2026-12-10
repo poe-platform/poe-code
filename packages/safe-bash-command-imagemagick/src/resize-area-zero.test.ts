@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,8 +21,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ] as const)(`${operation} %s preserves native area dimensions and output (${mode})`, async (geometry, dimensions, pixels) => {
             for (const raw of [false, true]) {
                 const keep = Buffer.from("KEEP");
-                const files = new Map([["/result", keep]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/result", keep);
+                const files = new Map([["/result", keep]]), fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/result", keep);
                 const args = ["-size", "5x4", "xc:red", operation, geometry,
                     ...(raw ? ["-depth", "8", "rgb:/result"] : ["-format", "%wx%h", "info:/result"])];
                 let result;
@@ -30,15 +30,15 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                     let stderr = "";
                     const argumentValues = createCommandArguments(args);
                     const status = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                         stdin: (async function* () {})(), signal: new AbortController().signal,
                         stdout: { async write() {} },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                     });
                     result = { ...status, stderr };
                 } else result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-                const output = mode === "buffered" || mode === "sync" ? files.get("/result")! : await fs.readFile("/result");
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                const output = mode === "buffered" || mode === "sync" ? files.get("/result")! : await readFuseFile(fs, "/result");
                 expect(result.exitCode, result.stderr).toBe(dimensions === undefined ? 1 : 0);
                 if (dimensions === undefined) {
                     expect(result.stderr).toContain("negative or zero image size");

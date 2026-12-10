@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMogrifyCommand, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -13,8 +13,8 @@ for (const mode of ["command", "buffered", "retained", "streamed", "sync"] as co
     ])(`prints per input while rewriting images (${mode}): $options`, async ({ options, stdout: expected, width, height }) => {
         const input = await sharp({ create: { width: 70, height: 46, channels: 3, background: "red" } }).png().toBuffer();
         const files = new Map([["a.png", input], ["b.png", input]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const argv = [...options, "a.png", "b.png"];
         let stdout = "", stderr = "";
         const sinks = {
@@ -23,17 +23,17 @@ for (const mode of ["command", "buffered", "retained", "streamed", "sync"] as co
         };
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMogrifyCommand().execute({
-            command: "mogrify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "mogrify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(), ...sinks
         }) : mode === "sync" ? runMagickCliSync(["mogrify", ...argv], files)
             : await runMogrifyCli(argv, mode === "buffered" ? files : {
-                filesystem: fs.fuse!, cwd: "/", ...(mode === "streamed" ? sinks : {})
+                filesystem: fs, cwd: "/", ...(mode === "streamed" ? sinks : {})
             });
         if ("stdout" in result) stdout += result.stdout;
         if ("stderr" in result) stderr += result.stderr;
         expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
         for (const name of files.keys()) {
-            const bytes = mode === "buffered" || mode === "sync" ? files.get(name)! : await fs.readFile(`/${name}`);
+            const bytes = mode === "buffered" || mode === "sync" ? files.get(name)! : await readFuseFile(fs, `/${name}`);
             expect(decodeImage(bytes)).toMatchObject({ width, height });
         }
     });

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,22 +11,25 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const original = await sharp({ create: { width: 1, height: 1, channels: 4, background: "magenta" } }).png().toBuffer();
         for (const output of ["/tile-%02d.png", "/out.png"]) {
             const files = new Map([["/in.pgm", input], ["/out.png", original]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
             const args = ["/in.pgm", "-crop", geometry, output];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             const valid = geometry === "3x2+0+0";
             expect(result.exitCode).toBe(valid ? 0 : 1);
             expect("stderr" in result ? result.stderr : stderr).toBe(valid ? "" : `magick: invalid argument for option '-crop': ${geometry}\n`);
             if (mode === "command" || mode === "retained") {
                 files.clear();
-                for (const { name } of await filesystem.readdir("/")) files.set(`/${name}`, await filesystem.readFile(`/${name}`));
+                for (const entry of await readFuseDirectory(filesystem, "/")) {
+                    const path = `/${new TextDecoder().decode(entry.name)}`;
+                    files.set(path, await readFuseFile(filesystem, path));
+                }
             }
             if (!valid) {
                 expect([...files.keys()].sort()).toEqual(["/in.pgm", "/out.png"]);

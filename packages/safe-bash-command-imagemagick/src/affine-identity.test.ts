@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -10,19 +10,19 @@ const native = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABMAAAAPCAIAAACJJmN7AAAAIGNI
 
 for (const mode of ["public", "sync"] as const) {
     it.each([false, true])(`matches native identity Affine resampling with point=%s (${mode})`, async point => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
         const args = ["/input.png", ...(point ? ["-filter", "point"] : []), "-distort", "Affine", "0,0 0,0 10,0 10,0 0,10 0,10", "/out.png"];
         const argumentValues = createCommandArguments(args);
         const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
         } as unknown as CommandContext;
         const result = mode === "public" ? await createMagickCommand().execute(context) : runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         const expected = decodeImage(point ? input : native);
         expect([output.width, output.height]).toEqual([19, 15]);
         expect(Array.from(output.data.slice((6 * 19 + 8) * 4, (6 * 19 + 9) * 4))).toEqual([116, 106, point ? 20 : 35, 255]);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCliSync, runConvertCliSync } from "./index.js";
 import fixtures from "./compare-tiff-cmyk-fixtures.json" with { type: "json" };
@@ -17,12 +17,12 @@ for (const mode of ["sync", "public"] as const) {
         let result;
         if (mode === "sync") result = args[0] === "compare" ? runCompareCliSync(args.slice(1), files) : runConvertCliSync(args, files);
         else {
-            const fs = new MemoryFileSystem();
-            for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+            const fs = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr };

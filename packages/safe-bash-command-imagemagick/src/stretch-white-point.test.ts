@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7: magick input.png <operation> <argument> -depth 8 rgb:-
@@ -23,13 +23,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             ]);
             const input = await sharp(pixels, { raw: { width: 7, height: 1, channels: 3 } }).png().toBuffer();
             const files = new Map([["input.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input.png", input);
             const command = ["input.png", operation, argument, "out.png"];
             const result = mode === "sync" ? runConvertCliSync(command, files)
-                : await runConvertCli(command, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(command, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data].filter((_, index) => index % 4 !== 3)).toEqual(expected);
         });
     }

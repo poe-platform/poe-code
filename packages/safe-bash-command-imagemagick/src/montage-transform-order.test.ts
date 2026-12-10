@@ -1,7 +1,7 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 const colors: Record<string, number[]> = {
@@ -21,11 +21,11 @@ it.each([
   { options: ["-rotate", "90", "-flip", "-rotate", "90"], grid: "BYCMRGKW" }
 ])(`preserves montage transform order via ${mode}: $options`, async ({ options, grid }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [name, pixels] of [["a.ppm", "RGBY"], ["b.ppm", "KWCM"]] as const) {
     const bytes = new Uint8Array([...new TextEncoder().encode("P6\n2 2\n255\n"), ...[...pixels].flatMap(pixel => colors[pixel]!)]);
     files.set(name, bytes);
-    await fs.writeFile(`/${name}`, bytes);
+    await writeFuseFile(fs, `/${name}`, bytes);
   }
   const args = ["-geometry", "+0+0", "-tile", "2x1", ...files.keys(), ...options, "ppm:-"];
   let output: Uint8Array;
@@ -33,16 +33,16 @@ it.each([
     const argumentValues = createCommandArguments(["montage", ...args.slice(0, -1), "sheet.ppm"]);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(stderr).toEqual([]);
-    output = await fs.readFile("/sheet.ppm");
+    output = await readFuseFile(fs, "/sheet.ppm");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

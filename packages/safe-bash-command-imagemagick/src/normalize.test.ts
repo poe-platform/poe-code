@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 // Pixel values from ImageMagick 7.1.2, with 8-bit RGBA output.
@@ -18,14 +18,14 @@ for (const { name, pixels, options, expected } of cases) {
         const files = new Map([["input", bytes]]);
         expect(await runConvertCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect([...decodeImage(files.get("out.png")!).data]).toEqual(expected);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", bytes);
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file analysis forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
         expect(await runConvertCli(args, { filesystem, cwd: "/" })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        expect([...decodeImage(await fs.readFile("/out.png")).data]).toEqual(expected);
+        expect([...decodeImage(await readFuseFile(fs, "/out.png")).data]).toEqual(expected);
     });
 }

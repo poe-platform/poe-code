@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -20,15 +20,15 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ])(`rotates pixels and virtual canvas for %s %s (${mode})`, async (page, angle, expectedPage) => {
         const pixels = Uint8Array.from({ length: 14 * 10 * 4 }, (_, i) => i % 4 === 3 ? 255 : i % 251);
         const input = await sharp(pixels, { raw: { width: 14, height: 10, channels: 4 } }).png().toBuffer();
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect((await run(["/input.png", "-repage", page, "/part.png"])).exitCode).toBe(0);
         const result = await run(["/part.png", "-rotate", angle, "/output.png"]);
         expect(result.exitCode, result.stderr).toBe(0);
         expect((await run(["identify", "-format", "%g", "/output.png"])).stdout).toBe(expectedPage);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
         const rotation = ((Number(angle) % 360) + 360) % 360;
         const width = rotation % 180 === 0 ? 14 : 10, height = rotation % 180 === 0 ? 10 : 14;
         expect([output.width, output.height]).toEqual([width, height]);

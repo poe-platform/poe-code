@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,19 +19,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ] as const)(`chops page '%s' with %s gravity and %s (${format}, ${mode})`, async (page, gravity, geometry, metadata, values, warns) => {
             const input = Uint8Array.from(original.flatMap(value => [value, 50, 123]));
             const files = new Map([["/in.rgb", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.rgb", input);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.rgb", input);
             const args = ["-size", "6x4", "-depth", "8", "rgb:/in.rgb", ...(page ? ["-repage", page] : []),
                 "-gravity", gravity, "-chop", geometry, "-format", "%wx%h|%g", `${format}:/out`];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+            const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             if (format === "info") expect(new TextDecoder().decode(output)).toBe(metadata);
             else expect(output).toEqual(Uint8Array.from(values.flatMap(value => [value, 50, 123])));
             expect("stderr" in result ? result.stderr : stderr).toBe(warns ? `magick: geometry does not contain image '${geometry}'\n` : "");

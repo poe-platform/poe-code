@@ -1,23 +1,23 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     async function convert(args: string[]) {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         return args.at(-1) === "info:" ? "stdout" in result ? result.stdout : stdout
-            : Array.from(mode === "sync" || mode === "buffered" ? files.get("/out.raw")! : await fs.readFile("/out.raw"));
+            : Array.from(mode === "sync" || mode === "buffered" ? files.get("/out.raw")! : await readFuseFile(fs, "/out.raw"));
     }
 
     // ImageMagick 7 Q16-HDRI keeps FX results until an explicit clamp or integer output.

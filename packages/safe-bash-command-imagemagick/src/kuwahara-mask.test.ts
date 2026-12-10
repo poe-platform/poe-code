@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,16 +14,16 @@ for (const fixture of [
         ["/pic.ppm", Buffer.concat([Buffer.from("P6\n5 3\n255\n"), Buffer.from(Array.from({ length: 45 }, (_, i) => (11 + i * 37) % 256))])],
         ["/mask.pgm", Buffer.concat([Buffer.from("P5\n5 3\n255\n"), Buffer.from(Array.from({ length: 15 }, (_, i) => i % 2 * 255))])],
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, data] of files) await fs.writeFile(path, data);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, data] of files) await writeFuseFile(fs, path, data);
     const args = ["/pic.ppm", ...fixture.before, "-kuwahara", "1x1", ...fixture.after, "-depth", "8", "rgb:/out.rgb"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
     expect(Buffer.from(output).toString("hex")).toBe(fixture.expected);
 });

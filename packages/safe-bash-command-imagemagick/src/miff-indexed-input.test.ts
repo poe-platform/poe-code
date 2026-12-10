@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, without converting the GIF palette to TrueColor:
@@ -18,14 +18,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["out.gif", "%T|%[pixel:p{0,0}]|", "4|srgb(255,0,0)|0|srgb(0,0,255)|"]
     ])(`${mode}: reads indexed MIFF and GIF control %s %s`, async (input, format, expected) => {
         const files = new Map<string, Uint8Array>([["source.miff", sequence], ["a.gif", red], ["out.gif", new TextEncoder().encode("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile("/" + path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, "/" + path, bytes);
         async function run(args: string[]) {
             if (mode === "sync") return runMagickCliSync(args, files);
-            if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -40,16 +40,16 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
 it("rejects an invalid palette index without replacing the destination", async () => {
     const invalid = new Uint8Array(sequence);
     invalid[sequence.indexOf(Buffer.from([12, 10, 58, 26])) + 4 + 6] = 2;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/bad.miff", invalid);
-    await fs.writeFile("/out.gif", new TextEncoder().encode("KEEP"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/bad.miff", invalid);
+    await writeFuseFile(fs, "/out.gif", new TextEncoder().encode("KEEP"));
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: ["bad.miff", "out.gif"], cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: ["bad.miff", "out.gif"], cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(result.exitCode).toBe(1);
     expect(stderr).toContain("Invalid MIFF palette index");
-    expect(new TextDecoder().decode(await fs.readFile("/out.gif"))).toBe("KEEP");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/out.gif"))).toBe("KEEP");
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -32,19 +32,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { options: ["-intensity", "brightness", "-paint", "1"], highDepth: true, expected: "00d31fc23eb15da000d31fc23eb15da062f781e6a0d5bfc462f781e6a0d5bfc400d31fc23eb15da000d31fc23eb15da062f781e6a0d5bfc462f781e6a0d5bfc4deb3fda21c913b80deb3fda21c913b805a6f795e984db73c51e770d68fc5aeb4" },
     ])(`renders oil painting $options (${mode})`, async ({ options, expected, highDepth, gray }) => {
         const args = [...(gray ? ["xc:#505860", "xc:#789080", "xc:#d0c0a0", "+append", "-colorspace", "Gray", "-seed", "3", "-virtual-pixel", "edge"] : highDepth ? ["-size", "4x3", "-depth", "16", "rgba:in.ppm"] : ["in.ppm"]), ...options, "-depth", highDepth ? "16" : "8", highDepth ? "rgba:-" : "rgb:-"];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", highDepth ? input16 : input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", highDepth ? input16 : input);
         const files = new Map([["in.ppm", highDepth ? input16 : input]]);
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout.push(result.stdoutBytes);
         expect(result.exitCode, stderr).toBe(0);
@@ -64,17 +64,17 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ["in.ppm", "(", "-paint", "1", "in.ppm", ")"],
         ["in.ppm", "+paint", "1"],
     ])(`preserves output on paint errors %j (${mode})`, async (...options) => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const sentinel = new TextEncoder().encode("preserve existing output");
-        await filesystem.writeFile("/in.ppm", input);
-        await filesystem.writeFile("/out.ppm", sentinel);
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        await writeFuseFile(filesystem, "/out.ppm", sentinel);
         const files = new Map<string, Uint8Array>([["in.ppm", input], ["out.ppm", sentinel]]);
         const args = [...options, "out.ppm"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode).not.toBe(0);
         expect(result.stdout).toBe("");
-        expect(mode === "retained" ? await filesystem.readFile("/out.ppm") : files.get("out.ppm")).toEqual(sentinel);
+        expect(mode === "retained" ? await readFuseFile(filesystem, "/out.ppm") : files.get("out.ppm")).toEqual(sentinel);
     });
 }
 

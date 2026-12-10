@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -17,8 +17,8 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
         { inputs: ["/movie.gif[1]", "/movie.gif", "/movie.gif[0]"], options: [], expected: "1:1x1:0;0:3x3:1;1:1x1:0;0:3x3:1;" },
         { inputs: ["/movie.gif", "/movie.gif"], options: ["-ping"], expected: "0:3x3:0;1:1x1:0;0:3x3:0;1:1x1:0;" }
     ])(`formats every GIF frame in input order (${route}): $inputs $options`, async ({ inputs, options, expected, bytes = gif }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map([["/movie.gif", bytes]]);
-        await filesystem.writeFile("/movie.gif", bytes);
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["/movie.gif", bytes]]);
+        await writeFuseFile(filesystem, "/movie.gif", bytes);
         const args = [...options, "-format", "%s:%wx%h:%[fx:p{0,0}.r];", ...inputs];
         let result;
         if (route === "identify" || route === "magick") {
@@ -26,11 +26,11 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
             const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
-        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
 }

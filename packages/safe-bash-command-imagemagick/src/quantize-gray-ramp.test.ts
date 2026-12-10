@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,20 +16,20 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         { options: ["-dither", "FloydSteinberg", "-quantize", "Gray", "-colors", "4"], pixels: "0707070707070707252525252525252525252525" },
     ])(`matches the low-contrast Gray palette (${mode}): $options`, async ({ options, pixels }) => {
         const input = new Uint8Array([...new TextEncoder().encode("P6\n5 4\n255\n"), ...Array.from({ length: 60 }, (_, i) => i)]);
-        const filesystem = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
-        await filesystem.writeFile("/in.ppm", input);
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["/in.ppm", input]]);
+        await writeFuseFile(filesystem, "/in.ppm", input);
         const argv = ["/in.ppm", ...options, "-depth", "8", "gray:/out"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "public" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "public" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(pixels);
     });
 }

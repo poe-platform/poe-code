@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 const operators = [
     ...["erode", "minimum", "dilate", "maximum", "open", "close", "edgein", "edgeout", "edge", "gradient", "tophat", "bottomhat", "median"].map(method => ["-morphology", method, "3x5"]),
@@ -46,14 +46,14 @@ it("preserves original morphology pixel vectors", async () => {
     `);
 });
 it.each(operators.flatMap(args => (["median", "mean", "open"].includes(args[1]!) ? [13, 2053] : [13]).map(width => ({ width, args }))))("retains width=$width $args", async ({ width, args }) => {
-    const bytes = await fixture(width), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width), fs = createMemoryFuseFileSystem(), files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file morphology I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

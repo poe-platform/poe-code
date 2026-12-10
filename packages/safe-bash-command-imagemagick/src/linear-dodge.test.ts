@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runCompositeCli, runMagickCli } from "./index.js";
 
 // ImageMagick 7.1.2-32 RGBA references, including transparent alpha boundaries.
@@ -16,21 +16,21 @@ for (const retained of [false, true]) {
       { sourceAlpha: 255, destinationAlpha: 255, source: [255, 255, 255], destination: [0, 0, 0], expected: [255, 255, 255, 255] },
     ])(`LinearDodge retained=${retained} composite=${composite} alpha=$sourceAlpha/$destinationAlpha matches native`, async ({ sourceAlpha, destinationAlpha, source = [200, 20, 50], destination = [30, 100, 220], expected }) => {
       const files = new Map<string, Uint8Array>();
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       for (const [path, pixels] of [
         ["/overlay.png", [...source, sourceAlpha]],
         ["/base.png", [...destination, destinationAlpha]],
       ] as const) {
         const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         files.set(path, bytes);
-        await fs.writeFile(path, bytes);
+        await writeFuseFile(fs, path, bytes);
       }
-      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+      const input = retained ? { filesystem: fs, cwd: "/" } : files;
       const result = composite
         ? await runCompositeCli(["-compose", "LinearDodge", "/overlay.png", "/base.png", "/out.png"], input)
         : await runMagickCli(["/base.png", "/overlay.png", "-compose", "LinearDodge", "-composite", "/out.png"], input);
       expect(result.exitCode).toBe(0);
-      const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
+      const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
       expect(Array.from(output.data)).toEqual(expected);
     });
   }

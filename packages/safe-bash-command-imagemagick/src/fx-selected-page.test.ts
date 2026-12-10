@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,19 +18,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     { expression: "u[-1].page.width+u[-1].page.height+u[-1].page.x+u[-1].page.y", expected: "begin:24:endbegin:24:end" },
   ])(`${mode}: resolves $expression from the selected image's page`, async ({ expression, expected }) => {
     // The reported cases match ImageMagick 7.1.2-35 Q16-HDRI; the sums exercise every field.
-    const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out", files.get("/out")!);
+    const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", files.get("/out")!);
     const args = [...frames, "-format", `begin:%[fx:${expression}]:end`, "info:/out"];
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect("stderr" in result ? result : { ...result, stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(new TextDecoder().decode(output)).toBe(expected);
   });
 
@@ -39,19 +39,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     { input: frames, expression: "v.page.height/20", value: 153 },
     { input: ["-size", "3x2", "xc:red", "(", "-size", "1x2", "xc:white", ")"], expression: "(u[1].page.width+u[1].page.height+u[1].page.x+u[1].page.y)/5", value: 153 },
   ])(`${mode}: pixel FX reads $expression`, async ({ input, expression, value }) => {
-    const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/out", files.get("/out")!);
+    const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", files.get("/out")!);
     const args = [...input, "-fx", expression, "-depth", "8", "gray:/out"];
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect("stderr" in result ? result : { ...result, stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect([...output]).toEqual(Array(6).fill(value));
   });
 }

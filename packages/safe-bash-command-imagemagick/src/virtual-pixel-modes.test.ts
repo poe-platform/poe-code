@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -18,21 +18,21 @@ for (const mode of ["buffered", "retained", "command"]) {
     for (const blur of [false, true]) {
         it.each([...Object.keys(expected), "edge", "bogus"])(`samples virtual pixels %s (${mode}, blur=${blur})`, async method => {
             const keep = Buffer.from("keep"), files = new Map<string, Uint8Array>([["in.png", input], ["out.png", keep]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.png", input);
-            await filesystem.writeFile("/out.png", keep);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.png", input);
+            await writeFuseFile(filesystem, "/out.png", keep);
             const args = ["in.png", "-background", "#ef2c98", "-virtual-pixel", method, ...(blur ? ["-rotational-blur", "90"] : []), "PNG32:out.png"];
             let exitCode: number;
             if (mode === "command") {
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
                 exitCode = result.exitCode;
             } else {
-                exitCode = (await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).exitCode;
+                exitCode = (await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).exitCode;
             }
-            const output = mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png");
+            const output = mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png");
             if (method === "bogus") {
                 expect(exitCode).not.toBe(0);
                 expect(Buffer.from(output)).toEqual(keep);
@@ -71,10 +71,10 @@ const expressions = [
     ["vertical-tile-edge", "p{i,j-4}", "5388bdab6a9fd4c881b6ebe598cd0203afe41920c6fb303ddd12475a11467b14285d92313f74a94e568bc06b6da2d78884b9eea59bd005c2b2e71cdfc9fe33fce0154a1af72c61370e437854255a8f713c71a68e"],
 ];
 for (const retained of [false, true]) it.each(expressions)(`matches native %s %s (retained=${retained})`, async (method, expression, pixels) => {
-    const files = new Map<string, Uint8Array>([["in.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
-    const result = await runMagickCli(["in.png", "-background", "#ef2c98", "-virtual-pixel", method!, "-fx", expression!, "PNG32:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const files = new Map<string, Uint8Array>([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
+    const result = await runMagickCli(["in.png", "-background", "#ef2c98", "-virtual-pixel", method!, "-fx", expression!, "PNG32:out.png"], retained ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = retained ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+    const output = retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
     expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(pixels);
 });

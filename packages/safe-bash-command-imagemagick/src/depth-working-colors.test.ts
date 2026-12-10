@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,9 +15,9 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             { depth: 8, channel: "RGB", copies: 1 },
             { depth: 8, channel: undefined, copies: 65 },
         ])(`${mode}: converts ${space} back to sRGB after depth $depth, channel $channel, copies $copies`, async ({ depth, channel, copies }) => {
-            const fs = new MemoryFileSystem();
+            const fs = createMemoryFuseFileSystem();
             const files = new Map([["/in.raw", new Uint8Array(Buffer.concat(Array.from({ length: copies }, () => input)))], ["/out", new TextEncoder().encode("KEEP")]]);
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const args = [
                 ...(space === "Lab" ? ["-size", `${copies}x1`, "xc:#2170b180"] : ["-size", `4x${2 * copies}`, "-depth", "8", "rgba:/in.raw"]),
                 "-colorspace", space, ...(channel ? ["-channel", channel] : []), ...(depth === undefined ? [] : ["-depth", String(depth)]),
@@ -26,13 +26,13 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             let stdout = "", stderr = "";
             const result = mode === "sync" ? runConvertCliSync(args, files)
                 : mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-            const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+            const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             const quantized = depth === 8 && channel !== "A";
             const expected = space === "Lab" ? quantized ? "2270b280" : "2170b180"
                 : quantized ? "d03190801f70b0ff622f20ff20a03fff0624c080622f20ffd0319080a10a0f80" : input.toString("hex");

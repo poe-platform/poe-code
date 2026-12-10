@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,16 +19,16 @@ it.each([
         ["/c.ppm", new TextEncoder().encode("P3\n2 1\n255\n52 73 91 114 137 180\n")],
         ["/out", new TextEncoder().encode("KEEP")],
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/a.ppm", "/c.ppm", "-evaluate-sequence", operation, "-endian", "MSB", "-depth", String(depth), "rgb:/out"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(output).toString("hex")).toBe(depth === 16 ? rgb16 : rgb8);
 });

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import jpeg from "jpeg-js";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) for (const progressive of [false, true]) {
@@ -12,11 +12,11 @@ for (const retained of [false, true]) for (const progressive of [false, true]) {
       data.set([(x * 17 + y * 7) % 256, (x * 13 + y * 23) % 256, (x * 9 + y * 11) % 256, 255], (y * width + x) * 4);
     }
     const png = encodeImage({ width, height, data, format: "raw", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
-    const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
-    await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-colorspace", "CMYK", "-quality", "100", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:optimize-coding=true", "-define", "jpeg:restart-interval=2", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["grid.png", png]]);
+    await writeFuseFile(fs, "/grid.png", png);
+    const result = await runConvertCli(["grid.png", "-colorspace", "CMYK", "-quality", "100", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:optimize-coding=true", "-define", "jpeg:restart-interval=2", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const bytes = retained ? await fs.readFile("/out.jpg") : files.get("out.jpg")!;
+    const bytes = retained ? await readFuseFile(fs, "/out.jpg") : files.get("out.jpg")!;
     expect(decodeImage(bytes)).toMatchObject({ width, height, space: "cmyk", channels: 4 });
     const decoded = jpeg.decode(bytes, { useTArray: true });
     let error = 0;

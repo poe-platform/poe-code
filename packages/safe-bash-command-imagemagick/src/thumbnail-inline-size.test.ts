@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,21 +13,21 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { input: "in.ppm", size: "17" },
     ])(`writes thumbnail source size for $input (${mode})`, async ({ input, size }) => {
         for (const metadata of [[], ["-set", "Thumb::Size", "99"]]) {
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", ppm);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.ppm", ppm);
             const files = new Map([["in.ppm", ppm]]);
             const args = ["-size", "8x6", input, ...metadata, "-thumbnail", "4x3", "-format", "%[Thumb::Size]", "info:"];
             let stdout = "", stderr = "", exitCode: number;
             if (mode === "command") {
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 exitCode = result.exitCode;
             } else {
                 const result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                    : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
                 ({ stdout, stderr, exitCode } = result);
             }
             expect({ stdout, stderr, exitCode }).toEqual({ stdout: size, stderr: "", exitCode: 0 });

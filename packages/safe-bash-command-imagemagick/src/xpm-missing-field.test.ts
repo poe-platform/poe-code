@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -10,8 +10,8 @@ it.each([
   ["a c red", "ff0000ff0000ffff00000000"],
   ["a c no_such_named_color", null]
 ] as const)("handles XPM palette fields through the magick command: %s", async (entry, expected) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/icon.xpm", new TextEncoder().encode(`/* XPM */
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/icon.xpm", new TextEncoder().encode(`/* XPM */
 static char *icon[] = {
 "3 1 3 1",
 "${entry}",
@@ -23,7 +23,7 @@ static char *icon[] = {
   const argumentValues = createCommandArguments(["icon.xpm", "-depth", "8", "rgba:-"]);
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout += Buffer.from(bytes).toString("hex"); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }

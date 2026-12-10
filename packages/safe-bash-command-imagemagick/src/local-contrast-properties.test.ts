@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -15,15 +15,15 @@ for (const mode of ["public", "buffered", "sync", "mogrify"] as const) {
         [[], [], "%[fx:w+3]x20"],
         [["-resize", "14x10!"], [], "%[fx:w-4]x%[fx:h*2]"]
     ])(`expands local-contrast geometry against the current image via ${mode}: %j %j %s`, async (before, settings, geometry) => {
-        const files = new Map([["/i.ppm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/i.ppm", input);
+        const files = new Map([["/i.ppm", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/i.ppm", input);
         const options = [...before, ...settings, "-local-contrast", geometry, "-depth", "8"];
         const args = ["/i.ppm", ...options, "/o.ppm"];
         if (mode === "public") {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -35,7 +35,7 @@ for (const mode of ["public", "buffered", "sync", "mogrify"] as const) {
                 : await runConvertCli(args, files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
-        const output = decodeImage(mode === "public" ? await fs.readFile("/o.ppm") : files.get(mode === "mogrify" ? "/i.ppm" : "/o.ppm")!);
+        const output = decodeImage(mode === "public" ? await readFuseFile(fs, "/o.ppm") : files.get(mode === "mogrify" ? "/i.ppm" : "/o.ppm")!);
         const literalFiles = new Map([["/i.ppm", input]]);
         expect(runConvertCliSync(["/i.ppm", ...before, "-local-contrast", "10x20", "-depth", "8", "/o.ppm"], literalFiles).exitCode).toBe(0);
         expect(output.data).toEqual(decodeImage(literalFiles.get("/o.ppm")!).data);
@@ -45,15 +45,15 @@ for (const mode of ["public", "buffered", "sync", "mogrify"] as const) {
 }
 
 it.each(["retained", "buffered", "sync", "mogrify"])("preserves output when expanded local-contrast geometry exceeds the radius limit via %s", async mode => {
-    const files = new Map([["/i.ppm", input], ["/o.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/i.ppm", input);
-    await fs.writeFile("/o.ppm", input);
+    const files = new Map([["/i.ppm", input], ["/o.ppm", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/i.ppm", input);
+    await writeFuseFile(fs, "/o.ppm", input);
     const options = ["-set", "option:settings", "100000000x50", "-local-contrast", "%[option:settings]"];
     const args = ["/i.ppm", ...options, "/o.ppm"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
         : mode === "mogrify" ? await runMogrifyCli([...options, "/i.ppm"], files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Local contrast radius exceeds 5000");
-    expect(mode === "retained" ? await fs.readFile("/o.ppm") : files.get(mode === "mogrify" ? "/i.ppm" : "/o.ppm")).toEqual(input);
+    expect(mode === "retained" ? await readFuseFile(fs, "/o.ppm") : files.get(mode === "mogrify" ? "/i.ppm" : "/o.ppm")).toEqual(input);
 });

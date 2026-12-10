@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -37,16 +37,16 @@ for (const depth of [8, 16])
 it.each(cases)(`${route}: ${operation.join(" ")} %s retains fractional samples through ${depth}-bit output`, async (mode, hex) => {
     const argv = ["-background", "#395a8433", "xc:#a32c1988", "xc:#498cf482", "-compose", mode,
         ...operation, "-depth", String(depth), "-endian", "MSB", "rgba:-"];
-    const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = route === "command" ? Buffer.concat(stdout)

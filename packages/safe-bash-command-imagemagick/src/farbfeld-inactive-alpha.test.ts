@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,22 +20,22 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${execution}: farbfeld preserves the alpha state after %s`, async (mode, expected) => {
         const input = Buffer.from(header + payload, "hex");
         const files = new Map<string, Uint8Array>([["/in.ff", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ff", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ff", input);
         const argv = ["/in.ff", "-alpha", mode, "-write", "/copy.ff", "ff:-"];
         const args = createCommandArguments(argv);
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : execution === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const copy = execution === "command" || execution === "retained" ? await fs.readFile("/copy.ff") : files.get("/copy.ff")!;
+        const copy = execution === "command" || execution === "retained" ? await readFuseFile(fs, "/copy.ff") : files.get("/copy.ff")!;
         const output = execution === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined;
         expect(Buffer.from(copy).toString("hex")).toBe(header + expected);
         expect(output).toBeInstanceOf(Uint8Array);

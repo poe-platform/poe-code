@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
 for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
@@ -8,15 +8,15 @@ for (const entry of ["sync", "async", "filesystem", "magick"] as const) {
         const a = await sharp(Buffer.from("102030ff8090a0ff", "hex"), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
         const p = await sharp(Buffer.from("8090a0ff", "hex"), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
         const files = new Map([["a.png", a], ["p.png", p]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const args = ["-subimage-search", "-similarity-threshold", "1", "a.png", "p.png", "o.png"];
         const result = entry === "sync" ? runCompareCliSync(args, files)
             : entry === "magick" ? await runMagickCli(["compare", ...args], files)
-            : await runCompareCli(args, entry === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runCompareCli(args, entry === "filesystem" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0) @ 1,0 [0]compare: images too dissimilar 'a.png'\n" });
         for (const [name, pixels] of [["o-0.png", "cfd2d6ffe6e9ecff"], ["o-1.png", "9e9e9effffffffff"]] as const) {
-            const bytes = entry === "filesystem" ? await filesystem.readFile(`/${name}`) : files.get(name)!;
+            const bytes = entry === "filesystem" ? await readFuseFile(filesystem, `/${name}`) : files.get(name)!;
             expect([...await sharp(bytes).ensureAlpha().raw().toBuffer()]).toEqual([...Buffer.from(pixels, "hex")]);
         }
     });

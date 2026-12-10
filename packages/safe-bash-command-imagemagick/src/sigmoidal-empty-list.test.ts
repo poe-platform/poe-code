@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,18 +10,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 const input = new TextEncoder().encode("P3\n3 1\n255\n15 80 145 17 152 231 195 208 65\n");
                 const original = new TextEncoder().encode("KEEP");
                 const files = new Map([["a.ppm", input], ["out", original]]);
-                const filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/a.ppm", input);
-                await filesystem.writeFile("/out", original);
+                const filesystem = createMemoryFuseFileSystem();
+                await writeFuseFile(filesystem, "/a.ppm", input);
+                await writeFuseFile(filesystem, "/out", original);
                 const operation = [option, geometry];
                 const args = [...(location === "before input" ? [...operation, "a.ppm"] : location === "empty group" ? ["a.ppm", "(", ...operation, ")"] : ["a.ppm", ...operation]), "-depth", "8", "rgb:out"];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-                const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out");
+                }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+                const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out");
                 if (location === "active image") {
                     expect(result.exitCode).toBe(0);
                     // Native ImageMagick:, depth 8 RGB.

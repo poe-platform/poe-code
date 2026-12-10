@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,21 +15,21 @@ for (const [filter, row] of [
 ] as const) for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     it(`matches native ${filter ?? "default"} thumbnail filtering (${mode})`, async () => {
         const input = readFileSync(new URL("./fixtures/thumbnail/grid.png", import.meta.url));
-        const files = new Map([["grid.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/grid.png", input);
+        const files = new Map([["grid.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/grid.png", input);
         const args = ["grid.png", ...(filter ? ["-filter", filter] : []), "-thumbnail", "4x3", "PNG32:out.png"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
         expect([output.width, output.height]).toEqual([4, 3]);
         expect([...output.data]).toEqual([...row, ...row, ...row]);
     });

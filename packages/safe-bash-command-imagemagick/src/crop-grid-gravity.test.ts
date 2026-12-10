@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,25 +29,25 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         [["-gravity", "southeast", "+gravity"], near, top],
     ] as const)(`preserves grid crop pixels, order and page with %j (${mode})`, async (options, columns, rows) => {
         const files = new Map<string, Uint8Array>([["/input.pgm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.pgm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.pgm", input);
         const args = ["/input.pgm", ...options, "-crop", "2x2@", "/tile-%02d.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const stored = mode === "command" || mode === "retained";
-        const names = stored ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()].map(name => name.slice(1));
+        const names = stored ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)) : [...files.keys()].map(name => name.slice(1));
         expect(names.filter(name => name.startsWith("tile-")).sort()).toEqual(["tile-00.png", "tile-01.png", "tile-02.png", "tile-03.png"]);
         let index = 0;
         for (const [y, height] of rows) for (const [x, width] of columns) {
             const filename = `/tile-${String(index++).padStart(2, "0")}.png`;
-            const actual = decodeImage(stored ? await filesystem.readFile(filename) : files.get(filename)!);
+            const actual = decodeImage(stored ? await readFuseFile(filesystem, filename) : files.get(filename)!);
             expect([actual.width, actual.height]).toEqual([width, height]);
             expect(actual.virtualCanvas).toEqual({ width: 7, height: 5, x, y });
             const expectedPixels = [];

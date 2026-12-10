@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -11,18 +11,18 @@ const native = decodeImage(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAGCAYAAAAR
 for (const mode of ["command", "retained", "buffered", "sync", "mogrify"] as const) {
     it.each(["20x10", "%[fx:2*w+6]x10", "%[skew]", "%[option:skew]", "%[image-skew]"])(`expands shear geometry %s (${mode})`, async geometry => {
         const files = new Map<string, Uint8Array>([["in.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const options = ["-background", "white", "-set", "option:skew", "20x10", "-set", "image-skew", "20x10", "-shear", geometry];
         const args = mode === "mogrify" ? [...options, "in.png"] : ["in.png", ...options, "PNG32:out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await (mode === "mogrify" ? runMogrifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.png" : "/out.png"));
+        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(filesystem, mode === "mogrify" ? "/in.png" : "/out.png"));
         expect([output.width, output.height]).toEqual([9, 6]);
         expect(output.data).toEqual(native.data);
     });
@@ -33,16 +33,16 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const outputs = [];
         for (const expressions of [false, true]) {
             const files = new Map<string, Uint8Array>();
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             const first = ["-shear", expressions ? "%[fx:2*w+6]x10" : "20x10"];
             const second = ["-shear", expressions ? "%[fx:2*w+6]x10" : "24x10"];
             const args = ["-background", "white", "-size", "7x5", "xc:red", ...(expressions ? [] : first),
                 "(", "-size", "9x4", "xc:blue", ...(expressions ? [] : second), ")", ...(expressions ? first : []),
                 "-set", "option:skew", "10x0", "-shear", expressions ? "%[skew]" : "10x0",
                 "-set", "option:skew", "0x10", "-shear", expressions ? "%[skew]" : "0x10", "+append", "PNG32:out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             outputs.push({ width: output.width, height: output.height, data: output.data });
         }
         expect(outputs[1]).toEqual(outputs[0]);

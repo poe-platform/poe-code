@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,22 +17,22 @@ it.each([
   { name: "nested groups", args: ["(", ...grouped, ")"], orientations: [8, 8] },
   { name: "reset orientation", args: [...grouped, "+orient"], orientations: [6, 8] },
 ])(`${mode}, ${output}: $name`, async ({ args, orientations }) => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
   const argv = [...args, ...(output === "info" ? ["-format", "%[orientation]|", "info:/out"] : ["/out-%d.tiff"])];
   let stdout = "", stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(argv).args, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: createCommandArguments(argv).args, fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect("stdout" in result ? result.stdout : stdout).toBe("");
   expect("stderr" in result ? result.stderr : stderr).toBe("");
   for (let index = 0; index < (output === "info" ? 1 : orientations.length); index++) {
     const path = output === "info" ? "/out" : `/out-${index}.tiff`;
-    const bytes = mode === "buffered" || mode === "sync" ? files.get(path)! : await fs.readFile(path);
+    const bytes = mode === "buffered" || mode === "sync" ? files.get(path)! : await readFuseFile(fs, path);
     if (output === "info") {
       expect(new TextDecoder().decode(bytes)).toBe(orientations.map(value => value === 6 ? "RightTop|" : "LeftBottom|").join(""));
     } else {

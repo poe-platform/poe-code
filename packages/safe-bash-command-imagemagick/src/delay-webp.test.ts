@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -16,18 +16,18 @@ it.each([
   { args: ["-size", "4x2", "-delay", "7", "xc:red", "-delay", "19", "xc:blue"], format: "webp", delays: [70, 190] },
   { args: ["-delay", "20", "a.gif", "-delay", "30", "b.gif"], format: "webp", delays: [200, 300] },
 ])("preserves native frame timing: $args -> $format", async ({ args, format, delays }) => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a.gif", first);
-  await fs.writeFile("/b.gif", second);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.gif", first);
+  await writeFuseFile(fs, "/b.gif", second);
   const path = `/out.${format}`;
-  await fs.writeFile(path, new TextEncoder().encode("KEEP"));
+  await writeFuseFile(fs, path, new TextEncoder().encode("KEEP"));
   const result = await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments([...args, path]).args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: createCommandArguments([...args, path]).args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });
   expect(result).toMatchObject({ exitCode: 0 });
-  const bytes = await fs.readFile(path);
+  const bytes = await readFuseFile(fs, path);
   if (format === "webp") {
     const durations: number[] = [];
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

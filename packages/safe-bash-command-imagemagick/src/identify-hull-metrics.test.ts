@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -18,19 +18,19 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick-identif
   for (const square of [false, true]) {
     it.each(properties)(`expands minimum-bounding-box:%s without the parent (${route}, square=${square})`, async property => {
       const bytes = fixture(square && route !== "magick"), files = new Map([["/in.ppm", bytes]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.ppm", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.ppm", bytes);
       const format = `%[minimum-bounding-box:${property}]`;
       const args = ["-format", format, "/in.ppm"];
       let result;
       if (route === "sync") result = runIdentifyCliSync(args, files);
-      else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
       else {
         const command = route === "identify" ? createIdentifyCommand() : createMagickCommand();
         const argumentValues = createCommandArguments(route === "magick" ? ["/in.ppm", ...(square ? ["-fill", "white", "-opaque", "#f9f9f9"] : []), "-format", format, "info:"] : [...(route === "magick-identify" ? ["identify"] : []), ...args]);
         let stdout = "", stderr = "";
         const status = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -44,9 +44,9 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick-identif
 }
 
 it("honors metric precision, case-insensitive names and repeated lookups with ping", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", fixture(false));
-  expect(await runIdentifyCli(["-ping", "-precision", "12", "-format", "%[MINIMUM-BOUNDING-BOX:WIDTH]|%[minimum-bounding-box:angle]|%[minimum-bounding-box:width]", "/in.ppm"], { filesystem: fs.fuse!, cwd: "/" })).toEqual({
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.ppm", fixture(false));
+  expect(await runIdentifyCli(["-ping", "-precision", "12", "-format", "%[MINIMUM-BOUNDING-BOX:WIDTH]|%[minimum-bounding-box:angle]|%[minimum-bounding-box:width]", "/in.ppm"], { filesystem: fs, cwd: "/" })).toEqual({
     exitCode: 0, stdout: "1.26491106407|18.4349488229|1.26491106407", stderr: ""
   });
 });
@@ -64,9 +64,9 @@ it.each([
     Buffer.from(Array.from({ length: 35 }, (_, i) => points.some(([x, y]) => x === i % 7 && y === Math.floor(i / 7)) ? [0, 0, 0] : [255, 255, 255]).flat())
   ]);
   const args = ["-format", properties.map(property => `%[minimum-bounding-box:${property}]`).join("|"), "/in.ppm"];
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.ppm", bytes);
   const result = { exitCode: 0, stdout: expected, stderr: points.length < 2 ? properties.map(property => `identify: unknown image property '%[minimum-bounding-box:${property}]'\n`).join("") : "" };
   expect(runIdentifyCliSync(args, new Map([["/in.ppm", bytes]]))).toEqual(result);
-  expect(await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" })).toEqual(result);
+  expect(await runIdentifyCli(args, { filesystem: fs, cwd: "/" })).toEqual(result);
 });

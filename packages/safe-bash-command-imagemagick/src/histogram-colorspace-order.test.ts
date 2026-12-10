@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -9,18 +9,18 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const outputs: string[] = [];
         for (const pixels of ["255 0 0 255 0 0 0 0 255", "0 0 255 255 0 0 255 0 0"]) {
             const source = new TextEncoder().encode(`P3\n3 1\n255\n${pixels}\n`);
-            const files = new Map([["/in.ppm", source]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", source);
+            const files = new Map([["/in.ppm", source]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", source);
             const argv = ["/in.ppm", "-colorspace", colorspace, "-format", "%c", "histogram:info:"];
             const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
             const argumentValues = createCommandArguments(argv);
             const result = mode === "sync" ? runConvertCliSync(argv, files)
                 : mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { errors.push(bytes.slice()); } }
-                }) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                }) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
             const stdout = "stdout" in result && typeof result.stdout === "string" ? result.stdout : Buffer.concat(chunks).toString();

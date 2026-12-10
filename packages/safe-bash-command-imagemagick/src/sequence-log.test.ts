@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick Q16-HDRI reference, decoded as 8-bit RGB.
@@ -15,17 +15,17 @@ for (const { name, pixels, log, inverse, mean } of [
     { name: "zero sample", pixels: [[255, 255, 255], [0, 0, 0]], log: [0, 0, 0], inverse: [0, 0, 0], mean: [128, 128, 128] },
 ])
 it.each(["Log", "InverseLog", "Mean"])(`evaluates sequence %s (${mode}, ${name})`, async operation => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     for (const [index, rgb] of pixels.entries()) {
         const input = encodeImage({ width: 1, height: 1, data: Uint8Array.of(...rgb, 255),
             format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
         files.set(`/in${index}.png`, input);
-        await filesystem.writeFile(`/in${index}.png`, input);
+        await writeFuseFile(filesystem, `/in${index}.png`, input);
     }
     const args = [...files.keys(), "-evaluate-sequence", operation, "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(mode !== "filesystem" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
+    const output = decodeImage(mode !== "filesystem" ? files.get("/out.png")! : await readFuseFile(filesystem, "/out.png"));
     const expected = operation === "Mean" ? mean : operation === "Log" ? log : inverse;
     expect(Array.from(output.data)).toEqual([...expected, 255]);
 });

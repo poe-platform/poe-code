@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -42,19 +42,19 @@ cases.push(
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   it.each(cases)(`${mode}: matches native working channels for $args`, async ({ args, expected }) => {
     const files = new Map([["/in.pam", input], ["/out", new TextEncoder().encode("KEEP")]]);
-    const fs = createMemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} },
       stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "retained" || mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(args.at(-1)!.startsWith("info:") ? new TextDecoder().decode(output)
       : Array.from(decodeImage(output).data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(expected);
   });

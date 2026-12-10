@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,21 +13,21 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { alpha: "1", options: [], pixel: "srgba(10,30,70,1)", hex: "0A0A1E1E4646FFFF", direct: "srgba(10,30,70,1)", directHex: "0A0A1E1E4646FFFF" },
         { alpha: "0", options: ["-alpha", "off"], pixel: "srgb(10,30,70)", hex: "0A0A1E1E4646", direct: "srgb(10,30,70)", directHex: "0A0A1E1E4646" }
     ])(`${mode}: samples alpha=$alpha with $options without changing stored colors`, async ({ alpha, options, pixel, hex, direct, directHex }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const format = "%[pixel:p{0,0}]|%[hex:p{0,0}]|%[pixel:p[0,0]]|%[pixel:p]|%[pixel:u.p{0,0}]|%[pixel:u]|%[hex:u]|%[pixel:u[0]]";
         const args = [`xc:rgba(10,30,70,${alpha})`, ...options, "-format", format, "info:/sample"];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             signal: new AbortController().signal, registerCleanup() {}
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const sampled = mode === "command" || mode === "retained" ? await filesystem.readFile("/sample") : files.get("/sample")!;
+        const sampled = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/sample") : files.get("/sample")!;
         expect(new TextDecoder().decode(sampled)).toBe([pixel, hex, pixel, pixel, pixel, direct, directHex, direct].join("|"));
     });
 }

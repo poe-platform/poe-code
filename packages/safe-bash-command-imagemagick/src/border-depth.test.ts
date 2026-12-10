@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,18 +17,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: preserves RGB16 pixels with $color border $left x $top`, async ({ color, border, left, top }) => {
         const argv = ["in.png", ...(color ? ["-bordercolor", color, "-border", `${left}x${top}`] : []), "-depth", "16", "PNG48:out.png"];
         const files = new Map<string, Uint8Array>([["in.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const image = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const image = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect([image.width, image.height]).toEqual([2 + left * 2, 1 + top * 2]);
         // ImageMagick 7.1.2-35 Q16-HDRI preserves both source samples and exact border color.
         const expected = Array.from({ length: image.width * image.height }, (_, pixel) => {

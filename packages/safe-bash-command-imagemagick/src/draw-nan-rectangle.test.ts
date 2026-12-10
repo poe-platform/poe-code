@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -12,15 +12,15 @@ async function draw(primitive: string, mode: string) {
         const result = await runConvertCli(argv, files);
         return { result, bytes: files.get("out.png")! };
     }
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out.png", initial);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out.png", initial);
     const argumentValues = createCommandArguments(argv);
     const context = {
         command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs:fs.fuse!,
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}, fs,
     } as unknown as CommandContext;
     const result = await createMagickCommand().execute(context);
-    return { result, bytes: await fs.readFile("/out.png") };
+    return { result, bytes: await readFuseFile(fs, "/out.png") };
 }
 
 for (const mode of ["memory", "command"]) {

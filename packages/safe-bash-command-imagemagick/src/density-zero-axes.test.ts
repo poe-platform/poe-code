@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,22 +13,22 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
       { units: "PixelsPerCentimeter", density: "100x50", display: "100/50", physical: [10000, 5000, 1] },
       { units: "Undefined", density: undefined, display: "72/72", physical: undefined },
     ])(`keeps $density display separate from PNG resolution (${mode}, ${placement} input)`, async ({ units, density, display, physical }) => {
-      const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+      const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
       const settings = ["-units", units, ...(density === undefined ? [] : ["-density", density])];
       const args = [...(placement === "before" ? settings : []), "xc:red",
         ...(placement === "after" ? settings : []), "-write", "PNG24:/out.png", "-format", "%x/%y/%U", "info:-"];
       let stdout = "", stderr = "";
       const result = mode === "command"
         ? await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+          cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       expect.soft("stdout" in result ? result.stdout : stdout).toBe(`${display}/${units}`);
-      const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
+      const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
       let resolution: number[] | undefined;
       for (let offset = 8; offset + 12 <= output.length;) {
         const view = new DataView(output.buffer, output.byteOffset + offset);

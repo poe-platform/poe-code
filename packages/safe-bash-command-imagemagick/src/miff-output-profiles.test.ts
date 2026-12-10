@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ExifTool t/images/RIFF.webp at 3d7a0538324e9b04aa8930201b007009491321d2.
@@ -11,11 +11,11 @@ const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`preserves MIFF EXIF and XMP through WebP and PNG conversion (${mode})`, async () => {
-    const files = new Map<string, Uint8Array>([["/input.webp", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.webp", input);
+    const files = new Map<string, Uint8Array>([["/input.webp", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.webp", input);
     const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files)
-      : runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-    const read = (path: string) => mode === "retained" ? filesystem.readFile(path) : files.get(path)!;
+      : runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const read = (path: string) => mode === "retained" ? readFuseFile(filesystem, path) : files.get(path)!;
     expect(await run(["/input.webp", "/input.png"])).toMatchObject({ exitCode: 0, stderr: "" });
     for (const source of ["/input.webp", "/input.png"]) for (const compression of ["None", "Zip"]) for (const strip of [false, true]) {
       expect(await run([source, "-compress", compression, "-set", "label", "keep label", ...(strip ? ["-strip"] : []), "/out.miff"])).toMatchObject({ exitCode: 0, stderr: "" });

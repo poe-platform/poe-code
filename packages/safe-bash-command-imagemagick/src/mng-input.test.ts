@@ -1,5 +1,5 @@
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -9,13 +9,13 @@ const native = Uint8Array.from(atob("ik1ORw0KGgoAAAAcTUhEUgAAABAAAAAQAAAAZAAAAAA
 
 it.each(["sync", "buffered", "retained"] as const)("reads native MNG frames, timing and loop (%s)", async mode => {
     const files = new Map([["in.mng", native]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.mng", native);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.mng", native);
     for (const input of ["in.mng", "MNG:in.mng", "in.mng[1]"]) {
         const args = [input, "out.gif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const bytes = mode === "retained" ? await fs.readFile("/out.gif") : files.get("out.gif")!;
+        const bytes = mode === "retained" ? await readFuseFile(fs, "/out.gif") : files.get("out.gif")!;
         const decoded = decodeImage(bytes, { animated: true });
         const selected = input.endsWith("[1]");
         expect([decoded.width, decoded.height]).toEqual([16, selected ? 16 : 48]);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./mpc-fixtures.json" with { type: "json" };
 import { withImageInputs } from "./image-input.js";
@@ -14,14 +14,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             .map(([name, value]) => [`images/${name}`, Buffer.from(value, "base64").subarray(0, name === truncate ? 1 : undefined)]));
         if (mode === "sync") return runMagickCliSync(args, files);
         if (mode === "buffered") return runMagickCli(args, files);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.mkdir("/images");
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        if (mode === "retained") return runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+        const filesystem = createMemoryFuseFileSystem();
+        await mkdirFusePath(filesystem, "/images");
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+        if (mode === "retained") return runMagickCli(args, { filesystem, cwd: "/" });
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -61,12 +61,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 }
 
 it("charges the native descriptor and cache to the same input budget", async () => {
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const descriptor = Buffer.from(fixtures["native.mpc"], "base64"), cache = Buffer.from(fixtures["native.cache"], "base64");
-    await filesystem.writeFile("/native.mpc", descriptor);
-    await filesystem.writeFile("/native.cache", cache);
+    await writeFuseFile(filesystem, "/native.mpc", descriptor);
+    await writeFuseFile(filesystem, "/native.cache", cache);
     const charges: number[] = [];
-    await withImageInputs({ filesystem:filesystem.fuse!, cwd: "/", inputBudget: { check(bytes) { charges.push(bytes); } } }, undefined,
+    await withImageInputs({ filesystem, cwd: "/", inputBudget: { check(bytes) { charges.push(bytes); } } }, undefined,
         new AbortController().signal, async read => {
             await read("native.mpc", async source => {
                 // A partial, unaligned read across two native float samples.
@@ -75,11 +75,11 @@ it("charges the native descriptor and cache to the same input budget", async () 
             });
         });
     expect(charges).toEqual([descriptor.length, descriptor.length + cache.length]);
-    await expect(withImageInputs({ filesystem:filesystem.fuse!, cwd: "/", inputBudget: { check(bytes) {
+    await expect(withImageInputs({ filesystem, cwd: "/", inputBudget: { check(bytes) {
         if (bytes > descriptor.length + cache.length - 1) throw new Error("input byte limit");
     } } }, undefined, new AbortController().signal, read => read("native.mpc", async () => {
         throw new Error("consumer must not run after the budget is exceeded");
     }))).rejects.toThrow("input byte limit");
-    expect(await filesystem.readFile("/native.mpc")).toEqual(new Uint8Array(descriptor));
-    expect(await filesystem.readFile("/native.cache")).toEqual(new Uint8Array(cache));
+    expect(await readFuseFile(filesystem, "/native.mpc")).toEqual(new Uint8Array(descriptor));
+    expect(await readFuseFile(filesystem, "/native.cache")).toEqual(new Uint8Array(cache));
 });

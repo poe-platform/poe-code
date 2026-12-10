@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -10,12 +10,12 @@ for (const sync of [false, true]) for (const [maxval, raster] of [
     [4294967295, "80000000"]
 ] as const) it(`decodes grayscale PAM MAXVAL ${maxval}, sync=${sync}`, async () => {
     const input = Buffer.concat([Buffer.from(`P7\nWIDTH 1\nHEIGHT 1\nDEPTH 1\nMAXVAL ${maxval}\nTUPLTYPE GRAYSCALE\nENDHDR\n`), Buffer.from(raster, "hex")]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.pnm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pnm", input);
     const args = ["/in.pnm", "-depth", "16", "-endian", "MSB", "gray:-"];
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = sync ? runMagickCliSync(args, new Map([["/in.pnm", input]])) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }

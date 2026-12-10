@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -22,11 +22,11 @@ for (const retained of [false, true]) {
       for (let i = 0; i < 18; i++) pixels.set(i < 9 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4);
       const input = await sharp(pixels, { raw: { width: 3, height: 6, channels: 4 } })
         .gif({ pageHeight: 3, delay: [100, 200], loop: 0 }).toBuffer();
-      const files = new Map([["in.gif", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/in.gif", input);
-      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files))
+      const files = new Map([["in.gif", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.gif", input);
+      expect(await runConvertCli([...args, "out.gif"], retained ? { filesystem: fs, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0 });
-      const output = retained ? await fs.readFile("/out.gif") : files.get("out.gif")!;
+      const output = retained ? await readFuseFile(fs, "/out.gif") : files.get("out.gif")!;
       expect((await sharp(output, { animated: true }).metadata()).delay).toEqual(delays);
     });
   }

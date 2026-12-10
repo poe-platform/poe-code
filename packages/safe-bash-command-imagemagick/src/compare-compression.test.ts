@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -24,8 +24,8 @@ function compression(bytes: Uint8Array): number | undefined {
 for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
   async function run(options: string[], equal = false) {
     const files = new Map([["plain.ppm", Uint8Array.from(plain)], ["edit.ppm", edit], ["diff.tif", new TextEncoder().encode("KEEP")]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
     const args = ["-metric", "RMSE", ...options, "plain.ppm", equal ? "plain.ppm" : "edit.ppm", "diff.tif"];
     let result;
     if (mode === "compare" || mode === "magick") {
@@ -33,14 +33,14 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
       const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
       let stdout = "", stderr = "";
       result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr };
     } else result = mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
-    const output = mode === "sync" || mode === "buffered" ? files.get("diff.tif")! : await filesystem.readFile("/diff.tif");
+      : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const output = mode === "sync" || mode === "buffered" ? files.get("diff.tif")! : await readFuseFile(filesystem, "/diff.tif");
     return { result: { ...result, stderr: result.stderr.trim() }, output };
   }
 
@@ -74,5 +74,5 @@ it("rejects a missing compression value before accessing images", async () => {
   const args = ["plain.ppm", "edit.ppm", "-compress"];
   const expected = { exitCode: 2, stdout: "", stderr: "compare: missing an argument for option '-compress'\n" };
   expect(runCompareCliSync(args, new Map())).toEqual(expected);
-  expect(await runCompareCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
+  expect(await runCompareCli(args, { filesystem: (createMemoryFuseFileSystem()), cwd: "/" })).toEqual(expected);
 });

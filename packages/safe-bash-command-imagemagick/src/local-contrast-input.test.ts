@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,21 +19,21 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
     ])(`validates the current local-contrast image list via ${mode}: $args`, async ({ args, empty }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.ppm", input], ["/out.ppm", keep]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
         const argv = [...args, "/out.ppm"];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(argv);
         const result = mode === "magick" || mode === "convert" ? {
             ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr
         } : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.ppm") : await fs.readFile("/out.ppm");
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const output = mode === "buffered" || mode === "sync" ? files.get("/out.ppm") : await readFuseFile(fs, "/out.ppm");
         expect.soft(result.exitCode).toBe(empty ? 1 : 0);
         expect.soft(result.stdout).toBe("");
         if (empty) {

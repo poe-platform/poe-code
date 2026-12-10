@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([
@@ -16,8 +16,8 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     for (const destination of ["file", "stdout", "-write", "+write", "split", "pattern"] as const) {
         it.each(frames)(`${mode} ${destination} adjoins %s frames in order`, async (coder, first, second) => {
             const files = new Map<string, Uint8Array>([["/in.pam", input], ["/out", Buffer.from("KEEP")]]);
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const target = `${coder}:${destination === "stdout" ? "-" : destination === "pattern" ? "/out-%d" : "/out"}`;
             const args = ["/in.pam", "(", "/in.pam", "-flip", ")", "-depth", "8",
                 ...(destination === "split" ? ["+adjoin"] : []),
@@ -25,14 +25,14 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const read = async (path: string) => Buffer.from(mode === "command" ? await fs.readFile(path) : files.get(path)!).toString("hex");
+            const read = async (path: string) => Buffer.from(mode === "command" ? await readFuseFile(fs, path) : files.get(path)!).toString("hex");
             if (destination === "split" || destination === "pattern") {
                 expect(await read("/out")).toBe("4b454550");
                 expect(await read("/out-0")).toBe(first);
@@ -45,8 +45,8 @@ for (const mode of ["command", "buffered", "sync"] as const) {
 }
 
 it.each([false, true])("joins differently sized opaque frames at 16-bit depth, retained=%s", async retained => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const result = await runMagickCli(["-size", "1x1", "xc:red", "-size", "2x1", "xc:blue", "-depth", "16", "-endian", "MSB", "rgba:/out"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+    const result = await runMagickCli(["-size", "1x1", "xc:red", "-size", "2x1", "xc:blue", "-depth", "16", "-endian", "MSB", "rgba:/out"], retained ? { filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    expect(Buffer.from(retained ? await filesystem.readFile("/out") : files.get("/out")!).toString("hex")).toBe("ffff00000000ffff" + "00000000ffffffff".repeat(2));
+    expect(Buffer.from(retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!).toString("hex")).toBe("ffff00000000ffff" + "00000000ffffffff".repeat(2));
 });

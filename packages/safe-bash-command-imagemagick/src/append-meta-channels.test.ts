@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,17 +18,17 @@ it.each([
     { name: "single input channel count", single: true, output: ["-format", "%wx%h/%[channels]", "info:/out"], expected: "1x1/srgba 5.1", text: true },
 ])(`${mode} ${direction}: $name`, async ({ single, output, expected, text }) => {
     const argv = ["-background", "none", ...first, ...(single ? [] : [...second, direction]), ...output];
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     expect(Buffer.from(bytes).toString(text ? "utf8" : "hex")).toBe(expected);
 });

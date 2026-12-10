@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,21 +24,21 @@ it.each([
     { name: "partial and zero alpha", overlay: translucentTop, settings: [], expected: [20643, 26657, 32671, 65535, 32125, 22102, 11051, 65535] }
 ])(`${route}, standalone=${standalone}: preserves precision on an 8-bit base ($name)`, async ({ overlay, settings, expected }) => {
     const files = new Map<string, Uint8Array>([["/base.png", base], ["/top.png", overlay]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = standalone ? ["composite", ...settings, "/top.png", "/base.png", "PNG64:/out.png"]
         : ["/base.png", "/top.png", ...settings, "-composite", "PNG64:/out.png"];
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(stderr).toBe("");
-    const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(route === "command" || route === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([2, 1]);
     expect([...output.data16!]).toEqual(expected);
 });

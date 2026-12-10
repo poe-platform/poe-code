@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,22 +23,22 @@ for (const backend of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${backend}: $color $modes $after at depth $depth`, async ({ color, modes, after, depth, expected }) => {
         const argv = [`xc:#${color}`, ...modes.flatMap(mode => ["-alpha", mode]), ...after,
             "-depth", String(depth), "-endian", "MSB", backend === "command" ? "rgba:-" : "rgba:/out"];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>();
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = backend === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : backend === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, backend === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, backend === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = backend === "command" ? Buffer.concat(chunks)
-            : backend === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+            : backend === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

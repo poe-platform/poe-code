@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -50,14 +50,14 @@ for (const mode of ["public", "sync"]) {
 async function execute(args: string[], mode: string): Promise<Uint8Array> {
     const sentinel = new TextEncoder().encode("KEEP");
     const files = new Map([["/out", sentinel]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", sentinel);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", sentinel);
     const argumentValues = createCommandArguments(args);
     const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
     } as unknown as CommandContext) : runConvertCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    return mode === "public" ? fs.readFile("/out") : files.get("/out")!;
+    return mode === "public" ? readFuseFile(fs, "/out") : files.get("/out")!;
 }

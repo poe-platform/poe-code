@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand } from "./index.js";
 
 it.each(["identify", "magick identify"])("%s renders unset output and unique filenames without warnings", async route => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/tile.ppm", new Uint8Array([
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/tile.ppm", new Uint8Array([
     ...new TextEncoder().encode("P6\n3 2\n255\n"),
     255, 0, 0, 0, 255, 0, 0, 0, 255,
     255, 0, 0, 0, 255, 0, 0, 0, 255
@@ -20,7 +20,7 @@ it.each(["identify", "magick identify"])("%s renders unset output and unique fil
     ]);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,19 +12,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   ] as const)(`parses -loop %s before publishing a GIF (${mode})`, async (value, repeats) => {
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["saved.gif", keep]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/saved.gif", keep);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/saved.gif", keep);
     const args = ["xc:red", "xc:blue", "-set", "option:count", "3", "-loop", value, "saved.gif"];
     const argumentValues = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
       command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-      signal: new AbortController().signal, fs: filesystem.fuse!,
+      signal: new AbortController().signal, fs: filesystem,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/saved.gif") : files.get("saved.gif")!;
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/saved.gif") : files.get("saved.gif")!;
     expect(result.exitCode).toBe(repeats === undefined ? 1 : 0);
     if (repeats === undefined) {
       expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-loop'");
@@ -42,17 +42,17 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
 
   it.each(["garbage", "3bad"])(`rejects -loop %s without emitting GIF bytes (${mode})`, async value => {
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const args = ["xc:red", "xc:blue", "-loop", value, "gif:-"];
     const argumentValues = createCommandArguments(args);
     let bytesWritten = 0;
     const result = mode === "command" ? await createMagickCommand().execute({
       command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-      signal: new AbortController().signal, fs: filesystem.fuse!,
+      signal: new AbortController().signal, fs: filesystem,
       stdin: (async function* () {})(), stderr: { async write() {} },
       stdout: { async write(bytes: Uint8Array) { bytesWritten += bytes.length; } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect("stdout" in result && typeof result.stdout === "string" ? result.stdout.length : bytesWritten).toBe(0);
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) expect(result.stdoutBytes.length).toBe(0);
@@ -66,7 +66,7 @@ it.each(["3/2", "3x2", "3"])("streams GIF loop geometry %s through the public co
   let stderr = "";
   const result = await createMagickCommand().execute({
     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-    signal: new AbortController().signal, fs: (new MemoryFileSystem()).fuse!,
+    signal: new AbortController().signal, fs: (createMemoryFuseFileSystem()),
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

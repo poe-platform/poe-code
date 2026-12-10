@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -8,14 +8,14 @@ for (const mode of ["buffered", "command"] as const) {
     async function render(density: number, pointsize: number, operation: string[]) {
         const args = ["-size", "300x120", "xc:white", "-density", String(density),
             "-pointsize", String(pointsize), ...operation, "out.png"];
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         const result = mode === "buffered" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         });
         expect(result.exitCode).toBe(0);
-        return decodeImage(mode === "buffered" ? files.get("out.png")! : await fs.readFile("/out.png"));
+        return decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
     }
 
     it.each([

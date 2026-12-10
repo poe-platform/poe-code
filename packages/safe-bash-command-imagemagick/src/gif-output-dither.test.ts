@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,8 +15,8 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             .png({ palette: false })
             .toBuffer();
           const files = new Map([["/in.png", input]]),
-            filesystem = new MemoryFileSystem();
-          await filesystem.writeFile("/in.png", input);
+            filesystem = createMemoryFuseFileSystem();
+          await writeFuseFile(filesystem, "/in.png", input);
           const copy = split ? "/copy-%d.gif" : "/copy.gif",
             out = split ? "/out-%d.gif" : "/out.gif";
           const args = [
@@ -36,7 +36,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                   args: createCommandArguments(args).args,
                   cwd: "/",
                   env: {},
-                  fs: filesystem.fuse!,
+                  fs: filesystem,
                   stdin: (async function* () {})(),
                   signal: new AbortController().signal,
                   stdout: { async write() {} },
@@ -44,14 +44,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 })
               : mode === "sync"
                 ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
           expect(result.exitCode).toBe(0);
           for (const path of split
             ? ["/copy-0.gif", "/out-0.gif", ...(animated ? ["/copy-1.gif", "/out-1.gif"] : [])]
             : [copy, out]) {
             const output =
               mode === "retained" || mode === "command"
-                ? await filesystem.readFile(path)
+                ? await readFuseFile(filesystem, path)
                 : files.get(path)!;
             for (let page = 0; page < (animated && !split ? 2 : 1); page++) {
               const image = decodeImage(output, { page, coalesce: false });
@@ -79,8 +79,8 @@ it.each([false, true])(
       .png({ palette: false })
       .toBuffer();
     const files = new Map([["/in.png", input]]),
-      filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+      filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
     const result = await runMagickCli(
       [
         "/in.png",
@@ -93,7 +93,7 @@ it.each([false, true])(
         "+dither",
         "/none.gif"
       ],
-      retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files
+      retained ? { filesystem, cwd: "/" } : files
     );
     expect(result.exitCode).toBe(0);
     for (const [path, expected] of [
@@ -101,7 +101,7 @@ it.each([false, true])(
       ["/floyd.gif", [40, 40, 40, 40, 45, 45]],
       ["/none.gif", [40, 41, 42, 43, 44, 45]]
     ] as const) {
-      const output = retained ? await filesystem.readFile(path) : files.get(path)!;
+      const output = retained ? await readFuseFile(filesystem, path) : files.get(path)!;
       expect(Array.from(decodeImage(output).data).filter((_, i) => i % 4 === 0)).toEqual(expected);
     }
   }

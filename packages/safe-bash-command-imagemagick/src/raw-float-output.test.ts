@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([
@@ -19,8 +19,8 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         for (const destination of ["file", "stdout", "-write", "split", "partition"] as const) {
             it.each(fixtures.filter(fixture => destination !== "partition" || fixture.coder === "rgb"))(`${mode} ${endian} ${destination}: $format $depth $coder`, async ({ coder, depth, format, hex }) => {
                 const files = new Map<string, Uint8Array>([["/in.pam", input], ["/out", Buffer.from("KEEP")]]);
-                const fs = new MemoryFileSystem();
-                for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+                const fs = createMemoryFuseFileSystem();
+                for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
                 const target = `${coder}:${destination === "stdout" ? "-" : "/out"}`;
                 const args = ["/in.pam", "(", "/in.pam", "-flip", ")", "-define", `quantum:format=${format}`, "-depth", String(depth), "-endian", endian,
                     ...(destination === "split" ? ["+adjoin"] : destination === "partition" ? ["-interlace", "partition"] : []),
@@ -28,7 +28,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 const stdout: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
@@ -41,7 +41,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                     else first.swap64();
                 }
                 const second = Buffer.concat([first.subarray(first.length / 2), first.subarray(0, first.length / 2)]);
-                const read = async (path: string) => Buffer.from(mode === "command" ? await fs.readFile(path) : files.get(path)!);
+                const read = async (path: string) => Buffer.from(mode === "command" ? await readFuseFile(fs, path) : files.get(path)!);
                 if (destination === "split") {
                     expect(await read("/out")).toEqual(Buffer.from("KEEP"));
                     expect(await read("/out-0")).toEqual(first);
@@ -63,11 +63,11 @@ for (const mode of ["command", "buffered", "sync"] as const) {
 
 it.each([false, true])("preserves 16-bit source precision and resets floating-point output, retained=%s", async retained => {
     const high = Buffer.concat([Buffer.from("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 3\nMAXVAL 65535\nTUPLTYPE RGB\nENDHDR\n"), Buffer.from("00000001000200037fffffff", "hex")]);
-    const files = new Map<string, Uint8Array>([["/in.pam", high]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pam", high);
-    const result = await runMagickCli(["/in.pam", "-define", "quantum:format=floating-point", "-depth", "16", "-endian", "LSB", "-write", "rgb:/float", "+define", "quantum:format", "rgb:/unsigned"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const files = new Map<string, Uint8Array>([["/in.pam", high]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.pam", high);
+    const result = await runMagickCli(["/in.pam", "-define", "quantum:format=floating-point", "-depth", "16", "-endian", "LSB", "-write", "rgb:/float", "+define", "quantum:format", "rgb:/unsigned"], retained ? { filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const read = async (path: string) => Buffer.from(retained ? await filesystem.readFile(path) : files.get(path)!).toString("hex");
+    const read = async (path: string) => Buffer.from(retained ? await readFuseFile(filesystem, path) : files.get(path)!).toString("hex");
     // Native Q16-HDRI output includes binary16 subnormal samples.
     expect(await read("/float")).toBe("00000001000200030038003c");
     expect(await read("/unsigned")).toBe("0000010002000300ff7fffff");

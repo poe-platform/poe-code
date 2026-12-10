@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
@@ -17,8 +17,8 @@ for (const [name, frames, pixels] of [
     for (const selection of frames.length === 1 ? [""] : ["", "[0]", "[1]", "[1,0]"]) {
         it.each(["sync", "map", "retained", "command", "identify-sync", "identify-map", "identify-retained"] as const)(`reports ${name} for mixed frames ${selection} through %s`, async route => {
             const bytes = Buffer.concat(frames), files = new Map([["/in.pgm", bytes]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.pgm", bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.pgm", bytes);
             const input = `/in.pgm${selection}`;
             const args = [input, "-format", format, "info:"];
             let result;
@@ -26,16 +26,16 @@ for (const [name, frames, pixels] of [
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };
             } else if (route.startsWith("identify-")) {
                 const identifyArgs = ["-format", format, input];
                 result = route === "identify-sync" ? runIdentifyCliSync(identifyArgs, files)
-                    : await runIdentifyCli(identifyArgs, route === "identify-map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                    : await runIdentifyCli(identifyArgs, route === "identify-map" ? files : { filesystem, cwd: "/" });
             } else result = route === "sync" ? runMagickCliSync(args, files)
-                : await runConvertCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runConvertCli(args, route === "map" ? files : { filesystem, cwd: "/" });
             const indices = selection === "[0]" ? [0] : selection === "[1]" ? [1] : selection === "[1,0]" ? [1, 0] : frames.map((_, index) => index);
             expect(result).toEqual({ exitCode: 0, stdout: indices.map(index => `${name}:${pixels[index]};`).join(""), stderr: "" });
         });

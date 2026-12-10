@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,11 +22,11 @@ for (const mode of ["sync", "buffered", "public"] as const) {
                     ...(flatten ? ["-background", "black", "-flatten"] : []),
                     "-format", "%wx%h|%g;", output === "flatten-png" ? "PNG32:/out.png" : "info:"];
                 const files = new Map<string, Uint8Array>();
-                const fs = new MemoryFileSystem();
+                const fs = createMemoryFuseFileSystem();
                 let stdout = "", stderr = "";
                 const argumentValues = createCommandArguments(argv);
                 const result = mode === "public" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,7 +38,7 @@ for (const mode of ["sync", "buffered", "public"] as const) {
                         `${flatten ? `${width}x${height}` : "3x2"}|${width}x${height}${flatten ? "+0+0" : "+1+1"};`
                     );
                 } else {
-                    const image = decodeImage(mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+                    const image = decodeImage(mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
                     expect([image.width, image.height]).toEqual([width, height]);
                     expect(image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 })
                         .toEqual({ width, height, x: 0, y: 0 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Exact native ImageMagick Q16-HDRI raw output, without using our decoder as an oracle.
@@ -22,12 +22,12 @@ for (const sync of [false, true]) for (const fixture of fixtures) {
     const input = Buffer.concat([Buffer.from(fixture.header), Buffer.from(fixture.samples)]);
     const args = ["in.pnm", "-depth", "16", "-endian", "MSB", `${fixture.format ?? "rgb"}:out.raw`];
     const files = new Map([["in.pnm", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pnm", input);
-    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.pnm", input);
+    const result = sync ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    const output = sync ? files.get("out.raw") : await filesystem.readFile("/out.raw");
+    const output = sync ? files.get("out.raw") : await readFuseFile(filesystem, "/out.raw");
     expect(Buffer.from(output!).toString("hex")).toBe(fixture.output);
   });
 }

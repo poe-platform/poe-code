@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -16,14 +16,14 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                 { options: [], warn: false, regard: false },
                 { options: ["-channel", "R", "+channel"], warn: false, regard: false },
             ]) {
-                const filesystem = new MemoryFileSystem();
+                const filesystem = createMemoryFuseFileSystem();
                 const args = ["-metric", metric, ...options, "xc:#203040", "xc:#204060", "null:"];
                 let stdout = "", stderr = "";
                 const argumentValues = createCommandArguments(["compare", ...args]);
                 let exitCode: number;
                 if (mode === "public") {
                     const result = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -31,7 +31,7 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                     exitCode = result.exitCode;
                 } else {
                     const result = mode === "sync" ? runCompareCliSync(args, new Map())
-                        : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+                        : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
                     ({ exitCode, stdout, stderr } = result);
                 }
                 const score = metric === "PHASE" ? "0 (0)" : "32767.5 (0.5)";

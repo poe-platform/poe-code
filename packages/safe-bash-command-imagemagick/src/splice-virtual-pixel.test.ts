@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -12,19 +12,19 @@ for (const depth of [8, 16]) for (const mode of ["buffered", "retained", "comman
         it.each(["tile", "transparent", "mirror", "edge", "background", "black", "white", "gray"])(`${mode}, depth ${depth}: splice offset ${offset} uses %s virtual pixels`, async method => {
             const pixels = Uint8Array.from(Array.from({ length: 12 }, (_, i) => [10 + i * 18, 20 + i * 13, 30 + i * 7, 80 + i * 11]).flat());
             const bytes = depth === 16 ? input16 : await sharp(pixels, { raw: { width: 4, height: 3, channels: 4 } }).png().toBuffer();
-            const files = new Map([["input.png", bytes]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", bytes);
+            const files = new Map([["input.png", bytes]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input.png", bytes);
             const args = ["input.png", "-background", "#ff00ff", "-virtual-pixel", method, "-splice", `2x0${offset >= 0 ? "+" : ""}${offset}+0`, `PNG${depth === 16 ? 64 : 32}:out.png`];
             if (mode === "command") {
                 const command = createMagickCommand(), argumentValues = createCommandArguments(args);
                 const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
                 expect(result.exitCode).toBe(0);
             } else {
-                expect((await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
+                expect((await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).exitCode).toBe(0);
             }
-            const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+            const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
             expect([output.width, output.height]).toEqual([6, 3]);
             const expected: number[] = [];
             const source = depth === 16 ? Array.from(pixels, value => value * 257 + 1) : Array.from(pixels);
@@ -54,19 +54,19 @@ for (const mode of ["buffered", "retained", "command"]) {
         { colorspace: "sRGB", virtualPixel: "white", output: ["-channel", "R", "-separate", "+channel", "-depth", "16", "-endian", "MSB", "gray:out"], hex: "454545454545ffff" },
         { colorspace: "HSL", virtualPixel: "edge", output: ["-colorspace", "sRGB", "-depth", "8", "rgba:out"], hex: "458abcff458abcff458abcff458abcff" }
     ])(`${mode}: splice exposes $virtualPixel samples in $colorspace`, async ({ colorspace, virtualPixel, output, hex }) => {
-        const files = new Map([["out", Buffer.from("KEEP")]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out", Buffer.from("KEEP"));
+        const files = new Map([["out", Buffer.from("KEEP")]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/out", Buffer.from("KEEP"));
         const args = ["-size", "3x1", "xc:#458abc", "-colorspace", colorspace, "-background", "#2468ac", "-virtual-pixel", virtualPixel, "-splice", "1x0+4+0", ...output];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
-            expect((await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
+            expect((await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).exitCode).toBe(0);
         }
-        const bytes = mode === "buffered" ? files.get("out")! : await filesystem.readFile("/out");
+        const bytes = mode === "buffered" ? files.get("out")! : await readFuseFile(filesystem, "/out");
         expect(Buffer.from(bytes).toString("hex")).toBe(hex);
     });
 }

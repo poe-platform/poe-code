@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: despeckle promotes palettes and drops undefined alpha.
@@ -12,13 +12,13 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { source: "#345678", operations: ["-despeckle"], expected: "DirectClass sRGB |srgb  3.0" },
     ])(`${mode}: $source $operations`, async ({ source, operations, expected, raw }) => {
         const args = [`xc:${source}`, ...operations, ...(raw ? ["-depth", "8", "rgba:-"] : ["-format", "%r|%[channels]", "info:"])];
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const stdout: Uint8Array[] = [];
         let stderr = "";
         let exitCode: number;
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -27,7 +27,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         } else {
             const files = new Map<string, Uint8Array>();
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             exitCode = result.exitCode;
             stderr = result.stderr;
             stdout.push(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));

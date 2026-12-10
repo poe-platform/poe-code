@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -20,16 +20,16 @@ for (const mode of ["command", "sync"] as const) {
       ])(`encodes short frame timing (${mode}, lossless=${lossless}, write=${write}): $args -> $format`, async ({ args, delays, format }) => {
         const path = `/out.${format}`;
         const files = new Map<string, Uint8Array>([["/a.gif", first], ["/b.gif", second], [path, new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
         const argv = [...args, "-define", `webp:lossless=${lossless}`, ...(write ? ["-write", path, "null:"] : [path])];
         const result = mode === "sync" ? runMagickCliSync(argv, files) : await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         });
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "sync" ? files.get(path)! : await fs.readFile(path);
+        const output = mode === "sync" ? files.get(path)! : await readFuseFile(fs, path);
         if (format === "webp") {
           const actual: number[] = [];
           const view = new DataView(output.buffer, output.byteOffset, output.byteLength);

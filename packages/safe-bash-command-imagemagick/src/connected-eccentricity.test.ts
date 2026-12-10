@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
  async function run(threshold: string, connectivity = 8, reset = false) {
-  const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+  const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
   const args = ["-size", "14x10", "xc:black", "-fill", "white", "-draw", "rectangle 1,1 5,1 rectangle 8,1 10,3 rectangle 2,4 2,8 point 7,6 point 8,7", "-alpha", "off", "-define", `connected-components:eccentricity-threshold=${threshold}`, ...(reset ? ["+define", "connected-components:eccentricity-threshold"] : []), "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   return { result, files, fs };
  }
  for (const connectivity of [4, 8]) it(`filters eccentricity in pixels and reports (${connectivity}, ${mode})`, async () => {
@@ -18,7 +18,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   expect(result.stdout).toContain("  2: 3x3+8+1 9.0,2.0 9 srgb(255,255,255) ");
   expect(Number(result.stdout.split("\n").find(row => row.startsWith("  2:"))!.split(" ").at(-1))).toBeCloseTo(0, 6);
   expect(result.stdout.trim().split("\n")).toHaveLength(3);
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   for (let y = 0; y < 10; y++) for (let x = 0; x < 14; x++) {
    expect(image.data16![(y * 14 + x) * 4]).toBe(x >= 8 && x <= 10 && y >= 1 && y <= 3 ? 2 : 0);
   }
@@ -44,7 +44,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const { result, files, fs } = await run(threshold);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Unsupported connected-components define");
-  if (mode === "retained") await expect(fs.readFile("/out.png")).rejects.toThrow();
+  if (mode === "retained") await expect(readFuseFile(fs, "/out.png")).rejects.toThrow();
   else expect(files.has("out.png")).toBe(false);
  });
 }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI references for the 3x3 pixel-art reproduction.
@@ -13,21 +13,21 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const colors = [[239, 64, 32], [34, 102, 238], [23, 223, 144]];
             const input = new Uint8Array([...new TextEncoder().encode("P6\n3 3\n255\n"), ...[0, 1, 1, 0, 0, 1, 2, 0, 0].flatMap(index => colors[index]!)]);
             const original = new TextEncoder().encode("KEEP");
-            const files = new Map([["im.ppm", input], ["out", original]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/im.ppm", input);
-            await filesystem.writeFile("/out", original);
+            const files = new Map([["im.ppm", input], ["out", original]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/im.ppm", input);
+            await writeFuseFile(filesystem, "/out", original);
             const args = ["im.ppm", "-define", `magnify:method=${method}`, "-magnify", ...(format === "info" ? ["-format", "%wx%h"] : ["-depth", "8"]), `${format}:out`];
             let stdout = "", stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stdout).toBe("");
             expect(result.stderr).toBe("");
-            const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await filesystem.readFile("/out");
+            const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(filesystem, "/out");
             if (format === "info") expect(new TextDecoder().decode(output)).toBe("6x6");
             else {
                 expect(output).toHaveLength(108);
@@ -56,12 +56,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             samples.push(...color.flatMap(value => [value >> 8, value & 255]));
         }
         const input = new Uint8Array([...new TextEncoder().encode(`P7\nWIDTH ${width}\nHEIGHT 3\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n`), ...samples]);
-        const files = new Map([["/in.pam", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.pam", input);
+        const files = new Map([["/in.pam", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.pam", input);
         const args = ["/in.pam", "-background", "#12345678", "-virtual-pixel", virtualPixel!, "-define", "magnify:method=HQ2X", "-magnify", "-depth", "16", "-endian", "MSB", "rgba:/out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(output).toHaveLength(width * 2 * 6 * 8);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });

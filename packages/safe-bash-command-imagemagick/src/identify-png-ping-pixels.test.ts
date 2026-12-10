@@ -1,7 +1,7 @@
 import sharp from "@poe-code/image-ast";
 import fixtures from "./identify-png-ping-palette-fixtures.json" with { type: "json" };
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -17,18 +17,18 @@ it.each([
     const bytes = kind === "rgb"
         ? await sharp(new Uint8Array([242, 244, 255]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer()
         : Buffer.from(fixtures.find(fixture => fixture.name === kind)!.base64, "base64");
-    const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const files = new Map([[path, bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, bytes);
     const args = [...options, "-format", `%[${expression}]\n`, path];
     let result;
     if (mode === "sync") result = runIdentifyCliSync(args, files);
-    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     else {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
         let stdout = "", stderr = "";
         const status = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

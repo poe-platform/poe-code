@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,8 +18,8 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
             { page: ["-repage", "3x2+0+0"], width: 3, height: 2 },
         ])(`preserves the crop canvas after $page (${mode}, ${output})`, async ({ page, width, height }) => {
             const keep = new TextEncoder().encode("KEEP");
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/out", keep);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/out", keep);
             const files = new Map([["/out", keep]]);
             const args = ["-size", "5x3", "xc:blue", ...page, "-crop", "1x1+1+1", ...(output === "info"
                 ? ["-format", "%wx%h %W,%H,%X,%Y", "info:/out"]
@@ -27,15 +27,15 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const bytes = mode === "public" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+            const bytes = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
             if (output === "info") {
                 expect(new TextDecoder().decode(bytes)).toBe(`1x1 ${width},${height},+1,+1`);
             } else {
@@ -60,7 +60,7 @@ it.each([
         "-repage", page, ...operations, "-format", "%wx%h|%g", "info:"]);
     let stdout = "", stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }

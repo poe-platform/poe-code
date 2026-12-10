@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createIdentifyCommand, runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -43,12 +43,12 @@ for (const bits of [8, 16]) for (const little of [true, false]) {
     it.each(["sync", "buffered", "retained"] as const)(`looks up ${bits}-bit TIFF palette colors (${little ? "LE" : "BE"}, %s)`, async mode => {
         const input = paletteTiff(bits, little);
         const files = new Map<string, Uint8Array>([["/in.tif", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tif", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.tif", input);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual([255, 0, 32, 255, 0, 255, 0, 255, 127, 32, 255, 255]);
     });
 }
@@ -56,10 +56,10 @@ for (const bits of [8, 16]) for (const little of [true, false]) {
 for (const mode of ["sync", "retained"] as const) {
     it(`reports palette TIFF ping statistics without scanning pixels (${mode})`, async () => {
         const input = paletteTiff(8, true), files = new Map([["/input.tif", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.tif", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.tif", input);
         const args = ["-ping", "-format", "%k|%[min]|%[max]|%[type]", "/input.tif"];
-        const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "0|1.79769e+308|-1.79769e+308|Palette" });
     });
 }
@@ -75,28 +75,28 @@ for (const mode of ["magick", "identify", "sync", "buffered", "retained"] as con
             if (invalid) view.setUint32(78, input.length + 100, true);
             const before = input.slice();
             for (const options of [["-ping"], ["-ping", "+ping"]]) {
-                const files = new Map([["/input.tif", input]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/input.tif", input);
+                const files = new Map([["/input.tif", input]]), fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/input.tif", input);
                 const ping = options.length === 1;
                 const args = [...options, "-format", ping ? "%z|%[bit-depth]|%k|%[min]|%[max]|%[mean]|%[type]" : "%z|%[bit-depth]", "/input.tif"];
                 const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
                 let stdout = "", stderr = "";
                 const result = mode === "magick" || mode === "identify" ? {
                     ...await (mode === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-                        command: mode, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                        command: mode, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                     }), stdout, stderr
                 } : mode === "sync" ? runIdentifyCliSync(args, files)
-                    : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                    : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
                 if (invalid && !ping) {
                     expect(result.exitCode).toBe(1);
                     expect(result.stderr).toContain("Truncated TIFF strip or tile range");
                 } else expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `${bits}|${depth}${ping ? "|0|1.79769e+308|-1.79769e+308|0|Palette" : ""}` });
                 expect(input).toEqual(before);
-                expect(await fs.readFile("/input.tif")).toEqual(before);
-                expect(await fs.readdir("/")).toEqual([{ name: "input.tif", type: "file" }]);
+                expect(await readFuseFile(fs, "/input.tif")).toEqual(before);
+                expect((await readFuseDirectory(fs, "/")).map(({ name, type }) => ({ name: new TextDecoder().decode(name), type }))).toEqual([{ name: "input.tif", type: "file" }]);
             }
         });
     }

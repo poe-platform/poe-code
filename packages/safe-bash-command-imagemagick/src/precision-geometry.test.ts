@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,13 +29,13 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("precision g
         : command === "identify"
           ? ["identify", "-precision", value, "-format", "%[fx:1/3]", "xc:red"]
           : ["compare", "-precision", value, "-metric", "RMSE", "xc:red", "xc:blue", "null:"];
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       let result;
       if (mode === "command") {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -43,7 +43,7 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("precision g
         result = { ...status, stdout, stderr };
       } else {
         result = mode === "sync" ? runMagickCliSync(args, new Map())
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
       }
       if (digits === undefined) {
         expect(result.exitCode).toBe(command === "compare" ? 2 : 1);

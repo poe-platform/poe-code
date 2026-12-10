@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./adaptive-resize-fixtures.json" with { type: "json" };
@@ -10,15 +10,15 @@ import fixtures from "./adaptive-resize-fixtures.json" with { type: "json" };
 for (const fixture of fixtures) for (const mode of ["buffered", "retained", "sync", "public"] as const) {
     it(`adaptively resizes ${fixture.name} to ${fixture.geometry} (${mode})`, async () => {
         const input = Buffer.from(fixture.input, "base64");
-        const files = new Map([["/input.png", input as Uint8Array]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input as Uint8Array]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const run = async (args: string[]) => {
             if (mode !== "public") return mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             const argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -27,7 +27,7 @@ for (const fixture of fixtures) for (const mode of ["buffered", "retained", "syn
         };
         const result = await run(["/input.png", "-adaptive-resize", fixture.geometry, "PNG24:/output.png"]);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" || mode === "public" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+        const output = decodeImage(mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
         expect(Buffer.from(output.data.filter((_, index) => index % 4 !== 3)).toString("hex")).toBe(fixture.rgb);
         expect((await run(["identify", "-format", "%wx%h %g", "/output.png"])).stdout).toBe(fixture.page);
     });
@@ -43,21 +43,21 @@ for (const fixture of [
 ]) for (const mode of ["buffered", "retained", "sync", "public"] as const) {
     it(`retains adaptive resize precision for ${fixture.args.join(" ")} (${mode})`, async () => {
         const input = Buffer.concat([Buffer.from("P6\n5 4\n255\n"), Buffer.from(Array.from({ length: 60 }, (_, i) => (i * 53 + 11) % 256))]);
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>([["/input.ppm", input], ["/output", Buffer.from("KEEP")]]);
-        for (const [path, data] of files) await filesystem.writeFile(path, data);
+        for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
         const args = ["/input.ppm", ...fixture.args, "rgb:/output"];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = mode === "retained" || mode === "public" ? await filesystem.readFile("/output") : files.get("/output")!;
+        const output = mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/output") : files.get("/output")!;
         expect(output.length).toBe(fixture.size);
         expect(createHash("sha256").update(output).digest("hex")).toBe(fixture.hash);
     });
@@ -73,23 +73,23 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
     ])(`honors $name virtual pixels during adaptive enlargement (${mode})`, async ({ settings, hash }) => {
         const input = new Uint8Array([...new TextEncoder().encode("P6\n5 4\n255\n"), ...Array.from({ length: 60 }, (_, i) => (i * 53 + 11) % 256)]);
         const original = new TextEncoder().encode("KEEP");
-        const files = new Map([["/im.ppm", input], ["/out", original]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/im.ppm", input);
-        await filesystem.writeFile("/out", original);
+        const files = new Map([["/im.ppm", input], ["/out", original]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/im.ppm", input);
+        await writeFuseFile(filesystem, "/out", original);
         const args = ["/im.ppm", ...settings, "-adaptive-resize", "7x6!", "-depth", "8", "rgb:/out"];
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "public" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe("");
-        const output = mode === "retained" || mode === "public" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(output).toHaveLength(126);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });

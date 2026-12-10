@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -15,19 +15,19 @@ for (const format of ["gif", "tiff"] as const) {
         it(`${mode}: ${format} input scenes [${spec}] preserve invalid destinations and select valid frames`, async () => {
             const bytes = new Uint8Array(fixture.stdout);
             const files = new Map([[input, bytes], [output, bytes]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile(`/${input}`, bytes);
-            await filesystem.writeFile(`/${output}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, `/${input}`, bytes);
+            await writeFuseFile(filesystem, `/${output}`, bytes);
             const args = [spec ? `${input}[${spec}]` : input, output];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-            const actual = mode === "buffered" || mode === "sync" ? files.get(output)! : await filesystem.readFile(`/${output}`);
+            const actual = mode === "buffered" || mode === "sync" ? files.get(output)! : await readFuseFile(filesystem, `/${output}`);
             const valid = ["1-9", "-1", "3-1", ""].includes(spec);
             expect(result.exitCode, stderr).toBe(valid ? 0 : 1);
             if (!valid) {

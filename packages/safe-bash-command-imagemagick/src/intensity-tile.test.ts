@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -25,18 +25,18 @@ for (const { width, height, sourceHeight, alpha, tiled, expected } of [
       ["/in.ppm", Buffer.concat([header(2, sourceHeight), Buffer.from(source)])],
       ["/base.ppm", Buffer.concat([header(width, height), Buffer.from(Array.from({ length: width * height }, () => alpha ? [160, 110, 60, 128] : [160, 110, 60]).flat())])],
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = ["composite", ...(tiled ? ["-tile"] : []), "-compose", "Intensity", "/in.ppm", "/base.ppm", "-depth", "8", "rgba:-"];
     const args = createCommandArguments(argv);
     let stdout = "";
     const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
       stderr: { async write() {} },
     }) : route === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     const hex = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
       ? Buffer.from(result.stdoutBytes).toString("hex") : stdout;

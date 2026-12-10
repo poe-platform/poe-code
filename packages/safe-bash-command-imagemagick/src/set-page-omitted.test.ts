@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,8 +23,8 @@ for (const mode of ["sync", "command", "buffered", "retained"] as const) {
             }).png().toBuffer();
             const keep = new TextEncoder().encode("KEEP");
             const files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
-            const fs = new MemoryFileSystem();
-            for (const [path, data] of files) await fs.writeFile(path, data);
+            const fs = createMemoryFuseFileSystem();
+            for (const [path, data] of files) await writeFuseFile(fs, path, data);
             for (const flatten of [false, true]) {
                 if (flatten && options.join(" ") !== "-set page x5") continue;
                 const argv = ["/in.png", "-repage", "7x4+2+1", ...options,
@@ -32,14 +32,14 @@ for (const mode of ["sync", "command", "buffered", "retained"] as const) {
                 let stdout = "", stderr = "";
                 const argumentValues = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-                const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+                const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
                 if (!flatten) {
                     expect("stdout" in result ? result.stdout : stdout).toBe(`3x2|${page}`);
                     expect(output).toEqual(keep);

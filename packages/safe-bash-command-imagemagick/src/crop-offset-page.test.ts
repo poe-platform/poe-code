@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,22 +14,22 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         [["-repage", "11x9+2+1"], "+2+1", 7, 5, { width: 11, height: 9, x: 2, y: 1 }],
     ] as const)(`resolves offset-only crops with page %j and offset %s (${mode})`, async (page, geometry, width, height, virtualCanvas) => {
         const files = new Map<string, Uint8Array>([["/input.pgm", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.pgm", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.pgm", input);
         const args = ["/input.pgm", ...page, "-gravity", "center", "-crop", geometry, "/tile-%02d.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const retained = mode === "retained" || mode === "command";
-        const names = retained ? (await filesystem.readdir("/")).map(entry => entry.name) : [...files.keys()].map(name => name.slice(1));
+        const names = retained ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)) : [...files.keys()].map(name => name.slice(1));
         expect(names.filter(name => name.startsWith("tile-"))).toEqual(["tile-00.png"]);
-        const output = decodeImage(retained ? await filesystem.readFile("/tile-00.png") : files.get("/tile-00.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/tile-00.png") : files.get("/tile-00.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         expect(output.virtualCanvas).toEqual(virtualCanvas);
         const pixels = [];

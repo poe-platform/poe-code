@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli } from "./index.js";
 
 // Native ImageMagick depth-8 RGBA results for identity and scaled/rotated SRT.
@@ -135,11 +135,11 @@ it.each(cases.flatMap(test => [false, true].map(retained => ({ ...test, retained
     "uses $options during $operator SRT $args, retained=$retained",
     async ({ options, args, expected, operator, width, height, retained }) => {
         const input = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAH0lEQVR4nGOUdsmtRgWMf9X80YXucxiiCx18JYwmBADurCHtclsDfQAAAABJRU5ErkJggg==", "base64"));
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        const result = await runMagickCli(["/in.png", ...options, operator, "SRT", args, "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
+        const result = await runMagickCli(["/in.png", ...options, operator, "SRT", args, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         expect(output.data).toEqual(Uint8Array.from(Buffer.from(expected, "hex")));
     }

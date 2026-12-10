@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -26,17 +26,17 @@ const cases = [
 for (const mode of ["command", "map", "filesystem"] as const) {
     it.each(cases)(`${mode}: $name`, async ({ settings, draw, x, y, width, height }) => {
         const stamp = Buffer.concat([Buffer.from("P6\n2 2\n255\n"), Buffer.from([0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255])]);
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/drawing", { recursive: true });
-        await fs.writeFile("/drawing/stamp.ppm", stamp);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/drawing", { recursive: true });
+        await writeFuseFile(fs, "/drawing/stamp.ppm", stamp);
         const args = ["-size", "12x10", "xc:red", ...settings, "-draw", draw, "-depth", "8", "rgba:-"];
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(args).args,
-            cwd: "/drawing", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/drawing", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { stdout.push(bytes); } },
             stderr: { write: async bytes => { stderr.push(bytes); } },
-        }) : await runConvertCli(args, mode === "map" ? new Map([["stamp.ppm", stamp]]) : { filesystem: fs.fuse!, cwd: "/drawing" });
+        }) : await runConvertCli(args, mode === "map" ? new Map([["stamp.ppm", stamp]]) : { filesystem: fs, cwd: "/drawing" });
         expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
         expect(result.exitCode).toBe(0);
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);

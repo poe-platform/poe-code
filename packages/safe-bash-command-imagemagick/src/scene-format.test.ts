@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -22,21 +22,21 @@ for (const [pattern, names, scene = 0] of [
     ["v%3x.gif", ["v  f.gif", "v 10.gif", "v 11.gif"], 15],
 ] as const)
 it(`formats every scene field: ${mode}, write=${write}, ${pattern}`, async () => {
-    const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const output = pattern;
     const args = ["-size", "1x1", "xc:red", ...(scene === 15 ? ["xc:lime"] : []), "xc:blue", "-scene", String(scene), ...(write ? ["-write", output, "null:"] : [output])];
     if (mode === "command") {
         const command = createMagickCommand(), arguments_ = createCommandArguments(args);
         const sink = { async write() {} };
-        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
+        expect(await command.execute({ command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink } as CommandContext)).toEqual({ exitCode: 0 });
     } else if (mode === "sync") {
         expect(runConvertCliSync(args, files)).toMatchObject({ exitCode: 0 });
     } else {
-        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).toMatchObject({ exitCode: 0 });
+        expect(await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).toMatchObject({ exitCode: 0 });
     }
-    expect((mode === "buffered" || mode === "sync") ? [...files.keys()].sort() : (await filesystem.readdir("/")).map(entry => entry.name).sort()).toEqual([...names].sort());
+    expect((mode === "buffered" || mode === "sync") ? [...files.keys()].sort() : (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual([...names].sort());
     for (const [index, name] of names.entries()) {
-        const image = decodeImage((mode === "buffered" || mode === "sync") ? files.get(name)! : await filesystem.readFile(`/${name}`));
+        const image = decodeImage((mode === "buffered" || mode === "sync") ? files.get(name)! : await readFuseFile(filesystem, `/${name}`));
         expect([image.width, image.height]).toEqual([1, 1]);
         const expected = index === 0 ? [255, 0, 0, 255] : scene === 15 && index === 1 ? [0, 255, 0, 255] : [0, 0, 255, 255];
         expect([...image.data]).toEqual(expected);

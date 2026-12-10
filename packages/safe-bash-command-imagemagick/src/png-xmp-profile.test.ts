@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runIdentifyCli } from "./index.js";
 
@@ -13,23 +13,23 @@ const profile = Buffer.from('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:
 for (const mode of ["buffered", "retained", "command"] as const) {
   for (const options of [[], ["-sample", "16x12"], ["-thumbnail", "16x12"], ["-thumbnail", "64x48"], ["-strip"], ["+profile", "xmp"], ["+profile", "*"], ["+profile", "exif"]]) {
     it(`preserves or removes PNG XMP: ${mode} ${options.join(" ") || "round trip"}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/grid.png", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/grid.png", input);
       const files = new Map([["/grid.png", new Uint8Array(input)]]);
       const args = ["grid.png", ...options, "PNG32:out.png"];
       if (mode === "command") {
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(result, stderr).toMatchObject({ exitCode: 0 });
       } else {
-        expect(await runConvertCli(["/grid.png", ...options, "PNG32:/out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" }))
+        expect(await runConvertCli(["/grid.png", ...options, "PNG32:/out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" }))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
-      const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");
+      const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
       const native = spawnSync(magick, ["-", ...options, "PNG32:-"], { input });
       expect(native.status, native.stderr.toString()).toBe(0);
       const removed = options.includes("-thumbnail") || options.includes("-strip") || options.includes("xmp") || options.includes("*");
@@ -47,7 +47,7 @@ for (const mode of ["buffered", "retained", "command"] as const) {
         const pixels = (bytes: Uint8Array) => spawnSync(magick, ["-", "-depth", "8", "rgba:-"], { input: bytes }).stdout;
         expect(pixels(output)).toEqual(pixels(native.stdout));
       }
-      const identified = await runIdentifyCli(["-format", "%[profiles]", "/out.png"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      const identified = await runIdentifyCli(["-format", "%[profiles]", "/out.png"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(identified).toEqual({ exitCode: 0, stdout: removed ? "" : "xmp", stderr: "" });
     });
   }

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -18,12 +18,12 @@ it.each([
 ])(`renders montage title via ${mode}: $title $geometry`, async ({ title, geometry, pointsize, width, height }) => {
   const bytes = await sharp({ create: { width: 20, height: 10, channels: 3, background: "red" } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", bytes);
   const options = ["-tile", "1x1", "-geometry", geometry, "-pointsize", String(pointsize), "-fill", "blue", "-title", title];
   const args = [...options, "input.png", "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const image = decodeImage(result.stdoutBytes!);
   expect([image.width, image.height]).toEqual([width, height]);

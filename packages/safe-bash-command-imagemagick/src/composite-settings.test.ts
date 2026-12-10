@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
 
@@ -26,18 +26,18 @@ it(`${route}: composite ${settings.join(" ") || "defaults"} ${placement} inputs`
     const inputs = ["/left.ppm", "/right.ppm"];
     const args = [...(placement === "before" ? [...settings, ...inputs] : [...inputs, ...settings]), "rgb:/out.raw"];
     if (route === "command") {
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         });
         expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        expect(Buffer.from(await fs.readFile("/out.raw")).toString("hex")).toBe(hex);
+        expect(Buffer.from(await readFuseFile(fs, "/out.raw")).toString("hex")).toBe(hex);
     } else {
         const result = route === "sync" ? runCompositeCliSync(args, files) : await runCompositeCli(args, files);
         expect({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });

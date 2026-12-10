@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-31 Q16-HDRI: red canvas, lime line and rectangle,
@@ -149,14 +149,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         }
         const input = encodeImage({ width, height, data, format: "png", density: 72,
             channels: 3, hasAlpha: false, space: "srgb", depth: "uchar" }, { format: "png" }).data;
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-channel", channel === "reset" ? "R" : channel,
             ...(channel === "reset" ? ["+channel"] : []), "-canny", "0x1+10%+30%", "+channel", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!).data;
         const rows = nativeRows[channel === "reset" ? "RGB" : channel as keyof typeof nativeRows];
         expect([...output]).toEqual([...rows.join("")].flatMap(bit => [Number(bit) * 255, Number(bit) * 255, Number(bit) * 255, 255]));
     });

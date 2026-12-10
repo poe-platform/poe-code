@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -8,24 +8,24 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const write of [false, true]) {
         for (const sequence of [false, true]) {
             it.each(["/out.dds", "DDS:/out.bin", "dds:-", "png:-"])(`writes the first image as DDS (${mode}, write=${write}, sequence=${sequence}): %s`, async target => {
-                const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+                const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
                 const args = ["xc:red", ...(sequence ? ["xc:blue"] : []), "-depth", "8", ...(write ? ["-write", target, "null:"] : [target])];
                 const chunks: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? { ...await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                }), stdout: "", stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                }), stdout: "", stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
                 const stdout = mode === "command" ? Buffer.concat(chunks) : Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
                 const path = target.includes(":") ? target.slice(target.indexOf(":") + 1) : target;
                 const stored = mode === "retained" || mode === "command";
-                const names = stored ? (await filesystem.readdir("/")).map(entry => `/${entry.name}`) : [...files.keys()];
+                const names = stored ? (await readFuseDirectory(filesystem, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`) : [...files.keys()];
                 expect(names).toEqual(path === "-" ? [] : [path]);
                 if (path !== "-") expect(stdout.length).toBe(0);
-                const bytes = path === "-" ? stdout : Buffer.from(stored ? await filesystem.readFile(path) : files.get(path)!);
+                const bytes = path === "-" ? stdout : Buffer.from(stored ? await readFuseFile(filesystem, path) : files.get(path)!);
                 if (target === "png:-") {
                     expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
                     expect([...decodeImage(bytes).data]).toEqual(sequence ? [0, 0, 255, 255] : [255, 0, 0, 255]);
@@ -50,7 +50,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
 for (const stored of [false, true]) {
     it(`preserves dimensions, rows and alpha across DDS storage chunks (stored=${stored})`, async () => {
         const args = ["-size", "129x129", "xc:#11223344", "-depth", "8", "dds:-"];
-        const result = stored ? await runConvertCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" }) : runConvertCliSync(args, new Map());
+        const result = stored ? await runConvertCli(args, { filesystem: (createMemoryFuseFileSystem()), cwd: "/" }) : runConvertCliSync(args, new Map());
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const bytes = Buffer.from(result.stdoutBytes!);
         expect(bytes.readUInt32LE(12)).toBe(129);

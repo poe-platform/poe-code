@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,18 +17,18 @@ const cases = [
 
 for (const mode of ["map", "sync", "filesystem", "command"] as const) {
     it.each(cases)(`${mode}: matches native shear geometry $geometry`, async ({ geometry, dimensions, hash }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         const args = ["-size", "5x3", "gradient:#103050-#d0b090", "-shear", geometry,
             "-format", "%wx%h", "-write", "info:/dimensions.txt", "-depth", "8", "rgb:/out.rgb"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
-        const metadata = mode === "map" || mode === "sync" ? files.get("/dimensions.txt")! : await fs.readFile("/dimensions.txt");
-        const raster = mode === "map" || mode === "sync" ? files.get("/out.rgb")! : await fs.readFile("/out.rgb");
+        const metadata = mode === "map" || mode === "sync" ? files.get("/dimensions.txt")! : await readFuseFile(fs, "/dimensions.txt");
+        const raster = mode === "map" || mode === "sync" ? files.get("/out.rgb")! : await readFuseFile(fs, "/out.rgb");
         expect.soft(new TextDecoder().decode(metadata)).toBe(dimensions);
         expect(createHash("sha256").update(raster).digest("hex")).toBe(hash);
     });

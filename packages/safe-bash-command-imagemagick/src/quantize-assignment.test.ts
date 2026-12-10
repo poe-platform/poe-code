@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -32,16 +32,16 @@ for (const colors of [2, 4]) {
             const input = await sharp(new Uint8Array(source), { raw: { width: 36, height: 1, channels: 4 } }).png().toBuffer();
             const args = ["/in.png", "+dither", "-colors", String(colors), "PNG32:/out.png"];
             const files = new Map([["/in.png", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.png", input);
             const argumentValues = createCommandArguments(args);
             const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
             } as unknown as CommandContext) : runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            const output = mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected[colors]);
         });
     }

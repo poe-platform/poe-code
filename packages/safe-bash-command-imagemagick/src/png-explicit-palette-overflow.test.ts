@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const image = decodeImage(readFileSync(new URL("../../image-ast/src/fixtures/palette-8-tRNS.png", import.meta.url)));
@@ -20,17 +20,17 @@ for (const mode of ["async", "sync", "retained"] as const) {
     const sentinel = new TextEncoder().encode("existing destination");
     const files = new Map([["/input.png", source]]);
     if (existing) files.set("/output.png", sentinel);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/input.png", "-define", "png:color-type=3", "/output.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Cannot write PNG8 or color-type 3; colormap is NULL");
     if (mode === "retained") {
-      expect(await fs.readFile("/input.png")).toEqual(source);
-      if (existing) expect(await fs.readFile("/output.png")).toEqual(sentinel);
-      else await expect(fs.readFile("/output.png")).rejects.toThrow();
+      expect(await readFuseFile(fs, "/input.png")).toEqual(source);
+      if (existing) expect(await readFuseFile(fs, "/output.png")).toEqual(sentinel);
+      else await expect(readFuseFile(fs, "/output.png")).rejects.toThrow();
     } else {
       expect(files.get("/input.png")).toEqual(source);
       expect(files.get("/output.png")).toEqual(existing ? sentinel : undefined);
@@ -39,11 +39,11 @@ for (const mode of ["async", "sync", "retained"] as const) {
 
   it.each([false, true])(`allows explicit palette reduction, ${mode}, alpha=${source === alphaSource}, png8=%s`, async png8 => {
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", source);
     const args = ["/input.png", ...(png8 ? [] : ["-colors", "256", "-define", "png:color-type=3"]), png8 ? "PNG8:-" : "png:-"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdoutBytes![25]).toBe(3);
@@ -64,12 +64,12 @@ for (const mode of ["async", "sync", "retained"] as const) {
       ? encodeImage({ ...image, data: alphaData.slice(0, 256 * 4), hasAlpha: true, channels: 4 }, { format: "png", pngCoder: "png32" }).data
       : alphaSource;
     const files = new Map([["/input.png", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
     const args = ["/input.png", ...(control === "alpha off" ? ["-alpha", "off"] : []),
       ...(control === "ordinary PNG" ? [] : ["-define", "png:color-type=3"]), "png:-"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const expected = decodeImage(input).data;

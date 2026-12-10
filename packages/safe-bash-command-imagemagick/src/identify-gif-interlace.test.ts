@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -20,8 +20,8 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
         { ...fixture, selector: "[0]", expected: "GIF" },
         { ...fixture, selector: "[1]", expected: "None" }
     ] : [{ ...fixture, selector: "" }]))(`reports input interlacing (${route}): $name $selector`, async ({ bytes, expected, selector }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map([["/input", bytes]]);
-        await filesystem.writeFile("/input", bytes);
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["/input", bytes]]);
+        await writeFuseFile(filesystem, "/input", bytes);
         const args = ["-format", "%[interlace]", `/input${selector}`];
         let result;
         if (route === "identify" || route === "magick") {
@@ -29,11 +29,11 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
             const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
-        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        } else result = route === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, route === "map" ? files : { filesystem, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
 }

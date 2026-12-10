@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,19 +15,19 @@ const cases = [
 
 for (const mode of ["command", "buffered", "retained", "sync"] as const)
 it.each(cases)(`retains bilateral blur precision: $name (${mode})`, async ({ options, expected }) => {
-    const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", input);
     const args = ["/in.ppm", ...options, "-endian", "MSB", "rgb:/out.rgb"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += chunk; } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
     if ("stderr" in result) expect(result.stderr).toBe("");
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
     expect(Buffer.from(bytes).toString("hex")).toBe(expected);
 });

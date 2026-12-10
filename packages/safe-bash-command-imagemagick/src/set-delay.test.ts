@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick: -delay 10 -size 3x3 xc:red -delay 20 xc:blue -loop 0 gif:-
@@ -10,13 +10,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   for (const [value, delay] of [["15", 150], ["3x50", 60], ["1x60", 10], ["0x50", 0]] as const) {
     it.each([false, true])(`sets existing frame delays without changing later inputs (${mode}, delay=${value}, later=%s)`, async later => {
       const files = new Map<string, Uint8Array>([["in.gif", input]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.gif", input);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.gif", input);
       const args = ["in.gif", "-set", "delay", value, ...(later ? ["in.gif"] : []), "out.gif"];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "retained" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!;
+      const output = mode === "retained" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
       expect(await sharp(output, { animated: true }).metadata()).toMatchObject({
         pages: later ? 4 : 2, delay: later ? [delay, delay, 100, 200] : [delay, delay], loop: 0,
       });

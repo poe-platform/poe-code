@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -20,14 +20,14 @@ for (const mode of ["memory", "retained", "command"] as const) {
     for (const input of inputs) {
         it.each(cases)(`${mode} ${input.name}: $options`, async ({ options, hex }) => {
             const files = new Map([["/in.ppm", input.bytes]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", input.bytes);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", input.bytes);
             const args = ["/in.ppm", ...options, "-depth", "8", mode === "command" ? "rgba:-" : "rgba:/out"];
             if (mode === "command") {
                 const output: Uint8Array[] = [], errors: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
                     command: "magick", args: createCommandArguments(args).args,
-                    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { output.push(bytes.slice()); } },
                     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
                 });
@@ -35,9 +35,9 @@ for (const mode of ["memory", "retained", "command"] as const) {
                 expect(Buffer.concat(errors).toString()).toBe("");
                 expect(Buffer.concat(output).toString("hex")).toBe(hex);
             } else {
-                expect(await runConvertCli(args, mode === "memory" ? files : { filesystem: fs.fuse!, cwd: "/" }))
+                expect(await runConvertCli(args, mode === "memory" ? files : { filesystem: fs, cwd: "/" }))
                     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-                expect(Buffer.from(mode === "memory" ? files.get("/out")! : await fs.readFile("/out")).toString("hex")).toBe(hex);
+                expect(Buffer.from(mode === "memory" ? files.get("/out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(hex);
             }
         });
     }

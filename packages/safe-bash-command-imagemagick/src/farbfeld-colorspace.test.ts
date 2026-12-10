@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const header = "6661726266656c640000000200000001";
@@ -32,13 +32,13 @@ for (const mode of ["sync", "buffered", "command"] as const) {
         for (const write of [false, true]) {
             for (const { name, options, payload } of cases) {
                 it(`${mode} ${write ? "-write" : "output"} ${target} exports ${name} samples and independent alpha`, async () => {
-                    const files = new Map([["/in.ff", input]]), fs = new MemoryFileSystem();
-                    await fs.writeFile("/in.ff", input);
+                    const files = new Map([["/in.ff", input]]), fs = createMemoryFuseFileSystem();
+                    await writeFuseFile(fs, "/in.ff", input);
                     const args = ["/in.ff", ...options, ...(write ? ["-write", target, "null:"] : [target])];
                     const stdout: Uint8Array[] = [];
                     let stderr = "";
                     const result = mode === "command" ? await createMagickCommand().execute({
-                        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                        command: "magick", args, cwd: "/", env: {}, fs,
                         signal: new AbortController().signal, stdin: (async function* () {})(),
                         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -46,7 +46,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
                     expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
                     const bytes = target === "ff:-"
                         ? mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined
-                        : mode === "command" ? await fs.readFile(target) : files.get(target);
+                        : mode === "command" ? await readFuseFile(fs, target) : files.get(target);
                     expect(bytes).toBeInstanceOf(Uint8Array);
                     expect(Buffer.from(bytes!).toString("hex")).toBe(header + payload);
                 });
@@ -57,13 +57,13 @@ for (const mode of ["sync", "buffered", "command"] as const) {
 
 for (const space of ["CMYK", "HSL"] as const) {
     it(`streams ${space} samples across storage chunks`, async () => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const source = Buffer.concat([input.subarray(0, 16), ...Array.from({ length: 513 }, () => input.subarray(16))]);
         source.writeUInt32BE(1026, 8);
-        await fs.writeFile("/in.ff", source);
-        const result = await runConvertCli(["/in.ff", "-colorspace", space, "/out.ff"], { filesystem: fs.fuse!, cwd: "/" });
+        await writeFuseFile(fs, "/in.ff", source);
+        const result = await runConvertCli(["/in.ff", "-colorspace", space, "/out.ff"], { filesystem: fs, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         const expected = Buffer.concat([source.subarray(0, 16), ...Array.from({ length: 513 }, () => Buffer.from(payloads[space], "hex"))]);
-        expect(await fs.readFile("/out.ff")).toEqual(new Uint8Array(expected));
+        expect(await readFuseFile(fs, "/out.ff")).toEqual(new Uint8Array(expected));
     });
 }

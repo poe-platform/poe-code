@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -16,7 +16,7 @@ it.each([
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "map" ? await runConvertCli(args, new Map()) : await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(bytes); } },
         stderr: { write: async bytes => { stderr.push(bytes); } },

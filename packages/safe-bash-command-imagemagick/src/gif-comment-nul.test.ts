@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -20,17 +20,17 @@ for (const mode of ["buffered", "retained", "command"]) {
       const bytes = Buffer.concat([fixture.stdout.subarray(0, offset), Buffer.from([33, 254, ...blocks]), fixture.stdout.subarray(offset)]);
       const native = spawnSync(magick, ["gif:-", "gif:-"], { input: bytes });
       expect(native.status, native.stderr.toString()).toBe(0);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.gif", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.gif", bytes);
       const files = new Map<string, Uint8Array>([["in.gif", bytes]]);
       const args = ["in.gif", "out.gif"];
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} }
-      }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = mode === "buffered" ? files.get("out.gif")! : await fs.readFile("/out.gif");
+      const output = mode === "buffered" ? files.get("out.gif")! : await readFuseFile(fs, "/out.gif");
       // These tiny solid-color fixtures cannot contain this marker in pixel data.
       for (const rewritten of [native.stdout, Buffer.from(output)]) {
         const start = rewritten.indexOf(Buffer.from([33, 254]));

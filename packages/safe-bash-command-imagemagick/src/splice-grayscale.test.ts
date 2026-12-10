@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -13,19 +13,19 @@ for (const mode of ["buffered", "retained", "command"]) {
         { background: "#204080", color: [32, 64, 128, 255] },
         { background: "none", color: [0, 0, 0, 0] }
     ])(`preserves splice RGBA from grayscale input, mode=${mode}, background=$background`, async ({ background, color }) => {
-        const files = new Map([["in.png", new Uint8Array(source)]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", source);
+        const files = new Map([["in.png", new Uint8Array(source)]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", source);
         const args = ["in.png", "-background", background, "-splice", "1x1+1+1", "out.png"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
-            expect((await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" })).exitCode).toBe(0);
+            expect((await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" })).exitCode).toBe(0);
         }
-        const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+        const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
         expect([output.width, output.height]).toEqual([4, 3]);
         // Native decoded RGBA; PNG palette selection is not part of the contract.
         const black = [0, 0, 0, 255], white = [255, 255, 255, 255];

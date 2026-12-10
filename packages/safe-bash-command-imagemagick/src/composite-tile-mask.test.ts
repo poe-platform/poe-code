@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,19 +24,19 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
         for (const [name, values] of Object.entries({ black: [0, 0], white: [255, 255], half: [128, 128], stripe: [0, 255] })) {
             files.set(`/${name}.pgm`, Buffer.concat([Buffer.from("P5\n2 1\n255\n"), Buffer.from(values)]));
         }
-        const fs = createMemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = [...(operator ? ["/base.ppm", "/in.ppm"] : ["composite", ...settings, "/in.ppm", "/base.ppm"]),
             ...(mask ? [`/${mask}.pgm`] : []), ...(operator ? [...settings, "-composite"] : []), "-depth", "8", "rgba:-"];
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : route === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(mask === "missing" ? 1 : 0);
         const diagnostic = "stderr" in result ? result.stderr : stderr;
         if (mask === "missing") expect(diagnostic).toContain("missing.pgm");

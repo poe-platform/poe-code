@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -7,15 +7,15 @@ const input = Uint8Array.from({ length: 48 }, (_, i) => i + 1);
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     async function run(args: string[]) {
-        const files = new Map([["in.raw", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.raw", input);
+        const files = new Map([["in.raw", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.raw", input);
         if (mode === "sync") return runMagickCliSync(args, files);
         if (mode === "buffered") return runMagickCli(args, files);
-        if (mode === "retained") return runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+        if (mode === "retained") return runMagickCli(args, { filesystem: fs, cwd: "/" });
         const argumentValues = createCommandArguments(args), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

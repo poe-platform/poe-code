@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli } from "./index.js";
 
 const cases = [
@@ -20,12 +20,12 @@ async function images() {
 for (const { channel, metric, pixels } of cases) {
     it(`compares only ${channel} in memory and filesystem execution`, async () => {
         const [a, b] = await images();
-        const files = new Map([["a.png", a!], ["b.png", b!]]), fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
+        const files = new Map([["a.png", a!], ["b.png", b!]]), fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+        for (const input of [files, { filesystem: fs, cwd: "/" }]) {
             expect(await runCompareCli(["-channel", channel, "a.png", "b.png", "diff.png"], input))
                 .toMatchObject({ exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric });
-            const output = input === files ? files.get("diff.png")! : await fs.readFile("/diff.png");
+            const output = input === files ? files.get("diff.png")! : await readFuseFile(fs, "/diff.png");
             expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(pixels);
         }
     });

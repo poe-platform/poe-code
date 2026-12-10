@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,13 +18,13 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         ["red", "disassociate", [255, 0, 0, 255]],
     ] as const)(`${execution}: %s alpha %s`, async (color, mode, expected) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const args = ["-size", "1x1", `xc:${color}`, "-alpha", mode, "-write", "out.png", "-format", "%[channels]", "info:"];
         const result = execution === "sync"
             ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, execution === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = execution === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+        const output = execution === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         const image = decodeImage(output);
         expect([...image.data]).toEqual(expected);
         expect(result.stdout.trim()).toBe(color === "red" && mode === "associate" ? "srgb  3.0" : mode === "associate" ? "srgba 4.0" : "srgb  4.0");
@@ -44,7 +44,7 @@ it.each([
         stdin: (async function* () { yield png; })(),
         stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-        registerCleanup() {}, fs: (new MemoryFileSystem()).fuse!,
+        registerCleanup() {}, fs: (createMemoryFuseFileSystem()),
     } as unknown as CommandContext;
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(stderr).toBe("");

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,19 +26,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["Center", "-1.5-1.5", [7, 8, 9, 12, 13, 14, 17, 18, 19]],
     ] as const)(`retains native pixels for %s chop 2x1%s (${mode})`, async (gravity, offset, ids) => {
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-gravity", gravity, "-chop", `2x1${offset}`, "PNG64:/output.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "retained" || mode === "command" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+        const bytes = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
         const output = decodeImage(bytes);
         expect([output.width, output.height]).toEqual([3, 3]);
         expect(runMagickCliSync(["identify", "-format", "%wx%h %g", "/output.png"], new Map([["/output.png", bytes]])).stdout).toBe("3x3 3x3+0+0");

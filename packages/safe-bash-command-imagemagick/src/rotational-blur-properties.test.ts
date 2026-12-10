@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMogrifyCli } from "./index.js";
 
@@ -12,22 +12,22 @@ for (const mode of ["buffered", "retained", "command", "mogrify"])
 it.each(["60", "%[fx:w*10-10]", "%[amt]", "%[image-angle]"])(`expands rotational blur angle %s (${mode})`, async angle => {
     const keep = Buffer.from("keep");
     const files = new Map<string, Uint8Array>([["in.png", input], ["out.png", keep]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
-    await filesystem.writeFile("/out.png", keep);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
+    await writeFuseFile(filesystem, "/out.png", keep);
     const args = mode === "mogrify" ? ["-set", "option:amt", "60", "-set", "image-angle", "60", "-rotational-blur", angle, "in.png"] : ["in.png", "-set", "option:amt", "60", "-set", "image-angle", "60", "-rotational-blur", angle, "PNG32:out.png"];
     let exitCode: number;
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         exitCode = result.exitCode;
     } else {
-        const result = await (mode === "mogrify" ? runMogrifyCli : runMagickCli)(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = await (mode === "mogrify" ? runMogrifyCli : runMagickCli)(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         exitCode = result.exitCode;
     }
-    const output = mode === "buffered" ? files.get("out.png")! : await filesystem.readFile(mode === "mogrify" ? "/in.png" : "/out.png");
+    const output = mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, mode === "mogrify" ? "/in.png" : "/out.png");
     expect(exitCode).toBe(0);
     const image = decodeImage(output);
     expect([image.width, image.height]).toEqual([7, 3]);

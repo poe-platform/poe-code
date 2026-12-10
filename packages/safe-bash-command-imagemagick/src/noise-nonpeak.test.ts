@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli, runMogrifyCliSync } from "./index.js";
 
@@ -16,22 +16,22 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const options of [[], ["-quiet"], ["-quiet", "+quiet"], ["-regard-warnings"]])
 for (const shorthand of [true, false])
 it.each(fixtures)(`${mode}: NonPeak shorthand=${shorthand}, options=${options} ($geometry)`, async ({ geometry, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/in.ppm", input]]);
+    await writeFuseFile(fs, "/in.ppm", input);
     const argv = [...options, "/in.ppm", ...(shorthand ? ["-noise"] : ["-statistic", "NonPeak"]), geometry, "-depth", "8", "rgb:-"];
     const stdout: Uint8Array[] = [];
     let stderr = "", exitCode: number;
     if (mode === "command") {
         const argumentValues = createCommandArguments(argv);
         ({ exitCode } = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }));
     } else {
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         ({ exitCode, stderr } = result);
         stdout.push(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
     }
@@ -43,13 +43,13 @@ it.each(fixtures)(`${mode}: NonPeak shorthand=${shorthand}, options=${options} (
 
 for (const mode of ["buffered", "retained", "sync"] as const)
 it.each(fixtures)(`${mode}: mogrify consumes the noise geometry ($geometry)`, async ({ geometry, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input]]);
+    await writeFuseFile(fs, "/in.ppm", input);
     const argv = ["-noise", geometry, "-depth", "8", "/in.ppm"];
     const result = mode === "sync" ? runMogrifyCliSync(argv, files)
-        : await runMogrifyCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMogrifyCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stdout: "" });
     expect(result.stderr).toContain('option has been replaced \'-noise\', use "-statistic NonPeak"');
-    const output = decodeImage(mode === "retained" ? await fs.readFile("/in.ppm") : files.get("/in.ppm")!);
+    const output = decodeImage(mode === "retained" ? await readFuseFile(fs, "/in.ppm") : files.get("/in.ppm")!);
     expect(Buffer.from(output.data.filter((_, index) => index % 4 !== 3)).toString("hex")).toBe(expected);
 });

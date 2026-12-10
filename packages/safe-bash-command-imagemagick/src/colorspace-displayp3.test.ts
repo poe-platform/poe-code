@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -31,15 +31,15 @@ const cases = [
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const test of cases) it(`matches native ${test.name} (${mode})`, async () => {
         const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = test.args;
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "buffered" ? await runConvertCli(args, files)
-                : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+                : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
                     : await createMagickCommand().execute({
-                        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                         stdin: (async function* () {})(), signal: new AbortController().signal,
                         stdout: { write: async () => {} },
                         stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -47,7 +47,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         if ("text" in test) expect(new TextDecoder().decode(bytes)).toBe(test.text);
         else if ("contains" in test) expect(new TextDecoder().decode(bytes)).toContain(test.contains);
         else if ("pixels" in test) expect(Array.from(decodeImage(bytes).data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(test.pixels);

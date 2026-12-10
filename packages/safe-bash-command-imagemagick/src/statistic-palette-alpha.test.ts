@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,14 +16,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const)
 it.each(cases)(`${mode}: $name`, async fixture => {
     const argv = ["xc:#8020c040", "xc:#20e05080", "xc:#d03070c0", "+append", "-type", "PaletteAlpha", ...fixture.operation,
         ...(fixture.hex ? ["-depth", "16", "-endian", "MSB", "rgba:-"] : ["-format", "%r|%[channels]|%wx%h", "info:-"])];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const files = new Map<string, Uint8Array>();
     let stdout = "", stderr = "";
     const args = createCommandArguments(argv);
     let exitCode: number;
     if (mode === "command") {
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += fixture.hex ? Buffer.from(bytes).toString("hex") : new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -31,7 +31,7 @@ it.each(cases)(`${mode}: $name`, async fixture => {
         exitCode = result.exitCode;
     } else {
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         stdout = fixture.hex ? Buffer.from(result.stdoutBytes ?? []).toString("hex") : result.stdout;
         stderr = result.stderr;
         exitCode = result.exitCode;

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,22 +16,22 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { selection: "in.gif[1,1]", options: ["-layers", "RemoveZero"], delays: [0, 0], colors: [1, 1] },
   ])(`${mode} removes only zero-delay frames: %j`, async ({ selection, options, delays, colors }) => {
     const files = new Map<string, Uint8Array>([["in.gif", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.gif", input);
     const args = [selection, ...options, "out.gif"];
     let stderr = "";
     const result = mode === "command" ? {
       ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
       }), stderr,
     } : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe(delays.every(delay => delay === 0) ? "magick: animation only contains zero time delays\n" : "");
-    const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.gif") : files.get("out.gif")!, { animated: true });
+    const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!, { animated: true });
     expect(output.delay).toEqual(delays);
     // A single surviving GIF frame has no animation loop extension.
     expect(output.loop).toBe(colors.length === 1 ? undefined : decodeImage(input, { animated: true }).loop);

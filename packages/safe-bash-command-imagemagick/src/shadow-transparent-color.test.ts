@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -11,13 +11,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             data[(y * 5 + x) * 4 + 3] = 255;
         }
         const input = encodeImage({ width: 5, height: 4, data, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-background", "blue", "-shadow", `${opacity}x1+4+4`, "/out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([9, 8]);
         expect(output.virtualCanvas).toEqual({ width: 11, height: 10, x: 2, y: 2 });
         const alphas: number[] = [];

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,17 +21,17 @@ const cases = [
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const write of [false, true]) {
         it.each(cases)(`writes native braille bytes and destinations (${mode}, write=${write}): $target`, async ({ target, options, hex }) => {
-            const files = new Map([["/in.ppm", bitmap]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", bitmap);
+            const files = new Map([["/in.ppm", bitmap]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.ppm", bitmap);
             const args = ["/in.ppm", ...options, ...(write ? ["-write", target, "null:"] : [target])];
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout: "", stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            }), stdout: "", stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const stdout = mode === "command" ? Buffer.concat(chunks) : Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
             const targetPath = target.includes(":") ? target.slice(target.indexOf(":") + 1) : target;
@@ -39,9 +39,9 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             if (targetPath === "-") expect(stdout.toString("hex")).toBe(hex);
             else {
                 expect(stdout.length).toBe(0);
-                expect(Buffer.from(stored ? await filesystem.readFile(targetPath) : files.get(targetPath)!).toString("hex")).toBe(hex);
+                expect(Buffer.from(stored ? await readFuseFile(filesystem, targetPath) : files.get(targetPath)!).toString("hex")).toBe(hex);
             }
-            const names = stored ? (await filesystem.readdir("/")).map(entry => `/${entry.name}`) : [...files.keys()];
+            const names = stored ? (await readFuseDirectory(filesystem, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`) : [...files.keys()];
             expect(names.sort()).toEqual(["/in.ppm", ...(targetPath === "-" ? [] : [targetPath])].sort());
         });
     }

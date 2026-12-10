@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,13 +23,13 @@ for (let i = 0; i < input.readUInt16LE(directory); i++) {
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it(`identifies and preserves embedded TIFF ICC on PNG and TIFF conversion (${mode})`, async () => {
     const files = new Map([["/input.tif", input as Uint8Array], ["/type7.tif", type7], ["/untagged.tif", untagged], ["/profile.icc", profile]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       let stdout = "", stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -44,7 +44,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const source = variant === "type7" ? "/type7.tif" : variant === "attach" || variant === "untagged" ? "/untagged.tif" : "/input.tif";
       const options = variant === "resize" ? ["-resize", "64x64"] : variant === "attach" ? ["-profile", "/profile.icc"] : variant === "strip" ? ["-strip"] : variant === "remove" ? ["+profile", "icc"] : [];
       expect(await run([source, ...options, `/output.${extension}`])).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = (mode === "retained" || mode === "command") ? await filesystem.readFile(`/output.${extension}`) : files.get(`/output.${extension}`)!;
+      const output = (mode === "retained" || mode === "command") ? await readFuseFile(filesystem, `/output.${extension}`) : files.get(`/output.${extension}`)!;
       const metadata = readImageMetadata(output);
       expect(metadata.icc).toEqual(["untagged", "strip", "remove"].includes(variant) ? undefined : profile);
       if (variant !== "strip") expect(metadata.density).toBe(96);
@@ -52,7 +52,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       if (variant === "resize") {
         expect([decoded.width, decoded.height]).toEqual([64, 64]);
         expect(await run(["/untagged.tif", "-resize", "64x64", "/reference.png"])).toMatchObject({ exitCode: 0 });
-        const reference = (mode === "retained" || mode === "command") ? await filesystem.readFile("/reference.png") : files.get("/reference.png")!;
+        const reference = (mode === "retained" || mode === "command") ? await readFuseFile(filesystem, "/reference.png") : files.get("/reference.png")!;
         expect(decoded.data).toEqual(decodeImage(reference).data);
       } else expect(decoded.data).toEqual(pixels);
     }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,17 +22,17 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ] as const)(`${mode}: %s %s matches native pixels`, async (option, hex, decimal, length, hash) => {
         for (const geometry of new Set([hex, decimal])) {
             const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", input);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.ppm", input);
             const args = ["/in.ppm", option, geometry, "-depth", "8", "rgb:/out.raw"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} },
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
-            const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
             expect(output).toHaveLength(length);
             expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
         }

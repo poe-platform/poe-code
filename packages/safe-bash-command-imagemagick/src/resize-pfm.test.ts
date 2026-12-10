@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, decoded directly from PFM output.
@@ -15,13 +15,13 @@ it.each(["triangle", "point", "unchanged"])(`preserves extended-range PFM resize
     const input = Buffer.alloc(header.length + values.length * 4); input.set(header);
     const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
     values.forEach((value, index) => view.setFloat32(header.length + index * 4, value, little));
-    const files = new Map([["/in.pfm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pfm", input);
+    const files = new Map([["/in.pfm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.pfm", input);
     const args = ["/in.pfm", ...(filter === "unchanged" ? [] : ["-filter", filter, "-resize", color ? "3x2!" : "2x3!"]), "/out.pfm"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!;
     const expectedHeader = filter === "unchanged" ? header
         : Buffer.from(`${color ? "PF\n3 2" : "Pf\n2 3"}\n${little ? "-1.0" : "1.0"}\n`);
     expect(Buffer.from(output.subarray(0, expectedHeader.length))).toEqual(expectedHeader);

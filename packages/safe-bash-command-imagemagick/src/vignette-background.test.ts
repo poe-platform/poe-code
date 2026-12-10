@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native PNG32: 20x16 xc:#3060a080 with lime bKGD.
@@ -15,13 +15,13 @@ it.each(["buffered", "retained", "sync"] as const)("inherits PNG vignette backgr
         { bytes: input, options: ["-background", "white"], edge: [255, 255, 255, 255] },
         { bytes: withoutBackground, options: [], edge: [255, 255, 255, 255] },
     ]) {
-        const files = new Map([["/input.png", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", bytes);
+        const files = new Map([["/input.png", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", bytes);
         const args = ["/input.png", ...options, "-vignette", "0x1+3+2", "/output.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
         expect([output.width, output.height]).toEqual([20, 16]);
         expect([...output.data.slice(0, 4)]).toEqual(edge);
         expect([...output.data.slice((8 * 20 + 10) * 4, (8 * 20 + 11) * 4)]).toEqual([48, 96, 160, 255]);

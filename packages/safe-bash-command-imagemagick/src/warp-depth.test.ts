@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 import fixtures from "./warp-depth-fixtures.json" with { type: "json" };
 
@@ -12,11 +12,11 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`${mode}: preserves ${fixture.kind}16 samples with ${fixture.operation.join(" ")}`, async () => {
         const input = Buffer.from(fixture.input, "base64");
         const files = new Map([["/input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", ...fixture.operation, "png:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const actual = decodeImage(result.stdoutBytes!);
         const expected = decodeImage(Buffer.from(fixture.output, "base64"));

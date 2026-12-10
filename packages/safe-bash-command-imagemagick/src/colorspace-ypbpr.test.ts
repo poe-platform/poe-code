@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: red, muted green and blue PPM.
@@ -15,11 +15,11 @@ const cases: { name: string; args: string[]; hex?: string; text?: string }[] = [
 ];
 for (const mode of ["buffered", "sync", "retained"]) it.each(cases)(`${mode}: $name`, async ({ args, hex, text }) => {
     const files = new Map<string, Uint8Array>([["/in.ppm", ppm]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", ppm);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", ppm);
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const output = Buffer.from(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!);
+    const output = Buffer.from(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
     expect(output.toString(text === undefined ? "hex" : "utf8")).toBe(text ?? hex);
 });

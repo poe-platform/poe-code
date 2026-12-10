@@ -1,7 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -35,17 +35,17 @@ for (const palette of [false, true]) for (const mode of ["buffered", "command"] 
   it.each([undefined, "tRNS", "tEXt"])(`discards bad %s ancillary data with a warning (${mode}, palette=${palette})`, async corrupt => {
     const input = png(corrupt, palette), keep = new TextEncoder().encode("keep");
     const files = new Map([["/in.png", input], ["/out.png", keep]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
-    await fs.writeFile("/out.png", keep);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", input);
+    await writeFuseFile(fs, "/out.png", keep);
     const args = ["/in.png", "/out.png"];
     let stderr = "";
     const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
     });
-    const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");
+    const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
     const warning = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
     expect(result.exitCode, warning).toBe(0);
     const decoded = decodeImage(output);
@@ -63,18 +63,18 @@ for (const palette of [false, true]) for (const mode of ["buffered", "command"] 
     const valid = palette ? length > 0 && length <= 2 : length === 6;
     const input = png(undefined, palette, transparency);
     const files = new Map([["/in.png", input], ["/out.png", new TextEncoder().encode("keep")]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/in.png", "/out.png"];
     let stderr = "";
     const result = mode === "buffered" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
     });
     const warning = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
     expect(result.exitCode, warning).toBe(0);
-    const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png");
+    const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
     expect(decodeImage(output).data).toEqual(Uint8Array.of(17, 34, 51, valid ? 0 : 255, 68, 85, 102, valid && palette && length === 2 ? 128 : 255));
     if (valid) expect(warning).toBe("");
     else expect(warning).toContain("tRNS");

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Expected geometry from native ImageMagick, including CloneImage offset rounding.
@@ -17,17 +17,17 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         ])(`${operation} (${filter}) scales page %s to %s (${mode})`, async (page, geometry, expected) => {
             const pixels = Uint8Array.from({ length: 14 * 10 * 4 }, (_, i) => i % 4 === 3 ? 255 : i % 251);
             const input = await sharp(pixels, { raw: { width: 14, height: 10, channels: 4 } }).png().toBuffer();
-            const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
+            const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input.png", input);
             const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect((await run(["/input.png", "-repage", page, "/part.png"])).exitCode).toBe(0);
             const result = await run(["/part.png", "-filter", filter, operation, geometry, "/output.png"]);
             expect(result.exitCode, result.stderr).toBe(0);
             expect((await run(["identify", "-format", "%wx%h %g", "/output.png"])).stdout).toBe(expected);
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
             expect((await run(["/input.png", "-filter", filter, operation, geometry, "/control.png"])).exitCode).toBe(0);
-            const control = decodeImage(mode === "retained" ? await filesystem.readFile("/control.png") : files.get("/control.png")!);
+            const control = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/control.png") : files.get("/control.png")!);
             expect(output.data).toEqual(control.data);
         });
     }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,14 +15,14 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         { options: ["-colorspace", "RGB", "-colorspace", "sRGB"], gamma: 0.45455 }
     ])(`${mode}: preserves PNG32 transfer curve for $options`, async ({ options, gamma }) => {
         const files = new Map<string, Uint8Array>([["rgb.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/rgb.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/rgb.png", input);
         const argv = ["rgb.png", ...options, "PNG32:out.png"];
         if (mode === "command") {
             const args = createCommandArguments(argv);
             const errors: Uint8Array[] = [];
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } }
             });
@@ -32,7 +32,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         }
-        const output = mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
         const pixels = decodeImage(output).data;
         expect([output[24], output[25]]).toEqual([8, 6]);
         // Native linear RGB first pixel; controls retain the original sRGB samples.

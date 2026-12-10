@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,24 +23,24 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         [["-intensity", "Brightness", "-channel", "RGB"], "76.4706%", undefined],
     ] as const)(`${mode}: classifies auto-threshold pixels with %j`, async (settings, threshold, white) => {
         const files = new Map([["/in.pam", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["/in.pam", ...settings, "-auto-threshold", "OTSU", "-write", "PNG64:/out", "-format", "%[auto-threshold:threshold]", "info:"];
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stdout" in result && typeof result.stdout === "string") stdout = result.stdout;
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         expect(stdout).toBe(threshold);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
         expect([...output.data16!]).toEqual(white
             ? white.flatMap(value => Array<number>(4).fill(value * 65535))
             : [65535, 0, 0, 0, 0, 0, 0, 11000, 0, 0, 0, 32767, 0, 0, 0, 32768, 0, 0, 65535, 65535]);

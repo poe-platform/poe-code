@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 // ImageMagick 7.1.2-32: 1x1 PNG input, -sepia-tone threshold, 8-bit RGB output.
@@ -15,10 +15,10 @@ it.each([
 ] as const)(`matches native sepia for %s at %s (retained=${retained})`, async (color, threshold, expected) => {
     const image = sharp({ create: { width: 1, height: 1, channels: 3, background: color } });
     const input = await (color === "#808080" ? image.grayscale() : image).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual([...expected, 255]);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data)).toEqual([...expected, 255]);
 });
 
 for (const retained of [false, true])
@@ -33,10 +33,10 @@ it.each([
     const colors = [0,0,255,255, 128,128,128,128, 255,0,0,255, 0,255,0,64, 0,0,0,0, 255,255,255,255];
     const pixels = Uint8Array.from({ length: width * 4 }, (_, index) => colors[index % colors.length]!);
     const input = await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", "-sepia-tone", threshold, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data;
     expect(output.length).toBe(pixels.length);
     expect(Math.max(...output.map((value, index) => Math.abs(value - expected[index % expected.length]!)))).toBeLessThanOrEqual(1);
 });
@@ -54,10 +54,10 @@ it.each([
     const pixels = Uint8Array.from({ length: 6 * 6 * 4 }, (_, i) =>
         i % 4 === 3 ? 255 : (Math.floor(i / 4) * [37, 91, 53][i % 4]! + 17) % 256);
     const input = await sharp(pixels, { raw: { width: 6, height: 6, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-sepia-tone", percentage ? threshold : String(parseFloat(threshold) * 65536 / 100), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", "-sepia-tone", percentage ? threshold : String(parseFloat(threshold) * 65536 / 100), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });
 
 for (const retained of [false, true])
@@ -76,11 +76,11 @@ it.each([
     const colors = [32,96,160,40, 192,64,16,120, 80,112,176,200];
     const pixels = Uint8Array.from({ length: width * 4 }, (_, index) => colors[index % colors.length]!);
     const input = await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    const result = await runConvertCli(["input.png", "-channel", channel, "-sepia-tone", "80%", "+channel", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    const result = await runConvertCli(["input.png", "-channel", channel, "-sepia-tone", "80%", "+channel", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data;
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data;
     expect(output.length).toBe(pixels.length);
     // Independent Q16 histogram rounding can differ by one output byte.
     expect(Math.max(...output.map((value, index) => Math.abs(value - expected[index % expected.length]!)))).toBeLessThanOrEqual(channel.startsWith("RGB") ? 1 : 0);

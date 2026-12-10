@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompositeCommand, createMagickCommand, runCompositeCli, runCompositeCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,8 +17,8 @@ it.each([
     { name: "Over control", mode: "Over", geometry: undefined, hex: "0a141eff5a6e82ff", exitCode: 0 }
 ])(`${route}: $name`, async ({ mode, geometry, hex, exitCode }) => {
     const input = new Uint8Array([...new TextEncoder().encode("P6\n2 1\n255\n"), 10, 20, 30, 90, 110, 130]);
-    const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.ppm", input);
     const argv = ["-compose", mode, ...(geometry === undefined ? [] : ["-define", `compose:args=${geometry}`]),
         "/in.ppm", "/in.ppm", "-depth", "8", "rgba:-"];
     const argumentValues = createCommandArguments(route === "magick" ? ["composite", ...argv] : argv);
@@ -26,12 +26,12 @@ it.each([
     let stderr = "";
     const command = route === "magick" || route === "composite";
     const result = command ? await (route === "magick" ? createMagickCommand() : createCompositeCommand()).execute({
-        command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runCompositeCliSync(argv, files)
-        : await runCompositeCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runCompositeCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
     expect.soft(result.exitCode).toBe(exitCode);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
     expect.soft(Buffer.from(output ?? []).toString("hex")).toBe(hex);
@@ -49,11 +49,11 @@ it.each([
     { channel: "RGBA", depth: "16", hex: "9812b41dcf28ffffdb48bf5aa36cffff" }
 ])(`${route}: Blur preserves channel selection $channel at depth $depth`, async ({ channel, depth, hex }) => {
     const input = new TextEncoder().encode("P3\n2 1\n255\n10 20 30 90 110 130\n");
-    const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.ppm", input);
     const argv = ["/in.ppm", "/in.ppm", "-channel", channel, "-compose", "Blur", "-define", "compose:args=2x1", "-composite", "-depth", depth, "rgba:-"];
     const result = route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(hex);
 });

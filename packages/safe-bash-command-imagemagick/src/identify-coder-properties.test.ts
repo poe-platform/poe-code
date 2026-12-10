@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runIdentifyCli } from "./index.js";
 import fixtures from "./identify-coder-properties-fixtures.json" with { type: "json" };
 
 // Encoded fixtures and expected properties captured from ImageMagick 7.1.2.
 it.each(fixtures)("reads original coder properties: $name", async fixture => {
   const bytes = Buffer.from(fixture.bytes, "base64");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", bytes);
-  for (const input of [new Map([["/input", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes);
+  for (const input of [new Map([["/input", bytes]]), { filesystem: fs, cwd: "/" }]) {
     for (const ping of [[], ["-ping"]]) {
       expect(await runIdentifyCli([...ping, "-format", fixture.format, "/input"], input))
         .toEqual({ exitCode: 0, stdout: fixture.expected, stderr: "" });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,20 +16,20 @@ describe.each(["command", "retained", "buffered", "sync"] as const)("scene geome
     { value: "7", names: ["z07.png", "z08.png"] },
     { value: "garbage", names: [] }
   ])("validates and numbers $value", async ({ value, names }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const args = ["xc:red", "xc:blue", "-scene", value, "z%02d.png"];
     const argumentValues = createCommandArguments(args);
     const sink = { async write() {} };
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: sink, stderr: sink
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(names.length ? 0 : 1);
     expect(mode === "command" || mode === "retained"
-      ? (await fs.readdir("/")).map(entry => entry.name).sort() : [...files.keys()].sort()).toEqual(names);
+      ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].sort()).toEqual(names);
     for (const [index, name] of names.entries()) {
-      const image = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile(`/${name}`) : files.get(name)!);
+      const image = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, `/${name}`) : files.get(name)!);
       expect([image.width, image.height]).toEqual([1, 1]);
       expect([...image.data]).toEqual(index === 0 ? [255, 0, 0, 255] : [0, 0, 255, 255]);
     }

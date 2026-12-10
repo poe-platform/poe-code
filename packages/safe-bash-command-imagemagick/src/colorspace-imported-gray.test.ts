@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./colorspace-imported-gray-fixtures.json" with { type: "json" };
@@ -22,21 +22,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const input = Buffer.from(fixtures[inputName], "base64");
             const gamma = converted || inputName === "no-gamma.png" && name !== "srgb-gamma-control" ? "0.454545" : "0.65909";
             const files = new Map<string, Uint8Array>([["/in.png", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.png", input);
             const argv = ["/in.png", ...options, "-format", "%[gamma]", "-write", "info:/gamma", "/out.png"];
             const args = createCommandArguments(argv);
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
-            const metadata = mode === "buffered" || mode === "sync" ? files.get("/gamma")! : await fs.readFile("/gamma");
+            const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
+            const metadata = mode === "buffered" || mode === "sync" ? files.get("/gamma")! : await readFuseFile(fs, "/gamma");
             expect(new TextDecoder().decode(metadata)).toBe(gamma);
             const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
             let pngGamma: number | undefined;

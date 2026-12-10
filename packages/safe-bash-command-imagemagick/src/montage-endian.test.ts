@@ -1,5 +1,5 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -12,15 +12,15 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
   ])(`${mode}: reads raw montage pixels at depth $depth with $options`, async ({ depth, options, width, maxval, pixels }) => {
     const args = ["-geometry", "+0+0", "-tile", "x1", "-size", "1x1", "-depth", depth, ...options, "rgb:one", "ppm:-"];
     const input = Buffer.from("123456789abc", "hex");
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/one", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/one", input);
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [];
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map([["one", input]]);
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }

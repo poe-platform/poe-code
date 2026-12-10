@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const mode of ["buffered", "retained"] as const) {
@@ -13,17 +13,17 @@ for (const mode of ["buffered", "retained"] as const) {
       }
       const png = await sharp(input, { raw: { width: 64, height: 48, channels: 4 } }).png().toBuffer();
       const files = new Map([["/input.png", png]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", png);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.png", png);
       const defines = setting === "default" ? [] : setting === "reset"
         ? ["-define", "webp:exact=true", "+define", "webp:exact"]
         : ["-define", `webp:exact=${setting}`];
       const result = await runConvertCli(["/input.png", ...(animated ? ["(", "/input.png", "-channel", "RGB", "-negate", "+channel", ")"] : []),
         "-define", "webp:lossless=true", ...defines, "-write", "/copy.webp", "/output.webp"],
-      mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result, result.stderr).toMatchObject({ exitCode: 0 });
       for (const path of ["/copy.webp", "/output.webp"]) {
-        const output = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
+        const output = mode === "buffered" ? files.get(path)! : await readFuseFile(fs, path);
         if (animated) expect(readImageMetadata(output).pages).toBe(2);
         for (const page of animated ? [0, 1] : [0]) {
           const { data } = decodeImage(output, { page });

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -26,20 +26,20 @@ it.each([
     { geometry: "%[fx:u[1].w/4]x1", widths: [2, 2] },
     { geometry: "%[fx:w/4]x1", widths: [2, 2] },
 ])(`${mode}: ${option} evaluates $geometry against the full image list`, async ({ geometry, widths }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const argv = ["-size", "8x7", "xc:#385060", "-duplicate", "1", option, geometry,
         "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out.rgb"];
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-    const bytes = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await fs.readFile("/out.rgb") : files.get("/out.rgb")!;
+    const bytes = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
     const frameSize = 8 * 7 * 3;
     expect(bytes.byteLength).toBe(2 * frameSize);
     for (const [index, width] of widths.entries()) {

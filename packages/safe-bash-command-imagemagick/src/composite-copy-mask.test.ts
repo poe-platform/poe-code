@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -30,8 +30,8 @@ for (const { compose, masked, hex } of [
       ["/out.raw", new TextEncoder().encode("KEEP")],
       ["/side.raw", new TextEncoder().encode("KEEP")],
     ]);
-    const fs = createMemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const mask = masked ? ["/mask.pgm"] : [];
     const args = operation === "composite"
       ? ["composite", "-compose", compose, "/a.ppm", "/b.ppm", ...mask, "rgb:/out.raw"]
@@ -40,18 +40,18 @@ for (const { compose, masked, hex } of [
     let exitCode: number;
     if (route === "command") {
       ({ exitCode } = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }));
     } else {
       ({ exitCode, stdout, stderr } = route === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files));
+        : await runMagickCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files));
     }
     expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     for (const [path, expected] of [["/out.raw", hex], ["/side.raw", "4b454550"]] as const) {
-      const bytes = route === "command" || route === "retained" ? await fs.readFile(path) : files.get(path)!;
+      const bytes = route === "command" || route === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
       expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     }
   });

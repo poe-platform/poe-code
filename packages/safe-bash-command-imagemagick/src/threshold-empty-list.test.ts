@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,21 +23,21 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         it.each(placement === "after input" ? [operations[0]!] : operations)(`${mode}: %s ${placement} preserves output or produces native pixels`, async (option, value) => {
             const original = new TextEncoder().encode("KEEP");
             const files = new Map([["/in.pam", input], ["/out", original]]);
-            const fs = new MemoryFileSystem();
-            for (const [name, bytes] of files) await fs.writeFile(name, bytes);
+            const fs = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
             const argv = placement === "after input" ? ["/in.pam", option, value, "+channel", "PNG64:/out"]
                 : placement === "empty group" ? ["/in.pam", "(", option, value, "/in.pam", ")", "PNG64:/out"]
                 : [...(placement === "after delete" ? ["/in.pam", "+delete"] : []), option, value, "/in.pam", "PNG64:/out"];
             let stdout = "", stderr = "";
             const argumentValues = createCommandArguments(argv);
             const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }), stdout, stderr } : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-            const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+                : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
             expect.soft(result.stdout).toBe("");
             if (placement === "after input") {
                 expect(result.exitCode, result.stderr).toBe(0);

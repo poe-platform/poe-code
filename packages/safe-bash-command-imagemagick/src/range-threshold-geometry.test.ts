@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,18 +23,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ["/in.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAGElEQVR4nGNkYGBQtHbGREyi3JpYET0kABiDD81mogaEAAAAAElFTkSuQmCC", "base64")],
             ["/out.png", new TextEncoder().encode("KEEP")],
         ]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argv = ["/in.png", "-range-threshold", threshold!, "PNG32:/out.png"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
         const output = decodeImage(bytes);
         expect([output.width, output.height]).toEqual([8, 6]);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
@@ -53,18 +53,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: omitted range fields preserve cutoff positions for %s`, async (threshold, expected) => {
         const input = Buffer.concat([Buffer.from("P5\n9 1\n255\n"), Buffer.from([0, 32, 64, 96, 128, 160, 192, 224, 255])]);
         const files = new Map<string, Uint8Array>([["/in.pgm", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pgm", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pgm", input);
         const argv = ["/in.pgm", "-range-threshold", threshold!, "-endian", "MSB", "-depth", "16", "gray:/out.gray"];
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.gray") : files.get("/out.gray")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.gray") : files.get("/out.gray")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
 }

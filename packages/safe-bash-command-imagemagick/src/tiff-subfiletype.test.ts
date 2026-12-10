@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Independent classic TIFF fixture: five decreasing grayscale rasters, with
@@ -49,12 +49,12 @@ function inspect(bytes: Uint8Array) {
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each([0, 1, 2, 4])(`preserves TIFF image roles through ${mode} (%i)`, async flag => {
-        const input = fixture(flag), files = new Map([["/input.tif", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.tif", input);
+        const input = fixture(flag), files = new Map([["/input.tif", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.tif", input);
         const run = async (args: string[]) => {
-            if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-            const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
             return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
@@ -66,7 +66,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         for (const selection of ["", "[1]", "[4,1]"]) for (const transform of [[], ["-rotate", "90"], ["-resize", "200%"]]) {
             const result = await run([`/input.tif${selection}`, ...transform, "-compress", "LZW", "/out.tif"]);
             expect(result.exitCode, result.stderr).toBe(0);
-            const frames = inspect(mode === "command" || mode === "retained" ? await fs.readFile("/out.tif") : files.get("/out.tif")!);
+            const frames = inspect(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.tif") : files.get("/out.tif")!);
             const pages = selection === "" ? [0, 1, 2, 3, 4] : selection === "[1]" ? [1] : [4, 1];
             expect(frames).toHaveLength(pages.length);
             frames.forEach(({ flag: actual, image }, index) => {

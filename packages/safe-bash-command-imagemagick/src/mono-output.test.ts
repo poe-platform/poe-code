@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI fixtures, including byte-padded rows.
@@ -14,14 +14,14 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each(["/out.mono", "MONO:/out.bin", "mono:-"])(`writes MONO ${fixture.width}x${fixture.height} via %s (${mode}, write=${write})`, async output => {
       const { width, height, raster, grayHash } = fixture;
       const input = Buffer.concat([Buffer.from(`P4\n${width} ${height}\n`), raster]);
-      const files = new Map<string, Uint8Array>([["/in.pbm", input]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.pbm", input);
+      const files = new Map<string, Uint8Array>([["/in.pbm", input]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.pbm", input);
       const args = ["/in.pbm", ...(write ? ["-write", output, "null:"] : [output])];
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       expect(result.exitCode, result.stderr).toBe(0);
       const path = output === "/out.mono" ? output : "/out.bin";
-      const bytes = output === "mono:-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+      const bytes = output === "mono:-" ? result.stdoutBytes! : mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
       const stride = Math.ceil(width / 8);
       expect(bytes.length).toBe(stride * height);
       if (width === 11) expect(Buffer.from(bytes).toString("hex")).toBe("a5041a070f02".repeat(4));
@@ -34,19 +34,19 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     });
   }
   it(`selects MONO for the final destination (${mode})`, async () => {
-    const input = Buffer.from("P1\n3 1\n0 1 0\n"), files = new Map([["/in.pbm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.pbm", input);
+    const input = Buffer.from("P1\n3 1\n0 1 0\n"), files = new Map([["/in.pbm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.pbm", input);
     const args = ["/in.pbm", "/out.mono"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    expect(Buffer.from(mode === "retained" ? await filesystem.readFile("/out.mono") : files.get("/out.mono")!)).toEqual(Buffer.from("02", "hex"));
+    expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out.mono") : files.get("/out.mono")!)).toEqual(Buffer.from("02", "hex"));
   });
   it.each([ ["LSB", "15"], ["MSB", "0a"] ])(`writes bilevel color pixels with %s polarity (${mode})`, async (endian, expected) => {
     const input = Buffer.from("P3\n5 1\n255\n255 0 0 0 255 0 0 0 255 255 255 255 0 0 0\n");
-    const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.ppm", input);
     const args = ["/in.ppm", "-endian", endian!, "-depth", "16", "mono:-"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
   });

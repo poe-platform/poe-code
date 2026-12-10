@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -9,23 +9,23 @@ const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAIGNIU
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each(["80x0+2+1", "80x0+0x2+0x1", "80x0+0X2+1", "80x0+2+0x1"])(`preserves unblurred shadow pixels and page with %s (${mode})`, async geometry => {
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "-background", "#204060", "-shadow", geometry, "PNG32:/out.png"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             });
             expect(result.exitCode).toBe(0);
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/out.png")! : await filesystem.readFile("/out.png"));
+        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/out.png")! : await readFuseFile(filesystem, "/out.png"));
         expect([output.width, output.height]).toEqual([3, 2]);
         expect(output.virtualCanvas).toEqual({ width: 13, height: 10, x: 6, y: 4 });
         // Full RGBA8 output from native ImageMagick, including RGB beneath zero alpha.

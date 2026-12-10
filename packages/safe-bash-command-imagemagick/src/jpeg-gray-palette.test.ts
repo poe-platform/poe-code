@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,20 +16,20 @@ const format = "%r|%[channels]|%A|%[opaque]";
 
 for (const mode of ["sync", "map", "filesystem", "command"]) {
     async function run(args: string[], bytes: Uint8Array = input) {
-        const files = new Map([["/input.jpg", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.jpg", bytes);
+        const files = new Map([["/input.jpg", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.jpg", bytes);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         return { stdout: "stdout" in result ? result.stdout : stdout, output: async () =>
-            mode === "sync" || mode === "map" ? files.get("/output.png")! : filesystem.readFile("/output.png") };
+            mode === "sync" || mode === "map" ? files.get("/output.png")! : readFuseFile(filesystem, "/output.png") };
     }
 
     it(`${mode}: identifies the grayscale JPEG palette without alpha`, async () => {

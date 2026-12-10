@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,8 +15,8 @@ for (const mode of ["sync", "buffered", "command"] as const) {
     ])(`${mode}: ${operation} FTXT with $options`, async ({ options, separator }) => {
         const ppm = Buffer.concat([Buffer.from("P6\n2 1\n255\n"), Buffer.from([10, 20, 30, 90, 110, 130])]);
         const input = Buffer.from(`0,0:${[65535, 0, 0].join(separator)}\n1,0:${[0, 0, 65535].join(separator)}\n`);
-        const files = new Map([["/in.ppm", ppm], ["/pixels.dat", input]]), fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const files = new Map([["/in.ppm", ppm], ["/pixels.dat", input]]), fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const cases = [
             { args: ["/in.ppm", ...options, "ftxt:-"], expected: `0,0:${[2570, 5140, 7710].join(separator)}\n1,0:${[23130, 28270, 33410].join(separator)}\n` },
             { args: ["/in.ppm", ...options, "-define", "ftxt:format=\\x/\\y=\\c\\n", "ftxt:/out.dat"], expected: `0/0=${[2570, 5140, 7710].join(separator)}\n1/0=${[23130, 28270, 33410].join(separator)}\n` },
@@ -29,7 +29,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
                 const output: Uint8Array[] = [], errors: Uint8Array[] = [];
                 const result = await createMagickCommand().execute({
                     command: "magick", args: createCommandArguments(args).args,
-                    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () { yield input; })(), signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs, stdin: (async function* () { yield input; })(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { output.push(bytes.slice()); } },
                     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
                 });
@@ -46,7 +46,7 @@ for (const mode of ["sync", "buffered", "command"] as const) {
             else {
                 expect(stdout).toBe("");
                 const path = target.slice(target.indexOf(":") + 1);
-                const bytes = mode === "command" ? await fs.readFile(path) : files.get(path)!;
+                const bytes = mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
                 expect(Buffer.from(bytes).toString(expected === undefined ? "hex" : "utf8")).toBe(expected ?? "ff0000ff0000ffff");
             }
         }

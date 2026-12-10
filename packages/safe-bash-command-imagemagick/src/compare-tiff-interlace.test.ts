@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -13,8 +13,8 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
   async function run(options: string[]) {
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["a.ppm", ppm()], ["diff.tiff", keep]]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
     const args = ["-metric", "RMSE", "a.ppm", "a.ppm", ...options, "diff.tiff"];
     let result;
     if (mode === "compare" || mode === "magick") {
@@ -22,14 +22,14 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
       const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
       let stdout = "", stderr = "";
       result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }), stdout, stderr };
     } else result = mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
-    const output = mode === "sync" || mode === "buffered" ? files.get("diff.tiff")! : await filesystem.readFile("/diff.tiff");
+      : await runCompareCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    const output = mode === "sync" || mode === "buffered" ? files.get("diff.tiff")! : await readFuseFile(filesystem, "/diff.tiff");
     return { result: { ...result, stderr: result.stderr.trim() }, output };
   }
 

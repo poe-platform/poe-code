@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import fixtures from "./shear-fixtures.json" with { type: "json" };
 import alphaFixtures from "./shear-alpha-fixtures.json" with { type: "json" };
 import { runConvertCli } from "./index.js";
@@ -30,10 +30,10 @@ it.each(cases.flatMap(test => [false, true].map(retained => ({ ...test, retained
             return i % 4 === 3 || (x >= 2 && x <= 6 && y >= 2 && y <= 4) ? 255 : 0;
         });
         const input = await sharp(data, { raw: { width: 9, height: 7, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input);
-        expect((await runConvertCli(["input", "-background", "white", "-shear", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", input);
+        expect((await runConvertCli(["input", "-background", "white", "-shear", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         for (const [x, y, value] of pixels) {
             const offset = (y! * width + x!) * 4;
@@ -49,10 +49,10 @@ it.each(alphaFixtures.flatMap(test => [false, true].map(retained => ({ ...test, 
     async ({ width, height, geometry, background, rgba, retained }) => {
         const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => i * 37 % 256);
         const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", input);
-        expect((await runConvertCli(["input", "-background", background, "-shear", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", input);
+        expect((await runConvertCli(["input", "-background", background, "-shear", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(Array.from(output.data)).toEqual(Array.from(Buffer.from(rgba, "base64")));
     }
 );

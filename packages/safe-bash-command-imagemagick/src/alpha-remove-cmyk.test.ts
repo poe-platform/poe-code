@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,18 +15,18 @@ for (const backend of ["command", "retained", "buffered", "sync"] as const) {
         { name: "opaque CMYK control", background: "white", color: "#123456ff", options: ["-colorspace", "sRGB"], output: "rgba", expected: "123456ff" },
         { name: "sRGB control", background: "white", space: "sRGB", options: ["-colorspace", "sRGB"], output: "rgba", expected: "8899aaff" },
     ])(`${backend}: $name`, async ({ background, options = [], output, expected, color = "#12345680", space = "CMYK" }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const argv = [`xc:${color}`, "-colorspace", space, "-background", background, "-alpha", "Remove", ...options, "-depth", "8", `${output}:-`];
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = backend === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : backend === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, backend === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, backend === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);

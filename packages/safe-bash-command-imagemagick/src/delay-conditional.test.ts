@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,25 +21,25 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
     { setting: "36<", expected: [360, 360] },
   ])(`${mode} applies conditional delay $setting to each incoming frame`, async ({ setting, expected }) => {
     const files = new Map<string, Uint8Array>([["/first.gif", first], ["/second.gif", second]]);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/first.gif", first);
-    await fs.writeFile("/second.gif", second);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/first.gif", first);
+    await writeFuseFile(fs, "/second.gif", second);
     const run = async (args: string[]) => mode === "command"
       ? createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
       : mode === "sync" ? runMagickCliSync(args, files)
-      : runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
-    const read = (path: string) => mode === "map" || mode === "sync" ? files.get(path)! : fs.readFile(path);
+      : runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    const read = (path: string) => mode === "map" || mode === "sync" ? files.get(path)! : readFuseFile(fs, path);
 
     // Check separate inputs, then read the same frames from one animated input.
     expect(await run(["/first.gif", "/second.gif", "/pair.gif"])).toMatchObject({ exitCode: 0 });
     for (const inputs of [["/first.gif", "/second.gif"], ["/pair.gif"]]) {
       const sentinel = new TextEncoder().encode("KEEP");
       files.set("/out.gif", sentinel);
-      await fs.writeFile("/out.gif", sentinel);
+      await writeFuseFile(fs, "/out.gif", sentinel);
       expect(await run(["-delay", setting, ...inputs, "/out.gif"])).toMatchObject({ exitCode: 0 });
       const output = await read("/out.gif");
       expect(decodeImage(output, { page: 0, coalesce: false }).delay).toEqual(expected);

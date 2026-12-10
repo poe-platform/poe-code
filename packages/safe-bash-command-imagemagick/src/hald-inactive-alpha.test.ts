@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,12 +15,12 @@ it.each([
     const args = ["xc:#20406080", ...alpha, "(", "hald:2", ")", ...selection,
         "-hald-clut", "+channel", "-depth", depth, "-endian", "MSB", "rgba:/out"];
     const files = new Map<string, Uint8Array>();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     if (mode === "command") {
         const values = createCommandArguments(args);
         let stdout = "", stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -28,9 +28,9 @@ it.each([
         expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(depth === "8" ? `204060${opacity}` : `202040406060${opacity}${opacity}`);
 });

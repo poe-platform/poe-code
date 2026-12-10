@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -66,19 +66,19 @@ const cases = [
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     it.each(cases)(`matches every sepia pixel: $name, ${mode}`, async ({ operations, rgba }) => {
-        const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["in.png", ...operations, "PNG32:out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = decodeImage(mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([11, 9]);
         expect([...output.data]).toEqual([...Buffer.from(rgba, "base64")]);
     });
@@ -86,12 +86,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
 
 for (const retained of [false, true]) {
     it(`keeps global region coordinates across sepia storage chunks (retained=${retained})`, async () => {
-        const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["in.png", "-duplicate", "60", "+append", "-region", "400x3+200+2", "-sepia-tone", "65%", "+region", "PNG32:out.png"];
-        const result = await runConvertCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = await runConvertCli(args, retained ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([671, 9]);
         // Digest of every native RGBA8 sample, including protected pixels.
         expect(createHash("sha256").update(output.data).digest("hex")).toBe("50b1cc3793c51fbabe1bfbd974fd59dd32a038f317abfe684f70a0ec30fb07ac");

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -25,21 +25,21 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { input: "ink.pam", operations: ["-unique-colors", "-unique-colors", "-channel", "K", "-separate", "PNG64:/out"], inks: [10, 50, 200] },
     ])(`preserves distinct CMYK black inks (${mode}): $input $operations`, async ({ input, operations, text, inks }) => {
         const files = new Map([["/ink.pam", ink], ["/in.ppm", rgb], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = [`/${input}`, ...operations];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe("");
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         if (text !== undefined) expect(new TextDecoder().decode(output)).toBe(text);
         else {
             const image = decodeImage(output);
@@ -61,17 +61,17 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             ...new TextEncoder().encode("P7\nWIDTH 1025\nHEIGHT 1\nDEPTH 5\nMAXVAL 65535\nTUPLTYPE CMYK_ALPHA\nENDHDR\n"),
             ...Array.from({ length: 1025 }, (_, index) => pixels[index % pixels.length]!).flatMap(pixel => pixel.flatMap(value => [value >> 8, value & 255])),
         ]);
-        const files = new Map([["/ink.pam", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/ink.pam", input);
+        const files = new Map([["/ink.pam", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/ink.pam", input);
         const args = ["/ink.pam", ...(unique ? ["-unique-colors", "-unique-colors"] : []), "-format", "%k %w", "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe(unique ? "4 4" : "4 1025");
         expect("stderr" in result ? result.stderr : stderr).toBe("");

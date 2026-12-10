@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,17 +12,17 @@ it.each(["buffered", "sync", "retained", "magick", "convert"] as const)("validat
     const original = new TextEncoder().encode("KEEP");
     for (const geometry of ["bogus", "2xnope", "2x1junk", "", "2x1"]) {
         const files = new Map([["input.png", input], ["o.png", original]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
         const args = ["input.png", "-emboss", geometry, "PNG32:o.png"];
         let stdout = "", stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("o.png")! : await fs.readFile("/o.png");
+        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const output = mode === "buffered" || mode === "sync" ? files.get("o.png")! : await readFuseFile(fs, "/o.png");
         expect.soft(result.stdout).toBe("");
         if (geometry === "2x1") {
             expect.soft(result.exitCode).toBe(0);

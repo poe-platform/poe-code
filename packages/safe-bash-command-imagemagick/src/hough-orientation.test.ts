@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,21 +22,21 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             width: 3, height: 2, data: Uint8Array.from({ length: 24 }, (_, index) => index % 4 === 3 ? 255 : 0),
             format: "tiff", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false, orientation: 6
         }, { format: "tiff" });
-        const files = new Map([["/input.tiff", data]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.tiff", data);
+        const files = new Map([["/input.tiff", data]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.tiff", data);
         const args = ["/input.tiff", ...options, "-format", "%wx%h|%[orientation];", "info:"];
         if (mode === "public") {
             let stdout = "", stderr = "";
             const result = await createMagickCommand().execute({
                 command: "magick", args: createCommandArguments(args).args,
-                cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+                cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
             });
             expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
         }
     });

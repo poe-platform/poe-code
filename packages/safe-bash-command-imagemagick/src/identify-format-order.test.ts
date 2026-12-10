@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -24,17 +24,17 @@ for (const mode of ["buffered", "retained", "sync", "identify", "magick"] as con
         if (args.some(arg => arg.startsWith("/pages.tiff"))) {
             expect(runConvertCliSync(["/photo.png", "/other.png", "/pages.tiff"], files)).toMatchObject({ exitCode: 0, stderr: "" });
         }
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         let result;
         if (mode === "sync") result = runIdentifyCliSync(args, files);
-        else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         else {
             const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
             const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
             let stdout = "", stderr = "";
             const status = await command.execute({
-                command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

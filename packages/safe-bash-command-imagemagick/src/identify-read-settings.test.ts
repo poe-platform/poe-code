@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -23,14 +23,14 @@ for (const mode of ["sync", "identify", "magick"] as const) {
             expect(runIdentifyCliSync(argv, new Map([[path.includes(":") ? path.slice(4) : path, bytes]]), bytes)).toEqual(output);
             return;
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/a.ppm", bytes);
-        await fs.writeFile("/a.raw", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/a.ppm", bytes);
+        await writeFuseFile(fs, "/a.raw", bytes);
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...argv] : argv);
         let stdout = "", stderr = "";
         const result = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal,
             stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -44,9 +44,9 @@ for (const retained of [false, true]) {
     it(`keeps read settings with each input (retained=${retained})`, async () => {
         const argv = ["-format", "%wx%h:%[fx:p{0,0}.r];", "-size", "2x1", "-depth", "16",
             "-endian", "MSB", "rgb:a.raw", "-endian", "LSB", "rgb:a.raw", "+endian", "rgb:a.raw"];
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/a.raw", raw16);
-        const result = retained ? await runIdentifyCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/a.raw", raw16);
+        const result = retained ? await runIdentifyCli(argv, { filesystem: fs, cwd: "/" })
             : runIdentifyCliSync(argv, new Map([["a.raw", raw16]]));
         expect(result).toEqual({ exitCode: 0, stdout: "2x1:0.071107;2x1:0.203403;2x1:0.071107;", stderr: "" });
     });

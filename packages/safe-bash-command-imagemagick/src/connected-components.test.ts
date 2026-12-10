@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const header = "Objects (id: bounding-box centroid area mean-color):\n";
 for (const mode of ["buffered", "retained", "sync"] as const) {
  async function run(args: string[], bytes?: Uint8Array) {
-  const files = new Map(bytes ? [["input.png", bytes]] : []), fs = new MemoryFileSystem();
-  if (bytes) await fs.writeFile("/input.png", bytes);
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const files = new Map(bytes ? [["input.png", bytes]] : []), fs = createMemoryFuseFileSystem();
+  if (bytes) await writeFuseFile(fs, "/input.png", bytes);
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   return { result, files, fs };
  }
  for (const [colors, labels, rows] of [
@@ -18,7 +18,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
  ] as const) it(`keeps components by mean color ${colors} (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:black", "xc:red", "xc:black", "xc:red", "xc:black", "xc:blue", "xc:black", "+append", "-define", `connected-components:keep-colors=${colors}`, "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"]);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + rows });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual(labels);
  });
  it(`keeps fuzzy mean colors (${mode})`, async () => {
@@ -28,27 +28,27 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
  for (const reset of [false, true]) it(`keeps multiple colors and clears selection (${reset}, ${mode})`, async () => {
   const { result, files, fs } = await run(["xc:black", "xc:red", "xc:blue", "xc:green", "+append", "-define", "connected-components:keep-colors=rgb(255,0,0);blue", ...(reset ? ["+define", "connected-components:keep-colors"] : []), "-connected-components", "4", "out.png"]);
   expect(result.exitCode).toBe(0);
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual(reset ? [0,1,2,3] : [0,1,2,2]);
  });
  for (const connectivity of [4, 8]) it(`keeps the largest foreground region and background (${connectivity}, ${mode})`, async () => {
   const bytes = readFileSync(new URL("./fixtures/component-stripes.png", import.meta.url));
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:keep-top=1", "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  0: 3x1+0+0 1.0,0.0 3 srgb(255,0,0)\n  2: 2x1+3+0 3.5,0.0 2 srgb(0,128,0)\n" });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0, 0, 0, 2, 2]);
  });
  it(`ranks by area when the background has a later ID (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:blue", "xc:red", "xc:red", "xc:green", "xc:green", "xc:green", "+append", "-define", "connected-components:keep-top=1", "-define", "connected-components:mean-color=true", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"]);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  2: 6x1+0+0 3.0,0.0 4 srgb(0,128,0)\n  1: 2x1+1+0 1.5,0.0 2 srgb(255,0,0)\n" });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data)).toEqual([0,128,0,255, 255,0,0,255, 255,0,0,255, 0,128,0,255, 0,128,0,255, 0,128,0,255]);
  });
  for (const count of ["", "-1", "1.5", "NaN", "Infinity"]) it(`rejects invalid keep-top count ${count} (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:red", "-define", `connected-components:keep-top=${count}`, "-connected-components", "4", "out.png"]);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Unsupported connected-components define");
-  if (mode === "retained") await expect(fs.readFile("/out.png")).rejects.toThrow();
+  if (mode === "retained") await expect(readFuseFile(fs, "/out.png")).rejects.toThrow();
   else expect(files.has("out.png")).toBe(false);
  });
  for (const [count, reset, ids] of [[0, false, [0]], [1, false, [1, 0]], [9, false, [0, 1, 2]], [0, true, [0, 1, 2]]] as const) it(`ranks tied regions and resets keep-top (${count}, ${reset}, ${mode})`, async () => {
@@ -63,7 +63,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const bytes = readFileSync(new URL("./fixtures/component-stripes.png", import.meta.url));
   const { result, files, fs } = await run(["input.png", "-define", `connected-components:remove-colors=${colors}`, "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + rows });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual(labels);
  });
  it(`matches component mean colors with fuzz (${mode})`, async () => {
@@ -80,13 +80,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const { result, files, fs } = await run(["input.png", "-fill", "black", "+opaque", "white", "-define", "connected-components:verbose=true", "-connected-components", "4", "null:"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  0: 512x512+0+0 255.1,255.1 140879 srgb(255,255,255)\n  1: 393x393+60+60 256.0,257.1 112948 srgb(0,0,0)\n  2: 103x103+205+190 256.0,241.0 8317 srgb(255,255,255)\n" });
   expect(files.has("null:")).toBe(false);
-  await expect(fs.stat("/null:")).rejects.toThrow();
+  await expect(statFusePath(fs, "/null:")).rejects.toThrow();
  });
  for (const fuzz of ["2%", "1310.7"]) it(`merges neighboring colors with fuzz ${fuzz} (${mode})`, async () => {
   const bytes = await sharp(Uint8Array.from([64,64,64,65,65,65,255,255,255]), { raw: { width: 3, height: 1, channels: 3 } }).png().toBuffer();
   const { result, files, fs } = await run(["input.png", "-fuzz", fuzz, "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  0: 2x1+0+0 0.5,0.0 2 srgb(25.2941%,25.2941%,25.2941%)\n  1: 1x1+2+0 2.0,0.0 1 srgb(255,255,255)\n" });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0,0,1]);
  });
  it(`connects a chain of similar neighbors (${mode})`, async () => {
@@ -123,32 +123,32 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const bytes = readFileSync(new URL("./fixtures/component-stripes.png", import.meta.url));
   const { result, files, fs } = await run(["input.png", "-define", `connected-components:${selector}`, "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + rows });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual(labels);
  });
  it(`keeps the largest component when explicitly removed (${mode})`, async () => {
   const bytes = readFileSync(new URL("./fixtures/component-stripes.png", import.meta.url));
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:remove=0", "-connected-components", "4", "out.png"], bytes);
   expect(result.exitCode).toBe(0);
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0,0,1,2,2]);
  });
  it(`renders the destination mean color after selection (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:red", "xc:blue", "xc:green", "+append", "-define", "connected-components:keep=0", "-define", "connected-components:mean-color=true", "-connected-components", "4", "out.png"]);
   expect(result.exitCode).toBe(0);
-  expect([...decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual([255,0,0,255,255,0,0,255,255,0,0,255]);
+  expect([...decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual([255,0,0,255,255,0,0,255,255,0,0,255]);
  });
  for (const selector of ["keep", "remove"]) it(`clears component ${selector} (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:red", "xc:blue", "+append", "-define", `connected-components:${selector}=1`, "+define", `connected-components:${selector}`, "-connected-components", "4", "out.png"]);
   expect(result.exitCode).toBe(0);
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0,1]);
  });
  it(`preserves native Q16 stripe IDs in saved PNG (${mode})`, async () => {
   const bytes = await sharp(Uint8Array.from([255,0,0,255,0,0,0,0,255,0,128,0,0,128,0]), { raw: { width: 5, height: 1, channels: 3 } }).png().toBuffer();
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"], bytes);
   expect(result.exitCode).toBe(0);
-  const output = mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
+  const output = mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
   expect(output[24]).toBe(16);
   const image = decodeImage(output);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0,0,1,2,2]);
@@ -157,18 +157,18 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const bytes = await sharp(Uint8Array.from([255,0,0,255,0,0,0,0,255,0,128,0,0,128,0]), { raw: { width: 5, height: 1, channels: 3 } }).png().toBuffer();
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:area-threshold=2", "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  0: 3x1+0+0 1.0,0.0 3 srgb(255,0,0)\n  2: 2x1+3+0 3.5,0.0 2 srgb(0,128,0)\n" });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0,0,0,2,2]);
  });
  it(`keeps the largest region and its color when all regions are below threshold (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:red", "xc:blue", "xc:green", "+append", "-define", "connected-components:area-threshold=9", "-define", "connected-components:mean-color=true", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"]);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  0: 3x1+0+0 1.0,0.0 3 srgb(255,0,0)\n" });
-  expect([...decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual([255,0,0,255,255,0,0,255,255,0,0,255]);
+  expect([...decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual([255,0,0,255,255,0,0,255,255,0,0,255]);
  });
  for (const reset of [["-define", "connected-components:area-threshold=0"], ["+define", "connected-components:area-threshold"]]) it(`clears area threshold using ${reset.join(" ")} (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:red", "xc:blue", "+append", "-define", "connected-components:area-threshold=9", ...reset, "-connected-components", "4", "out.png"]);
   expect(result.exitCode).toBe(0);
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual([0,1]);
  });
  for (const connectivity of [4, 8]) it(`renders component mean colors with ${connectivity} connectivity (${mode})`, async () => {
@@ -176,24 +176,24 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: 5, height: 1, channels: 4 } }).png().toBuffer();
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:mean-color=true", "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: header + "  0: 2x1+0+0 0.5,0.0 2 srgba(255,0,0,32768.5)\n  2: 2x1+3+0 3.5,0.0 2 srgba(0,128,0,32768.5)\n  1: 1x1+2+0 2.0,0.0 1 srgba(0,0,255,65536)\n" });
-  expect([...decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual(pixels);
+  expect([...decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual(pixels);
  });
  it(`renders averaged hidden colors and preserves alpha (${mode})`, async () => {
   const bytes = await sharp(Uint8Array.from([10,20,30,0,30,40,50,0,80,90,100,128]), { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:mean-color=true", "-connected-components", "4", "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "" });
-  expect([...decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual([20,30,40,0,20,30,40,0,80,90,100,128]);
+  expect([...decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual([20,30,40,0,20,30,40,0,80,90,100,128]);
  });
  for (const reset of [["-define", "connected-components:mean-color=false"], ["+define", "connected-components:mean-color"]]) it(`restores labels using ${reset.join(" ")} (${mode})`, async () => {
   const { result, files, fs } = await run(["xc:red", "-define", "connected-components:mean-color=true", ...reset, "-connected-components", "4", "out.png"]);
   expect(result.exitCode).toBe(0);
-  expect([...decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual([0,0,0,255]);
+  expect([...decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual([0,0,0,255]);
  });
  it(`preserves all 1100 component IDs (${mode})`, async () => {
   const bytes = await sharp(Uint8Array.from({ length: 1100 * 3 }, (_, i) => Math.floor(i / 3) % 2 * 255), { raw: { width: 1100, height: 1, channels: 3 } }).png().toBuffer();
   const { result, files, fs } = await run(["input.png", "-connected-components", "4", "out.png"], bytes);
   expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  const image = decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+  const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
   expect(Array.from(image.data16 ?? Array.from(image.data, value => value * 257)).filter((_, i) => i % 4 === 0)).toEqual(Array.from({ length: 1100 }, (_, i) => i));
  });
  it(`sorts statistics by area and writes labels (${mode})`, async () => {
@@ -201,7 +201,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   const { result, files, fs } = await run(["input.png", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"], bytes);
   expect(result.stdout).toBe(header + "  1: 2x1+1+0 1.5,0.0 2 srgb(0,0,255)\n  0: 1x1+0+0 0.0,0.0 1 srgb(255,0,0)\n");
   expect(result.exitCode).toBe(0);
-  expect([...decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual([0,0,0,255,0,0,0,255,0,0,0,255]);
+  expect([...decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual([0,0,0,255,0,0,0,255,0,0,0,255]);
  });
  for (const options of [["-connected-components", "bad"], ["-connected-components", ""], ["-connected-components", "Infinity"], ["+connected-components", "4"], ["-connected-components", "4junk"], ["-define", "connected-components:verbose=true=bad", "-connected-components", "4"], ["-set", "option:connected-components:mean-color", "true", "-connected-components", "4"], ["-define", "connected-components:area-threshold=bad", "-connected-components", "4"]]) it(`rejects unsupported ${options.join(" ")} (${mode})`, async () => {
   const { result, files } = await run(["-size", "7x7", "xc:white", ...options, "out.png"]);
@@ -212,8 +212,8 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 }
 
 it("retains scratch and streams analysis without whole-file I/O", async () => {
- const fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
- const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+ const fs = createMemoryFuseFileSystem(), chunks: Uint8Array[] = [];
+ const filesystem = new Proxy(fs, { get(target, key) {
   if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
   const value = Reflect.get(target, key, target);
   return typeof value === "function" ? value.bind(target) : value;
@@ -223,12 +223,12 @@ it("retains scratch and streams analysis without whole-file I/O", async () => {
  expect(new TextDecoder().decode(Buffer.concat(chunks))).toContain("1031x3+0+0 515.0,1.0 3093");
 });
 for (const retained of [false, true]) it(`cancels connected labeling (retained=${retained})`, async () => {
- const controller = new AbortController(), fs = new MemoryFileSystem();
+ const controller = new AbortController(), fs = createMemoryFuseFileSystem();
  const timer = setTimeout(() => controller.abort(new Error("cancel labeling")), 10);
  try {
-  const running = runConvertCli(["-size", "1024x1024", "xc:white", "-connected-components", "4", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map(), undefined, controller.signal);
+  const running = runConvertCli(["-size", "1024x1024", "xc:white", "-connected-components", "4", "out.png"], retained ? { filesystem: fs, cwd: "/" } : new Map(), undefined, controller.signal);
   if (retained) await expect(running).rejects.toThrow("cancel labeling");
   else expect(await running).toMatchObject({ exitCode: 1, stderr: "magick: cancel labeling\n" });
-  await expect(fs.stat("/out.png")).rejects.toThrow();
+  await expect(statFusePath(fs, "/out.png")).rejects.toThrow();
  } finally { clearTimeout(timer); }
 });

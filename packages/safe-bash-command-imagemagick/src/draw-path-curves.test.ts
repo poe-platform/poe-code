@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -15,17 +15,17 @@ const fixtures = [
 for (const mode of ["map", "filesystem", "command"] as const) {
     it.each(fixtures)(`${mode}: matches native filled path $path`, async ({ path, row, hash }) => {
         const args = ["-size", "9x9", "xc:white", "-fill", "black", "-stroke", "none", "-draw", `path '${path}'`, "-depth", "8", mode === "command" ? "gray:-" : "gray:/out.gray"];
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [];
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [];
         const argumentValues = createCommandArguments(args);
         const context: CommandContext = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} },
         };
         const result = mode === "command" ? await createMagickCommand().execute(context)
-            : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("/out.gray")! : await filesystem.readFile("/out.gray"));
+        const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("/out.gray")! : await readFuseFile(filesystem, "/out.gray"));
         expect(pixels.length).toBe(81);
         expect(pixels.subarray(36, 45).toString("hex")).toBe(row);
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -31,18 +31,18 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ];
             for (const [operations, expected] of cases) {
                 const files = new Map([["/in.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-                const fs = new MemoryFileSystem();
-                for (const [path, data] of files) await fs.writeFile(path, data);
+                const fs = createMemoryFuseFileSystem();
+                for (const [path, data] of files) await writeFuseFile(fs, path, data);
                 const args = ["/in.png", ...operations, "PNG64:/out.png"];
                 let stderr = "";
                 const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 });
                 expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-                const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+                const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
                 expect(output.data16).toBeDefined();
                 expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join(""), operations.join(" ")).toBe(expected);
             }

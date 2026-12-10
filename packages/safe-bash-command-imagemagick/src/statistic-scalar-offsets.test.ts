@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,21 +19,21 @@ it.each([
     const input = Uint8Array.from(Buffer.from("50350a3420330a3235350a0c54fa12225404820012be48", "hex"));
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["/in.pgm", input], ["/out.raw", keep]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.pgm", input);
-    await fs.writeFile("/out.raw", keep);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pgm", input);
+    await writeFuseFile(fs, "/out.raw", keep);
     const args = ["/in.pgm", "-statistic", statistic, geometry, "-depth", "8", destination];
     let stdout = new Uint8Array(), stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout = Uint8Array.from([...stdout, ...bytes]); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout = Uint8Array.from(result.stdoutBytes);
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
     if (expected === undefined) {
         expect(result.exitCode).toBe(1);
         expect(stderr).toContain(`invalid argument for option '-statistic': ${geometry}`);

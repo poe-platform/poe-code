@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
@@ -28,13 +28,13 @@ function frames(bytes: Uint8Array) {
 for (const retained of [false, true]) {
   it(`preserves GIF animation while writing four-pass interlace (retained=${retained})`, async () => {
     const files = new Map<string, Uint8Array>([["/in.gif", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.gif", source);
-    const result = await runConvertCli(["/in.gif", "-write", "/default.gif", "-interlace", "GIF", "-write", "/interlaced.gif", "-interlace", "None", "-write", "/reset.gif", "-interlace", "gif", "/final.gif"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.gif", source);
+    const result = await runConvertCli(["/in.gif", "-write", "/default.gif", "-interlace", "GIF", "-write", "/interlaced.gif", "-interlace", "None", "-write", "/reset.gif", "-interlace", "gif", "/final.gif"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const pixels = await sharp(source, { animated: true }).ensureAlpha().raw().toBuffer();
     for (const name of ["default", "interlaced", "reset", "final"]) {
-      const bytes = retained ? await fs.readFile(`/${name}.gif`) : files.get(`/${name}.gif`)!;
+      const bytes = retained ? await readFuseFile(fs, `/${name}.gif`) : files.get(`/${name}.gif`)!;
       const bit = name === "interlaced" || name === "final" ? 64 : 0;
       expect(frames(bytes)).toEqual({ descriptors: [bit, bit], disposals: [1, 2] });
       expect(await sharp(bytes, { animated: true }).ensureAlpha().raw().toBuffer()).toEqual(pixels);

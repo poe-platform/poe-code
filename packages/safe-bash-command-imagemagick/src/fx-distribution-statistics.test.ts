@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference values for the six-pixel PPM below.
@@ -13,9 +13,9 @@ for (const retained of [false, true]) for (const identify of [false, true]) {
     ["solid.png", solid, "0|0", "0|0"]
   ] as const) {
     it(`evaluates image distribution FX for ${name} (retained=${retained}, identify=${identify})`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile(`/${name}`, bytes);
-      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([[`/${name}`, bytes]]);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, `/${name}`, bytes);
+      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([[`/${name}`, bytes]]);
       for (const [format, output] of [
         ["%[fx:kurtosis]|%[fx:skewness]", expected],
         ["%[fx:kurtosis.r]|%[fx:skewness.r]", red],

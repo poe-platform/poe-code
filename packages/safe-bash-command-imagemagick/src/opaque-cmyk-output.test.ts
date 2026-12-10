@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,7 +19,7 @@ it.each([
     { name: "black fill updates all four inks", paint: ["-fill", "#00000080", "-opaque", "cmyk(0%,100%,100%,0%)"], cmyka: [0, 0, 0, 255, 128], rgba: [0, 0, 0, 128] },
     { name: "explicit CMYK fill preserves ink separation", paint: ["-fill", "cmyk(100%,100%,100%,0%)", "-opaque", "cmyk(0%,100%,100%,0%)"], cmyka: [255, 255, 255, 0, 255], rgba: [0, 0, 0, 255] },
 ])(`${mode}: ${depth}-bit ${format} $name`, async ({ paint, cmyka, rgba }) => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const argv = ["xc:red", "-colorspace", "CMYK", "-fill", "#0000ff80", ...paint,
@@ -27,12 +27,12 @@ it.each([
         "-depth", String(depth), "-endian", "MSB", `${format}:-`];
     const argumentValues = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);

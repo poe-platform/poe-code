@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 import fixtures from "./morphology-pattern-fixtures.json" with { type: "json" };
@@ -12,17 +12,17 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const)
 it(`matches native ${test.method} ${test.kernel} (${fixture.name}, ${mode})`, async () => {
     const pixels = Buffer.from(fixture.input, "hex");
     const input = await sharp(pixels, { raw: { width: fixture.width, height: fixture.height, channels: 1 } }).png().toBuffer();
-    const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", input);
     const args = ["/in.png", "-morphology", test.method, test.kernel, "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     const expected = Uint8Array.from(Array.from(Buffer.from(test.expected, "hex")).flatMap(value => [value, value, value, 255]));
     expect(output.data).toEqual(expected);
 });

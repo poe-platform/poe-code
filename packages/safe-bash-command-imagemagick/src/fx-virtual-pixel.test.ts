@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -24,22 +24,22 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         ["background", "p{i+3,j+2}", [6, 6, 6, 6, 6, 6]],
         ["tile", "v.p[-2,0]", [4, 3, 5, 1, 0, 2]],
     ] as const)(`${mode}: samples %s virtual pixels for %s`, async (method, expression, indices) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         for (const [name, data] of [["input.png", pixels], ["second.png", [...pixels].reverse()]] as const) {
             const input = encodeImage({ width: 3, height: 2, data: Uint8Array.from(data.flat()), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
             files.set(name, input);
-            await filesystem.writeFile(`/${name}`, input);
+            await writeFuseFile(filesystem, `/${name}`, input);
         }
         const args = ["input.png", "second.png", "-background", "#aabbcc", "-virtual-pixel", method, "-fx", expression, "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
             signal: new AbortController().signal, registerCleanup() {},
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         const expected = [...pixels, [170, 187, 204, 255], [0, 0, 0, 0], [0, 0, 0, 255], [255, 255, 255, 255], [128, 128, 128, 255]];
         expect(Array.from(decodeImage(output).data)).toEqual(indices.flatMap(index => expected[index]!));
     });

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -34,22 +34,22 @@ const input = new TextEncoder().encode("P3\n2 1\n255\n32 64 128 144 160 176\n");
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   async function run(args: string[]) {
     const files = new Map([["/input.ppm", input], ["/out.png", input]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ppm", input);
-    await fs.writeFile("/out.png", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ppm", input);
+    await writeFuseFile(fs, "/out.png", input);
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal, registerCleanup() {},
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     return {
       ...("stdout" in result ? result : { ...result, stdout, stderr }),
-      output: mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!,
+      output: mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!,
     };
   }
 

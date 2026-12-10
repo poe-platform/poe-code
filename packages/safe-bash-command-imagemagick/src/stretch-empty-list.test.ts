@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,9 +16,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         for (const placement of ["before input", "empty group", "after input"]) {
             it(`${mode}: ${operation} ${placement} matches native status and destination`, async () => {
                 const files = new Map([["a.ppm", input], ["out", keep]]);
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/a.ppm", input);
-                await fs.writeFile("/out", keep);
+                const fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/a.ppm", input);
+                await writeFuseFile(fs, "/out", keep);
                 const argv = [
                     ...(placement === "before input" ? [operation, "1", "a.ppm"]
                         : placement === "empty group" ? ["a.ppm", "(", operation, "1", ")"]
@@ -28,12 +28,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 const args = createCommandArguments(argv);
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-                const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
                 if (placement === "after input") {
                     // ImageMagick 7.1.2-35 Q16-HDRI reference output.
                     expect(result.exitCode).toBe(0);

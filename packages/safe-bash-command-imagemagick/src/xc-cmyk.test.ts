@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -17,17 +17,17 @@ for (const mode of ["command", "sync"] as const) {
             ["ink.pam", Uint8Array.from([...header, 25, 25, 25, 10, 200, 31, 0, 150, 60, 128, 220, 201, 20, 80, 10, 255])],
             ["out", new TextEncoder().encode("KEEP")],
         ]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const argumentValues = createCommandArguments([input, "-format", "%[colorspace] %[fx:u.r] %[fx:u.k]", "info:out"]);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(argumentValues.args, files)
             : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             });
         expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(new TextDecoder().decode(mode === "sync" ? files.get("out")! : await fs.readFile("/out"))).toBe(expected);
+        expect(new TextDecoder().decode(mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out"))).toBe(expected);
     });
 }

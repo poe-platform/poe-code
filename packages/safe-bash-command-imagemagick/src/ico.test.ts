@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { deflateSync, crc32 } from "node:zlib";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 function chunk(type: string, data: Uint8Array) {
@@ -34,10 +34,10 @@ function icon(kind: number, dib: boolean) {
 
 it.each(["sync", "buffered", "retained"] as const)("extracts ICO/CUR directories, scenes and append (%s)", async mode => {
     for (const kind of [1, 2]) for (const dib of [false, true]) {
-        const bytes = icon(kind, dib), files = new Map<string, Uint8Array>([["input.ico", bytes]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.ico", bytes);
-        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        const read = async (path: string) => decodeImage(mode === "retained" ? await fs.readFile(`/${path}`) : files.get(path)!);
+        const bytes = icon(kind, dib), files = new Map<string, Uint8Array>([["input.ico", bytes]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.ico", bytes);
+        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const read = async (path: string) => decodeImage(mode === "retained" ? await readFuseFile(fs, `/${path}`) : files.get(path)!);
         for (const args of [["input.ico", "out-%d.png"], ["input.ico[1]", "selected.png"], ["input.ico", "-append", "append.png"]]) {
             expect(await run(args)).toMatchObject({ exitCode: 0, stderr: "" });
         }
@@ -54,10 +54,10 @@ it.each(["sync", "buffered", "retained"] as const)("extracts ICO/CUR directories
 for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each(["summary", "format", "verbose"] as const)(`identifies every ICO/CUR directory entry (${mode}, %s)`, async output => {
         for (const kind of [1, 2]) for (const dib of [false, true]) {
-            const bytes = icon(kind, dib), files = new Map([["input.ico", bytes]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.ico", bytes);
+            const bytes = icon(kind, dib), files = new Map([["input.ico", bytes]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input.ico", bytes);
             const args = [...(output === "format" ? ["-format", "%f scene %s of %n: %wx%h\n"] : output === "verbose" ? ["-verbose"] : []), "input.ico"];
-            const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             if (output === "summary") expect(result.stdout.trimEnd().split("\n").map(line => line.split(" ").slice(0, 3).join(" "))).toEqual([
                 `input.ico[0] ${kind === 1 ? "ICO" : "CUR"} 16x16`, `input.ico[1] ${kind === 1 ? "ICO" : "CUR"} 32x32`, `input.ico[2] ${kind === 1 ? "ICO" : "CUR"} 64x64`
@@ -70,11 +70,11 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     });
 
     it(`preserves selected ICO scenes (${mode})`, async () => {
-        const bytes = icon(1, true), files = new Map([["input.ico", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.ico", bytes);
+        const bytes = icon(1, true), files = new Map([["input.ico", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.ico", bytes);
         for (const [selection, expected] of [["[1]", "1/1:32x32\n"], ["[2,0]", "2/2:64x64\n0/2:16x16\n"]]) {
             const args = ["-format", "%s/%n:%wx%h\n", `input.ico${selection}`];
-            const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
         }
     });

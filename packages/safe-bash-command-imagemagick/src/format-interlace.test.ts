@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -52,12 +52,12 @@ async function run(mode: "command" | "sync", argv: string[], progressive: boolea
   if (mode === "sync") {
     result = runMagickCliSync(argv, new Map([["/in.png", input]]));
   } else {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", input);
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const commandResult = await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

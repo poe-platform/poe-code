@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,19 +10,19 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const png = await sharp(pixels, { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
         const original = new TextEncoder().encode("keep");
         const files = new Map([["/tile.png", png], ["/out.png", original]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-        const readOutput = () => mode === "retained" || mode === "command" ? filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+        const readOutput = () => mode === "retained" || mode === "command" ? readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         const run = async (argv: string[]) => {
             if (mode === "sync") return runConvertCliSync(argv, files);
-            if (mode !== "command") return runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            if (mode !== "command") return runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
             const args = createCommandArguments(argv);
             let stderr = "";
             const context = {
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem.fuse!,
+                registerCleanup() {}, fs: filesystem,
             } as unknown as CommandContext;
             return { ...await createMagickCommand().execute(context), stderr };
         };

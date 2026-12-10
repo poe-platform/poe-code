@@ -1,11 +1,11 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {StoredImageStack} from "./stored-stack.js";
 
 it.each(["app1", "photoshop", "icc", "iptc"] as const)("preserves %s bytes after retained frames leave the cache", async name => {
   const signal = new AbortController().signal;
-  const storage = new PagedStorage({fs:(new MemoryFileSystem()).fuse!,cwd:"/",env:{},signal},1);
+  const storage = new PagedStorage({fs:(createMemoryFuseFileSystem()),cwd:"/",env:{},signal},1);
   try {
     const stack = new StoredImageStack(storage,signal);
     const icc = Uint8Array.of(1,2,3,4);

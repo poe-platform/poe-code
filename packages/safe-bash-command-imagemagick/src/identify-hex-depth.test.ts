@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCli, runMagickCli } from "./index.js";
 
@@ -11,18 +11,18 @@ it.each([
   // The 16-bit PNG pixels differ only in low bytes; the 8-bit PNG is a control.
   const bytes = Buffer.from(base64, "base64");
   const format = "%[hex:p{0,0}]|%[HEX:p{1,1}]";
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", bytes);
   const argumentValues = createCommandArguments(["identify", "-format", format, "/input.png"]);
   let stdout = "", stderr = "";
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
   });
   expect({ ...result, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
-  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+  for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
     expect(await runIdentifyCli(["-format", format, "/input.png"], input))
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     expect(await runMagickCli(["/input.png", "-format", format, "info:"], input))

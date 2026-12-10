@@ -1,5 +1,5 @@
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import sharp from "sharp";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
@@ -12,7 +12,7 @@ it.each([
   { tile: "1x1", options: ["-adjoin"], pages: 2 },
   { tile: "2x1", options: [], pages: 1 }
 ])(`encodes montage WebP pages via ${mode}, lossless=${lossless}, ${destination}: $tile $options`, async ({ tile, options, pages }) => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const files = new Map<string, Uint8Array>();
   const args = ["xc:red", "xc:blue", "-tile", tile, "-geometry", "+0+0", ...options,
     ...(lossless ? ["-quality", "100"] : []), destination];
@@ -22,19 +22,19 @@ it.each([
     let stderr = "";
     const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
       command: mode, args: mode === "magick" ? ["montage", ...args] : args,
-      cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });
     expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-    bytes = destination === "webp:-" ? Buffer.concat(chunks) : await fs.readFile(destination);
+    bytes = destination === "webp:-" ? Buffer.concat(chunks) : await readFuseFile(fs, destination);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     bytes = destination === "webp:-" ? result.stdoutBytes!
-      : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;
+      : mode === "retained" ? await readFuseFile(fs, destination) : files.get(destination)!;
   }
   expect(bytes).toBeDefined();
   const buffer = Buffer.from(bytes);
@@ -69,14 +69,14 @@ it.each([
   { options: [], destination: "/sheet-%d.webp" }
 ])(`keeps explicitly separate WebP pages via ${mode}: $options $destination`, async ({ options, destination }) => {
   const files = new Map<string, Uint8Array>();
-  const filesystem = new MemoryFileSystem();
+  const filesystem = createMemoryFuseFileSystem();
   const args = ["xc:red", "xc:blue", "-tile", "1x1", "-geometry", "+0+0", "-quality", "100", ...options, destination];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   for (const [page, color] of [[255, 0, 0, 255], [0, 0, 255, 255]].entries()) {
     const path = `/sheet-${page}.webp`;
-    const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+    const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
     expect([...decodeImage(bytes).data]).toEqual(color);
   }
 });

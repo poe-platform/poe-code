@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, MAGICK_THREAD_LIMIT=1.
@@ -15,19 +15,19 @@ const cases = [
 
 for (const mode of ["command", "buffered", "sync", "retained"] as const) {
     it.each(cases)(`${mode}: $name`, async ({ operations, hex }) => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
         const files = new Map([["/in.ppm", input]]);
         const args = ["/in.ppm", "-region", "2x1+1+1", ...operations, "-depth", "8", "rgba:-"];
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);

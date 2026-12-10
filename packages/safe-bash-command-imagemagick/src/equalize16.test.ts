@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -17,13 +17,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             density: 72, hasAlpha: false, depth: "ushort", data16: samples,
             data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
         expect(decodeImage(input).data16).toEqual(samples);
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", ...operators, "PNG48:out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         // ImageMagick 7 Q16: positive ramp starts 128,256,384,512 and ends 65535.
         // A zero sample is subtracted from the cumulative histogram instead.
         // Native HDRI rounds rank 257/512 to float32 before export: 32896, not 32895.

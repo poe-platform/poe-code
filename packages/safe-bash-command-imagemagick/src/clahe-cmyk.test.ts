@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,21 +14,21 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         [["xc:#ff000040", "xc:#00ff0080", "xc:#0000ffc0"], true, "00ffe70a40ff00c41d80cbe70000c0"],
     ] as const)(`updates CLAHE ink samples via ${mode}: %j, filtered=%s`, async (inputs, filtered, expected) => {
         const sentinel = new TextEncoder().encode("KEEP");
-        const files = new Map([["out", sentinel]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/out", sentinel);
+        const files = new Map([["out", sentinel]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", sentinel);
         const argv = [...inputs, "+append", "-colorspace", "CMYK",
             ...(filtered ? ["-clahe", "2x2+16+2"] : []), "-depth", "8", "cmyka:out"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "retained" || mode === "public" ? await fs.readFile("/out") : files.get("out")!;
+        const output = mode === "retained" || mode === "public" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

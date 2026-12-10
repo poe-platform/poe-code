@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync, runConvertCli } from "./index.js";
 
@@ -20,16 +20,16 @@ it.each([
         Buffer.from("P7\nWIDTH 4\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
         Buffer.from("d02030302050e07030903060c01060e0112233508080804080a080b090102080", "hex")
     ]);
-    const files = new Map([["/in.pam", input], ["/out", Buffer.from("KEEP")]]), fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const files = new Map([["/in.pam", input], ["/out", Buffer.from("KEEP")]]), fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = ["/in.pam", "-colorspace", "CMYK", "-channel", channel, ...operation, "+channel", ...(separate ? ["-channel", "K", "-separate", "-crop", "1x1+0+0", "+repage"] : ["-colorspace", "sRGB"]), "-depth", "8", "rgba:/out"];
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
     expect(result.exitCode, stderr).toBe(0);
-    expect(Buffer.from(mode === "command" ? await fs.readFile("/out") : files.get("/out")!).toString("hex")).toBe(expected);
+    expect(Buffer.from(mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(expected);
 });

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -11,19 +11,19 @@ for (const mode of ["buffered", "retained", "command"]) {
     it(`preserves computed ${key} through ${mode}`, async () => {
       const fixture = new Uint8Array([...new TextEncoder().encode("P6\n6 4\n255\n"), ...Array.from({ length: 72 }, (_, i) => i)]);
       const files = new Map([["/in.ppm", fixture]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.ppm", fixture);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.ppm", fixture);
       const args = ["/in.ppm", "-set", key, "77", "-format", `%[${key}]`, "info:"];
       let stdout = "", stderr = "";
       if (mode === "command") {
         expect(await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         })).toMatchObject({ exitCode: 0 });
       } else {
-        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         stdout = result.stdout;
         stderr = result.stderr;
@@ -43,24 +43,24 @@ for (const mode of ["buffered", "retained", "command"]) {
       const expandedKey = key === "%[note]" ? "width" : key;
       expect(native.stderr.toString()).toContain(`attempt to set read-only property \`${expandedKey}'`);
       const files = new Map([["/input.png", new Uint8Array(fixture.stdout)], ["/output.png", new TextEncoder().encode("keep")]]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["/input.png", ...edits, "/output.png"];
       let stderr = "";
       if (mode === "command") {
         expect(await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         })).toMatchObject({ exitCode: 0 });
       } else {
-        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const result = await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         stderr = result.stderr;
       }
       expect(stderr).toBe(`magick: attempt to set read-only property '${expandedKey}'\n`);
-      const output = Buffer.from(mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png"));
+      const output = Buffer.from(mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png"));
       const textKeys: string[] = [];
       for (let offset = 8; offset + 12 <= output.length;) {
         const length = output.readUInt32BE(offset);

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -19,19 +19,19 @@ for (const mode of ["command", "buffered", "sync"] as const) it.each([
     { colorspace: "srgb", angle: "0", bytes: 4896, hash: "c373566d15ca487b1ed4de45f62e9356fd168ca26c61534c4a82450e1f7540a8" },
     { colorspace: "srgb", angle: "12", bytes: 7392, hash: "b0eefcf279bdc8cd5351f54ff29f74010ae655ee933794ab63910f1e00eed893" },
 ])(`${mode}: preserves $colorspace polaroid colors and opacity at $angle degrees`, async ({ colorspace, angle, bytes, hash }) => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const files = new Map<string, Uint8Array>();
     const argv = ["-seed", "7", "-size", "8x6", "xc:red", "-colorspace", colorspace,
         ...(angle === undefined ? [] : ["-polaroid", angle]), "-depth", "8", "rgba:out"];
     const args = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "sync" ? runMagickCliSync(argv, files) : mode === "buffered" ? await runMagickCli(argv, files) : await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
     });
     expect(result.exitCode, stderr || ("stderr" in result && typeof result.stderr === "string" ? result.stderr : "")).toBe(0);
-    const output = mode === "command" ? await fs.readFile("/out") : files.get("out")!;
+    const output = mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")!;
     expect(output.byteLength).toBe(bytes);
     expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
 });

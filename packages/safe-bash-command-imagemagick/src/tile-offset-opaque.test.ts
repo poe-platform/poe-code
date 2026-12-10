@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,18 +15,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { offset: "+2+1", reset: true, pixels: [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22] },
     ])(`${mode}: wraps opaque PPM offset $offset, reset=$reset`, async ({ offset, reset, pixels, hash }) => {
         const ppm = Buffer.concat([Buffer.from("P6\n6 4\n255\n"), Uint8Array.from({ length: 72 }, (_, i) => i)]);
-        const files = new Map([["/in.ppm", ppm]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", ppm);
+        const files = new Map([["/in.ppm", ppm]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", ppm);
         const argv = ["-tile-offset", offset, ...(reset ? ["+tile-offset"] : []), "-size", "5x4", "tile:/in.ppm", "-depth", "8", "rgb:-"];
         const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);

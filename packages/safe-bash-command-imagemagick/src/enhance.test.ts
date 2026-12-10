@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
 import fixtures from "./enhance-fixtures.json" with { type: "json" };
 
@@ -10,13 +10,13 @@ import fixtures from "./enhance-fixtures.json" with { type: "json" };
 for (const retained of [false, true]) for (const mogrify of [false, true])
 it.each(fixtures)(`enhances $name like native ImageMagick (retained=${retained}, mogrify=${mogrify})`, async fixture => {
     const input = await sharp(Buffer.from(fixture.input, "hex"), { raw: { width: fixture.width, height: fixture.height, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
     const args = mogrify ? ["-enhance", "input.png"] : ["input.png", "-enhance", "PNG32:out.png"];
-    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const result = await (mogrify ? runMogrifyCli : runConvertCli)(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const name = mogrify ? "input.png" : "out.png";
-    const output = decodeImage(retained ? await fs.readFile(`/${name}`) : files.get(name)!);
+    const output = decodeImage(retained ? await readFuseFile(fs, `/${name}`) : files.get(name)!);
     expect([output.width, output.height]).toEqual([fixture.width, fixture.height]);
     expect(Buffer.from(output.data).toString("hex")).toBe(fixture.expected);
 });
@@ -29,9 +29,9 @@ it.each([
 ])("enhances $width x $height with $method virtual pixels through the public command", async ({ width, height, method, hash }) => {
     const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 240 : 80 + i % 4 * 20 + Math.floor(i / 4) * 7 % 23);
     const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file enhancement I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -43,7 +43,7 @@ it.each([
         stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(await fs.readFile("/out.png"));
+    const output = decodeImage(await readFuseFile(fs, "/out.png"));
     expect([output.width, output.height]).toEqual([width, height]);
     expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
 });
@@ -55,11 +55,11 @@ it(`enhances 16-bit color and alpha with native precision (retained=${retained})
         data: Uint8Array.from(samples, value => Math.round(value / 257)), data16: samples,
         format: "png", space: "srgb", channels: 4, depth: "ushort", density: 72, hasAlpha: true
     }, { format: "png" }).data;
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    const result = await runConvertCli(["input.png", "-enhance", "PNG64:out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    const result = await runConvertCli(["input.png", "-enhance", "PNG64:out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(Array.from(output.data16!)).toEqual([
         17546, 17617, 17688, 39752, 17723, 17794, 17865, 39928, 17899, 17970, 18041, 40105,
         17892, 17963, 18034, 40097, 18068, 18139, 18210, 40274, 18245, 18316, 18387, 40450

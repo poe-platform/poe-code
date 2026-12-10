@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -16,11 +16,11 @@ for (const png8 of [false, true]) {
           const args = ["/input.ppm", ...(png8 ? [] : ["-define", "png:color-type=3"]), ...(explicitDepth ? ["-define", "png:bit-depth=8"] : []), ...(interlace ? ["-interlace", "PNG"] : []), png8 ? "PNG8:-" : "png:-"];
           let bytes: Uint8Array;
           if (retained) {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/input.ppm", source);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/input.ppm", source);
             const output: Uint8Array[] = [], errors: Uint8Array[] = [];
             const result = await createMagickCommand().execute({
-              command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+              command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
               stdin: (async function* () {})(), signal: new AbortController().signal,
               stdout: { async write(chunk) { output.push(chunk.slice()); } },
               stderr: { async write(chunk) { errors.push(chunk.slice()); } }

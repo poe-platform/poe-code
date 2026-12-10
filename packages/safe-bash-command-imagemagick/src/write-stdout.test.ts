@@ -1,16 +1,16 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 it.each(["buffered", "sync", "retained", "streamed", "command"] as const)("routes intermediate coder output to stdout (%s)", async mode => {
     for (const format of ["png", "gif"] as const) {
         for (const final of ["out.png", "png:-", "null:"]) {
-            const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem(), chunks: Uint8Array[] = [];
-            const input = (mode === "buffered" || mode === "sync") ? files : { filesystem: fs.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) };
+            const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem(), chunks: Uint8Array[] = [];
+            const input = (mode === "buffered" || mode === "sync") ? files : { filesystem: fs, cwd: "/", ...(mode === "streamed" ? { stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } } } : {}) };
             const args = ["-size", "1x1", "xc:red", "-write", `${format}:-`, "-negate", "+write", `${format}:-`, final];
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "command" ? {
-                ...await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } }),
+                ...await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} } }),
                 stdoutBytes: undefined
             } : await runConvertCli(args, input);
             expect(result.exitCode).toBe(0);
@@ -53,8 +53,8 @@ it.each(["buffered", "sync", "retained", "streamed", "command"] as const)("route
             }
             expect(offset).toBe(bytes.length);
             expect(files.has("-")).toBe(false);
-            expect((await fs.readdir("/")).some(entry => entry.name === "-")).toBe(false);
-            if (final === "out.png") expect([...decodeImage((mode === "buffered" || mode === "sync") ? files.get(final)! : await fs.readFile("/out.png")).data]).toEqual([0, 255, 255, 255]);
+            expect((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "-")).toBe(false);
+            if (final === "out.png") expect([...decodeImage((mode === "buffered" || mode === "sync") ? files.get(final)! : await readFuseFile(fs, "/out.png")).data]).toEqual([0, 255, 255, 255]);
         }
     }
 });

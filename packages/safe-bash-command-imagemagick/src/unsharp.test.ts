@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI, using the same opaque PNG through inline:data.
@@ -22,10 +22,10 @@ it.each([
     const input = await sharp(Uint8Array.from([50, 100, 150].flatMap(value => [value, value, value, 255])), {
         raw: { width: vertical ? 1 : 3, height: vertical ? 3 : 1, channels: 4 }
     }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(Array.from(output.data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
 });
 
@@ -38,10 +38,10 @@ it.each([
     const input = await sharp(Uint8Array.from([95, 100, 105].flatMap(value => [value, value, value, 255])), {
         raw: { width: 3, height: 1, channels: 4 }
     }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", "-unsharp", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
 });
 
 for (const retained of [false, true])
@@ -54,19 +54,19 @@ it.each([
     const input = await sharp(Uint8Array.from([80, 90, 100, 255, 100, 110, 120, 160, 120, 130, 140, 35]), {
         raw: { width: 3, height: 1, channels: 4 }
     }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", ...options, "-unsharp", "0x1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data)).toEqual(expected);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", ...options, "-unsharp", "0x1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data)).toEqual(expected);
 });
 
 it.each(["edge", "tile", "mirror"])("keeps unsharp filesystem I/O bounded across row chunks (%s)", async method => {
     const input = await sharp(Uint8Array.from({ length: 1031 * 3 * 4 }, (_, i) => i % 4 === 3 ? 255 : i * 37 % 256), {
         raw: { width: 1031, height: 3, channels: 4 }
     }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file unsharp I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -74,5 +74,5 @@ it.each(["edge", "tile", "mirror"])("keeps unsharp filesystem I/O bounded across
     const args = ["input.png", "-virtual-pixel", method, "-unsharp", "0x1+2+0.05", "out.png"];
     expect((await runConvertCli(args, files)).exitCode).toBe(0);
     expect((await runConvertCli(args, { filesystem, cwd: "/" })).exitCode).toBe(0);
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

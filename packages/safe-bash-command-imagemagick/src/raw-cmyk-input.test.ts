@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -34,18 +34,18 @@ for (const mode of ["file", "extension", "stream", "sync"] as const) for (const 
             stderr = sync.stderr;
             actual = files.get("/out")!;
         } else {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile(path, bytes);
-            await fs.writeFile("/out", keep);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, path, bytes);
+            await writeFuseFile(fs, "/out", keep);
             const args = createCommandArguments(argv);
             stderr = "";
             result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
             });
-            actual = await fs.readFile("/out");
+            actual = await readFuseFile(fs, "/out");
         }
         expect(result.exitCode).toBe(exitCode);
         expect(Buffer.from(actual).toString("hex")).toBe(output);
@@ -67,22 +67,22 @@ for (const mode of ["sync", "retained"] as const) {
             }
         }
         const bytes = Buffer.concat([Buffer.from("PAD"), Buffer.alloc(pixels.length), interlace === "None" ? pixels : Buffer.from(samples)]);
-        const files = new Map<string, Uint8Array>([["/in", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in", bytes);
+        const files = new Map<string, Uint8Array>([["/in", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in", bytes);
         const args = ["-size", "257x4+3", "-depth", "16", "-endian", endian, "-interlace", interlace, `${coder}:/in[1]`, "-interlace", "None", `${coder}:/out`];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(Buffer.from(mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out"))).toEqual(pixels);
+        expect(Buffer.from(mode === "sync" ? files.get("/out")! : await readFuseFile(filesystem, "/out"))).toEqual(pixels);
     });
 
     it.each(["cmyk", "cmyka"])(`${mode} requires dimensions for %s and preserves the destination`, async coder => {
         const keep = new TextEncoder().encode("KEEP"), files = new Map<string, Uint8Array>([["/in", new Uint8Array(20)], ["/out", keep]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["-depth", "8", `${coder}:/in`, "rgba:/out"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem, cwd: "/" });
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("must specify image size");
-        expect(mode === "sync" ? files.get("/out") : await filesystem.readFile("/out")).toEqual(keep);
+        expect(mode === "sync" ? files.get("/out") : await readFuseFile(filesystem, "/out")).toEqual(keep);
     });
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -21,25 +21,25 @@ for (const mode of ["buffered", "sync", "retained", "command", "mogrify"] as con
         ["CMYK", ["-channel", "Default"], "black-white", [0, 1, 4]],
     ] satisfies [string, string[], string, number[]][])(`${mode}: classifies %s working samples %j in %s`, async (space, settings, range, white) => {
         const files = new Map([["input.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
         const operations = ["-colorspace", space, ...settings, "-color-threshold", range];
         const args = ["input.png", ...operations, "-colorspace", "sRGB", "-depth", "8", "rgb:out"];
         let stderr = "";
         const chunks: Uint8Array[] = [];
         const result = mode === "command" ? await createMagickCommand().execute({
             command: "magick", args: createCommandArguments([...args.slice(0, -1), "rgb:-"]).args,
-            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+            cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs.fuse!, cwd: "/" })
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs, cwd: "/" })
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" ? Buffer.concat(chunks)
-            : mode === "mogrify" ? decodeImage(await fs.readFile("/input.png")).data.filter((_, index) => index % 4 !== 3)
-            : mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+            : mode === "mogrify" ? decodeImage(await readFuseFile(fs, "/input.png")).data.filter((_, index) => index % 4 !== 3)
+            : mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect([...output]).toEqual(Array.from({ length: 5 }, (_, index) => Array(3).fill(white.includes(index) ? 255 : 0)).flat());
     });
 }

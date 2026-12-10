@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -27,18 +27,18 @@ const cases = [
 
 for (const { input, options, target, hex } of cases) {
     it(`preserves color samples: ${input} ${options.join(" ")} ${target}`, async () => {
-        const fs = new MemoryFileSystem(), errors: Uint8Array[] = [];
+        const fs = createMemoryFuseFileSystem(), errors: Uint8Array[] = [];
         const outputPath = "/" + target.split(":")[1]!;
-        await fs.writeFile(`/in.${input}`, inputs[input]);
-        await fs.writeFile(outputPath, new TextEncoder().encode("KEEP"));
+        await writeFuseFile(fs, `/in.${input}`, inputs[input]);
+        await writeFuseFile(fs, outputPath, new TextEncoder().encode("KEEP"));
         const result = await createMagickCommand().execute({
             command: "magick", args: createCommandArguments([`in.${input}`, ...options, target]).args,
-            cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
         });
         expect(Buffer.concat(errors).toString()).toBe("");
         expect(result.exitCode).toBe(0);
-        let bytes = await fs.readFile(outputPath);
+        let bytes = await readFuseFile(fs, outputPath);
         if (target.startsWith("PNG64:")) {
             const decoded = decodeImage(bytes);
             expect([decoded.width, decoded.height, decoded.depth]).toEqual([4, 2, "ushort"]);

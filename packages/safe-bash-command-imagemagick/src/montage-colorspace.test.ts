@@ -1,5 +1,5 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -15,13 +15,13 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     { inputs: ["xc:red", "xc:lime", "xc:blue"], format: "rgb", hex: "ff000000ff000000ff" },
   ])(`${mode}: converts montage input colors before $format output: $inputs`, async ({ inputs, format, hex }) => {
     const args = ["-tile", "x1", "-geometry", "1x1+0+0", ...inputs, "-depth", "8", `${format}:-`];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [], stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -47,11 +47,11 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   ])(`${mode}: rejects invalid montage colorspace without overwriting output: $args`, async ({ args, error }) => {
     const original = new Uint8Array([1, 2, 3]);
     const files = new Map([["out.rgb", original]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out.rgb", original);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out.rgb", original);
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
-    expect(mode === "retained" ? await fs.readFile("/out.rgb") : files.get("out.rgb")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("out.rgb")).toEqual(original);
   });
 }

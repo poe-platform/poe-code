@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,14 +12,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         ["red", "ab.", [0, 1, 2], "0000ffffffffffffff0000ff"]
     ] as const)(`preserves palette identity through XPM output (${mode}, %s, %s)`, async (first, row, indices, cycled) => {
         const input = new TextEncoder().encode(`/* XPM */\nstatic char *icon[] = {"3 1 3 1", "a c ${first}", "b c blue", ". c white", "${row}"};`);
-        const files = new Map<string, Uint8Array>([["/icon.xpm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/icon.xpm", input);
+        const files = new Map<string, Uint8Array>([["/icon.xpm", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/icon.xpm", input);
         const args = ["/icon.xpm", "xpm:-"];
         let output: Uint8Array, stderr = "";
         if (mode === "command") {
             const chunks: Uint8Array[] = [];
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             output = Buffer.concat(chunks);
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             stderr = result.stderr;
             output = result.stdoutBytes!;

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -26,19 +26,19 @@ for (const backend of ["command", "retained", "buffered", "sync"] as const) {
             { operations: ["-background", "#123456789abc", "-alpha", "shape"], expected: mask.flatMap(alpha => [0x1234, 0x5678, 0x9abc, alpha]) },
             { operations: ["-alpha", "copy"], expected: Array.from(pixels, (value, index) => index % 4 === 3 ? coder === "PNG64" ? 0xffff : mask[Math.floor(index / 4)]! : value) }
         ])(`${backend}, ${coder || "PNG"}: preserves full precision for $operations`, async ({ operations, expected }) => {
-            const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.png", input);
+            const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.png", input);
             const argv = ["in.png", ...operations, `${coder ? coder + ":" : ""}out.png`];
             const argumentValues = createCommandArguments(argv);
             let stderr = "";
             const result = backend === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : backend === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, backend === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, backend === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result, stderr).toMatchObject({ exitCode: 0 });
-            const image = decodeImage(backend === "command" || backend === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+            const image = decodeImage(backend === "command" || backend === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
             expect(Array.from(image.data16 ?? Uint16Array.from(image.data, value => value * 257))).toEqual(expected);
         });
     }

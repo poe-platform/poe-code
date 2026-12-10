@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Uncompressed MIFF for the native 4x2 RGBA disposal repro. Native ImageMagick
@@ -29,12 +29,12 @@ for (const mode of ["command", "sync"] as const) {
             ["background.miff", frame("Background")],
             ["sequence.miff", new Uint8Array([...frame("Previous"), ...frame(), ...frame("Background"), ...frame("None")])]
         ]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const args = [...inputs, "-format", "%D", "info:"];
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

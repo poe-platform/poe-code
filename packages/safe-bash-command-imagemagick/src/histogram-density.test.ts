@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -13,16 +13,16 @@ for (const retained of [false, true]) {
     ] as const)(`sizes histogram rasters and INFO from density (retained=${retained}, options=%j)`, async (options, width, height) => {
         const pixels = new Uint8Array([255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0]);
         const ppm = Buffer.concat([Buffer.from("P6\n4 2\n255\n"), pixels]);
-        const files = new Map<string, Uint8Array>([["in.ppm", ppm]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", ppm);
-        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map<string, Uint8Array>([["in.ppm", ppm]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.ppm", ppm);
+        const input = retained ? { filesystem, cwd: "/" } : files;
         expect(await runConvertCli(["in.ppm", ...options, "-format", "%wx%h", "histogram:info:"], input))
             .toEqual({ exitCode: 0, stderr: "", stdout: `${width}x${height}` });
         for (const format of ["png", "miff"]) {
             const name = `out.${format}`;
             expect(await runConvertCli(["in.ppm", ...options, `histogram:${name}`], input))
                 .toEqual({ exitCode: 0, stderr: "", stdout: "" });
-            const bytes = retained ? await filesystem.readFile(`/${name}`) : files.get(name)!;
+            const bytes = retained ? await readFuseFile(filesystem, `/${name}`) : files.get(name)!;
             const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
             expect([info.width, info.height, info.channels, data.length]).toEqual([width, height, 3, width * height * 3]);
             if (options[0] === "-density") {

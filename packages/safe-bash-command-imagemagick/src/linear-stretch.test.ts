@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7: magick -size 2x1 -depth 8 rgba:-
@@ -19,17 +19,17 @@ const cases = [
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(cases)(`matches native linear stretch via ${mode}: %j`, async ({ colors, argument, channel, expected }) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const pixels = Uint8Array.from(colors.flatMap(color => [1, 3, 5, 7].map(offset =>
             offset < color.length ? parseInt(color.slice(offset, offset + 2), 16) : 255)));
         const input = await sharp(pixels, { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
         files.set("input.png", input);
-        await filesystem.writeFile("/input.png", input);
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", ...channel, "-linear-stretch", argument, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
     });
 }
@@ -47,13 +47,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             format: "png", space: "srgb", channels: 3, depth: "ushort", density: 72, hasAlpha: false
         }, { format: "png" }).data;
         const files = new Map([["input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", ...channel, "-linear-stretch", argument, "PNG48:out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
         expect([...decodeImage(output).data16!]).toEqual(samples.map((value, index) =>
             (channel.length ? index % 4 === 0 : index % 4 < 3) ? expected[Math.floor(index / 4)]! : value));
     });

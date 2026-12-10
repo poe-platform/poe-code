@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,7 +22,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { color: "black", space: "CMYK", alpha: true, expected: "cmyka(0,0,0,255,1)" },
         { color: "gray50", space: "RGB", alpha: true, expected: "rgba(21.2231%,21.2231%,21.2231%,1)" }
     ])(`${mode}: writes $color in $space (alpha=$alpha)`, async ({ color, space, alpha, precision, expected }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         for (const target of ["-", "out.dat"]) {
             const args = [`xc:${color}`, "-colorspace", space, ...(alpha ? ["-alpha", "on"] : []), ...(precision ? ["-precision", precision] : []), `sparse-color:${target}`];
             let result;
@@ -30,7 +30,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 const argumentValues = createCommandArguments(args);
                 let stdout = "", stderr = "";
                 const status = await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -38,11 +38,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 result = { ...status, stdout, stderr };
             } else {
                 result = mode === "sync" ? runMagickCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             }
             expect(result).toEqual({ exitCode: 0, stdout: target === "-" ? `0,0,${expected} ` : "", stderr: "" });
             if (target !== "-") {
-                const bytes = mode === "command" || mode === "retained" ? await fs.readFile(`/${target}`) : files.get(target);
+                const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, `/${target}`) : files.get(target);
                 expect(new TextDecoder().decode(bytes)).toBe(`0,0,${expected} `);
             }
         }
@@ -56,7 +56,7 @@ for (const retained of [false, true]) {
         { space: "RGB", first: "rgb(255,0,0)", last: "rgb(0,0,255)" },
         { space: "Lab", first: "cielab(53.2314,80.1144,67.22)", last: "cielab(32.3027,79.1923,-107.863)" }
     ])(`preserves $space samples across chunks and skips translucent pixels (retained=${retained})`, async ({ space, first, last }) => {
-        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map<string, Uint8Array>();
         const result = await runMagickCli(["-size", "1x4097", "gradient:red-blue", "-colorspace", space, "sparse-color:-"], input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const points = result.stdout.split(" ");

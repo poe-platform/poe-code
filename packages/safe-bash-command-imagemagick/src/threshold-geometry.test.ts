@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -46,8 +46,8 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     ] as const)(`${mode} thresholds geometry %s using the first field`, async (threshold, expected) => {
         const destination = new TextEncoder().encode("KEEP");
         const files = new Map([["in.pam", input], ["out", destination]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const argv = ["in.pam", "-threshold", threshold, "PNG64:out"];
         let stdout = "", stderr = "";
         const args = createCommandArguments(argv);
@@ -57,13 +57,13 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem.fuse!,
+                registerCleanup() {}, fs: filesystem,
             } as unknown as CommandContext)
             : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(expected ? 0 : 1);
         expect("stdout" in result ? result.stdout : stdout).toBe("");
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         if (expected) {
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect([...decodeImage(output).data16!]).toEqual(expected.flatMap(value => [value, value, value, value]));

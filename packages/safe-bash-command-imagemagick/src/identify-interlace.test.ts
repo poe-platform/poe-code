@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runConvertCli, runIdentifyCli } from "./index.js";
 
@@ -20,13 +20,13 @@ describe.each([false, true])("identify interlace, ping=%s", ping => {
       ? Buffer.concat([Buffer.from("P6\n3 2\n255\n"), pixels])
       : await input[format]({ progressive }).toBuffer();
     const path = `/input.${format}`;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, bytes);
     const template = "%[interlace]|%[INTERLACE]";
     const argumentValues = createCommandArguments([...(ping ? ["-ping"] : []), "-format", template, path]);
     let stdout = "", stderr = "";
     const result = await createIdentifyCommand().execute({
-      command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -35,7 +35,7 @@ describe.each([false, true])("identify interlace, ping=%s", ping => {
     expect({ ...result, stdout, stderr }).toEqual(expected);
     expect(await runIdentifyCli(argumentValues.args, new Map([[path, bytes]]))).toEqual(expected);
     if (!ping) {
-      for (const files of [new Map([[path, bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+      for (const files of [new Map([[path, bytes]]), { filesystem: fs, cwd: "/" }]) {
         expect(await runConvertCli([path, "-format", template, "info:"], files)).toEqual(expected);
       }
     }

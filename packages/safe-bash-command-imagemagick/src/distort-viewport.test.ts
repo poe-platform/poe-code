@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -10,21 +10,21 @@ const source = decodeImage(input);
 
 for (const mode of ["public", "sync"] as const) {
     async function run(options: string[]) {
-        const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/input.png", input]]);
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["/input.png", "-filter", "point", ...options, "/out.png"];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-            signal: new AbortController().signal, fs:fs.fuse!,
+            signal: new AbortController().signal, fs,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }, registerCleanup() {}
         } as unknown as CommandContext;
         const result = mode === "public" ? await createMagickCommand().execute(context) : runConvertCliSync(args, files);
         if ("stderr" in result) stderr += result.stderr;
         expect(result.exitCode, stderr).toBe(0);
-        return { image: decodeImage(mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!), stderr };
+        return { image: decodeImage(mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!), stderr };
     }
 
     function expectViewport(image: ReturnType<typeof decodeImage>, width: number, height: number, x: number, y: number) {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,20 +21,20 @@ for (const mode of ["sync", "buffered", "command"] as const) {
             ...operation, "-depth", "8", "rgb:out"];
         const original = new TextEncoder().encode("KEEP"), files = new Map<string, Uint8Array>([["out", original]]);
         if (font) files.set("font.ttf", font);
-        const fs = new MemoryFileSystem();
-        await fs.mkdir("/work");
-        for (const [path, bytes] of files) await fs.writeFile("/work/" + path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work");
+        for (const [path, bytes] of files) await writeFuseFile(fs, "/work/" + path, bytes);
         let stderr = "";
         const args = createCommandArguments(argv);
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/work", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/work", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         return { result, diagnostic: stderr || ("stderr" in result ? String(result.stderr) : ""),
-            output: mode === "command" ? await fs.readFile("/work/out") : files.get("out")! };
+            output: mode === "command" ? await readFuseFile(fs, "/work/out") : files.get("out")! };
     }
 
     it.each([

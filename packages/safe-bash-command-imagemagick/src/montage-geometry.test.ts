@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -18,11 +18,11 @@ it.each([
 ])(`composites montage tiles over their border via ${mode} at ${geometry}: $border`, async ({ border, pixel }) => {
   const bytes = await sharp({ create: { width: 2, height: 2, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 128 / 255 } } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", bytes);
   const options = ["-background", "none", "-tile", "1x1", "-geometry", geometry,
     ...(border ? ["-border", "1", "-bordercolor", border] : [])];
-  const result = await runMontageCli([...options, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const result = await runMontageCli([...options, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   const size = border ? 6 : 4;
@@ -54,12 +54,12 @@ it.each([
   for (const [name, w, h, background] of [["red.png", 2, 2, "red"], ["blue.png", 4, 1, "blue"]] as const) {
     files.set(name, await sharp({ create: { width: w * scale, height: h * scale, channels: 3, background } }).png().toBuffer());
   }
-  const fs = new MemoryFileSystem();
-  for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
   const options = ["-tile", "2x1", ...geometry];
   const args = [...options, ...files.keys(), "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -88,10 +88,10 @@ it.each([
 ])(`keeps thumbnail resizing separate from tile geometry via ${mode}: $options`, async ({ options, width, height, size }) => {
   const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", bytes);
   const args = ["-tile", "1x1", ...options];
-  const result = await runMontageCli([...args, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const result = await runMontageCli([...args, "input.png", "png:-"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([width, height]);
@@ -116,12 +116,12 @@ it.each([
 ])(`preserves explicit tile resize modifiers via ${mode}: $modifier`, async ({ modifier, left, top, width, height }) => {
   const bytes = await sharp({ create: { width: 2, height: 1, channels: 3, background: "red" } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", bytes);
   const options = ["-geometry", "+0+0", "-geometry", `4x4+0+0${modifier}`];
   const args = [...options, "input.png", "png:-"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   const actual = decodeImage(result.stdoutBytes!);
   expect([actual.width, actual.height]).toEqual([4, 4]);

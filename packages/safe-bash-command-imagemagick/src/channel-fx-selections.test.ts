@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,14 +20,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { expression: "0;1;2", expected: "202020c0404040c0808080c0" },
     ])(`selects channel aliases in ${mode}: $expression`, async ({ expression, expected }) => {
         // ImageMagick 7.1.2-35 Q16-HDRI: bare selections retain source alpha.
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const argv = ["xc:#204080c0", "-channel-fx", expression, "-depth", "8", "rgba:-"];
         const args = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,7 +38,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         } else {
             const files = new Map<string, Uint8Array>();
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
         }

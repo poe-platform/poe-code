@@ -1,6 +1,6 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -16,14 +16,14 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     ])(`honors montage WebP mode via ${mode} to ${destination}: $quality $options`, async ({ quality, options, lossless }) => {
       const args = ["xc:red", "xc:blue", "-tile", "2x1", "-geometry", "+0+0", "-quality", String(quality), ...options, destination];
       const files = new Map<string, Uint8Array>();
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       let output: Uint8Array;
       if (mode === "magick" || mode === "montage") {
         const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
         const stdout: Uint8Array[] = [];
         const stderr: unknown[] = [];
         const context: CommandContext = {
-          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
           stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -31,13 +31,13 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
         expect((await command.execute(context)).exitCode).toBe(0);
         expect(stderr).toEqual([]);
-        output = destination === "webp:-" ? Buffer.concat(stdout) : await fs.readFile(destination);
+        output = destination === "webp:-" ? Buffer.concat(stdout) : await readFuseFile(fs, destination);
       } else {
         const result = mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         output = destination === "webp:-" ? result.stdoutBytes!
-          : mode === "retained" ? await fs.readFile(destination) : files.get(destination)!;
+          : mode === "retained" ? await readFuseFile(fs, destination) : files.get(destination)!;
       }
       const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
       expect(new TextDecoder().decode(output.subarray(0, 4))).toBe("RIFF");

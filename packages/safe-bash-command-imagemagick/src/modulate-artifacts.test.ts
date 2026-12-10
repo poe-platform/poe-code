@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,19 +18,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "removed option restores default", ops: ["-define", "modulate:colorspace=HSB", "+set", "option:modulate:colorspace"], expected: hsl },
         { name: "ordinary property is not an artifact", ops: ["-set", "modulate:colorspace", "HSB"], expected: hsl },
     ])(`${mode} modulates with $name`, async ({ ops, expected }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const args = ["xc:#345caa80", ...ops, "-modulate", "80,60,120", "-depth", "8", "rgba:/out.rgba"];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.rgba") : files.get("/out.rgba")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.rgba") : files.get("/out.rgba")!;
         expect([...output]).toEqual(expected);
     });
 }

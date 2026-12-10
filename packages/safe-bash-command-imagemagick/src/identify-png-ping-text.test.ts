@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { readImageMetadata } from "@poe-code/image-ast";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
@@ -21,18 +21,18 @@ for (const mode of ["buffered", "retained", "sync", "identify", "magick"])
       { options: ["-ping", "+ping"], ping: false, regard: false },
       { options: ["-ping", "-verbose"], ping: false, regard: false }
     ])(`PNG text availability (${mode}, ${name}, $options)`, async ({ options, ping, regard }) => {
-      const files = new Map([["/input.png", bytes]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", bytes);
+      const files = new Map([["/input.png", bytes]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.png", bytes);
       const args = [...options, "-format", "%[Software]|%[gamma]|%[png:PLTE.number_colors]", "/input.png"];
       let result;
       if (mode === "sync") result = runIdentifyCliSync(args, files);
-      else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       else {
         const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
         let stdout = "", stderr = "";
         const status = await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

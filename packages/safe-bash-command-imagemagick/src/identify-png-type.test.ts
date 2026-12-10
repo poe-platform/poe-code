@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,8 +16,8 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const inspection of ["identify", "ping", "verbose", "info"] as const)
 it.each(inputs)(`${mode} ${inspection}: $name PNG type`, async ({ base64, full, ping }) => {
     const bytes = new Uint8Array(Buffer.from(base64, "base64")), path = "/input.png";
-    const files = new Map<string, Uint8Array>([[path, bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile(path, bytes);
+    const files = new Map<string, Uint8Array>([[path, bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, path, bytes);
     const args = inspection === "info" ? [path, "-format", "%[type]", "info:"]
         : [...(inspection === "ping" ? ["-ping"] : []), ...(inspection === "verbose" ? ["-verbose"] : ["-format", "%[type]"]), path];
     const magick = inspection === "info";
@@ -25,19 +25,19 @@ it.each(inputs)(`${mode} ${inspection}: $name PNG type`, async ({ base64, full, 
     const command = magick ? createMagickCommand() : createIdentifyCommand();
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? (magick ? runMagickCliSync : runIdentifyCliSync)(args, files)
-        : await (magick ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await (magick ? runMagickCli : runIdentifyCli)(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = "stdout" in result ? result.stdout : stdout;
     if (inspection === "verbose") expect(output).toContain(`Type: ${full}\n`);
     else expect(output).toBe(inspection === "ping" ? ping : full);
     expect(files.get(path)).toEqual(bytes);
-    expect(await filesystem.readFile(path)).toEqual(bytes);
+    expect(await readFuseFile(filesystem, path)).toEqual(bytes);
 });
 
 for (const retained of [false, true])
@@ -51,10 +51,10 @@ it.each([
     { operations: ["-negate"], expected: "GrayscaleAlpha" },
 ])(`PNG type follows operations (retained=${retained}): $operations`, async ({ operations, expected }) => {
     const bytes = new Uint8Array(Buffer.from(inputs.find(input => input.name === "gray-alpha")!.base64, "base64"));
-    const files = new Map([["/input.png", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", bytes);
+    const files = new Map([["/input.png", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", bytes);
     expect(await runMagickCli(["/input.png", ...operations, "-format", "%[type]", "info:"],
-        retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
+        retained ? { filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
 });
 
 for (const mode of ["command", "buffered", "retained", "sync"] as const)
@@ -66,24 +66,24 @@ it.each([
 ])(`${mode}: extracts $name PNG with explicit type $type`, async ({ name, type, expected, pixels }) => {
     const bytes = new Uint8Array(Buffer.from(inputs.find(input => input.name === name)!.base64, "base64"));
     const original = bytes.slice();
-    const files = new Map([["/input.png", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", bytes);
+    const files = new Map([["/input.png", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", bytes);
     const argv = ["/input.png", ...(type ? ["-type", type] : []), "-alpha", "extract",
         "-depth", "8", "-write", "gray:/mask", "-format", "%[type]|%[channels]|%[opaque]|%z|%[colorspace]", "info:"];
     const argumentValues = createCommandArguments(argv);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect("stdout" in result ? result.stdout : stdout).toBe(`${expected}|gray  1.0|True|8|Gray`);
-    const mask = mode === "command" || mode === "retained" ? await filesystem.readFile("/mask") : files.get("/mask")!;
+    const mask = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/mask") : files.get("/mask")!;
     expect(Buffer.from(mask).toString("hex")).toBe(pixels);
     expect(files.get("/input.png")).toEqual(original);
-    expect(await filesystem.readFile("/input.png")).toEqual(original);
+    expect(await readFuseFile(filesystem, "/input.png")).toEqual(original);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 // Decode the SGI verbatim planar layout independently of the encoder.
@@ -35,28 +35,28 @@ for (const mode of ["sync", "buffered", "stored", "command"] as const) {
         ] as const) {
             it(`${mode} ${write ? "-write" : "output"} SGI ${name}`, async () => {
                 const input = new Uint8Array([...new TextEncoder().encode("P6\n2 2\n255\n"), 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255]);
-                const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/in.ppm", input);
+                const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in.ppm", input);
                 const args = [...inputs, "-depth", "8", ...options, ...(write ? ["-write", target, "null:"] : [target])];
                 const chunks: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(args, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe("");
                 const stdout = mode === "command" ? Buffer.concat(chunks) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined;
                 const stored = mode === "stored" || mode === "command";
-                const destinations = stored ? (await fs.readdir("/")).map(entry => "/" + entry.name) : [...files.keys()];
+                const destinations = stored ? (await readFuseDirectory(fs, "/")).map(entry => "/" + new TextDecoder().decode(entry.name)) : [...files.keys()];
                 expect(destinations.sort()).toEqual(["/in.ppm", ...paths].sort());
                 if (paths.length) {
                     expect(stdout?.length ?? 0).toBe(0);
                     const records: number[][] = [];
-                    for (const path of paths) records.push(...decodeRecords(stored ? await fs.readFile(path) : files.get(path)!));
+                    for (const path of paths) records.push(...decodeRecords(stored ? await readFuseFile(fs, path) : files.get(path)!));
                     expect(records).toEqual(expected);
                 } else {
                     expect(stdout).toBeDefined();

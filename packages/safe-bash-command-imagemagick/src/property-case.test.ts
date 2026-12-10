@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
 
@@ -46,22 +46,22 @@ for (const mode of ["buffered", "retained", "command", "mogrify"]) {
       expect(fixture.status).toBe(0);
       const native = spawnSync(magick, ["-", ...edits, "png:-"], { input: fixture.stdout });
       expect(native.status).toBe(0);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.png", fixture.stdout);
-      await fs.writeFile("/out.png", new TextEncoder().encode("keep"));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.png", fixture.stdout);
+      await writeFuseFile(fs, "/out.png", new TextEncoder().encode("keep"));
       const files = new Map([["/in.png", new Uint8Array(fixture.stdout)], ["/out.png", new TextEncoder().encode("keep")]]);
       const args = ["/in.png", ...edits, "/out.png"];
       if (mode === "command") {
         expect(await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
         })).toMatchObject({ exitCode: 0 });
       } else {
-        expect(await (mode === "mogrify" ? runMogrifyCli([...edits, "/in.png"], { filesystem: fs.fuse!, cwd: "/" }) : runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files)))
+        expect(await (mode === "mogrify" ? runMogrifyCli([...edits, "/in.png"], { filesystem: fs, cwd: "/" }) : runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files)))
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
-      const output = mode === "buffered" ? files.get("/out.png")! : await fs.readFile(mode === "mogrify" ? "/in.png" : "/out.png");
+      const output = mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, mode === "mogrify" ? "/in.png" : "/out.png");
       for (const input of [native.stdout, output]) {
         const properties = textProperties(input);
         expect(Object.entries(properties).filter(([key]) => key.toLowerCase() === "note"))

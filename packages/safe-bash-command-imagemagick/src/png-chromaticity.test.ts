@@ -1,7 +1,7 @@
 import { crc32 } from "node:zlib";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 preserves these cHRM integers on a plain PNG rewrite.
@@ -12,13 +12,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each([true, false])("retains custom PNG chromaticity (%s) via " + mode, async tagged => {
         const input = tagged ? nativePng : Uint8Array.from([...nativePng.subarray(0, 33), ...nativePng.subarray(77)]);
         const files = new Map([["/input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", "/output.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
         expect([...decodeImage(output).data]).toEqual([255, 0, 0, 255, 32, 128, 64, 255, 0, 0, 255, 255]);
         const outputView = new DataView(output.buffer, output.byteOffset, output.byteLength);
         const chunks: string[] = [];

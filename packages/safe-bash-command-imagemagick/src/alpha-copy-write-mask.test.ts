@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,16 +16,16 @@ for (const backend of ["command", "retained", "buffered", "sync"] as const) {
             ["mask.pgm", new Uint8Array([...new TextEncoder().encode("P5\n3 1\n255\n"), 0, 255, 255])],
             ["out", new TextEncoder().encode("KEEP")],
         ]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
         const argv = ["-size", "3x1", "xc:#80402060", ...operations, "-depth", "8", "rgba:out"];
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = backend === "sync" ? runMagickCliSync(argv, files)
             : backend === "buffered" ? await runMagickCli(argv, files)
-            : backend === "retained" ? await runMagickCli(argv, { filesystem: fs.fuse!, cwd: "/" })
+            : backend === "retained" ? await runMagickCli(argv, { filesystem: fs, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -33,10 +33,10 @@ for (const backend of ["command", "retained", "buffered", "sync"] as const) {
         expect(result.exitCode).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe("");
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = backend === "command" || backend === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const output = backend === "command" || backend === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
         if (name === "intermediate write") {
-            const masked = backend === "command" || backend === "retained" ? await fs.readFile("/masked") : files.get("masked")!;
+            const masked = backend === "command" || backend === "retained" ? await readFuseFile(fs, "/masked") : files.get("masked")!;
             expect(Buffer.from(masked).toString("hex")).toBe("8040204b2c160bff2c160bff");
         }
     });

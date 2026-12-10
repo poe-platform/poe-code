@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,14 +10,14 @@ for (const mode of ["buffered", "sync", "retained", "public"] as const) {
         const source = palette ? ["in.ppm", "+dither", "-colors", "5", "-unique-colors"] : ["-size", "2x1", "xc:red"];
         const outputs: Buffer[] = [];
         for (const destination of ["histogram:-", "histogram:ppm:-"]) {
-            const filesystem = new MemoryFileSystem(), files = new Map([["in.ppm", input]]), chunks: Uint8Array[] = [];
-            await filesystem.writeFile("/in.ppm", input);
+            const filesystem = createMemoryFuseFileSystem(), files = new Map([["in.ppm", input]]), chunks: Uint8Array[] = [];
+            await writeFuseFile(filesystem, "/in.ppm", input);
             const args = [...source, destination];
             if (mode === "public") {
                 const argumentValues = createCommandArguments(args);
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -25,7 +25,7 @@ for (const mode of ["buffered", "sync", "retained", "public"] as const) {
                 expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
                 outputs.push(Buffer.concat(chunks));
             } else {
-                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
                 expect(result.stderr).toBe("");
                 expect(result.stdoutBytes).toBeDefined();

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
 for (const mode of ["buffered", "retained", "command"] as const) {
@@ -14,20 +14,20 @@ for (const mode of ["buffered", "retained", "command"] as const) {
             Buffer.from("P6\n5 3\n255\n"),
             Buffer.from(Array.from({ length: 15 }, (_, i) => [i * 17, (i * 47) % 256, 200 - i * 7]).flat())
         ]);
-        const files = new Map([["/in.ppm", input]]), fs = createMemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "-alpha", alpha, ...(gray ? ["-colorspace", "Gray"] : []),
             ...(denoise ? ["-wavelet-denoise", "20%"] : []), ...(gray ? ["-channel", "R", "-separate"] : []),
             "-depth", "8", `${gray ? "gray" : "rgb"}:/out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        }) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "buffered" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "buffered" ? files.get("/out")! : await readFuseFile(fs, "/out");
         // ImageMagick 7.1.2-35 Q16-HDRI, one thread, full gray/RGB planes.
         // For GrayAlpha, round-trip the input through float32 graya before denoising:
         // native otherwise reads stale conversion pixels from its unused scratch plane.

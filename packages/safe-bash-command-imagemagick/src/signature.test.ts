@@ -1,7 +1,7 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { encodeImage } from "@poe-code/image-ast/portable";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./signature-fixtures.json" with { type: "json" };
 
@@ -12,15 +12,15 @@ for (const output of ["identify", "info"] as const)
 it.each(fixtures)(`${mode} ${output}: expands native pixel signatures for $name`, async ({ png, signature }) => {
     const input = Buffer.from(png, "base64");
     const files = new Map([["/in.png", input]]);
-    const filesystem = new MemoryFileSystem();
-    if (mode === "retained" || mode === "command") await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    if (mode === "retained" || mode === "command") await writeFuseFile(filesystem, "/in.png", input);
     const format = "%#|%[signature]|%[SIGNATURE]|%%#|%%[signature]";
     const args = output === "identify" ? ["identify", "-format", format, "/in.png"] : ["/in.png", "-format", format, "info:"];
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const decoder = new TextDecoder();
-        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes: Uint8Array) { stdout += decoder.decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += decoder.decode(bytes); } }
@@ -29,7 +29,7 @@ it.each(fixtures)(`${mode} ${output}: expands native pixel signatures for $name`
         return;
     }
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `${signature}|${signature}|${signature}|%#|%[signature]` });
 });
 
@@ -39,11 +39,11 @@ it("hashes retained 16-bit images across storage pages", async () => {
         hasAlpha: true, channels: 4, space: "srgb", format: "png", data16,
         data: Uint8Array.from(data16, value => Math.round(value / 257))
     }, { format: "png" }).data;
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", bytes);
     const args = ["identify", "-format", "%#", "/input.png"];
     const expected = runMagickCliSync(args, new Map([["/input.png", bytes]]));
     expect(expected).toMatchObject({ exitCode: 0, stderr: "" });
     expect(expected.stdout).toHaveLength(64);
-    expect(await runMagickCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
+    expect(await runMagickCli(args, { filesystem, cwd: "/" })).toEqual(expected);
 });

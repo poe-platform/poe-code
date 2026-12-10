@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readMiffHeader } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,8 +19,8 @@ it.each([
         ["/b.ppm", Buffer.from("P3\n1 2\n255\n17 67 93 208 112 49\n")],
         ["/out.miff", Buffer.from("KEEP")]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const format = ["-format", "%z:%[fx:r];", "info:"];
     let actual = "";
     for (const argv of output === "info" ? [["/a.ppm", "/b.ppm", ...operation, ...format]]
@@ -28,18 +28,18 @@ it.each([
         const args = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         actual += "stdout" in result ? result.stdout : stdout;
     }
     if (output === "miff") {
-        const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out.miff") : files.get("/out.miff")!;
+        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.miff") : files.get("/out.miff")!;
         const samples = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         actual = [0, 1].map(page => {
             const { metadata, offset } = readMiffHeader(bytes, page);

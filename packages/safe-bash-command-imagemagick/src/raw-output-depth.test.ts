@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI oracle samples, in big-endian RGBA order.
@@ -29,14 +29,14 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ["alpha.png", ["-depth", "16", "-endian", "MSB"], "rgba", [...Buffer.from(alpha, "hex")].map(value => value.toString(16).padStart(2, "0").repeat(2)).join("")]
         ] as [keyof typeof inputs, string[], string, string][])(`${mode} ${destination}: %s %j %s`, async (input, options, coder, expected) => {
             const files = new Map<string, Uint8Array>([[`/${input}`, inputs[input]], ["/out.raw", new TextEncoder().encode("KEEP")]]);
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const target = `${coder}:${destination === "stdout" ? "-" : "/out.raw"}`;
             const args = [`/${input}`, ...options, ...(destination === "write" ? ["-write", target, "null:"] : [target])];
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -45,7 +45,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const output = destination === "stdout"
                 ? mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()
-                : mode === "command" ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
+                : mode === "command" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
             if (coder === "PNG64") {
                 const decoded = decodeImage(output);
                 expect([decoded.width, decoded.height]).toEqual([4, 2]);

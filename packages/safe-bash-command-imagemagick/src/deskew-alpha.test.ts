@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 // Reference output: ImageMagick 7.1.2-35 Q16-HDRI.
@@ -19,20 +19,20 @@ for (const mode of ["buffered", "retained", "sync", "magick"] as const) {
         }
         const input = Buffer.concat([Buffer.from("P6\n32 12\n255\n"), data]);
         const files = new Map([["/in.ppm", input], ["/out", Buffer.from("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const args = ["/in.ppm", ...options, ...(pixels
             ? ["+repage", "-crop", "3x2+12+4", "-depth", "8", "rgba:/out"]
             : ["-format", "%[channels]", "info:/out"])];
         let stderr = "";
         const result = mode === "magick" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = mode === "magick" || mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = mode === "magick" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString(pixels ? "hex" : "utf8")).toBe(expected);
     });
 }

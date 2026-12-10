@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,7 +12,7 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         { options: ["-define", "hough-lines:accumulator=true", "-hough-lines", "1x1+3"], expected: "|||40|60|PixelsPerInch;|||40|60|PixelsPerInch;", warning: true },
         { options: ["-hough-lines", "1x1+3", "-set", "label", "result", "-set", "comment", "new", "-set", "note", "updated"], expected: "result|new|updated|40|60|PixelsPerInch;", warning: false }
     ])(`handles Hough image properties (${mode}): $options`, async ({ options, expected, warning }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const args = ["-size", "3x2", "xc:black", "-set", "label", "source", "-set", "comment", "memo", "-set", "note", "original",
             "-background", "black", "-units", "PixelsPerInch", "-density", "40x60", ...options,
             "-format", "%l|%c|%[note]|%x|%y|%U;", "info:"];
@@ -21,13 +21,13 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
                 command: "magick", args: createCommandArguments(args).args,
-                cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+                cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
             });
             result = { ...status, stdout, stderr };
         } else result = mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect(result).toMatchObject({ exitCode: 0, stdout: expected });
         if (warning) expect(result.stderr).toContain("magick: unknown image property '%[note]'\n");
         else expect(result.stderr).toBe("");

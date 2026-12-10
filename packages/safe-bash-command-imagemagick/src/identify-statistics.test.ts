@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./identify-statistics-fixtures.json" with { type: "json" };
@@ -7,8 +7,8 @@ import fixtures from "./identify-statistics-fixtures.json" with { type: "json" }
 // ImageMagick 7.1.2 Q16-HDRI, identical encoded inputs. Allow rounding and tiny
 // floating-point residuals in otherwise zero skewness.
 it.each(fixtures)("reports native verbose statistics for $name through every route", async ({ png, statistics, formatted: expectedMetrics }) => {
-    const bytes = Buffer.from(png, "base64"), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
+    const bytes = Buffer.from(png, "base64"), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", bytes);
     const verify = (stdout: string) => {
         expect(stdout).not.toContain("  Entropy:");
         expect(stdout.split("\n").filter(line => line.trimStart().startsWith("entropy:")))
@@ -31,7 +31,7 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
         verify(runIdentifyCliSync(args, files).stdout);
         const metrics = ["-format", "%[min]|%[max]|%[mean]|%[median]", "/input.png"];
         if (expectedMetrics) expect(runIdentifyCliSync(metrics, files).stdout).toBe(expectedMetrics);
-        for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+        for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
             const result = await runIdentifyCli(args, input);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
@@ -46,17 +46,17 @@ it.each(fixtures)("reports native verbose statistics for $name through every rou
         }
         const argumentValues = createCommandArguments(["identify", ...args]);
         let stdout = "";
-        const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+        const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
         expect(result.exitCode).toBe(0);
         verify(stdout);
     }
-    expect(await fs.readFile("/input.png")).toEqual(new Uint8Array(bytes));
+    expect(await readFuseFile(fs, "/input.png")).toEqual(new Uint8Array(bytes));
 });
 
 it("honors verbose precision without changing formatted or ordinary identify output", async () => {
-    const bytes = Buffer.from(fixtures[0]!.png, "base64"), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
-    for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs.fuse!, cwd: "/" }]) {
+    const bytes = Buffer.from(fixtures[0]!.png, "base64"), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", bytes);
+    for (const input of [new Map([["/input.png", bytes]]), { filesystem: fs, cwd: "/" }]) {
         expect((await runIdentifyCli(["-precision", "3", "-verbose", "/input.png"], input)).stdout).toContain("      mean: 4.61e+03 (0.0703)\n");
         expect((await runIdentifyCli(["-verbose", "-format", "%w", "/input.png"], input)).stdout).toBe("2");
         expect((await runIdentifyCli(["/input.png"], input)).stdout).not.toContain("statistics:");
@@ -71,8 +71,8 @@ it.each([
 ])("preserves floating TIFF verbose statistics with shift $shift through every route", async ({ shift, median, formatted }) => {
     const bytes = Buffer.from("49492a00080000000a0000010400010000000400000001010400010000000100000002010300010000002000000003010300010000000100000006010300010000000100000011010400010000008600000015010300010000000100000016010400010000000100000017010400010000001000000053010300010000000300000000000000000000bf0000803e0000c03f00000040", "hex");
     for (let offset = 134; offset < bytes.length; offset += 4) bytes.writeFloatLE(bytes.readFloatLE(offset) + shift, offset);
-    const files = new Map([["/input.tiff", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.tiff", bytes);
+    const files = new Map([["/input.tiff", bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.tiff", bytes);
     const verify = (stdout: string) => {
         expect(stdout).toContain(`median: ${median}\n`);
         expect(stdout).toContain(`entropy: ${shift === 0 ? "0.946395" : "0"}\n`);
@@ -80,7 +80,7 @@ it.each([
     };
     const args = ["-verbose", "/input.tiff"];
     verify(runIdentifyCliSync(args, files).stdout);
-    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
+    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
         const result = await runIdentifyCli(args, input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         verify(result.stdout);
@@ -90,7 +90,7 @@ it.each([
     }
     const argumentValues = createCommandArguments(["identify", ...args]);
     let stdout = "";
-    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     expect(result.exitCode).toBe(0);
     verify(stdout);
 });
@@ -100,8 +100,8 @@ for (const name of ["inherited-float-format-gray8", "gray8-without-float-format"
     { operation: "Divide", value: "2", max: "127.5 (0.5)", mean: "66.9377 (0.262501)", median: "68.5 (0.268627)", deviation: "34.4992 (0.135291)" }
 ])(`${name} keeps integer PNG statistics units after $operation $value through every route`, async ({ operation, value, max, mean, median, deviation }) => {
     const bytes = Buffer.from(fixtures.find(fixture => fixture.name === name)!.png, "base64");
-    const files = new Map([["/input.png", bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
+    const files = new Map([["/input.png", bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", bytes);
     const args = ["/input.png", "-evaluate", operation, value, "-verbose", "info:"];
     const verify = (stdout: string) => {
         for (const line of [`max: ${max}`, `mean: ${mean}`, `median: ${median}`, `standard deviation: ${deviation}`]) expect(stdout).toContain(line);
@@ -109,14 +109,14 @@ for (const name of ["inherited-float-format-gray8", "gray8-without-float-format"
     const sync = runMagickCliSync(args, files);
     expect(sync).toMatchObject({ exitCode: 0, stderr: "" });
     verify(sync.stdout);
-    for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }]) {
+    for (const input of [files, { filesystem: fs, cwd: "/" }]) {
         const result = await runMagickCli(args, input);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         verify(result.stdout);
     }
     const argumentValues = createCommandArguments(args);
     let stdout = "";
-    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
+    const result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     expect(result.exitCode).toBe(0);
     verify(stdout);
 });

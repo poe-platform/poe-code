@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 for (const mode of ["sync", "command"] as const) {
@@ -8,7 +8,7 @@ for (const mode of ["sync", "command"] as const) {
     `RemoveDups uses grouped source fuzz (${mode}): %s, %s`, async (first, second) => {
       for (const before of [false, true]) {
         for (const format of ["info", "gif"]) {
-          const fs = new MemoryFileSystem();
+          const fs = createMemoryFuseFileSystem();
           const files = new Map<string, Uint8Array>();
           const group = (delay: string, color: string, fuzz: string) => ["(", "-delay", delay,
             ...(before ? ["-fuzz", fuzz] : []), `xc:${color}`, ...(!before ? ["-fuzz", fuzz] : []), ")"];
@@ -17,12 +17,12 @@ for (const mode of ["sync", "command"] as const) {
             ...(format === "info" ? ["-format", "%wx%h%O:%T;"] : []), `${format}:out.${format}`];
           let stderr = "";
           const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
           });
           expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-          const bytes = mode === "sync" ? files.get(`out.${format}`)! : await fs.readFile(`/out.${format}`);
+          const bytes = mode === "sync" ? files.get(`out.${format}`)! : await readFuseFile(fs, `/out.${format}`);
           const collapse = first === "20%" || second === "20%";
           if (format === "info") {
             expect(new TextDecoder().decode(bytes)).toBe(collapse ? "1x1+0+0:8;1x1+0+0:7;" : "1x1+0+0:3;1x1+0+0:5;1x1+0+0:7;");

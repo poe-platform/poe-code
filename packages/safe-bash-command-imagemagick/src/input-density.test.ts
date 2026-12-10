@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -20,16 +20,16 @@ for (const mode of ["buffered", "retained", "command"]) {
             channels: 4, depth: "uchar", density: 72, hasAlpha: true,
             ...(tagged ? { resolution: { x: 6000, y: 7500, unit: "meter" as const } } : {}),
           }, { format: "png" }).data;
-          const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-          await fs.writeFile("/input.png", input);
+          const fs = createMemoryFuseFileSystem(), files = new Map([["/input.png", input]]);
+          await writeFuseFile(fs, "/input.png", input);
           const args = [...(placement === "before" ? [...options, "/input.png"] : ["/input.png", ...options]), "PNG32:/output.png"];
           const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-            args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
           expect(result).toMatchObject({ exitCode: 0 });
-          const output = mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png");
+          const output = mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
           const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
           let actual: number[] | undefined;
           for (let offset = 8; offset + 12 <= output.length; offset += view.getUint32(offset) + 12) {
@@ -50,15 +50,15 @@ for (const mode of ["buffered", "retained"]) {
     const input = encodeImage({ width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255),
       format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false,
     }, { format: "png" }).data;
-    const fs = new MemoryFileSystem(), files = new Map([["/input.png", input]]);
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/input.png", input]]);
+    await writeFuseFile(fs, "/input.png", input);
     const result = await runConvertCli(["-density", "150x100", "/input.png", "-write", "/first.png",
       "-delete", "0", "/input.png", "-write", "/second.png", "-delete", "0",
       "-density", "96x48", "/input.png", "/third.png"],
-      mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     for (const [path, x, y] of [["/first.png", 150, 100], ["/second.png", 150, 100], ["/third.png", 96, 48]] as const) {
-      const output = mode === "buffered" ? files.get(path)! : await fs.readFile(path);
+      const output = mode === "buffered" ? files.get(path)! : await readFuseFile(fs, path);
       expect(decodeImage(output).resolution).toEqual({ x, y, unit: "unknown" });
     }
   });

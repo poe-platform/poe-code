@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,8 +23,8 @@ for (const route of ["sync", "map", "sdk", "command"] as const) {
       width: 2, height: 1, data: new Uint8Array([...pixel, ...pixel]), format: "png",
       space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false
     }, { format: "png", pngCoder: "png24" }).data]));
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/red.png", "/blue.png", "-negate", "-set", "comment", "edited", "-verbose", ...output];
     const retained = route === "sdk" || route === "command";
     let result;
@@ -32,16 +32,16 @@ for (const route of ["sync", "map", "sdk", "command"] as const) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       result = { ...status, stdout, stderr };
     } else result = route === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const text = file ? new TextDecoder().decode(retained ? await fs.readFile("/report.txt") : files.get("report.txt")) : result.stdout;
+    const text = file ? new TextDecoder().decode(retained ? await readFuseFile(fs, "/report.txt") : files.get("report.txt")) : result.stdout;
     if (file) expect(result.stdout).toBe("");
     if (expected !== undefined) expect(text).toBe(expected);
     else if (summary) {
@@ -68,6 +68,6 @@ for (const route of ["sync", "map", "sdk", "command"] as const) {
       }
       expect(text).not.toContain("\n\nImage:");
     }
-    expect((retained ? (await fs.readdir("/")).map(entry => entry.name) : [...files.keys()].map(path => path.startsWith("/") ? path.slice(1) : path)).sort()).toEqual(file ? ["blue.png", "red.png", "report.txt"] : ["blue.png", "red.png"]);
+    expect((retained ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)) : [...files.keys()].map(path => path.startsWith("/") ? path.slice(1) : path)).sort()).toEqual(file ? ["blue.png", "red.png", "report.txt"] : ["blue.png", "red.png"]);
   });
 }

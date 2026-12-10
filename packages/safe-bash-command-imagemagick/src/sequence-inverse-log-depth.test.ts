@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,16 +14,16 @@ it.each([
 ])(`${mode}: retains InverseLog precision at depth ${depth}, unequal sizes ${unequal}, $colors`, async ({ colors, rgba16, rgba8 }) => {
     const inputs = colors.flatMap((color, index) => ["-size", unequal && index > 0 ? "2x1" : "1x1", `xc:${color}`]);
     const argv = [...inputs, "-evaluate-sequence", "InverseLog", "-depth", String(depth), "-endian", "MSB", "rgba:-"];
-    const args = createCommandArguments(argv), fs = new MemoryFileSystem();
+    const args = createCommandArguments(argv), fs = createMemoryFuseFileSystem();
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const files = new Map<string, Uint8Array>();
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(chunk) { stdout.push(chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
     const output = mode === "command" ? Buffer.concat(stdout) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);

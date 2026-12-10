@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 const data = Uint8Array.from({ length: 23 * 19 * 4 }, (_, i) => i % 4 === 3 ? 255 : (Math.floor(i / 4) * 3 + i % 4) % 256);
@@ -33,13 +33,13 @@ function inspect(bytes: Uint8Array, little: boolean, pages: number): void {
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const little of [true, false]) {
     it(`writes TIFF64 at the requested path (${mode}, little=${little})`, async () => {
-      const files = new Map([["in.tif", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/in.tif", input);
+      const files = new Map([["in.tif", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.tif", input);
       const args = ["in.tif", "in.tif", "-define", `tiff:endian=${little ? "lsb" : "msb"}`, "-define", "tiff:rows-per-strip=5", "-write", "TIFF64:copy.tif", "TIFF64:out.tif"];
-      const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? {filesystem: fs.fuse!, cwd: "/"} : files);
+      const result = mode === "command" ? await createMagickCommand().execute({command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}}) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? {filesystem: fs, cwd: "/"} : files);
       expect(result.exitCode).toBe(0);
       for (const name of ["copy.tif", "out.tif"]) {
-        const output = mode === "retained" || mode === "command" ? await fs.readFile(`/${name}`) : files.get(name);
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, `/${name}`) : files.get(name);
         expect(output, `missing ${name}; files: ${[...files.keys()]}`).toBeDefined();
         inspect(output!, little, 2);
       }

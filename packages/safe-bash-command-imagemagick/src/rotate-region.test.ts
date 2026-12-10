@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,18 +23,18 @@ const fixtures = [
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     it.each(fixtures)(`rotates the raster and active region: $angle degrees, negate=$negate (${mode})`, async fixture => {
         const keep = new TextEncoder().encode("KEEP");
-        const files = new Map<string, Uint8Array>([["/input.png", input], ["/output.png", keep]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
-        await fs.writeFile("/output.png", keep);
+        const files = new Map<string, Uint8Array>([["/input.png", input], ["/output.png", keep]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
+        await writeFuseFile(fs, "/output.png", keep);
         const args = ["/input.png", "-region", "2x2+1+0", "-rotate", String(fixture.angle), ...(fixture.negate ? ["-negate"] : []), "+region", "/output.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await fs.readFile("/output.png"));
+        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png"));
         expect(output).toMatchObject({ width: fixture.width, height: fixture.height });
         expect(Buffer.from(output.data).toString("hex")).toBe(fixture.expected);
     });

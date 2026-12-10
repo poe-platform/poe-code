@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,12 +20,12 @@ for (const mode of ["buffered", "sync", "command"] as const) {
     if (mode === "sync") result = runConvertCliSync(args, files);
     else if (mode === "buffered") result = await runConvertCli(args, files);
     else {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.txt", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.txt", bytes);
       const argumentValues = createCommandArguments(args);
       let output = "", errors = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } }

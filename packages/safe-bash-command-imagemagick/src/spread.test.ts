@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,18 +18,18 @@ const cases = [
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each(cases)(`${mode}: matches native $options`, async ({ options, hash }) => {
         const keep = Buffer.from("KEEP"), files = new Map([["/in.png", input], ["/out.png", keep]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
-        await fs.writeFile("/out.png", keep);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
+        await writeFuseFile(fs, "/out.png", keep);
         const argv = ["/in.png", ...options, "PNG32:/out.png"], args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([8, 6]);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
     });
@@ -38,12 +38,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 for (const mode of ["retained", "sync"] as const) {
     it.each(["", "bad", "NaN", "Infinity", "1e100", "1e100:0"])(`${mode}: rejects invalid spread radius %s without replacing output`, async radius => {
         const keep = Buffer.from("KEEP"), files = new Map([["/in.png", input], ["/out.png", keep]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
-        await filesystem.writeFile("/out.png", keep);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
+        await writeFuseFile(filesystem, "/out.png", keep);
         const argv = ["/in.png", "-spread", radius, "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, { filesystem, cwd: "/" });
         expect(result.exitCode).not.toBe(0);
-        expect(Array.from(mode === "sync" ? files.get("/out.png")! : await filesystem.readFile("/out.png"))).toEqual(Array.from(keep));
+        expect(Array.from(mode === "sync" ? files.get("/out.png")! : await readFuseFile(filesystem, "/out.png"))).toEqual(Array.from(keep));
     });
 }

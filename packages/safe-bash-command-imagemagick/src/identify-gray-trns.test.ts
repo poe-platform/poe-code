@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./identify-gray-trns-fixtures.json" with { type: "json" };
@@ -11,8 +11,8 @@ const format = "%[mean]|%[median]|%[standard-deviation]|%[kurtosis]|%[skewness]|
 for (const route of ["command", "sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) {
     it.each(fixtures)(`${command} ${route}: reports logical gray channels for $name`, async ({ png, formatted, statistics }) => {
-      const bytes = Buffer.from(png, "base64"), fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", bytes);
+      const bytes = Buffer.from(png, "base64"), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.png", bytes);
       const files = new Map([["/input.png", bytes]]);
       for (const verbose of [false, true]) {
         const options = verbose ? ["-verbose"] : ["-format", format];
@@ -21,13 +21,13 @@ for (const route of ["command", "sync", "buffered", "retained"] as const) {
         const argumentValues = createCommandArguments(args);
         const result = route === "command"
           ? await (command === "identify" ? createIdentifyCommand() : createMagickCommand()).execute({
-            command, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
             stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
           })
           : route === "sync" ? (command === "identify" ? runIdentifyCliSync : runMagickCliSync)(args, files)
-            : await (command === "identify" ? runIdentifyCli : runMagickCli)(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await (command === "identify" ? runIdentifyCli : runMagickCli)(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stdout" in result) { stdout = result.stdout; stderr = result.stderr; }
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
@@ -39,25 +39,25 @@ for (const route of ["command", "sync", "buffered", "retained"] as const) {
           }
         } else expect(stdout).toBe(formatted);
       }
-      expect(await fs.readFile("/input.png")).toEqual(new Uint8Array(bytes));
+      expect(await readFuseFile(fs, "/input.png")).toEqual(new Uint8Array(bytes));
     });
   }
 }
 
 for (const retained of [false, true]) {
   it(`preserves pixels and explicit sRGB conversion (retained=${retained})`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     for (const fixture of fixtures) {
       const bytes = Buffer.from(fixture.png, "base64");
       files.set("/" + fixture.name + ".png", bytes);
-      await fs.writeFile("/" + fixture.name + ".png", bytes);
+      await writeFuseFile(fs, "/" + fixture.name + ".png", bytes);
     }
-    const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+    const input = retained ? { filesystem: fs, cwd: "/" } : files;
     for (const name of ["white-key", "explicit-alpha", "srgb-alpha"]) {
       expect(await runMagickCli(["/" + name + ".png", "-depth", "16", "rgba:/" + name + ".rgba"], input))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    const read = async (name: string) => retained ? fs.readFile("/" + name + ".rgba") : files.get("/" + name + ".rgba");
+    const read = async (name: string) => retained ? readFuseFile(fs, "/" + name + ".rgba") : files.get("/" + name + ".rgba");
     expect(await read("white-key")).toEqual(await read("explicit-alpha"));
     expect(await read("white-key")).toEqual(await read("srgb-alpha"));
     expect(await runMagickCli(["/white-key.png", "-colorspace", "sRGB", "-format", format.split("|").slice(0, 8).join("|"), "info:"], input))

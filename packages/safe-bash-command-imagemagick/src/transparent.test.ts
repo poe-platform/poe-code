@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2: magick -size 1x1 xc:#80402080 [-fuzz FUZZ]
@@ -23,13 +23,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             ["#80402090", "4200", 0],
         ] as const)(`${mode}: ${operator} %s with fuzz %s`, async (target, fuzz, alpha) => {
             const files = new Map<string, Uint8Array>();
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             const args = ["-size", "1x1", "xc:#80402080", ...(fuzz === undefined ? [] : ["-fuzz", fuzz]), operator, target, "out.png"];
             const result = mode === "sync"
                 ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0 });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
             expect([...decodeImage(output).data]).toEqual([128, 64, 32, operator === "-transparent" ? alpha : 128 - alpha]);
         });
     }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,21 +18,21 @@ it.each([
     { name: "negated", after: ["-negate"], rows: [["f3e4d7", "ccc3b8", "aea59b"], ["8c786e", "5f4c41", "362310"]], cleared: false },
     { name: "cleared then negated", after: ["+write-mask", "-negate"], rows: [["f3e4d7", "ccc3b8", "aea59b"], ["8c786e", "5f4c41", "362310"]], cleared: true },
 ])(`${mode} ${direction} first ${mask}: $name`, async ({ after, rows, cleared }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/in.ppm", input]]);
+    await writeFuseFile(fs, "/in.ppm", input);
     const options = mask === "write-mask" ? ["-write-mask", "/in.ppm"] : mask === "region" ? ["-region", "1x1+0+1"] : [];
     const argv = ["(", "/in.ppm", ...options, ")", "/in.ppm", direction, ...after, "-depth", "8", "rgba:/out"];
     const argumentValues = createCommandArguments(argv);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
     const pixels = direction === "+append" ? rows.flatMap(row => [...row, ...row]) : [...rows, ...rows].flat();
     const fourth = mask === "none" || cleared ? "ff" : "00";
     expect(Buffer.from(bytes).toString("hex")).toBe(pixels.map(rgb => rgb + fourth).join(""));

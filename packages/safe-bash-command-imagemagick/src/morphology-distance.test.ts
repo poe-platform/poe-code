@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,17 +17,17 @@ it.each(["block", "dot", "edge", "white", "black"])(`${mode}: Manhattan distance
         expected.set([value, value, value, 255], (y * 9 + x) * 4);
     }
     const input = await sharp(pixels, { raw: { width: 9, height: 9, channels: 4 } }).png().toBuffer();
-    const fs = new MemoryFileSystem(), files = new Map([["/in.png", input]]);
-    await fs.writeFile("/in.png", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/in.png", input]]);
+    await writeFuseFile(fs, "/in.png", input);
     const args = ["/in.png", "-morphology", "Distance", "Manhattan:1,64!", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
     const decoded = decodeImage(output);
     expect(decoded.data16 ? Uint8Array.from(decoded.data16, value => Math.round(value / 257)) : decoded.data).toEqual(expected);
 });
@@ -36,15 +36,15 @@ it.each(["Manhattan", "Manhattan:1,257", "Manhattan:1,64!"])("retains distances 
     const width = 2053, pixels = new Uint8Array(width * 4).fill(255);
     pixels.set([0, 0, 0, 255], (width - 1) * 4);
     const input = await sharp(pixels, { raw: { width, height: 1, channels: 4 } }).png().toBuffer();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", input);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file distance I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     expect((await runConvertCli(["/in.png", "-channel", "R", "-morphology", "Distance", kernel, "/out.png"], { filesystem, cwd: "/" })).exitCode).toBe(0);
-    const decoded = decodeImage(await fs.readFile("/out.png"));
+    const decoded = decodeImage(await readFuseFile(fs, "/out.png"));
     const data = decoded.data16 ? Uint8Array.from(decoded.data16, value => Math.round(value / 257)) : decoded.data;
     const scale = kernel === "Manhattan" ? 100 / 257 : kernel.endsWith("!") ? 255 / 65 : 1;
     for (let x = 0; x < width; x++) {

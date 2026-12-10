@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 const operators = [
     ["-draw", "rectangle 1,2 11,12"], ["-fill", "#12345680", "-draw", "rectangle -3,-2 14,15 circle 5,7 11,12"],
@@ -47,14 +47,14 @@ it("preserves original drawing pixel vectors", async () => {
     `);
 });
 it.each(operators.flatMap(args => [[53, 37], [1031, 31], [1, 1]].map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
-    const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width, height), fs = createMemoryFuseFileSystem(), files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file drawing I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

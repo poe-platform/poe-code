@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,20 +17,20 @@ for (const command of ["magick", "mogrify"]) {
         ]);
         const destination = command === "mogrify" ? "/im.rgba" : "/out";
         const files = new Map<string, Uint8Array>([["/im.pam", input], [destination, Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const options = ["-fill", "none", ...stroke, "-draw", "rectangle 0,0 2,1", "-depth", "8"];
         const argv = command === "mogrify"
             ? ["mogrify", ...options, "-format", "rgba", "/im.pam"]
             : ["/im.pam", ...options, "rgba:/out"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
         expect(result.exitCode, JSON.stringify(result) + stderr).toBe(0);
-        const output = mode === "command" ? await fs.readFile(destination) : files.get(destination)!;
+        const output = mode === "command" ? await readFuseFile(fs, destination) : files.get(destination)!;
         // Native ImageMagick 7.1.2-35 Q16-HDRI output for the same PAM and arguments.
         expect(Buffer.from(output).toString("hex")).toBe(red
             ? "ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff"

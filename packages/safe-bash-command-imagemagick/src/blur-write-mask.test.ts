@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,23 +17,23 @@ it.each(cases)(`clips each blur pass at protected pixels (${mode}, $name)`, asyn
         ["/input.ppm", Buffer.concat([Buffer.from("P6\n3 3\n255\n"), Buffer.from([0, 0, 255, 0, 0, 255, 0, 0, 255].flatMap(value => [value, value, value]))])],
         ["/mask.pgm", Buffer.concat([Buffer.from("P5\n3 3\n255\n"), Buffer.from([255, 0, 255, 255, 255, 255, 255, 0, 255])])],
     ]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, data] of files) await filesystem.writeFile(path, data);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
     const tokens = ["/input.ppm", ...operations, "-depth", "8", "rgb:/out.rgb"];
     if (mode === "command") {
         const args = createCommandArguments(tokens);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         const result = mode === "sync" ? runConvertCliSync(tokens, files)
-            : await runConvertCli(tokens, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(tokens, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     }
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.rgb") : files.get("/out.rgb")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.rgb") : files.get("/out.rgb")!;
     expect([...output]).toEqual(pixels.flatMap(value => [value, value, value]));
 });

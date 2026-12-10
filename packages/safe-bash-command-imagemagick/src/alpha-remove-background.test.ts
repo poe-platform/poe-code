@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Decoded RGBA8 expectations verified against native ImageMagick.
@@ -26,13 +26,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         it.each(["stored", "white", "extract", "later"] as const)(`${mode}: ${fixture.name} uses %s background when removing alpha`, async setting => {
             const input = Buffer.from(fixture.png, "base64");
             const files = new Map([["/in.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.png", input);
             const args = ["/in.png", ...(setting === "white" ? ["-background", "white"] : []), "-alpha", setting === "extract" ? "extract" : "remove", ...(setting === "later" ? ["-background", "white"] : []), "/out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
             const expected = setting === "white" ? fixture.white : setting === "extract" ? fixture.mask : fixture.removed;
             expect([...output.data]).toEqual(expected);
         });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -20,7 +20,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     { input: "ppm:-", options: ["-reverse"], bytes: red, hex: "ff0000" },
   ])(`${mode}: montage orders PPM frames from $input with $options ($hex)`, async ({ input, options, bytes, hex }) => {
     const args = [input, ...options, "-geometry", "+0+0", "-tile", "x1", "-depth", "8", "rgb:-"];
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     const stdin = (async function* () {
       // Split both a header and a pixel across stream chunks.
       yield bytes.subarray(0, 4);
@@ -34,7 +34,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
       const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
       const result = await command.execute({
         command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal, stdin,
+        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin,
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { errors.push(chunk.slice()); } },
       });
@@ -44,7 +44,7 @@ for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as cons
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, new Map(), bytes)
         : mode === "buffered" ? await runMontageCli(args, new Map(), bytes)
-        : await runMontageCli(args, { filesystem:filesystem.fuse!, cwd: "/", stdin });
+        : await runMontageCli(args, { filesystem, cwd: "/", stdin });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }

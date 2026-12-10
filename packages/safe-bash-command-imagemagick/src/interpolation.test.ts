@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true])
@@ -24,10 +24,10 @@ it.each([
     const image = decodeImage(bytes);
     files.set(path, Buffer.from(encodeImage({ ...image, depth: "ushort", data16: Uint16Array.from(image.data, value => value * 257) }, { format: "png" }).data));
   }
-  const fs = new MemoryFileSystem();
-  for (const [path, data] of files) await fs.writeFile(path, data);
-  expect(await runConvertCli(["/base.png", "/lut.png", "-interpolate", method, hald ? "-hald-clut" : "-clut", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-  const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!);
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, data] of files) await writeFuseFile(fs, path, data);
+  expect(await runConvertCli(["/base.png", "/lut.png", "-interpolate", method, hald ? "-hald-clut" : "-clut", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
   if (highDepth) {
     // Compare the stored 16-bit samples; the decoder's byte preview truncates them.
     const expected = method === "blend" && !hald ? [32768, 0, 32768, 65535] : method === "average" ? hald ? [10923, 35499, 53439, 65535] : [32768, 0, 32768, 65535] : (hald ? haldExpected : clutExpected).map(value => value * 257);
@@ -38,16 +38,16 @@ it.each([
 for (const retained of [false, true]) {
   it(`rejects missing and unknown interpolation, retained=${retained}`, async () => {
     for (const method of [[], ["bogus"]]) {
-      const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
+      const input = retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map<string, Uint8Array>();
       const result = await runConvertCli(["xc:red", "-interpolate", ...method, "/out.png"], input);
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain("unrecognized interpolate method");
     }
   });
   it(`resets interpolation to bilinear, retained=${retained}`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-    const result = await runConvertCli(["xc:#808080", "(", "xc:red", "xc:blue", "+append", ")", "-interpolate", "nearest", "+interpolate", "-clut", "/out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
+    const result = await runConvertCli(["xc:#808080", "(", "xc:red", "xc:blue", "+append", ")", "-interpolate", "nearest", "+interpolate", "-clut", "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    expect(decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data).toEqual(Uint8Array.of(127, 0, 128, 255));
+    expect(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!).data).toEqual(Uint8Array.of(127, 0, 128, 255));
   });
 }

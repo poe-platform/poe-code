@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,20 +19,20 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         ["%[fx:u[1].w/2]x4+32+4", "9c73713b198046bcf66d36df25a5845d52b455f45c58b14681c7c602d9d10e98"],
         ["%[fx:w/2]x4+32+4", "9c73713b198046bcf66d36df25a5845d52b455f45c58b14681c7c602d9d10e98"]
     ])(`evaluates CLAHE geometry against the full image list (${mode}): %s`, async (geometry, hash) => {
-        const files = new Map<string, Uint8Array>([["/in.ppm", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const files = new Map<string, Uint8Array>([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
         const args = ["/in.ppm", "-duplicate", "1", "-clahe", geometry, "-depth", "8", "rgb:/out"];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = mode === "public" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(output).toHaveLength(384);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });

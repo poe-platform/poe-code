@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 import { srgbDepthEnumerationLine } from "./text-output.js";
@@ -15,13 +15,13 @@ const cases = [
 for (const mode of ["sync", "buffered", "retained", "command"]) {
     it.each(cases)(`${mode} TXT preserves fractional alpha %s in its color annotation`, async (alpha, sample, hex) => {
         const args = [`xc:rgba(32,64,128,${alpha})`, "-depth", "16", "txt:-"];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         let stdout = "", stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, new Map())
             : mode === "buffered" ? await runConvertCli(args, new Map())
-            : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },

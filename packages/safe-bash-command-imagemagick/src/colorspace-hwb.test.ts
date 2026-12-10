@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCliSync, runConvertCli } from "./index.js";
 
@@ -11,15 +11,15 @@ for (const retained of [false, true]) {
         { color: "#66666680", edit: ["-channel", "B", "-solarize", "30%"], channels: "-1,0.4,0.4", pixels: [153, 153, 153, 128] },
         { color: "#66446680", edit: ["-channel", "G", "-negate"], channels: "0.833333,0.733333,0.6", pixels: [102, 187, 102, 128] },
     ])(`converts edited HWB $color $edit to sRGB, retained=${retained}`, async ({ color, edit, channels, pixels }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: fs, cwd: "/" } : files;
         const args = [`xc:${color}`, "-colorspace", "HWB", ...edit, "+channel"];
         const reported = await runConvertCli([...args, "-format", "%[fx:u.r],%[fx:u.g],%[fx:u.b]", "info:-"], input);
         expect(reported.exitCode, reported.stderr).toBe(0);
         expect(reported.stdout).toBe(channels);
         const result = await runConvertCli([...args, "-colorspace", "sRGB", "-depth", "8", "rgba:out.rgba"], input);
         expect(result.exitCode, result.stderr).toBe(0);
-        expect([...(retained ? await fs.readFile("/out.rgba") : files.get("out.rgba")!)]).toEqual(pixels);
+        expect([...(retained ? await readFuseFile(fs, "/out.rgba") : files.get("out.rgba")!)]).toEqual(pixels);
     });
 }
 
@@ -27,9 +27,9 @@ for (const retained of [false, true]) {
     it(`converts real PNG pixels to HWB and back, retained=${retained}`, async () => {
         const pixels = [32, 64, 96, 128, 255, 0, 0, 255, 128, 128, 128, 255, 0, 255, 0, 255, 0, 0, 255, 255];
         const { data } = encodeImage({ width: 5, height: 1, data: Uint8Array.from(pixels), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" });
-        const files = new Map([["in.png", data]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", data);
-        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+        const files = new Map([["in.png", data]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", data);
+        const input = retained ? { filesystem: fs, cwd: "/" } : files;
         const format = "%[colorspace] %[fx:p{0,0}.r] %[fx:p{0,0}.g] %[fx:p{0,0}.b] %[pixel:p{1,0}]";
         const args = ["in.png", "-colorspace", "HWB", "-format", format, "info:"];
         const result = await runConvertCli(args, input);
@@ -52,7 +52,7 @@ for (const retained of [false, true]) {
         for (const format of ["png", "tiff"]) {
             const output = await runConvertCli(["in.png", "-colorspace", "HWB", `out.${format}`], input);
             expect(output.exitCode, output.stderr).toBe(0);
-            const encoded = retained ? await fs.readFile(`/out.${format}`) : files.get(`out.${format}`)!;
+            const encoded = retained ? await readFuseFile(fs, `/out.${format}`) : files.get(`out.${format}`)!;
             const decoded = decodeImage(encoded);
             expect([...decoded.data.slice(0, 4)]).toEqual(format === "png" ? pixels.slice(0, 4) : [149, 32, 159, 128]);
         }
@@ -66,7 +66,7 @@ for (const retained of [false, true]) {
         }
         const written = await runConvertCli(["in.png", "-colorspace", "HWB", "-write", "written.png", "-format", "%[colorspace]", "info:"], input);
         expect(written.stdout.trim()).toBe("HWB");
-        expect([...decodeImage(retained ? await fs.readFile("/written.png") : files.get("written.png")!).data]).toEqual(pixels);
+        expect([...decodeImage(retained ? await readFuseFile(fs, "/written.png") : files.get("written.png")!).data]).toEqual(pixels);
         const reported = await runConvertCli(["in.png", "-colorspace", "HWB", "-format", "%[pixel:p{0,0}] %[colorspace]", "info:"], input);
         expect(reported.stdout.trim()).toBe("hwba(148.75,32,159,0.501961) HWB");
         const repeated = await runConvertCli(["in.png", "-colorspace", "HWB", "-colorspace", "HWB", "-format", format, "info:"], input);
@@ -78,7 +78,7 @@ for (const retained of [false, true]) {
 
 for (const retained of [false, true]) {
     it(`reports opaque and achromatic HWB, retained=${retained}`, async () => {
-        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map<string, Uint8Array>();
         for (const [color, expected] of [["red", "hwb(255,0,1.38236e-17)"], ["black", "hwb(-255,0,255)"], ["white", "hwb(-255,255,1.38236e-17)"], ["blue", "hwb(170,0,1.38236e-17)"], ["lime", "hwb(85,0,1.38236e-17)"]]) {
             const result = await runConvertCli(["-size", "1x1", `xc:${color}`, "-colorspace", "HWB", "-format", "%[pixel:p{0,0}] %[colorspace]", "info:"], input);
             expect(result.exitCode, result.stderr).toBe(0);
@@ -95,8 +95,8 @@ for (const retained of [false, true]) {
 for (const mode of ["buffered", "sync", "command"] as const) {
     it(`converts opaque PNG through the public ${mode} API`, async () => {
         const { data } = encodeImage({ width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255), format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" });
-        const files = new Map([["/in.png", data]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", data);
+        const files = new Map([["/in.png", data]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", data);
         for (const [spaces, expected] of [
             [["HWB"], "HWB hwb(255,0,1.38236e-17)"],
             [["HSL", "HWB"], "HWB hwb(255,0,1.38236e-17)"],
@@ -106,7 +106,7 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             const args = ["/in.png", ...spaces.flatMap(space => ["-colorspace", space]), "-format", "%[colorspace] %[pixel:p{0,0}]", "info:"];
             let stdout = "";
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async () => {} },

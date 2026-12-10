@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,17 +11,17 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     ])(`${mode}: uses native PAM sample depth for $input at depth $depth`, async ({ input, depth, hex }) => {
         const argv = ["-size", "2x1", ...(depth ? ["-depth", depth] : []), input, "out.pam"];
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const args = createCommandArguments(argv);
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write() {} }
             });
         expect(result.exitCode).toBe(0);
-        const bytes = mode === "command" ? await fs.readFile("/out.pam") : files.get("out.pam")!;
+        const bytes = mode === "command" ? await readFuseFile(fs, "/out.pam") : files.get("out.pam")!;
         const header = new TextEncoder().encode(`P7\nWIDTH 2\nHEIGHT 1\nDEPTH 3\nMAXVAL ${depth === "8" ? 255 : 65535}\nTUPLTYPE RGB\nENDHDR\n`);
         expect(bytes.slice(0, header.length)).toEqual(header);
         expect(Buffer.from(bytes.slice(header.length)).toString("hex")).toBe(hex);
@@ -34,7 +34,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const result = mode === "sync" ? runMagickCliSync(argv, new Map())
             : mode === "buffered" ? await runMagickCli(argv, new Map())
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} }
             });

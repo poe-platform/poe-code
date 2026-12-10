@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,19 +13,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { space: "sRGB", channel: [], hex: "3399ff008000b36600668033" },
         { space: "sRGB", channel: ["-channel", "R"], hex: "6680c020ff20906000607040" },
     ])(`matches native automatic levels via ${mode}: $space $channel`, async ({ space, channel, hex }) => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const sentinel = new TextEncoder().encode("KEEP");
-        await fs.writeFile("/out", sentinel);
+        await writeFuseFile(fs, "/out", sentinel);
         const files = new Map([["/out", sentinel]]);
         const input = Buffer.concat([Buffer.from("P7\nWIDTH 3\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"), Buffer.from("4080c0207020906020607040", "hex")]);
-        await fs.writeFile("/in.pam", input);
+        await writeFuseFile(fs, "/in.pam", input);
         files.set("/in.pam", input);
         const args = ["/in.pam", "-colorspace", space, ...channel, "-auto-level", "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
         if (mode === "command") {
             const arguments_ = createCommandArguments(args);
             let stderr = "";
             const result = await createMagickCommand().execute({
-                command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -33,11 +33,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             expect(result.exitCode).toBe(0);
         } else {
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
         }
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
 }

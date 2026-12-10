@@ -1,20 +1,20 @@
 import { expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const mode of ["buffered", "retained"] as const) {
   for (const write of [false, true]) {
     it(`writes every WebP frame with timing and loop (${mode}, write=${write})`, async () => {
       const files = new Map<string, Uint8Array>();
-      const filesystem = new MemoryFileSystem();
-      const backend = mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" };
+      const filesystem = createMemoryFuseFileSystem();
+      const backend = mode === "buffered" ? files : { filesystem, cwd: "/" };
       const result = await runConvertCli([
         "-quality", "100", "-size", "8x8", "-delay", "7", "xc:red", "-delay", "19", "xc:blue", "-loop", "3",
         ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])
       ], backend);
       expect(result).toMatchObject({ exitCode: 0 });
-      const bytes = mode === "buffered" ? files.get("/out.webp")! : await filesystem.readFile("/out.webp");
+      const bytes = mode === "buffered" ? files.get("/out.webp")! : await readFuseFile(filesystem, "/out.webp");
       expect(readImageMetadata(bytes)).toMatchObject({ pages: 2, delay: [70, 190], loop: 3 });
       const frames: Uint8Array[] = [];
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
 for (const threshold of ["0", "16400"])
@@ -16,12 +16,12 @@ it.each(["buffered", "retained", "sync", "mogrify"])(`preserves 16-bit deskew re
     }
     const input = encodeImage({ width, height, data16, data: Uint8Array.from(data16, value => Math.round(value / 257)),
         format: "png", density: 72, channels: 3, hasAlpha: false, space: "srgb", depth: "ushort" }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", input);
     const args = ["/input.png", "-deskew", threshold, "png:-"];
     const result = mode === "mogrify" ? await runMogrifyCli(["-deskew", threshold, "/input.png"], files)
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!);
     expect(actual.data16).toBeDefined();

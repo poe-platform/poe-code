@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readImageMetadata, decodeImage } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -33,19 +33,19 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it(`preserves JPEG IPTC and Photoshop profiles in PNG (${mode})`, async () => {
     expect(metadata.photoshop).toHaveLength(1940);
     expect(metadata.iptc).toHaveLength(342);
-    const fs = new MemoryFileSystem(), files = new Map([["/input.jpg", new Uint8Array(input)]]);
-    await fs.writeFile("/input.jpg", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/input.jpg", new Uint8Array(input)]]);
+    await writeFuseFile(fs, "/input.jpg", input);
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       let stderr = "";
-      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       return { ...result, stderr };
     };
     for (const format of ["PNG24:", ""]) for (const options of [[], ["-strip"], ["+profile", "8bim"], ["+profile", "iptc"], ["+profile", "*"]]) {
       expect(await run(["/input.jpg", "-set", "comment", "profile preservation", ...options, `${format}/out.png`])).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
       const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, `${format || "PNG:"}-`], { input });
       expect(native.status, native.stderr.toString()).toBe(0);
       const actual = rawProfiles(output), expected = rawProfiles(native.stdout);
@@ -62,10 +62,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       }
       if (!options.length) {
         expect(await run(["/out.png", `${format}/roundtrip.png`])).toMatchObject({ exitCode: 0, stderr: "" });
-        const roundtrip = mode === "command" || mode === "retained" ? await fs.readFile("/roundtrip.png") : files.get("/roundtrip.png")!;
+        const roundtrip = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/roundtrip.png") : files.get("/roundtrip.png")!;
         expect(rawProfiles(roundtrip)).toEqual(actual);
         expect(await run(["/out.png", "+profile", "iptc", `${format}/removed.png`])).toMatchObject({ exitCode: 0, stderr: "" });
-        const removed = mode === "command" || mode === "retained" ? await fs.readFile("/removed.png") : files.get("/removed.png")!;
+        const removed = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/removed.png") : files.get("/removed.png")!;
         expect(rawProfiles(removed).iptc).toBeUndefined();
         expect(rawProfiles(removed)["8bim"]).toHaveLength(1586);
         expect(actual["8bim"]).toEqual(metadata.photoshop);
@@ -84,21 +84,21 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it(`synchronizes Photoshop resolution for native reopen and resampling (${mode})`, async () => {
     const noExif = Buffer.concat([input.subarray(0, 2), input.subarray(852)]);
     for (const source of [input, noExif]) for (const options of [[], ["-density", "100"], ["-units", "PixelsPerCentimeter", "-density", "40x20"], ["+profile", "iptc"], ["+profile", "8bim"]]) {
-      const fs = new MemoryFileSystem(), files = new Map([["/input.jpg", new Uint8Array(source)]]);
-      await fs.writeFile("/input.jpg", source);
+      const fs = createMemoryFuseFileSystem(), files = new Map([["/input.jpg", new Uint8Array(source)]]);
+      await writeFuseFile(fs, "/input.jpg", source);
       const target = options.includes("100") ? "200" : "144";
       for (const format of ["PNG24", "JPEG"]) {
         const args = ["/input.jpg", ...options, "-resample", target, `${format}:/out`];
         let result;
         if (mode === "command") {
           let stderr = "";
-          result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+          result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           expect(stderr).toBe("");
-        } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, "-resample", target, `${format}:-`], { input: source });
         expect(native.status, native.stderr.toString()).toBe(0);
         const actual = readImageMetadata(output), expected = readImageMetadata(new Uint8Array(native.stdout));

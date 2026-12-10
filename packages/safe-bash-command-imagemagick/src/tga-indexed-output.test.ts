@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Six-color PNG and native ImageMagick 7.1.2-35 Q16-HDRI TGA references.
@@ -10,12 +10,12 @@ const alphaInput = Buffer.from("89504e470d0a1a0a0000000d494844520000000300000002
 for (const mode of ["sync", "map", "filesystem"]) for (const rle of [false, true]) for (const alpha of [false, true]) for (const write of [false, true]) {
   it(`preserves indexed TGA representation (${mode}, rle=${rle}, alpha=${alpha}, write=${write})`, async () => {
     const png = alpha ? alphaInput : input;
-    const files = new Map([["/in.png", png]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", png);
+    const files = new Map([["/in.png", png]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", png);
     const args = ["/in.png", ...(rle ? ["-compress", "RLE"] : []), ...(write ? ["-write", "TGA:/out.tga", "/final.png"] : ["/out.tga"])];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const bytes = mode === "filesystem" ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
+    const bytes = mode === "filesystem" ? await readFuseFile(filesystem, "/out.tga") : files.get("/out.tga")!;
     expect([...bytes.subarray(0, 18)]).toEqual([0, 1, rle ? 9 : 1, 0, 0, 6, 0, alpha ? 32 : 24, 0, 0, 0, 0, 3, 0, 2, 0, 8, 32]);
     const palette = alpha ? "0000ffff00ff0080ff00000000eeffff771199ff845324ff" : "0000ff00ff00ff000000eeff771199845324";
     expect(Buffer.from(bytes.subarray(18)).toString("hex")).toBe(palette + (rle ? "0200010202030405" : "000102030405"));
@@ -26,6 +26,6 @@ for (const mode of ["sync", "map", "filesystem"]) for (const rle of [false, true
       return [bytes[offset + 2], bytes[offset + 1], bytes[offset], alpha ? bytes[offset + 3] : 255];
     });
     expect(pixels).toEqual([...decodeImage(png).data]);
-    if (write) expect(decodeImage(mode === "filesystem" ? await filesystem.readFile("/final.png") : files.get("/final.png")!).data).toEqual(decodeImage(png).data);
+    if (write) expect(decodeImage(mode === "filesystem" ? await readFuseFile(filesystem, "/final.png") : files.get("/final.png")!).data).toEqual(decodeImage(png).data);
   });
 }

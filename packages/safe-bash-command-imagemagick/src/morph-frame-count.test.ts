@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,18 +19,18 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
             ["/c.ppm", "P3\n1 2\n255\n52 73 91 114 137 180\n"],
             ["/out", "KEEP"]
         ].map(([path, contents]) => [path!, new TextEncoder().encode(contents)]));
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const args = [...inputs, "-morph", count, "-format", "%s;", "info:/out"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
-        expect(new TextDecoder().decode(mode === "filesystem" || mode === "command" ? await fs.readFile("/out") : files.get("/out"))).toBe(scenes);
+        expect(new TextDecoder().decode(mode === "filesystem" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out"))).toBe(scenes);
     });
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompareCli, runConvertCli } from "./index.js";
 
@@ -10,40 +10,40 @@ for (const retained of [false, true]) {
   for (const write of [false, true]) {
     it.each([2, 6])(`honors color type %s, retained=${retained}, write=${write}`, async color => {
       const files = new Map([["/input.png", source]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", source);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.png", source);
       const args = ["/input.png", "-define", `png:color-type=${color}`, ...(write ? ["-write", "/output.png", "null:"] : ["/output.png"])];
-      const result = await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      const result = await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
-      const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
+      const bytes = retained ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
       expect(Array.from(bytes.slice(24, 26))).toEqual([8, color]);
       expect(Array.from(decodeImage(bytes).data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
     });
   }
   it(`warns and ignores invalid color type, retained=${retained}`, async () => {
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-define", "png:color-type=7", "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", source);
+    const result = await runConvertCli(["/input.png", "-define", "png:color-type=7", "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toContain("ignoring invalid defined png:color-type =7");
-    const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
+    const bytes = retained ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
     expect(Array.from(bytes.slice(24, 26))).toEqual([1, 3]);
   });
 }
 it("public command preserves opaque pixels in requested RGBA output", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", source);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", source);
   const errors: Uint8Array[] = [];
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["input.png", "-define", "png:color-type=6", "output.png"]).args,
-    cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } }
   });
   expect(result.exitCode).toBe(0);
   expect(Buffer.concat(errors).toString()).toBe("");
-  const bytes = await fs.readFile("/output.png");
+  const bytes = await readFuseFile(fs, "/output.png");
   expect(Array.from(bytes.slice(24, 26))).toEqual([8, 6]);
   expect(Array.from(decodeImage(bytes).data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
 });
@@ -51,29 +51,29 @@ it("public command preserves opaque pixels in requested RGBA output", async () =
 for (const retained of [false, true]) {
   it(`captures the color type at each write, retained=${retained}`, async () => {
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-define", "png:color-type=6", "-write", "/rgba.png", "-define", "png:color-type=2", "/rgb.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", source);
+    const result = await runConvertCli(["/input.png", "-define", "png:color-type=6", "-write", "/rgba.png", "-define", "png:color-type=2", "/rgb.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     for (const [path, color] of [["/rgba.png", 6], ["/rgb.png", 2]] as const) {
-      const bytes = retained ? await fs.readFile(path) : files.get(path)!;
+      const bytes = retained ? await readFuseFile(fs, path) : files.get(path)!;
       expect(bytes[25]).toBe(color);
     }
   });
   it(`retains explicit 16-bit depth with RGBA, retained=${retained}`, async () => {
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-define", "png:bit-depth=16", "-define", "png:color-type=6", "png:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", source);
+    const result = await runConvertCli(["/input.png", "-define", "png:bit-depth=16", "-define", "png:color-type=6", "png:-"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(Array.from(result.stdoutBytes!.slice(24, 26))).toEqual([16, 6]);
     expect(Array.from(decodeImage(result.stdoutBytes!).data16!)).toEqual([65535, 0, 0, 65535, 0, 0, 65535, 65535]);
   });
   it(`compare warns about an invalid color type, retained=${retained}`, async () => {
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
-    const result = await runCompareCli(["/input.png", "/input.png", "-define", "png:color-type=7", "/output.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", source);
+    const result = await runCompareCli(["/input.png", "/input.png", "-define", "png:color-type=7", "/output.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toContain("ignoring invalid defined png:color-type =7");
   });
@@ -83,9 +83,9 @@ const graySource = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQAAAADcWUInAAAA
 for (const retained of [false, true]) {
   it.each([0, 2, 3, 4, 6])(`selects legal color type %s for grayscale input, retained=${retained}`, async color => {
     const files = new Map([["/input.png", graySource]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", graySource);
-    const result = await runConvertCli(["/input.png", "-define", `png:color-type=${color}`, "png:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", graySource);
+    const result = await runConvertCli(["/input.png", "-define", `png:color-type=${color}`, "png:-"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdoutBytes![25]).toBe(color);
@@ -97,12 +97,12 @@ for (const retained of [false, true]) {
   for (const write of [false, true]) {
     for (const regardWarnings of [false, true]) {
       it.each([0, 4])(`warns on grayscale fallback %s, retained=${retained}, write=${write}, regard=${regardWarnings}`, async color => {
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>();
-        const result = await runConvertCli(["xc:red", ...(regardWarnings ? ["-regard-warnings"] : []), "-define", `png:color-type=${color}`, ...(write ? ["-write", "/output.png", "null:"] : ["/output.png"])], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        const result = await runConvertCli(["xc:red", ...(regardWarnings ? ["-regard-warnings"] : []), "-define", `png:color-type=${color}`, ...(write ? ["-write", "/output.png", "null:"] : ["/output.png"])], retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result.stderr).toContain("Cannot write image with defined png:bit-depth or png:color-type");
         expect(result.exitCode).toBe(regardWarnings && !write ? 1 : 0);
-        const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
+        const bytes = retained ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
         expect(Array.from(bytes.slice(24, 26))).toEqual([8, color === 0 ? 2 : 6]);
         expect(Array.from(decodeImage(bytes).data)).toEqual([255, 0, 0, 255]);
       });
@@ -115,7 +115,7 @@ for (const input of ["xc:red", "xc:gray50"]) {
     const output: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
       command: "magick", args: createCommandArguments([input, "-regard-warnings", "-define", `png:color-type=${color}`, "png:-"]).args,
-      cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { output.push(bytes); } }, stderr: { async write(bytes) { errors.push(bytes); } }
     });
     const fallback = input === "xc:red";
@@ -129,16 +129,16 @@ for (const input of ["xc:red", "xc:gray50"]) {
 
 for (const retained of [false, true]) {
   it(`warns for each split PNG frame, retained=${retained}`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-    const result = await runConvertCli(["xc:red", "xc:gray50", "-regard-warnings", "-define", "png:color-type=0", "/output-%d.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
+    const result = await runConvertCli(["xc:red", "xc:gray50", "-regard-warnings", "-define", "png:color-type=0", "/output-%d.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe("magick: Cannot write image with defined png:bit-depth or png:color-type\n");
     for (const [path, color] of [["/output-0.png", 2], ["/output-1.png", 0]] as const) {
-      expect((retained ? await fs.readFile(path) : files.get(path)!)[25]).toBe(color);
+      expect((retained ? await readFuseFile(fs, path) : files.get(path)!)[25]).toBe(color);
     }
   });
   it("does not warn when an explicit PNG coder overrides the color type", async () => {
-    const result = await runConvertCli(["xc:red", "-regard-warnings", "-define", "png:color-type=0", "png24:-"], retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+    const result = await runConvertCli(["xc:red", "-regard-warnings", "-define", "png:color-type=0", "png24:-"], retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(result.stdoutBytes![25]).toBe(2);

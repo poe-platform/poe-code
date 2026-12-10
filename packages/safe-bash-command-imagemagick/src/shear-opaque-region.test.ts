@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
@@ -19,18 +19,18 @@ for (const mode of ["command", "stdout", "retained", "buffered", "sync"] as cons
         { options: ["-shear", "10x0"], format: "rgba", hex: "ff2d2dffff0000ffff0000ffff0000ffff0000ffff0000ff" },
         { options: ["-region", "1x1+1+0", "+region", "-shear", "0x5"], format: "rgba", hex: "ff0000ffff0000ffff0b0bffff2121ffff0b0bffff0000ff" }
     ])(`${mode}: $options $format`, async ({ options, format, hex }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const stdout: Uint8Array[] = [];
         const argv = ["-size", "3x2", "xc:red", ...options, "-depth", "8", `${format}:${mode === "stdout" ? "-" : "/out"}`];
         let stderr = "";
         const result = mode === "command" || mode === "stdout" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const bytes = mode === "stdout" ? Buffer.concat(stdout) : mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "stdout" ? Buffer.concat(stdout) : mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(format === "PNG32" ? decodeImage(bytes).data : bytes).toString("hex")).toBe(hex);
     });
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-summary-fixtures.json" with { type: "json" };
@@ -20,17 +20,17 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
         ])(`respects inline resize read mode (${route}, ${name}): $options`, async ({ options, summary, resized, pixels }) => {
             const fixture = fixtures.find(fixture => fixture.name === name)!;
             const bytes = new Uint8Array(Buffer.from(fixture.base64, "base64")), original = bytes.slice();
-            const path = `/${name}`, filesystem = new MemoryFileSystem(), files = new Map([[path, bytes]]);
-            await filesystem.writeFile(path, bytes);
+            const path = `/${name}`, filesystem = createMemoryFuseFileSystem(), files = new Map([[path, bytes]]);
+            await writeFuseFile(filesystem, path, bytes);
             const args = [...options, `${path}[16x16!]`];
             let result;
             if (route === "sync") result = runIdentifyCliSync(args, files);
-            else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem, cwd: "/" });
             else {
                 const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
                 let stdout = "", stderr = "";
                 const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
                 result = { ...status, stdout, stderr };
@@ -45,7 +45,7 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
                 expect(result.stdout).toBe(resized ? `16 16${pixels ? " 256" : ""}` : sourceSize);
             }
             expect(bytes).toEqual(original);
-            expect(await filesystem.readFile(path)).toEqual(original);
+            expect(await readFuseFile(filesystem, path)).toEqual(original);
         });
     }
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,19 +15,19 @@ it.each([
   { name: "deleted final image", args: [...grouped, "-delete", "1"], expected: "Screen;" },
   { name: "explicit outer setting", args: ["-respect-parentheses", "-compose", "Over", ...grouped], expected: "Over;Over;" },
 ])(`${mode}: $name`, async ({ args, expected }) => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
   const argv = [...args, "-format", "%[compose];", "info:/out"];
   let stdout = "", stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: createCommandArguments(argv).args, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: createCommandArguments(argv).args, fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect("stdout" in result ? result.stdout : stdout).toBe("");
   expect("stderr" in result ? result.stderr : stderr).toBe("");
-  const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+  const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
   expect(new TextDecoder().decode(bytes)).toBe(expected);
 });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference pixels after conversion back to sRGB.
@@ -15,20 +15,20 @@ for (const [space, bevel, channel, pixel] of [
 ] as const)
 it(`shades ${space} working samples: ${bevel}, ${channel || "default channels"}, ${size} ${crop}, ${mode}`, async () => {
     const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", files.get("/out")!);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", files.get("/out")!);
     const args = ["-size", size, "xc:#7040b080", "-colorspace", space,
         ...(channel ? ["-channel", channel] : []), ...(bevel ? [bevel, "2x1"] : []),
         "+channel", "-colorspace", "sRGB", "-crop", crop, "-depth", "8", "rgba:/out"];
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(output).toString("hex")).toBe((interior ? "7040b080" : pixel).repeat(3));
 });

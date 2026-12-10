@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
 
@@ -22,17 +22,17 @@ for (const mode of ["buffered", "retained", "command"]) {
         expect(native.status, native.stderr.toString()).toBe(0);
         const expected = spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%[comment]|%[label]|%[asset]", "-"], { input: native.stdout, encoding: "utf8" });
         expect(expected.status, expected.stderr).toBe(0);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", fixture.stdout);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", fixture.stdout);
         const files = new Map([["input.png", new Uint8Array(fixture.stdout)]]);
         const args = [...options, "output.png"];
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} }
-        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "buffered" ? files.get("output.png")! : await fs.readFile("/output.png");
+        const output = mode === "buffered" ? files.get("output.png")! : await readFuseFile(fs, "/output.png");
         const actual = spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%[comment]|%[label]|%[asset]", "-"], { input: output, encoding: "utf8" });
         expect(actual.status, actual.stderr).toBe(0);
         expect(actual.stdout).toBe(expected.stdout);
@@ -46,10 +46,10 @@ for (const retained of [false, true]) {
     const fixture = spawnSync(magick, ["-size", "2x1", "xc:red", "png:-"]);
     expect(fixture.status).toBe(0);
     const files = new Map([["input.png", new Uint8Array(fixture.stdout)]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", fixture.stdout);
-    expect(await runMogrifyCli(["-comment", "note", "-label", "title", "input.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await fs.readFile("/input.png") : files.get("input.png")!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", fixture.stdout);
+    expect(await runMogrifyCli(["-comment", "note", "-label", "title", "input.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const output = retained ? await readFuseFile(fs, "/input.png") : files.get("input.png")!;
     const actual = spawnSync(magick, ["identify", "-format", "%[comment]|%[label]", "-"], { input: output, encoding: "utf8" });
     expect(actual.stdout).toBe("note|title");
   });

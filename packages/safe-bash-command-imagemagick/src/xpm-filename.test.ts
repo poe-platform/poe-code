@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runConvertCli, runConvertCliSync, runCompareCli, runCompareCliSync, runMontageCli, runMontageCliSync, runCompositeCli, runCompositeCliSync, runMogrifyCli, runMogrifyCliSync } from "./index.js";
 
@@ -20,26 +20,26 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         ["/app-%02d.xpm", "/app-00.xpm", "app_00", true],
         ["xpm:-", "-", "_", false],
     ] as const)(`derives the XPM declaration from %s (${mode}, write=%s)`, async (output, path, name, write) => {
-        const files = new Map([["/alpha.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.mkdir("/icons", { recursive: true });
-        await filesystem.writeFile("/alpha.png", input);
+        const files = new Map([["/alpha.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await mkdirFusePath(filesystem, "/icons", { recursive: true });
+        await writeFuseFile(filesystem, "/alpha.png", input);
         const args = ["/alpha.png", ...(write ? ["-write", output, "null:"] : [output])];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const bytes = path === "-" ? result.stdoutBytes! : mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+        const bytes = path === "-" ? result.stdoutBytes! : mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
         expect(new TextDecoder().decode(bytes).split("\n")[1]).toBe(`static char *${name}[] = {`);
         expect(decodeImage(bytes)).toMatchObject({ width: 6, height: 1 });
     });
 
     it(`preserves the input format for an unqualified .xpm filename (${mode})`, async () => {
-        const files = new Map([["/alpha.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/alpha.png", input);
+        const files = new Map([["/alpha.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/alpha.png", input);
         const args = ["/alpha.png", "/.xpm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const bytes = mode === "retained" ? await filesystem.readFile("/.xpm") : files.get("/.xpm")!;
+        const bytes = mode === "retained" ? await readFuseFile(filesystem, "/.xpm") : files.get("/.xpm")!;
         expect(decodeImage(bytes)).toMatchObject({ format: "png", width: 6, height: 1, data: decodeImage(input).data });
     });
 }
@@ -51,12 +51,12 @@ for (const [name, sync, asyncRun, args, path] of [
     ["mogrify", runMogrifyCliSync, runMogrifyCli, ["-format", "xpm", "/alpha.png"], "/alpha.xpm"],
 ] as const) {
     it.each(["sync", "buffered", "retained"])(`names ${name} XPM output (%s)`, async mode => {
-        const files = new Map([["/alpha.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/alpha.png", input);
+        const files = new Map([["/alpha.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/alpha.png", input);
         const result = mode === "sync" ? sync([...args], files)
-            : await asyncRun([...args], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await asyncRun([...args], mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+        const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
         expect(new TextDecoder().decode(bytes)).toContain(`static char *${name === "mogrify" ? "alpha" : "app_icon"}[]`);
     });
 }

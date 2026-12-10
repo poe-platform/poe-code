@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync, type ImageMagickCliResult } from "./index.js";
 
@@ -22,16 +22,16 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         { operator: "+level-colors", colors: "gray(30%),gray(70%)", output: info, expected: "Gray|gray  1.0" },
     ])(`${mode}: $operator $colors with $output matches native gray promotion`, async ({ operator, colors, output, expected }) => {
         const args = ["xc:gray40", operator, colors, ...output];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         let stdout = "", stderr = "";
         const binary = output.at(-1) === "rgba:-";
         const result: ImageMagickCliResult = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(binary ? "hex" : "utf8"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         const actual = binary && mode !== "magick" && mode !== "convert"

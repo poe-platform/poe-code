@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -12,10 +12,10 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   }
   const bytes = encodeImage({ width: 3, height: 1, format: "png", density: 72, channels: channel === 3 ? 4 : 3, hasAlpha: channel === 3, space: "srgb", depth: "ushort", data16, data: Uint8Array.from(data16, v => Math.round(v / 257)) }, { format: "png" }).data;
   expect(decodeImage(bytes).data16).toEqual(data16);
-  const files = new Map([["input.png", bytes]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", bytes);
+  const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", bytes);
   const args = ["input.png", "-define", "connected-components:verbose=true", "-connected-components", "4", "out.png"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe("");
   expect(result.stdout.split("\n").slice(1, 3).map(line => line.slice(0, line.indexOf(" srgb")))).toEqual([

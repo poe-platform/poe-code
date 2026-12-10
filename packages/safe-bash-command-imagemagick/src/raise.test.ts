@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
@@ -10,7 +10,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         it.each(["2x1", "1x3"])(`preserves the interior for ${option} %s, ${mode}`, async geometry => {
             const args = ["-size", "12x10", "xc:#406080", option, geometry, "png:-"];
             const result = mode === "sync" ? runConvertCliSync(args, new Map())
-                : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+                : await runConvertCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
             expect(result.exitCode, result.stderr).toBe(0);
             const image = decodeImage(result.stdoutBytes!);
             const offset = (geometry === "2x1" ? 1 * 12 + 2 : 3 * 12 + 1) * 4;
@@ -19,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         it.each(["50%", "60x20%", "20x60%"])(`rejects oversized resolved bevels for ${option} %s, ${mode}`, async geometry => {
             const args = ["-size", "12x10", "xc:#406080", option, geometry, "png:-"];
             const result = mode === "sync" ? runConvertCliSync(args, new Map())
-                : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+                : await runConvertCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain("size must exceed bevel width");
         });
@@ -28,12 +28,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 const input = spawnSync("magick", ["-size", "12x10", depth === 16 ? "xc:#401260348056" : "xc:#406180", "-depth", String(depth), depth === 16 ? "PNG48:-" : "PNG24:-"]);
                 expect(input.status).toBe(0);
                 const args = ["input.png", option, geometry, "out.png"];
-                const files = new Map([["input.png", new Uint8Array(input.stdout)]]), filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/input.png", input.stdout);
+                const files = new Map([["input.png", new Uint8Array(input.stdout)]]), filesystem = createMemoryFuseFileSystem();
+                await writeFuseFile(filesystem, "/input.png", input.stdout);
                 const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
                 expect(result.exitCode, result.stderr).toBe(0);
-                const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+                const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
                 const reference = spawnSync("magick", ["png:-", option, geometry, "-depth", String(depth), "rgba:-"], { input: input.stdout });
                 const actual = spawnSync("magick", ["png:-", "-depth", String(depth), "rgba:-"], { input: output });
                 expect(reference.status).toBe(0);

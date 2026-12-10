@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -8,13 +8,13 @@ const font = new Uint8Array(readFileSync(new URL("./fixtures/DejaVuSans.ttf", im
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
     async function render(args: string[]) {
-        const files = new Map([["font.ttf", font]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/font.ttf", font);
+        const files = new Map([["font.ttf", font]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/font.ttf", font);
         const argv = ["-font", "font.ttf", "-pointsize", "12", ...args, "-write", "out.png", "-format", "%wx%h|%f|%[label]|%[caption]|%[caption:lines]", "info:"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
-        return { image: decodeImage(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!), info: result.stdout };
+        return { image: decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!), info: result.stdout };
     }
 
     // Dimensions and properties checked against ImageMagick 7.1.2-35 with DejaVu Sans.

@@ -1,4 +1,4 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
@@ -7,7 +7,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const cmyk of [false, true]) for (const depth of [8, 16]) for (const destination of ["psd:-", "/out.psd"]) {
     it(`writes ${cmyk ? "CMYK" : "RGB"} Photoshop layers at ${depth} bits (${mode}, ${destination})`, async () => {
       const files = new Map<string, Uint8Array>();
-      const filesystem = new MemoryFileSystem();
+      const filesystem = createMemoryFuseFileSystem();
       const args = ["xc:#33669980", "xc:none", "-tile", "2x1", "-geometry", "+0+0", "-depth", String(depth), "-background", "none", ...(cmyk ? ["-colorspace", "CMYK"] : []), destination];
       let result;
       if (mode === "command") {
@@ -16,15 +16,15 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-          cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { chunks.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr, stdoutBytes: Buffer.concat(chunks) };
       } else result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const bytes = destination === "psd:-" ? result.stdoutBytes! : mode === "sync" || mode === "buffered" ? files.get(destination)! : await filesystem.readFile(destination);
+      const bytes = destination === "psd:-" ? result.stdoutBytes! : mode === "sync" || mode === "buffered" ? files.get(destination)! : await readFuseFile(filesystem, destination);
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       expect(view.getUint16(24)).toBe(cmyk ? 4 : 3);
       expect(view.getUint16(22)).toBe(depth);
@@ -58,7 +58,7 @@ for (const mode of ["sync", "retained"] as const) {
   it(`keeps gray-looking CMYK sheets in CMYK mode (${mode})`, async () => {
     const args = ["xc:white", "-geometry", "+0+0", "-colorspace", "CMYK", "psd:-"];
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+      : await runMontageCli(args, { filesystem: (createMemoryFuseFileSystem()), cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const bytes = result.stdoutBytes!;
     expect(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint16(24)).toBe(4);

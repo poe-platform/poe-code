@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,19 +13,19 @@ for (const reverse of [false, true])
 for (const convertFirst of [false, true])
 it(`morphs mixed CMYK/sRGB channels (${mode}, reverse=${reverse}, convertFirst=${convertFirst})`, async () => {
     const files = new Map<string, Uint8Array>([["/cmyk.jpg", cmyk], ["/b.png", rgb]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = [...(reverse ? ["/b.png", "/cmyk.jpg"] : ["/cmyk.jpg", "/b.png"]),
         ...(convertFirst ? ["-colorspace", "sRGB"] : []), "-morph", "1", "-delete", "0,2", "-colorspace", "sRGB", "PNG32:/out.png"];
     let stderr = "";
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-        fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+        fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
-    const image = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     const pixel = convertFirst ? [103, 102, 112, 255] : reverse ? [8, 103, 202, 255] : [183, 113, 39, 255];
     expect(Array.from(image.data)).toEqual(Array.from({ length: 16 }, () => pixel).flat());
 });
@@ -38,12 +38,12 @@ it(`keeps ink and alpha planes independent (retained=${retained}, resized=${resi
     const first = Buffer.concat([Buffer.from("P7\nWIDTH 1\nHEIGHT 1\nDEPTH 5\nMAXVAL 255\nTUPLTYPE CMYK_ALPHA\nENDHDR\n"), Buffer.from([50, 100, 150, 80, 64])]);
     const second = Buffer.concat([Buffer.from(`P7\nWIDTH ${size}\nHEIGHT ${size}\nDEPTH ${both ? 5 : 4}\nMAXVAL 255\nTUPLTYPE ${both ? "CMYK_ALPHA" : "RGB_ALPHA"}\nENDHDR\n`),
         Buffer.from(Array.from({ length: size * size }, () => both ? [20, 60, 180, 40, 192] : [20, 60, 180, 192]).flat())]);
-    const files = new Map([["/a.pam", first], ["/b.pam", second]]), fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const files = new Map([["/a.pam", first], ["/b.pam", second]]), fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = [...(scenario === "reverse" ? ["/b.pam", "/a.pam"] : ["/a.pam", "/b.pam"]),
         ...(scenario === "red-only" ? ["-channel", "R"] : []), "-morph", "1", "-delete", "0,2", "/out.pam"];
-    expect(await runConvertCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = decodeImage(retained ? await fs.readFile("/out.pam") : files.get("/out.pam")!);
+    expect(await runConvertCli(args, retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0, stderr: "" });
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.pam") : files.get("/out.pam")!);
     const pixels = resized ? 4 : 1;
     expect([output.width, output.height]).toEqual(resized ? [2, 2] : [1, 1]);
     if (scenario === "reverse") {

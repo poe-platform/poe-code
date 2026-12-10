@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import fixtures from "./colorize-ratio-fixtures.json" with { type: "json" };
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -25,31 +25,31 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         ["20:-2", [68, 90, 150, 30]],
     ] as const)(`${mode}: matches native colorize ratio %s`, async (strength, expected) => {
         const input = await sharp(new Uint8Array([40, 90, 160, 30]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
-        const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const argv = ["/in.png", "-fill", "#b4506e", "-colorize", strength, "PNG32:/out.png"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
     });
 }
 
 it.each(fixtures.cases)("matches native full-image colorize $strength", async ({ strength, rgba }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", Buffer.from(fixtures.input, "base64"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", Buffer.from(fixtures.input, "base64"));
     const args = createCommandArguments(["/in.png", "-fill", "#5480cc", "-colorize", strength, "PNG32:/out.png"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(0);
-    expect(Buffer.from(decodeImage(await fs.readFile("/out.png")).data).toString("hex")).toBe(rgba);
+    expect(Buffer.from(decodeImage(await readFuseFile(fs, "/out.png")).data).toString("hex")).toBe(rgba);
 });

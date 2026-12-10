@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,17 +10,17 @@ const indices = [4, 1, 0, 5, 3, 7, 5, 7, 2, 3, 4, 1];
 const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
 for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     it(`preserves the indexed PNG colormap and indices in saved MIFF (${mode})`, async () => {
-        const files = new Map<string, Uint8Array>([["/pal.png", png]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/pal.png", png);
+        const files = new Map<string, Uint8Array>([["/pal.png", png]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/pal.png", png);
         const args = ["/pal.png", "/out.miff"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const output = Buffer.from(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("/out.miff")!);
+        const output = Buffer.from(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.miff") : files.get("/out.miff")!);
         const offset = output.indexOf(Buffer.from([58, 26])) + 2;
         expect(output.subarray(0, offset).toString()).toContain("class=PseudoClass colors=16");
         expect(output.subarray(offset, offset + 48)).toEqual(png.subarray(41, 89));

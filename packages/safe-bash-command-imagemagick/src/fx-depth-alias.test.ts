@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,8 +16,8 @@ const fixtures = [
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   for (const route of ["identify", "magick identify", "magick"] as const) {
     it.each(fixtures)(`${mode} ${route}: z is the image depth for $path`, async ({ path, bytes, depth }) => {
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile(path, bytes);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, path, bytes);
       const files = new Map([[path, bytes]]);
       const format = "%[fx:z]|%[fx:depth]|%z|%[fx:z*2]";
       const args = route === "magick" ? [path, "-format", format, "info:"] : ["-format", format, path];
@@ -30,7 +30,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const command = route === "identify" ? createIdentifyCommand() : createMagickCommand();
         const status = await command.execute({
           command: route === "identify" ? "identify" : "magick", args: argumentValues.args, argumentValues,
-          fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+          fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(), registerCleanup() {},
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -39,7 +39,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       } else {
         const argv = route === "identify" ? args : magickArgs;
         result = mode === "sync" ? (route === "identify" ? runIdentifyCliSync : runMagickCliSync)(argv, files)
-          : await (route === "identify" ? runIdentifyCli : runMagickCli)(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          : await (route === "identify" ? runIdentifyCli : runMagickCli)(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
       }
       expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });

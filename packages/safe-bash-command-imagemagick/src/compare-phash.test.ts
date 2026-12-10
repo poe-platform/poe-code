@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { compareImageSteps } from "./compare-kernel.js";
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -15,11 +15,11 @@ for (const [name, a, b, metric] of [
         it(`matches native PHASH for ${name}, ${mode}`, async () => {
             const images = await Promise.all([a, b].map(pixel => sharp(Uint8Array.from([...pixel, ...pixel, ...pixel, ...pixel]), { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
             const args = ["-metric", "PHASH", "a.png", "b.png", "null:"];
             const result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result.stderr).toBe(metric);
             expect(result.exitCode).toBe(metric === "0 (0)" ? 0 : 1);
         });
@@ -36,9 +36,9 @@ for (const retained of [false, true]) {
         it(`compares PHASH ${name}, retained=${retained}`, async () => {
             const images = await Promise.all([a, b].map(pixels => sharp(Uint8Array.from(pixels.flat()), { raw: { width: 3, height: 2, channels: 3 } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
-            const result = await runCompareCli(["-metric", "PHASH", "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
+            const result = await runCompareCli(["-metric", "PHASH", "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
             if (!retained) expect(runCompareCliSync(["-metric", "PHASH", "a.png", "b.png", "null:"], files)).toEqual(result);
             expect(result.stderr).toBe(metric);
             expect(result.exitCode).toBe(name === "identical" ? 0 : 1);

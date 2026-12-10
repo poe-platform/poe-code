@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -9,7 +9,7 @@ it.each(["+color-threshold", "-color-threshold"])("matches native gray stdout fo
     const stdout: number[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -35,20 +35,20 @@ for (const mode of ["buffered", "sync", "retained", "command", "mogrify"] as con
         ["#800000-#ff2020", ["-channel", "A"], [0, 1, 2, 3, 4, 5, 6]],
     ] satisfies [string, string[], number[]][])(`${mode}: selects inclusive color range %s %j`, async (range, settings, white) => {
         const files = new Map([["input.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
         const args = ["input.png", ...settings, "-color-threshold", range, "PNG32:out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...settings, "-color-threshold", range, "input.png"], { filesystem: fs.fuse!, cwd: "/" })
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : mode === "mogrify" ? await runMogrifyCli([...settings, "-color-threshold", range, "input.png"], { filesystem: fs, cwd: "/" })
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
         const output = mode === "buffered" || mode === "sync" ? files.get("out.png")!
-            : await fs.readFile(mode === "mogrify" ? "/input.png" : "/out.png");
+            : await readFuseFile(fs, mode === "mogrify" ? "/input.png" : "/out.png");
         const image = decodeImage(output);
         expect([image.width, image.height]).toEqual([8, 1]);
         expect([...image.data]).toEqual(Array.from({ length: 8 }, (_, x) => {
@@ -64,12 +64,12 @@ for (const mode of ["sync", "retained"] as const) {
         const png = encodeImage({ width: 3, height: 1, data: Uint8Array.from(data16, value => Math.round(value / 257)), data16,
             format: "png", space: "srgb", channels: 4, depth: "ushort", density: 72, hasAlpha: true }, { format: "png" }).data;
         const files = new Map([["input.png", png]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", png);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", png);
         const args = ["input.png", "-color-threshold", "#800000000000-#800000000000", "PNG64:out.png"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
-        const image = decodeImage(mode === "sync" ? files.get("out.png")! : await fs.readFile("/out.png"));
+        const image = decodeImage(mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
         expect([...image.data16!]).toEqual([0, 0, 0, 65535, 65535, 65535, 65535, 65535, 0, 0, 0, 65535]);
     });
 }

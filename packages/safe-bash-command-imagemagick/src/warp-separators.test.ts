@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,21 +17,21 @@ for (const [option, geometries, height, hash] of [
 ] as const) {
     it.each(geometries)(`${mode}: ${option} %s matches native geometry`, async (geometry) => {
         const files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
         const argv = mode === "mogrify" ? ["mogrify", option, geometry, "/input.png"]
             : ["/input.png", option, geometry, "PNG32:/out.png"];
         const result = mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "buffered" ? await runConvertCli(argv, files)
-            : mode === "retained" ? await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" })
+            : mode === "retained" ? await runConvertCli(argv, { filesystem, cwd: "/" })
             : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write() {} }
             });
         expect(result.exitCode).toBe(0);
         const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/out.png")!
-            : await filesystem.readFile(mode === "mogrify" ? "/input.png" : "/out.png"));
+            : await readFuseFile(filesystem, mode === "mogrify" ? "/input.png" : "/out.png"));
         expect([output.width, output.height]).toEqual([9, height]);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
     });

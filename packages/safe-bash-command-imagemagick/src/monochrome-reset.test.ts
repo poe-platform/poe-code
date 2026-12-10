@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -17,17 +17,17 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { input: ["xc:#20408080", "+monochrome", "+monochrome"], expected: "20408080" }
     ])(`${mode}: $input`, async ({ input, expected }) => {
         const argv = [...input, "-depth", "8", "rgba:-"];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const argumentValues = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" ? Buffer.concat(chunks)
@@ -39,13 +39,13 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`accepts +monochrome in mogrify (${mode})`, async () => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = new MemoryFileSystem();
-        const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const filesystem = createMemoryFuseFileSystem();
+        const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
         expect((await runMagickCli(["xc:#204080", "/input.png"], input)).exitCode).toBe(0);
         const argv = ["mogrify", "+monochrome", "/input.png"];
         const result = mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, input);
         expect(result.exitCode, result.stderr).toBe(0);
-        const image = decodeImage(mode === "retained" ? await filesystem.readFile("/input.png") : files.get("/input.png")!);
+        const image = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/input.png") : files.get("/input.png")!);
         expect([...image.data]).toEqual([32, 64, 128, 255]);
     });
 }

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runCompareCliSync } from "./index.js";
 
@@ -22,20 +22,20 @@ for (const mode of ["buffered", "command"] as const) {
         ["plain.png", "edit.png", 1, "10564.6 (0.161206)", false]
     ] as const)(`preserves only the first input's ICC: %s vs %s (${mode})`, async (first, second, exitCode, metric, hasProfile) => {
         const files = new Map(Object.entries(fixtures));
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const args = ["-metric", "RMSE", first, second, "diff.png"];
         let stderr = "";
         const result = mode === "buffered" ? runCompareCliSync(args, files) : await createMagickCommand().execute({
             command: "magick", args: createCommandArguments(["compare", ...args]).args,
-            fs:fs.fuse!, cwd: "/", env: {}, stdin: (async function* () {})(),
+            fs, cwd: "/", env: {}, stdin: (async function* () {})(),
             signal: new AbortController().signal,
             stdout: { write: async () => {} },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
         });
         expect(result.exitCode).toBe(exitCode);
         expect(("stderr" in result ? result.stderr as string : stderr).trim()).toBe(metric);
-        const bytes = mode === "buffered" ? files.get("diff.png")! : await fs.readFile("/diff.png");
+        const bytes = mode === "buffered" ? files.get("diff.png")! : await readFuseFile(fs, "/diff.png");
         const output = decodeImage(bytes);
         expect(output.icc).toEqual(hasProfile ? new Uint8Array(fixtures["srgb.icc"]) : undefined);
         expect(Buffer.from(bytes).includes(Buffer.from("iCCP"))).toBe(hasProfile);

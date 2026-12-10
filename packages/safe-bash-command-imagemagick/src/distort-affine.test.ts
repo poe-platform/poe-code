@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli } from "./index.js";
 
 it.each([
@@ -10,14 +10,14 @@ it.each([
     ["2,1 4,3 12,1 24,3", "2,1 4,3 12,1 24,3 2,11 4,23"],
 ])("applies Affine control pairs %s", async (points, reference) => {
     for (const retained of [false, true]) for (const operator of ["-distort", "+distort"]) {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-        const backend = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+        const backend = retained ? { filesystem, cwd: "/" } : files;
         for (const [args, path] of [[points, "/out.png"], [reference, "/reference.png"]]) {
             const result = await runMagickCli(["-size", "15x13", "gradient:red-blue", operator, "Affine", args!, path!], backend);
             expect(result.exitCode).toBe(0);
         }
-        const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
-        const expected = decodeImage(retained ? await filesystem.readFile("/reference.png") : files.get("/reference.png")!);
+        const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const expected = decodeImage(retained ? await readFuseFile(filesystem, "/reference.png") : files.get("/reference.png")!);
         expect([output.width, output.height]).toEqual([expected.width, expected.height]);
         // Native EWA rounding also varies by one level between equivalent point sets.
         expect(Math.max(...output.data.map((value, i) => Math.abs(value - expected.data[i]!)))).toBeLessThanOrEqual(1);

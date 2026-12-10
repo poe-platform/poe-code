@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const)
@@ -13,13 +13,13 @@ it(`shades source alpha with ${option}, ${depth}-bit, alpha ${alpha}, ${mode}`, 
     const input = encodeImage({ width: 12, height: 10, data,
         ...(depth === 16 ? { data16: Uint16Array.from(data, value => value * 257) } : {}),
         format: "png", space: "srgb", channels: 4, depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", input);
     const args = ["/input.png", option, "2", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const bytes = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     const output = decodeImage(bytes), pixels = depth === 16 ? output.data16! : output.data;
     expect(Array.from(pixels.slice(0, 4))).toEqual(depth === 16
         ? option === "-raise" ? [39548, 43902, 48256, alpha === 128 ? 48256 : 65535] : [8708, 13062, 17416, alpha === 128 ? 17416 : 34695]

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,20 +18,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { offset: "0:50", gradient: true, expected: "ff0000ff00005500aa5500aa" },
     ])(`${mode} samples zero-axis ratios $offset (gradient=$gradient)`, async ({ offset, gradient, expected }) => {
         const input = new Uint8Array([...new TextEncoder().encode("P5\n5 4\n255\n"), ...Array.from({ length: 20 }, (_, i) => i + 1)]);
-        const files = new Map([["in.pgm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.pgm", input);
+        const files = new Map([["in.pgm", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.pgm", input);
         const args = [...(gradient ? ["-size", "5x4", "gradient:red-blue"] : ["in.pgm", "-repage", "11x8-2+1"]),
             "-define", `sample:offset=${offset}`, "-sample", "2x2!", "-depth", "8", `${gradient ? "rgb" : "gray"}:out`];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

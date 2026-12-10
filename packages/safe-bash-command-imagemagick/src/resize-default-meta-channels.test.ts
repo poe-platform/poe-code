@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,7 +15,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { operation: ["-liquid-rescale", "4x3!"], separate: true, format: "gray", expected: "55555555aaaaaaaaffffffff" },
         { operation: [], separate: true, format: "gray", expected: "00000000005555555555aaaaaaaaaaffffffffff" },
     ])(`${mode}: $operation separate=$separate $format`, async ({ operation, separate, format, expected }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const args = ["-size", "5x4", "xc:black", "xc:black", "xc:black", "xc:white", "gradient:black-white", "-combine",
             ...operation, ...(separate ? ["-channel", "Meta0", "-separate", "+channel"] : []),
             "-depth", "8", "-format", "%wx%h|%[colorspace]|%[channels]", `${format}:${mode === "command" ? "-" : "/out"}`];
@@ -23,15 +23,15 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             signal: new AbortController().signal,
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
         const output = mode === "command" ? Buffer.concat(chunks)
-            : Buffer.from(mode === "retained" ? await fs.readFile("/out") : files.get("/out")!);
+            : Buffer.from(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
         expect(output.toString(format === "gray" ? "hex" : "utf8")).toBe(expected);
     });
 }

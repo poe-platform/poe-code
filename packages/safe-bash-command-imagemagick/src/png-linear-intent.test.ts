@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { makeChunk } from "../tests/png-chunk.js";
 import { decodeImage, decodePngImage } from "@poe-code/image-ast";
@@ -16,18 +16,18 @@ for (const route of ["sync", "async", "retained", "command"] as const) {
       ...(variant === "no-gamma" ? [] : [makeChunk("gAMA", Uint8Array.of(0, 0, 177, 143))]),
       ...(variant === "srgb-intent" ? [makeChunk("sRGB", Uint8Array.of(3))] : []), source.subarray(49)]);
     const files = new Map<string, Uint8Array>([["/input.png", bytes]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", bytes);
     const run = async (command: "identify" | "magick", args: string[]) => {
       if (route === "sync") return command === "identify" ? runIdentifyCliSync(args, files) : runMagickCliSync(args, files);
       if (route !== "command") {
-        const input = route === "async" ? files : { filesystem: fs.fuse!, cwd: "/" };
+        const input = route === "async" ? files : { filesystem: fs, cwd: "/" };
         return command === "identify" ? runIdentifyCli(args, input) : runMagickCli(args, input);
       }
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const result = await (command === "identify" ? createIdentifyCommand() : createMagickCommand()).execute({
-        command, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+        command, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
         stderr: { async write(data) { stderr += new TextDecoder().decode(data); } }
       });
@@ -43,7 +43,7 @@ for (const route of ["sync", "async", "retained", "command"] as const) {
     }
     const converted = await run("magick", ["/input.png", "-intent", "Relative", "/output.miff"]);
     expect(converted.exitCode, converted.stderr).toBe(0);
-    const output = decodeImage(route === "command" || route === "retained" ? await fs.readFile("/output.miff") : files.get("/output.miff")!);
+    const output = decodeImage(route === "command" || route === "retained" ? await readFuseFile(fs, "/output.miff") : files.get("/output.miff")!);
     expect(output.renderingIntent?.toLowerCase()).toBe("relative");
     expect(output.data).toEqual(decodePngImage(bytes).data);
   });

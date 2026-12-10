@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, statFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,28 +11,28 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         ["-thumbnail", "31x23!"], ["-thumbnail", "64x48"], ["-thumbnail", "128x96>"],
         ["-resize", "31x23!"], ["-sample", "31x23!"]
     ])(`writes source properties for %s %s (${mode})`, async (operation, geometry) => {
-        const files = new Map([["grid.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/grid.png", input);
-        const stat = await filesystem.stat("/grid.png");
+        const files = new Map([["grid.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/grid.png", input);
+        const stat = await statFusePath(filesystem, "/grid.png");
         const args = ["grid.png", operation!, geometry!, "PNG32:out.png"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(args);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        const bytes = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await filesystem.readFile("/out.png");
+        const bytes = mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png");
         const properties = decodeImage(bytes).properties ?? {};
         const thumbs = Object.fromEntries(Object.entries(properties).filter(([key]) => key.startsWith("Thumb::")));
         expect(thumbs).toEqual(operation === "-thumbnail" ? {
             "Thumb::Image::Width": "64", "Thumb::Image::Height": "48", "Thumb::URI": "./grid.png",
             "Thumb::Document::Pages": "1", "Thumb::Size": "827",
-            ...(mode === "retained" || mode === "command" ? { "Thumb::MTime": String(Math.floor(stat.mtimeMs / 1000)) } : {})
+            ...(mode === "retained" || mode === "command" ? { "Thumb::MTime": String(stat.mtimeNs! / 1_000_000_000n) } : {})
         } : {});
     });
 }

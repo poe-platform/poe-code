@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,19 +20,19 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
       ["/c.ppm", encoder.encode("P3\n2 1\n255\n52 73 91 114 137 180\n")],
       ["/out", previous],
     ]);
-    const fs = createMemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/a.ppm", "/c.ppm", "-set", property, value,
       "-evaluate-sequence", operator, "-depth", "8", "rgb:/out"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result, JSON.stringify(result)).toMatchObject({ exitCode: valid ? 0 : 1 });
-    const output = mode === "sync" || mode === "map" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "sync" || mode === "map" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(output).toEqual(valid ? Uint8Array.from([65, 103, 170, 255, 255, 241]) : previous);
     if (!valid) expect("stderr" in result ? result.stderr : stderr).toContain("unrecognized evaluate operator");
   });

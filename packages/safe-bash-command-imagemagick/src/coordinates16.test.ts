@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -26,18 +26,18 @@ it.each([
     { options: ["-transpose"], width: 2, height: 2, order: [0, 2, 1, 3] },
     { options: ["-flop", "-crop", "1x2+0+0", "-flip"], width: 1, height: 2, order: [3, 1] }
 ])("preserves exact 16-bit coordinates: $options", async ({ options, width, height, order }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", input);
     const args = createCommandArguments(["in.png", ...options, "out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    const bytes = await fs.readFile("/out.png");
+    const bytes = await readFuseFile(fs, "/out.png");
     expect(bytes[24]).toBe(16);
     const image = decodeImage(bytes);
     expect([image.width, image.height]).toEqual([width, height]);

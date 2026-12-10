@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
 
@@ -23,14 +23,14 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
     const jpeg = await sharp({ create: { width: 3, height: 2, channels: 3, background: "red" } })
       .withMetadata({ orientation: 6 }).jpeg().toBuffer();
     const files = new Map<string, Uint8Array>([["/input.jpg", jpeg], ["/input.png", pngWithoutExif]]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = [input, ...options, "-format", format, "info:/output"];
     const warning = expected.includes("//") ? "unknown image property '%[EXIF:Orientation]'\n" : "";
     if (mode === "command") {
       let stderr = "";
       const result = await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
@@ -39,10 +39,10 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
       expect(stderr).toBe(warning ? `magick: ${warning}` : "");
     } else {
       const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: warning ? `magick: ${warning}` : "" });
     }
-    const output = mode === "buffered" || mode === "sync" ? files.get("/output")! : await fs.readFile("/output");
+    const output = mode === "buffered" || mode === "sync" ? files.get("/output")! : await readFuseFile(fs, "/output");
     expect(new TextDecoder().decode(output)).toBe(expected);
   });
 }

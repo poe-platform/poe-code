@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
 const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
@@ -25,9 +25,9 @@ for (const [size, metric, expected, exitCode] of [
         expect(result).toMatchObject({ exitCode, stdout: "", stderr: expected });
         expect(runCompareCliSync(args, files)).toEqual(result);
         expect(await runMagickCli(["compare", ...args], files)).toEqual(result);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(result);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(result);
         if (!native.error) {
             const reference = spawnSync("magick", ["compare", "-metric", metric,
                 ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
@@ -47,10 +47,10 @@ for (const [metric, a, b, expected] of [
         it(`matches ImageMagick ${metric} precision, retained=${retained}`, async () => {
             const images = await Promise.all([a, b].map(background => sharp({ create: { width: 3, height: 2, channels: 4, background } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             for (const [name, bytes] of files)
-                await filesystem.writeFile(`/${name}`, bytes);
-            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                await writeFuseFile(filesystem, `/${name}`, bytes);
+            const result = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: expected });
         });
     }

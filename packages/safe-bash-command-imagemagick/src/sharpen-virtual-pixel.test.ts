@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -50,19 +50,19 @@ for (const [method, expected] of [
 
 for (const mode of ["command", "sync", "buffered", "retained"] as const) {
     it.each(cases)(`${mode}: sharpens with $name virtual pixels`, async ({ args: operations, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         const args = [...operations,
             // Later settings must not alter an earlier operation.
             "-virtual-pixel", "white", "-background", "red", "-depth", "8", "rgba:/out.rgba"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const output = mode === "sync" || mode === "buffered" ? files.get("/out.rgba")! : await fs.readFile("/out.rgba");
+        const output = mode === "sync" || mode === "buffered" ? files.get("/out.rgba")! : await readFuseFile(fs, "/out.rgba");
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

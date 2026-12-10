@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,26 +14,26 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it.each(fixtures)(`prints palette samples independently of $depth-bit PNG indices through ${mode}`, async ({ depth, png, colors }) => {
     const source = Uint8Array.from(atob(png), c => c.charCodeAt(0));
     const files = new Map([["/in.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", source);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", source);
     const run = async (options: string[], output = "txt:-") => {
       const argv = ["/in.png", ...options, output];
       if (mode !== "command") {
         const result = mode === "sync" ? runConvertCliSync(argv, files)
-          : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        return output.endsWith(".txt") ? new TextDecoder().decode(mode === "retained" ? await fs.readFile(output) : files.get(output)) : result.stdout;
+        return output.endsWith(".txt") ? new TextDecoder().decode(mode === "retained" ? await readFuseFile(fs, output) : files.get(output)) : result.stdout;
       }
       let stdout = "", stderr = "";
       const args = createCommandArguments(argv);
       const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
       expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-      return output.endsWith(".txt") ? new TextDecoder().decode(await fs.readFile(output)) : stdout;
+      return output.endsWith(".txt") ? new TextDecoder().decode(await readFuseFile(fs, output)) : stdout;
     };
     const palette = colors.split(" ");
     const expected = `# ImageMagick pixel enumeration: ${palette.length},1,0,255,srgb\n`
@@ -46,7 +46,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     expect(await run(["-unique-colors"], "/palette.txt")).toBe(expected);
     expect(await run(["-unique-colors", "-depth", "8"])).toBe(expected);
     expect(await run(["-unique-colors", "-write", "txt:/copy.txt"])).toBe(expected);
-    expect(new TextDecoder().decode(mode === "command" || mode === "retained" ? await fs.readFile("/copy.txt") : files.get("/copy.txt"))).toBe(expected);
+    expect(new TextDecoder().decode(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/copy.txt") : files.get("/copy.txt"))).toBe(expected);
     for (const operations of [[], ["-crop", "2x1+0+0", "+repage"], ["-negate"]]) {
       expect(await run(operations)).toBe(await run([...operations, "-depth", "8"]));
     }

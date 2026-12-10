@@ -1,22 +1,22 @@
 import { inflateSync } from "node:zlib";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
 it("preserves all 16-bit PPM channel bytes when converting to PNG", async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.dat", Buffer.from("50360a3220310a36353533350a1234456789abcdef13792468", "hex"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.dat", Buffer.from("50360a3220310a36353533350a1234456789abcdef13792468", "hex"));
     const args = createCommandArguments(["in.dat", "out.png"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    const png = Buffer.from(await fs.readFile("/out.png"));
+    const png = Buffer.from(await readFuseFile(fs, "/out.png"));
     expect(png[24]).toBe(16);
     // Inspect the PNG scanline independently of the image decoder.
     const chunks: Buffer[] = [];
@@ -41,18 +41,18 @@ it.each(["P2", "P3", "P5", "P6"].flatMap(magic => [
         Buffer.from(`${magic}\n1 1\n${maxval}\n`),
         magic === "P2" || magic === "P3" ? Buffer.from(samples.join(" ") + "\n") : Buffer.from(samples)
     ]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.pnm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pnm", input);
     const args = createCommandArguments(["in.pnm", "-depth", "16", "-endian", "MSB", "rgb:out.raw"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    expect(Buffer.from(await fs.readFile("/out.raw")).toString("hex")).toBe(hex);
+    expect(Buffer.from(await readFuseFile(fs, "/out.raw")).toString("hex")).toBe(hex);
     const files = new Map<string, Uint8Array>([["/in.pnm", input]]);
     expect(await runConvertCli(["/in.pnm", "-depth", "16", "-endian", "MSB", "rgb:/out.raw"], files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });

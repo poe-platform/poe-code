@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 function chunks(bytes: Uint8Array, name: string): Uint8Array[] {
@@ -26,13 +26,13 @@ for (const retained of [false, true]) for (const write of [false, true]) for (co
     const alpha = data.filter((_, i) => i % 4 === 3);
     const input = encodeImage({ format: "png", width: 64, height: 48, data, channels: 4, depth: "uchar", space: "srgb", hasAlpha: true, density: 72 }, { format: "png" }).data;
     const files = new Map([["/in.png", input]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
     const outputs: Uint8Array[] = [];
     for (const args of [["-define", "webp:alpha-compression=0"], ["-define", "webp:alpha-compression=1"], ["-define", "webp:alpha-compression=0", "+define", "webp:alpha-compression"]]) {
-      const result = await runConvertCli(["/in.png", ...(animated ? ["(", "/in.png", "-channel", "RGB", "-negate", "+channel", ")"] : []), ...args, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const result = await runConvertCli(["/in.png", ...(animated ? ["(", "/in.png", "-channel", "RGB", "-negate", "+channel", ")"] : []), ...args, ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      outputs.push(retained ? await filesystem.readFile("/out.webp") : files.get("/out.webp")!);
+      outputs.push(retained ? await readFuseFile(filesystem, "/out.webp") : files.get("/out.webp")!);
     }
     for (const [index, bytes] of outputs.entries()) {
       const planes = chunks(bytes, "ALPH");

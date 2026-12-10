@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,17 +13,17 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         }, { format: "png" }).data;
         const argv = ["in.png", ...operations, "out.png"];
         const files = new Map<string, Uint8Array>([["in.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(argv, files)
             : mode === "buffered" ? await runConvertCli(argv, files)
             : await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+                cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         expect(result.exitCode, stderr).toBe(0);
-        return mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
+        return mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
     }
 
     // ImageMagick 7.1.2-35 Q16-HDRI, direct-color RGBA input and -solarize 40%.

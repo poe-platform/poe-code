@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -17,16 +17,16 @@ it(`honors ${method}:${count} iterations (${mode})`, async () => {
         pixels.set([white ? 255 : 0, white ? 255 : 0, white ? 255 : 0, 255], (y * 9 + x) * 4);
     }
     const input = await sharp(pixels.filter((_, index) => index % 4 !== 3), { raw: { width: 9, height: 9, channels: 3 } }).png().toBuffer();
-    const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", input);
+    const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", input);
     const args = ["/in.png", "-morphology", `${method}:${count}`, convolution ? "3x1:1,0,0" : "Diamond:1", "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    }) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     const expected = new Uint8Array(pixels);
     for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
         const dx = Math.abs(x - 4), dy = Math.abs(y - 4);

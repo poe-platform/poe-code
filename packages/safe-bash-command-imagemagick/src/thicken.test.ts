@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,16 +18,16 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const channel of [undefined, "R"])
 it.each(cases)(`grows only matched background pixels (${mode}, channel=${channel}, $method $kernel)`, async ({ method, kernel, added }) => {
     const input = new Uint8Array([...new TextEncoder().encode("P5\n7 5\n255\n"), ...Array.from({ length: 35 }, (_, i) => foreground.includes(i) ? 255 : 0)]);
-    const fs = new MemoryFileSystem(), files = new Map([["/mask.pgm", input]]);
-    await fs.writeFile("/mask.pgm", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/mask.pgm", input]]);
+    await writeFuseFile(fs, "/mask.pgm", input);
     const args = ["/mask.pgm", ...(channel ? ["-channel", channel] : []), "-morphology", method, kernel, "/out.ppm"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.ppm")! : await fs.readFile("/out.ppm"));
+    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.ppm")! : await readFuseFile(fs, "/out.ppm"));
     const expected = Uint8Array.from({ length: 35 * 4 }, (_, i) =>
         i % 4 === 3 || foreground.includes(Math.floor(i / 4)) || ((!channel || i % 4 === 0) && added.includes(Math.floor(i / 4))) ? 255 : 0);
     expect(output.data).toEqual(expected);

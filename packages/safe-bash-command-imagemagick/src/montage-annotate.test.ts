@@ -1,20 +1,20 @@
 import { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const) {
   it.each([0, 1])(`${mode}: annotates each tiny tile at x=%i without expanding the sheet`, async x => {
     const args = ["-size", "3x3", "xc:black", "xc:blue", "-fill", "red", "-pointsize", "3", "-annotate", `+${x}+3`, "I", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
 
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [], stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -26,7 +26,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map<string, Uint8Array>();
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -51,7 +51,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
 for (const retained of [false, true]) {
   it(`keeps annotation settings and parenthesized tile scope (retained=${retained})`, async () => {
     const args = ["-size", "3x3", "(", "xc:black", "-fill", "red", "-pointsize", "3", "-annotate", "+0+3", "I", ")", "xc:blue", "-fill", "green", "-pointsize", "20", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const result = await runMontageCli(args, retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+    const result = await runMontageCli(args, retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(result.stdoutBytes!);
     expect([image.width, image.height]).toEqual([6, 3]);
@@ -61,14 +61,14 @@ for (const retained of [false, true]) {
   });
 
   it.each([["-annotate"], ["-annotate", "+0+3"], ["-annotate", "bad", "I"]].map(annotation => ({ annotation })))(`rejects invalid annotation without replacing output (retained=${retained}): %j`, async ({ annotation }) => {
-    const fs = new MemoryFileSystem(), original = new Uint8Array([1, 2, 3]);
-    await fs.writeFile("/sheet.ppm", original);
+    const fs = createMemoryFuseFileSystem(), original = new Uint8Array([1, 2, 3]);
+    await writeFuseFile(fs, "/sheet.ppm", original);
     const files = new Map([["sheet.ppm", original]]);
     const args = ["-size", "3x3", "xc:black", ...annotation];
     if (annotation.length === 3) args.push("sheet.ppm");
-    const result = await runMontageCli(args, retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const result = await runMontageCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("argument for");
-    expect(retained ? await fs.readFile("/sheet.ppm") : files.get("sheet.ppm")).toEqual(original);
+    expect(retained ? await readFuseFile(fs, "/sheet.ppm") : files.get("sheet.ppm")).toEqual(original);
   });
 }

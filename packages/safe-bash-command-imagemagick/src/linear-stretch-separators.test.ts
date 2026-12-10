@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,16 +18,16 @@ for (const mode of ["buffered", "sync", "command"] as const) {
                 data: Uint8Array.from(pixels.flatMap(pixel => [...pixel, 255])) }, { format: "png" }).data;
             let reference: Uint8Array | undefined;
             for (const currentSeparator of ["x", separator]) {
-                const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/in.png", input);
+                const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in.png", input);
                 const argv = ["/in.png", "-linear-stretch", geometry.replace("x", currentSeparator), "/out.png"];
                 const args = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-                    argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                    argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
                     : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
                 expect(result.exitCode).toBe(0);
-                const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+                const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
                 expect([output.width, output.height]).toEqual([7, 1]);
                 if (geometry === "1x2") expect([...output.data.slice(8, 11)]).toEqual([112, 0, 224]);
                 if (currentSeparator === "x") reference = output.data;

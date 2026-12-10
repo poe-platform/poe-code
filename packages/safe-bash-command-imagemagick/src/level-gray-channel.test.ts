@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand } from "./index.js";
 
@@ -8,13 +8,13 @@ for (const operator of ["-level", "+level"] as const) {
     for (const space of ["Gray", "LinearGray", "sRGB"] as const) {
         for (const channel of ["R", "Gray", "G", "B", "RGB", "A"]) {
             it.each([false, true])(`${space} ${operator} channel ${channel}, reset=%s`, async reset => {
-                const fs = new MemoryFileSystem();
+                const fs = createMemoryFuseFileSystem();
                 const args = createCommandArguments(["xc:#b0377580", "-colorspace", space,
                     "-channel", channel, operator, "15%,85%,1.5", ...(reset ? ["+channel"] : []),
                     "-depth", "16", "-endian", "MSB", "rgba:/out"]);
                 let stderr = "";
                 const result = await createMagickCommand().execute({ command: "magick", args: args.args,
-                    argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                    argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write() {} },
                     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
                 expect(result.exitCode).toBe(0);
@@ -32,7 +32,7 @@ for (const operator of ["-level", "+level"] as const) {
                         : space === "Gray" ? "558a" : "21eb";
                     colors = intensity.repeat(3);
                 }
-                expect(Buffer.from(await fs.readFile("/out")).toString("hex")).toBe(colors + alpha);
+                expect(Buffer.from(await readFuseFile(fs, "/out")).toString("hex")).toBe(colors + alpha);
             });
         }
     }

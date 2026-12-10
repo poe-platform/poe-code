@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -18,14 +18,14 @@ it.each([
 ])(`${mode}: named pattern $options`, async ({ options, row }) => {
     const setup = options[0] === "-tile" ? ["xc:red", "xc:blue", "+append", "-write", "tile.miff", "+delete"] : [];
     const args = [...setup, "-size", "6x3", "xc:white", ...options, "-depth", "8", "rgb:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(bytes); } },
         stderr: { write: async bytes => { stderr.push(bytes); } },
-    }) : await runConvertCli(args, mode === "map" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+    }) : await runConvertCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
     expect("stderr" in result ? result.stderr : Buffer.concat(stderr).toString()).toBe("");
     expect(result.exitCode).toBe(0);
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);
@@ -36,9 +36,9 @@ for (const mode of ["map", "filesystem"] as const)
 it.each(["0,1", "-2,1", "1e12,1e12", "NaN,1"])(`${mode}: rejects invalid pattern dimensions %s without replacing output`, async dimensions => {
     const original = new TextEncoder().encode("keep");
     const files = new Map([["out.png", original]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/out.png", original);
-    const result = await runConvertCli(["-size", "6x3", "xc:white", "-draw", `push pattern stripes 0,0 ${dimensions} fill red point 0,0 pop pattern fill stripes rectangle 0,0 5,2`, "out.png"], mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/out.png", original);
+    const result = await runConvertCli(["-size", "6x3", "xc:white", "-draw", `push pattern stripes 0,0 ${dimensions} fill red point 0,0 pop pattern fill stripes rectangle 0,0 5,2`, "out.png"], mode === "map" ? files : { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
-    expect(mode === "map" ? files.get("out.png") : await filesystem.readFile("/out.png")).toEqual(original);
+    expect(mode === "map" ? files.get("out.png") : await readFuseFile(filesystem, "/out.png")).toEqual(original);
 });

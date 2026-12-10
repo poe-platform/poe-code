@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -21,7 +21,7 @@ for (const mode of ["command", "montage-command", "retained", "buffered", "sync"
         { options: [], ascii: false },
         { options: ["-compress", "none", "+compress"], ascii: false }
       ])(`${mode} writes ${format} (file=${fileOutput}): $options`, async ({ options, ascii }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const args = ["-tile", "x1", "-geometry", "1x1+0+0", "xc:black", "xc:white",
           ...options, "-depth", "8", `${format}:${fileOutput ? "/sheet" : "-"}`];
         const chunks: Uint8Array[] = [];
@@ -29,16 +29,16 @@ for (const mode of ["command", "montage-command", "retained", "buffered", "sync"
         const command = mode === "command" ? createMagickCommand() : createMontageCommand();
         const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
         const result = mode === "command" || mode === "montage-command" ? await command.execute({
-          command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+          command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMontageCliSync(args, files)
-          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+          : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
         const stdout = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
-        const bytes = fileOutput ? mode === "buffered" || mode === "sync" ? files.get("/sheet") : await fs.readFile("/sheet") : stdout;
+        const bytes = fileOutput ? mode === "buffered" || mode === "sync" ? files.get("/sheet") : await readFuseFile(fs, "/sheet") : stdout;
         expect(bytes).toBeDefined();
         if (fileOutput) expect(stdout?.length ?? 0).toBe(0);
         if (ascii) expect(Buffer.from(bytes!).toString().trim().split(/\s+/).join(" ")).toBe(plain);
@@ -53,28 +53,28 @@ for (const mode of ["command", "montage-command", "retained", "buffered", "sync"
     { options: ["-compress", "invalid", "/sheet.pgm"], error: "unsupported compression 'invalid'" }
   ])(`${mode} rejects invalid compression without replacing output: $options`, async ({ options, error }) => {
     const original = new TextEncoder().encode("original"), files = new Map([["/sheet.pgm", original]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/sheet.pgm", original);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/sheet.pgm", original);
     const args = ["xc:black", ...options];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: `montage: ${error}\n` });
-    expect(mode === "retained" ? await filesystem.readFile("/sheet.pgm") : files.get("/sheet.pgm")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(filesystem, "/sheet.pgm") : files.get("/sheet.pgm")).toEqual(original);
   });
 }
 
 for (const mode of ["buffered", "sync", "retained"] as const) {
   it.each(["ppm:-", "/sheet.ppm", "/sheet-%d.ppm"])(`${mode} writes ASCII samples on every montage page to %s`, async target => {
-    const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const args = ["-compress", "None", "-tile", "1x1", "-geometry", "1x1+0+0",
       "xc:red", "xc:blue", "-depth", "16", target];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     const chunks: Uint8Array[] = [];
     if (target === "ppm:-") chunks.push(result.stdoutBytes!);
     else for (const path of target.includes("%d") ? ["/sheet-0.ppm", "/sheet-1.ppm"] : [target]) {
-      chunks.push(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!);
+      chunks.push(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!);
     }
     expect(Buffer.concat(chunks).toString().trim().split(/\s+/).join(" "))
       .toBe("P3 1 1 65535 65535 0 0 P3 1 1 65535 0 0 65535");
@@ -92,7 +92,7 @@ for (const mode of ["command", "montage-command", "retained", "buffered", "sync"
       { options: ["-compress", "lZw"], tag: 5 },
       { options: ["-compress", "LZW", "+compress"], tag: 1 }
     ])(`${mode} preserves TIFF compression and pixels (file=${fileOutput}, columns=${columns}): $options`, async ({ options, tag }) => {
-      const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+      const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
       const args = ["xc:red", "xc:blue", "-tile", `${columns}x1`, "-geometry", "+0+0", "-depth", "8",
         ...options, `tiff:${fileOutput ? "/sheet.tif" : "-"}`];
       const chunks: Uint8Array[] = [];
@@ -100,16 +100,16 @@ for (const mode of ["command", "montage-command", "retained", "buffered", "sync"
       const command = mode === "command" ? createMagickCommand() : createMontageCommand();
       const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
       const result = mode === "command" || mode === "montage-command" ? await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       }) : mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       expect(result.exitCode).toBe(0);
       const stdout = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
-      const bytes = fileOutput ? mode === "buffered" || mode === "sync" ? files.get("/sheet.tif")! : await fs.readFile("/sheet.tif") : stdout;
+      const bytes = fileOutput ? mode === "buffered" || mode === "sync" ? files.get("/sheet.tif")! : await readFuseFile(fs, "/sheet.tif") : stdout;
       if (fileOutput) expect(stdout.length).toBe(0);
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const littleEndian = bytes[0] === 0x49;

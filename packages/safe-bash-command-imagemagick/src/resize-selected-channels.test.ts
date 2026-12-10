@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,7 +24,7 @@ const cases = [
 for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const append of ["+append", "-append"])
 it.each(cases)(`${mode}: ${append} $operation respects channel $channel`, async ({ operation, channel, hex }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const argv = ["xc:#12345640", "xc:#8badcf80", "xc:#fedcbac0", append,
         ...(channel ? ["-channel", channel] : []), operation, append === "+append" ? "2x1!" : "1x2!",
         "+channel", "-depth", "8", "rgba:-"];
@@ -32,12 +32,12 @@ it.each(cases)(`${mode}: ${append} $operation respects channel $channel`, async 
     let stderr = "";
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);

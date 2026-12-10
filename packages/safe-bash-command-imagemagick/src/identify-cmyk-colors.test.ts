@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -19,24 +19,24 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
       ["in.ppm", Buffer.concat([Buffer.from("P6\n4 2\n255\n"), Buffer.from([1, 2, 3, 0, 3, 1, 0, 2].flatMap(index => colors[index]!))])],
       ["out", Buffer.from("KEEP")]
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(`/${path}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
     const args = [input, ...operations, output];
     let result;
     if (mode === "command") {
       let stdout = "", stderr = "";
       const argumentValues = createCommandArguments(args);
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const bytes = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+    const bytes = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
     if (output === "info:out") expect(new TextDecoder().decode(bytes)).toBe(expected);
     else {
       const image = decodeImage(bytes);

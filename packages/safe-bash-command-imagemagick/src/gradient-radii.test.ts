@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -20,7 +20,7 @@ for (const mode of ["map", "filesystem", "command"]) {
         { options: ["-define", "gradient:extent=minimum", "+define", "gradient:extent"], expected: maximum },
         { options: ["-define", "gradient:radii=2,1", "-define", "gradient:vector=0,0,4,2"], expected: ellipse }
     ])(`applies radial controls in ${mode}: $options`, async ({ options, expected }) => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>();
         const argv = ["-size", "5x3", ...options, "radial-gradient:black-white", "PNG64:out.png"];
         if (mode === "command") {
@@ -28,14 +28,14 @@ for (const mode of ["map", "filesystem", "command"]) {
             const result = await createMagickCommand().execute({
                 command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem.fuse!
+                stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem
             });
             expect(result.exitCode).toBe(0);
         } else {
-            expect(await runConvertCli(argv, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" }))
+            expect(await runConvertCli(argv, mode === "map" ? files : { filesystem, cwd: "/" }))
                 .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
-        const image = decodeImage(mode === "map" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+        const image = decodeImage(mode === "map" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
         const red = Array.from(image.data).filter((_, i) => i % 4 === 0);
         expect(red).toHaveLength(expected.length);
         // Native Q16 conversion can round one level differently.

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,22 +22,22 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         let reference: Uint8Array | undefined;
         for (const method of [hyphenated, native, native.toLowerCase(), native.toUpperCase()]) {
             const files = new Map<string, Uint8Array>([["in.ppm", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", input);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", input);
             const args = ["in.ppm", "-seed", "123", "-background", "#cc1177", "-virtual-pixel", method,
                 "-splice", "2x2-2-2", "-depth", "8", "rgb:out.bin"];
             let stderr = "";
             const argumentValues = createCommandArguments(args);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect("stderr" in result ? result.stderr : stderr, method).toBe("");
             expect(result.exitCode, method).toBe(0);
-            const output = mode === "buffered" || mode === "sync" ? files.get("out.bin")! : await fs.readFile("/out.bin");
+            const output = mode === "buffered" || mode === "sync" ? files.get("out.bin")! : await readFuseFile(fs, "/out.bin");
             expect(output.byteLength).toBe(6 * 5 * 3);
             expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
             if (reference) expect(output).toEqual(reference);

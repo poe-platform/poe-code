@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -16,30 +16,30 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         { settings: ["xc:#808080"], range: "black-rgb(%[fx:255*(1-t)],255,255)", expected: "ff00" },
     ])(`${mode}: selects pixels using $range with $settings`, async ({ settings, range, expected }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const argv = ["xc:#808080", ...settings, "-color-threshold", range, "+append", "-depth", "8", "gray:/out"];
         let stderr = "";
         const argumentValues = createCommandArguments(argv);
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }), stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
-        const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+        const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
 }
 
 for (const range of ["%[bounds]", "black-rgb(%[fx:255],255,255)"]) {
     it(`mogrify: selects pixels using ${range}`, async () => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.pgm", Buffer.concat([Buffer.from("P5\n1 1\n255\n"), Buffer.from([128])]));
-        const result = await runMogrifyCli(["-set", "option:bounds", "black-white", "-color-threshold", range, "input.pgm"], { filesystem: fs.fuse!, cwd: "/" });
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.pgm", Buffer.concat([Buffer.from("P5\n1 1\n255\n"), Buffer.from([128])]));
+        const result = await runMogrifyCli(["-set", "option:bounds", "black-white", "-color-threshold", range, "input.pgm"], { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
-        expect([...decodeImage(await fs.readFile("/input.pgm")).data]).toEqual([255, 255, 255, 255]);
+        expect([...decodeImage(await readFuseFile(fs, "/input.pgm")).data]).toEqual([255, 255, 255, 255]);
     });
 }

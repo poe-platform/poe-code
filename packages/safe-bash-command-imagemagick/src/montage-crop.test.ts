@@ -1,7 +1,7 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 const colors: Record<string, number[]> = {
@@ -24,11 +24,11 @@ it.each([
   { options: ["-size", "3x2", "(", "xc:red", "-crop", "2x1+0+0", ")", "xc:blue"], grid: "RRBBBWWBBB", width: 5, height: 2 },
 ])(`crops montage inputs via ${mode}: $options`, async ({ options, grid, width = grid.length, height = 1 }) => {
   const files = new Map<string, Uint8Array>();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [name, pixels] of [["tile.ppm", "RGBY"]] as const) {
     const bytes = new Uint8Array([...new TextEncoder().encode("P6\n2 2\n255\n"), ...[...pixels].flatMap(pixel => colors[pixel]!)]);
     files.set(name, bytes);
-    await fs.writeFile(`/${name}`, bytes);
+    await writeFuseFile(fs, `/${name}`, bytes);
   }
   const args = ["-geometry", "+0+0", "-tile", "x1", ...options, "-depth", "8", "ppm:-"];
   let output: Uint8Array;
@@ -36,16 +36,16 @@ it.each([
     const argumentValues = createCommandArguments([...(mode === "command" ? ["montage"] : []), ...args.slice(0, -1), "sheet.ppm"]);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
     expect((await (mode === "command" ? createMagickCommand() : createMontageCommand()).execute(context)).exitCode).toBe(0);
     expect(stderr).toEqual([]);
-    output = await fs.readFile("/sheet.ppm");
+    output = await readFuseFile(fs, "/sheet.ppm");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

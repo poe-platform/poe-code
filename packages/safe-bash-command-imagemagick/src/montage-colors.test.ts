@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
@@ -16,8 +16,8 @@ it.each([
   }).flat();
   const source = Buffer.concat([Buffer.from("P6\n16 4\n255\n"), Buffer.from(pixels)]);
   const args = ["/in.ppm", ...(colors === 64 ? [] : ["-colors", String(colors)]), "-tile", "1x1", "-geometry", "+0+0", "-depth", "8", "rgb:-"];
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", source);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.ppm", source);
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
@@ -25,7 +25,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -35,7 +35,7 @@ it.each([
   } else {
     const files = new Map([["/in.ppm", source]]);
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -51,7 +51,7 @@ it.each([
 ])("rejects invalid montage color counts: $args", async ({ args, message }) => {
   for (const result of [
     runMontageCliSync(["xc:red", ...args], new Map()),
-    await runMontageCli(["xc:red", ...args], { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })
+    await runMontageCli(["xc:red", ...args], { filesystem: (createMemoryFuseFileSystem()), cwd: "/" })
   ]) {
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");

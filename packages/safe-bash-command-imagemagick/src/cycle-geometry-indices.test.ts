@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -29,15 +29,15 @@ for (const retained of [false, true]) for (const fixture of fixtures) for (const
     for (const before of [false, true]) {
       const input = Uint8Array.from(Buffer.from(fixture.png, "base64"));
       const args = ["in.png", ...(before ? ["-cycle", "1", ...transform.args] : [...transform.args, "-cycle", "1"]), "-depth", "8", "rgba:out.rgba"];
-      const filesystem = new MemoryFileSystem(), files = new Map([["in.png", input]]);
-      await filesystem.writeFile("/in.png", input);
+      const filesystem = createMemoryFuseFileSystem(), files = new Map([["in.png", input]]);
+      await writeFuseFile(filesystem, "/in.png", input);
       const result = retained ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
       }) : await runConvertCli(args, files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = retained ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!;
+      const output = retained ? await readFuseFile(filesystem, "/out.rgba") : files.get("out.rgba")!;
       expect(Array.from(output), `cycle before=${before}`).toEqual(transform.indices.flatMap(index => colors[(index + 1) % 4]!));
     }
   });
@@ -52,11 +52,11 @@ for (const retained of [false, true]) for (const args of [
   it(`preserves packed transparent slots across chunks for ${args.join(" ")} (retained=${retained})`, async () => {
     const outputs: Uint8Array[] = [];
     for (const before of [true, false]) {
-      const files = new Map([["in.png", packedPng]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.png", packedPng);
-      const result = await runConvertCli(["in.png", ...(before ? ["-cycle", "1", ...args] : [...args, "-cycle", "1"]), "-depth", "8", "rgba:out.rgba"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const files = new Map([["in.png", packedPng]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.png", packedPng);
+      const result = await runConvertCli(["in.png", ...(before ? ["-cycle", "1", ...args] : [...args, "-cycle", "1"]), "-depth", "8", "rgba:out.rgba"], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      outputs.push(retained ? await filesystem.readFile("/out.rgba") : files.get("out.rgba")!);
+      outputs.push(retained ? await readFuseFile(filesystem, "/out.rgba") : files.get("out.rgba")!);
     }
     expect(outputs[1]).toEqual(outputs[0]);
   });

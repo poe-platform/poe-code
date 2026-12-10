@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -54,14 +54,14 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
         const files = new Map([["/multi.ppm", bytes]]);
         if (route === "sync") return runIdentifyCliSync(args, files);
         if (route === "map") return runIdentifyCli(args, files);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/multi.ppm", bytes);
-        if (route === "sdk") return runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/multi.ppm", bytes);
+        if (route === "sdk") return runIdentifyCli(args, { filesystem, cwd: "/" });
         const command = route === "magick" ? createMagickCommand() : createIdentifyCommand();
         const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
         let stdout = "", stderr = "";
         const result = await command.execute({
-            command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,18 +21,18 @@ it.each([
     { space: "sRGB", virtualPixel: "background", expected: "43556655616d5d67715d67715d677155616d43556655616d6e737877797c77797c77797c6e737855616d5d677177797c80808080808080808077797c5d677155616d6e737877797c77797c77797c6e737855616d43556655616d5d67715d67715d677155616d435566" },
     { space: "sRGB", virtualPixel: "edge", expected: "808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080" },
 ])(`${mode}: $space mean shift with $virtualPixel borders`, async ({ space, virtualPixel, expected }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const args = ["-size", "7x5", "xc:gray(50%)", "-colorspace", space, "-background", "#103050",
         "-virtual-pixel", virtualPixel, "-mean-shift", "5x5+200%", "-colorspace", "sRGB", "-depth", "8", "rgb:-"];
     const stdout: number[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, stderr).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);

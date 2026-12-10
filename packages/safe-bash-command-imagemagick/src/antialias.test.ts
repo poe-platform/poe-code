@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const)
@@ -11,14 +11,14 @@ it(`draws native hard circle edges and restores antialiasing (${mode}, ${depth}-
     const input = encodeImage({ width: 20, height: 16, data: Uint8Array.from(samples, v => depth === 16 ? Math.round(v / 257) : v),
         ...(depth === 16 ? { data16: Uint16Array.from(samples) } : {}), format: "png", space: "srgb", channels: 4,
         depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", input);
     const run = async (options: string[], output: string) => {
         const args = ["/input.png", ...options, output];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
-        return decodeImage(mode === "retained" ? await filesystem.readFile(output) : files.get(output)!);
+        return decodeImage(mode === "retained" ? await readFuseFile(filesystem, output) : files.get(output)!);
     };
     const draw = ["-fill", "red", "-draw", "circle 10,8 14,8"];
     const hard = await run(["+antialias", ...draw], "/hard.png");
@@ -40,22 +40,22 @@ it(`draws native hard circle edges and restores antialiasing (${mode}, ${depth}-
 
 for (const mode of ["buffered", "retained"] as const)
 it.each(["ellipse 10,8 4,3 0,360", "roundrectangle 4,3 16,13 4,4"])(`disables SVG curve smoothing without discarding fill opacity (${mode}): %s`, async drawing => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     const args = ["-size", "20x16", "xc:none", "+antialias", "-fill", "#ff000080", "-draw", drawing, "/out.png"];
-    const result = await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const result = await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const image = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     const alphas = new Set(image.data.filter((_, i) => i % 4 === 3));
     expect(alphas).toEqual(new Set([0, 128]));
 });
 
 it.each(["buffered", "retained"] as const)("accepts antialias switches in mogrify (%s)", async mode => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-    const input = mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+    const input = mode === "retained" ? { filesystem, cwd: "/" } : files;
     expect((await runMagickCli(["-size", "20x16", "xc:#3060a080", "/input.png"], input)).exitCode).toBe(0);
     const result = await runMagickCli(["mogrify", "-antialias", "+antialias", "-fill", "red", "-draw", "circle 10,8 14,8", "/input.png"], input);
     expect(result.exitCode, result.stderr).toBe(0);
-    const image = decodeImage(mode === "retained" ? await filesystem.readFile("/input.png") : files.get("/input.png")!);
+    const image = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/input.png") : files.get("/input.png")!);
     expect(Array.from(image.data.slice((4 * 20 + 8) * 4, (4 * 20 + 9) * 4))).toEqual([48, 96, 160, 128]);
     expect(Array.from(image.data.slice((4 * 20 + 9) * 4, (4 * 20 + 10) * 4))).toEqual([255, 0, 0, 255]);
 });

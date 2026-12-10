@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,19 +16,19 @@ for (const source of ["/byte.ppm", "xc:#804020"])
 it.each(["Undefined", "undefined", "Mean", "Bogus"])(`${mode}: ${source} statistic %s matches native output`, async method => {
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["/byte.ppm", input], ["/out.png", keep]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/byte.ppm", input);
-    await fs.writeFile("/out.png", keep);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/byte.ppm", input);
+    await writeFuseFile(fs, "/out.png", keep);
     const args = [source, "-statistic", method, "3x1", "PNG64:/out.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
+    const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
     if (method !== "Bogus") {
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,18 +14,18 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ] as const)(`preserves boundary crop %s %s (${mode}, ${output})`, async (page, crop, metadata, warns) => {
             const pixels = Uint8Array.from({ length: 18 }, (_, i) => i + 10);
             const input = Buffer.concat([Buffer.from("P6\n3 2\n255\n"), pixels]);
-            const files = new Map([["/in.ppm", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.ppm", input);
+            const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.ppm", input);
             const args = ["/in.ppm", "-repage", page, "-crop", crop,
                 ...(output === "pixels" ? ["-depth", "8", "rgb:-"] : ["-format", "%wx%h:%g;", "info:"])];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
             expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? new TextDecoder().decode(result.stdoutBytes) : "stdout" in result ? result.stdout : stdout).toBe(output === "pixels" ? new TextDecoder().decode(pixels) : metadata);
             expect("stderr" in result ? result.stderr : stderr).toBe(warns ? `magick: geometry does not contain image '${crop}'\n` : "");

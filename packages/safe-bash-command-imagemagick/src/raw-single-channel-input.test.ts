@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 import { rawRasterInput } from "./raw-rgb.js";
@@ -26,12 +26,12 @@ for (const mode of ["file", "stream", "sync"] as const) {
             expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(expected);
             return;
         }
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.bin", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.bin", bytes);
         const args = createCommandArguments(argv), stdout: Uint8Array[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: (async function* () { if (mode === "stream") for (const byte of bytes) yield Uint8Array.of(byte); })(),
             stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
@@ -40,7 +40,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
         expect(stderr).toBe("");
         expect(result.exitCode).toBe(0);
         expect(Buffer.concat(stdout).toString("hex")).toBe(expected);
-        expect(Buffer.from(await fs.readFile("/in.bin"))).toEqual(bytes);
+        expect(Buffer.from(await readFuseFile(fs, "/in.bin"))).toEqual(bytes);
     });
 }
 
@@ -58,12 +58,12 @@ for (const mode of ["file", "sync"] as const) {
             expect(result.stderr).toContain(error);
             expect(Buffer.from(files.get("/out")!).toString()).toBe("KEEP");
         } else {
-            const filesystem = new MemoryFileSystem();
-            for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
-            const result = await runConvertCli(argv, { filesystem:filesystem.fuse!, cwd: "/" });
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+            const result = await runConvertCli(argv, { filesystem, cwd: "/" });
             expect(result.exitCode).toBe(1);
             expect(result.stderr).toContain(error);
-            expect(Buffer.from(await filesystem.readFile("/out")).toString()).toBe("KEEP");
+            expect(Buffer.from(await readFuseFile(filesystem, "/out")).toString()).toBe("KEEP");
         }
     });
 }

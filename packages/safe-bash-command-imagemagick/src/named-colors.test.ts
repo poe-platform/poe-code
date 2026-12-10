@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 import colors from "./named-colors-fixtures.json" with { type: "json" };
@@ -8,12 +8,12 @@ import colors from "./named-colors-fixtures.json" with { type: "json" };
 // magick xc:<name> -depth 8 rgba:-, for every name in magick -list color.
 for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each(Object.entries(colors))(`${mode}: reads native RGBA samples for xc:%s`, async (color, expected) => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const args = [`xc:${color}`, "-depth", "8", "rgba:out"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         expect(Array.from(output)).toEqual(expected);
     });
 }
@@ -34,7 +34,7 @@ it.each([
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCli, runMagickCliSync } from "./index.js";
 
@@ -22,13 +22,13 @@ it.each(["P2", "P3", "P5", "P6"].flatMap(magic => [
     const files = new Map([["/in.pnm", input]]);
     expect(await runIdentifyCli(identify, files)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     expect(runMagickCliSync(convert, files)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.pnm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pnm", input);
     for (const argv of [["identify", ...identify], convert]) {
         const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,5 +1,5 @@
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
@@ -14,8 +14,8 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
         new DataView(malformed.buffer).setUint32(136, 0xffffffff);
         files.set("malformed.icc", malformed);
         files.set("existing.png", Uint8Array.of(42));
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         let result;
         if (mode === "magick" || mode === "montage") {
             const chunks: Uint8Array[] = [];
@@ -23,15 +23,15 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
             const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
             const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
             const executed = await command.execute({
-                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             result = { exitCode: executed.exitCode, stderr, stdoutBytes: Buffer.concat(chunks) };
         } else result = mode === "sync" ? runMontageCliSync(args, files)
-            : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        return { ...result, existing: mode === "buffered" || mode === "sync" ? files.get("existing.png") : await fs.readFile("/existing.png") };
+            : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        return { ...result, existing: mode === "buffered" || mode === "sync" ? files.get("existing.png") : await readFuseFile(fs, "/existing.png") };
     }
 
     it.each([

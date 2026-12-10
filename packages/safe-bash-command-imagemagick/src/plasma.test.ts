@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -16,22 +16,22 @@ for (const execution of ["buffered", "retained", "command"]) {
     it.each(["fractal", "red-blue"])(`renders seeded plasma:%s (execution=${execution})`, async spec => {
         const render = async (seed: number) => {
             const files = new Map([["out.png", new TextEncoder().encode("keep")]]);
-            const filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/out.png", new TextEncoder().encode("keep"));
+            const filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/out.png", new TextEncoder().encode("keep"));
             const argv = ["-seed", String(seed), "-size", "6x6", `plasma:${spec}`, "out.png"];
             if (execution === "command") {
                 const args = createCommandArguments(argv);
                 const result = await createMagickCommand().execute({
                     command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {},
                     signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem.fuse!
+                    stdout: { async write() {} }, stderr: { async write() {} }, fs: filesystem
                 });
                 expect(result.exitCode).toBe(0);
             } else {
-                expect(await runConvertCli(argv, execution === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+                expect(await runConvertCli(argv, execution === "retained" ? { filesystem, cwd: "/" } : files))
                     .toEqual({ exitCode: 0, stdout: "", stderr: "" });
             }
-            const image = decodeImage(execution === "buffered" ? files.get("out.png")! : await filesystem.readFile("/out.png"));
+            const image = decodeImage(execution === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
             expect([image.width, image.height]).toEqual([6, 6]);
             const rgba = image.data16 ? Uint8Array.from(image.data16, value => Math.round(value / 257)) : image.data;
             const pixels = Array.from({ length: 36 }, (_, i) => Array.from(rgba.subarray(i * 4, i * 4 + 4)).join(","));

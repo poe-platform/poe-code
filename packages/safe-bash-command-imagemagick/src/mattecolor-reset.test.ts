@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -17,8 +17,8 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
     ])(`matches native matte color reset and controls, ${mode}: $args`, async ({ args, expected }) => {
         const input = new Uint8Array([...new TextEncoder().encode("P7\nWIDTH 3\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"), ...Array.from({ length: 24 }, (_, i) => (i * 41 + 7) % 256)]);
         const files = new Map([["im.pam", input], ["out", new TextEncoder().encode("KEEP")]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
         const argv = [...args, "-frame", "1x1", "-depth", "8", "rgba:out"];
         let stderr = "";
         const argumentValues = createCommandArguments(argv);
@@ -26,11 +26,11 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-            registerCleanup() {}, fs: filesystem.fuse!,
+            registerCleanup() {}, fs: filesystem,
         } as unknown as CommandContext) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = mode === "public" || mode === "retained" ? await filesystem.readFile("/out") : files.get("out")!;
+        const output = mode === "public" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

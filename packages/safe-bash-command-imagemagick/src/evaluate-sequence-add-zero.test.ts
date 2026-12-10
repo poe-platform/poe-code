@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,22 +19,22 @@ for (const mode of ["command", "map", "sync"])
 for (const before of [false, true])
 for (const after of [false, true])
 it(`${mode}: ${operation} preserves pixels with Add 0 before=${before}, after=${after}`, async () => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
   for (const [index, input] of inputs.entries()) {
     const path = `/in${index}.png`, bytes = Buffer.from(input, "base64");
     files.set(path, bytes);
-    await fs.writeFile(path, bytes);
+    await writeFuseFile(fs, path, bytes);
   }
   const argv = ["/in0.png", "/in1.png", ...(before ? ["-evaluate", "Add", "0"] : []),
     "-evaluate-sequence", operation, ...(after ? ["-evaluate", "Add", "0"] : []), "-depth", "16", "/out.png"];
   const args = createCommandArguments(argv);
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
   expect(result.exitCode).toBe(0);
-  const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+  const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
   expect([output.width, output.height]).toEqual([2, 1]);
   expect(Array.from(output.data16 ?? Uint16Array.from(output.data, value => value * 257))).toEqual(expected);
 });

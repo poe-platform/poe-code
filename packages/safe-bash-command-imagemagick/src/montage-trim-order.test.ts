@@ -1,6 +1,6 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -20,8 +20,8 @@ it.each([
     Array.from({ length: 12 }, (_, index) => Array(3).fill(index === 5 || index === 6 ? 0 : 255)).flat()
   )]);
   const files = new Map([["in.ppm", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/in.ppm", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.ppm", bytes);
   const args = [...inputs, "-tile", "x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
   let output: Uint8Array;
   let diagnostic: string;
@@ -30,7 +30,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
       stderr: { async write(chunk) { stderr.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }, registerCleanup() {}
@@ -41,7 +41,7 @@ it.each([
     diagnostic = Buffer.concat(stderr).toString();
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     output = result.stdoutBytes!;
     diagnostic = result.stderr;

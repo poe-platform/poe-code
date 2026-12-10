@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,16 +16,16 @@ for (const mode of ["sync", "async", "command"] as const) for (const format of [
     { args: ["-crop", "5x7+0+0"], width: 5, height: 7 },
     { args: ["-auto-orient", "-strip"], width: 21, height: 11 }
   ])(`writes embedded dimensions after $args (${mode}/${format})`, async ({ args, width, height }) => {
-    const files = new Map([["/in.jpg", jpeg]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.jpg", jpeg);
+    const files = new Map([["/in.jpg", jpeg]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.jpg", jpeg);
     const path = `/out.${format}`, argv = ["/in.jpg", ...args, path];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(mode === "command" ? await fs.readFile(path) : files.get(path)!);
+    const output = decodeImage(mode === "command" ? await readFuseFile(fs, path) : files.get(path)!);
     expect(output).toMatchObject({ width, height });
     if (args.includes("-strip")) { expect(output.exif).toBeUndefined(); return; }
     const original = decodeImage(jpeg).exif!, exif = output.exif!;

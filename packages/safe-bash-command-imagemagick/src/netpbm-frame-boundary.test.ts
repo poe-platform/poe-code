@@ -1,5 +1,5 @@
 import {expect, it} from "vitest";
-import {MemoryFileSystem} from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createCommandArguments} from "safe-bash-contracts/command";
 import {decodeImage, readImageMetadata} from "@poe-code/image-ast";
 import {createMagickCommand} from "./index.js";
@@ -15,19 +15,19 @@ for (const magic of ["P2", "P3", "P5"]) for (const separator of ["", "\n", "\n\n
     const input = Buffer.concat([frame(68), Buffer.from(separator), frame(153), Buffer.from("\n")]);
     expect(readImageMetadata(input).pages ?? 1).toBe(pages);
     if (pages === 1) expect(() => decodeImage(input, {page: 1})).toThrow("page out of range");
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.pnm", input);
-    await fs.writeFile("/out.miff", Buffer.from("keep"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pnm", input);
+    await writeFuseFile(fs, "/out.miff", Buffer.from("keep"));
     const args = createCommandArguments(["input.pnm", "out.miff"]);
     let stderr = "";
     const result = await createMagickCommand().execute({
-      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
     });
     expect(stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    const output = Buffer.from(await fs.readFile("/out.miff"));
+    const output = Buffer.from(await readFuseFile(fs, "/out.miff"));
     const starts: number[] = [];
     for (let offset = 0; (offset = output.indexOf("id=ImageMagick", offset)) !== -1; offset++) starts.push(offset);
     expect(starts).toHaveLength(pages);

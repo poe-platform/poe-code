@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -15,18 +15,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { operator: "-remap", prefix: [], warning: false },
     ])(`applies $operator with $prefix via ${mode}`, async ({ operator, prefix, warning }) => {
         const args = [...prefix, "xc:#909090", "+dither", operator, "xc:#123456", "-depth", "8", "rgb:-"];
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         let stderr = "";
         const bytes: number[] = [];
         const result = mode === "command" ? {
             ...await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { bytes.push(...chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             }), stderr, stdoutBytes: new Uint8Array(bytes)
         } : mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : new Map());
         expect(result).toMatchObject({ exitCode: 0, stderr: warning
             ? `magick: option has been replaced '-map', use "-remap" at CLI arg ${prefix.length + 3}\n` : "" });
         expect(Array.from(result.stdoutBytes ?? [])).toEqual([0x12, 0x34, 0x56]);
@@ -39,13 +39,13 @@ for (const retained of [false, true]) {
             ["/input.ppm", new TextEncoder().encode("P3\n1 1\n255\n144 144 144\n")],
             ["/palette.ppm", new TextEncoder().encode("P3\n1 1\n255\n18 52 86\n")],
         ]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, data] of files) await filesystem.writeFile(path, data);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
         const result = await runMogrifyCli(["+dither", "-map", "/palette.ppm", "/input.ppm"],
-            retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            retained ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toContain("option has been replaced '-map', use \"-remap\"");
-        const output = retained ? await filesystem.readFile("/input.ppm") : files.get("/input.ppm")!;
+        const output = retained ? await readFuseFile(filesystem, "/input.ppm") : files.get("/input.ppm")!;
         expect(Array.from(decodeImage(output).data)).toEqual([18, 52, 86, 255]);
     });
 }

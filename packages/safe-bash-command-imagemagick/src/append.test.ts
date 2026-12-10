@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
@@ -12,12 +12,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             it(`preserves source RGBA and padding: ${mode} ${direction} ${background}`, async () => {
                 const args = ["-size", "3x2", "xc:#ff000080", "-size", "2x3", "xc:#0000ff00", "-background", background, "-gravity", "southeast", direction];
                 const files = new Map<string, Uint8Array>();
-                const filesystem = new MemoryFileSystem();
+                const filesystem = createMemoryFuseFileSystem();
                 const result = mode === "sync"
                     ? runConvertCliSync([...args, "out.png"], files)
-                    : await runConvertCli([...args, "out.png"], mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runConvertCli([...args, "out.png"], mode === "retained" ? { filesystem, cwd: "/" } : files);
                 expect(result.exitCode).toBe(0);
-                const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+                const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
                 const red = [255, 0, 0, 128], blue = [0, 0, 255, 0];
                 const padding = background === "white" ? [255, 255, 255, 255] : [0, 255, 0, 64];
                 const expected = direction === "-append"

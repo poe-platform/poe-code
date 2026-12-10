@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,21 +14,21 @@ const constant = (value: number) => ({ min: value, max: value, mean: value, medi
 
 for (const mode of ["buffered", "retained", "sync", "public"] as const) {
     async function run(argv: string[]) {
-        const fs = new MemoryFileSystem(), files = new Map([["in.ppm", ppm]]);
-        await fs.writeFile("/in.ppm", ppm);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["in.ppm", ppm]]);
+        await writeFuseFile(fs, "/in.ppm", ppm);
         if (argv.includes("white.ppm")) {
             const mask = new Uint8Array([...new TextEncoder().encode("P6\n5 1\n255\n"), ...new Uint8Array(15).fill(255)]);
             files.set("white.ppm", mask);
-            await fs.writeFile("/white.ppm", mask);
+            await writeFuseFile(fs, "/white.ppm", mask);
         }
         let result;
         if (mode !== "public") result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         else {
             const argumentValues = createCommandArguments(argv);
             let stdout = "", stderr = "";
             const execution = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -36,10 +36,10 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             result = { exitCode: execution.exitCode, stdout, stderr };
         }
         if (argv.includes("rgb:out.raw")) {
-            const bytes = mode === "public" || mode === "retained" ? await fs.readFile("/out.raw") : files.get("out.raw")!;
+            const bytes = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("out.raw")!;
             expect(Buffer.from(bytes).toString("hex")).toBe("c2403b679079b6cb3f453abcbe3fcf");
             if (argv.includes("json:report.json")) {
-                const report = mode === "public" || mode === "retained" ? await fs.readFile("/report.json") : files.get("report.json")!;
+                const report = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/report.json") : files.get("report.json")!;
                 expect(JSON.parse(new TextDecoder().decode(report))).toMatchObject([{ image: { channelStatistics: paletteStatistics } }]);
             }
         }

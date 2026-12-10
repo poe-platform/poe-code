@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -10,18 +10,18 @@ const keep = new TextEncoder().encode("KEEP");
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     async function run(options: string[]) {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
-        await fs.writeFile("/in.png", input);
-        await fs.writeFile("/out.png", keep);
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
+        await writeFuseFile(fs, "/in.png", input);
+        await writeFuseFile(fs, "/out.png", keep);
         const args = ["/in.png", "-filter", "point", ...options, "/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stderr" in result) stderr += result.stderr;
-        return { exitCode: result.exitCode, stderr, output: mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")! };
+        return { exitCode: result.exitCode, stderr, output: mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")! };
     }
 
     it.each(["0", "garbage", "0.01"])(`rejects distort:scale=%s before arbitrary rotation replaces output (${mode})`, async scale => {

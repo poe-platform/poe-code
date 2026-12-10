@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -31,19 +31,19 @@ for (const { method, expected, options = [] } of [...cases,
     { method: "reset", expected: cases[0]!.expected },
     { method: "nearest-neighbor", expected: cases[1]!.expected },
 ]) it(`Kuwahara interpolation ${method} ${options.join(" ")} (${mode})`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["/in.png", input]]);
-    await fs.writeFile("/in.png", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["/in.png", input]]);
+    await writeFuseFile(fs, "/in.png", input);
     const settings = method === "default" ? [] : method === "reset" ? ["-interpolate", "nearest", "+interpolate"] : ["-interpolate", method];
     // Changing the setting after the filter must not affect retained execution.
     const args = ["/in.png", ...options, ...settings, "-kuwahara", "2x1", "-interpolate", "integer", "PNG32:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     expect([output.width, output.height]).toEqual([8, 8]);
     expect(Buffer.from(output.data).toString("hex")).toBe(expected);
 });
@@ -59,15 +59,15 @@ for (const [method, expected] of [
     ["average", "6f82799c65669c6566789375858769847667"],
     ["bilinear", "476c7eb45465b45465698e8086976a847667"],
 ]) it(`Kuwahara ${method} matches native RGB samples`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", Buffer.concat([
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", Buffer.concat([
         Buffer.from("P6\n3 2\n255\n"),
         Buffer.from(Array.from({ length: 18 }, (_, i) => (i * 37 + 19) % 256)),
     ]));
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["/in.ppm", "-interpolate", method!, "-kuwahara", "1x1", "-depth", "8", "rgb:-"]).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { errors.push(bytes.slice()); } },
     });

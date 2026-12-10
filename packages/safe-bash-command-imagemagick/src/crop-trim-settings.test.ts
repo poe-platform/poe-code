@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,14 +20,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { name: "trim control", args: [...north, "-trim", ...info], expected: "7x4+0+1" },
         { name: "default crop", args: ["-crop", "%@", ...info], expected: "3x2+2+1" },
     ])(`honors trim settings for $name (${mode})`, async ({ args, expected, binary }) => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>();
         const argv = ["-size", "7x5", "xc:white", "-fill", "red", "-draw", "rectangle 2,1 4,2", ...args];
         let result;
         if (mode === "command") {
             let stdout = "", stderr = "";
             const status = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += binary ? Buffer.from(bytes).toString("hex") : new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -35,7 +35,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             result = { ...status, stdout, stderr };
         } else {
             result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
             if (binary) result = { exitCode: result.exitCode, stderr: result.stderr, stdout: Buffer.from(result.stdoutBytes!).toString("hex") };
         }
         expect(result).toEqual({ exitCode: 0, stdout: expected, stderr: "" });

@@ -1,6 +1,6 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -14,8 +14,8 @@ it.each([
   const width = 3, height = 2;
   const bytes = Buffer.concat([Buffer.from("P6\n3 2\n255\n"), Buffer.from("ff000000ff000000ffffff0000ffffff00ff", "hex")]);
   const files = new Map([["tile.ppm", bytes]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/tile.ppm", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/tile.ppm", bytes);
   const args = ["-geometry", "+0+0", "-tile", "x1", ...inputs, "-depth", "8", "ppm:-"];
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
@@ -23,7 +23,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
       stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -34,7 +34,7 @@ it.each([
     output = Buffer.concat(stdout);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

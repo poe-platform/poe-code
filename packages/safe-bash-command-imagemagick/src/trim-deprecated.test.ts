@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,25 +18,25 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ])(`${mode}: matches native $option status and geometry (grouped=$grouped, ${destination})`, async ({ option, grouped }) => {
             const original = new TextEncoder().encode("KEEP");
             const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/out", original]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", input);
-            await fs.writeFile("/out", original);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", input);
+            await writeFuseFile(fs, "/out", original);
             const argv = [...(grouped ? ["("] : []), "/in.ppm", option, ...(grouped ? [")"] : []),
                 "-format", "%wx%h %g", destination];
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect.soft(result.exitCode).toBe(option === "+trim" ? 1 : 0);
             expect.soft("stderr" in result ? result.stderr : stderr).toBe(option === "+trim"
                 ? `magick: option deprecated, unable to execute '+trim' at CLI arg ${grouped ? 3 : 2}\n` : "");
             expect("stdout" in result ? result.stdout : stdout)
                 .toBe(option === "-trim" && destination === "info:" ? "4x3 7x5+1+1" : "");
-            expect(mode === "buffered" || mode === "sync" ? files.get("/out") : await fs.readFile("/out"))
+            expect(mode === "buffered" || mode === "sync" ? files.get("/out") : await readFuseFile(fs, "/out"))
                 .toEqual(option === "-trim" && destination === "info:/out" ? new TextEncoder().encode("4x3 7x5+1+1") : original);
         });
     }

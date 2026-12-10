@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: indexed RGB [20,60,100], [180,100,60], [75,155,195].
@@ -14,14 +14,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         { operation: ["-gaussian-blur", "0x0.01"], storage: "DirectClass", last: [75, 155, 195, 255] },
     ])(`${mode}: solarize respects storage class after $operation`, async ({ operation, storage, last }) => {
         const files = new Map<string, Uint8Array>([["/in.png", indexed]]);
-        const filesystem = new MemoryFileSystem();
-        if (mode === "retained") await filesystem.writeFile("/in.png", indexed);
+        const filesystem = createMemoryFuseFileSystem();
+        if (mode === "retained") await writeFuseFile(filesystem, "/in.png", indexed);
         const args = ["/in.png", ...operation, "-write", "PNG32:/before.png", "-channel", "R", "-solarize", "25700", "-write", "PNG32:/after.png", "-format", "%r", "info:"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const before = mode === "retained" ? await filesystem.readFile("/before.png") : files.get("/before.png")!;
-        const after = mode === "retained" ? await filesystem.readFile("/after.png") : files.get("/after.png")!;
+        const before = mode === "retained" ? await readFuseFile(filesystem, "/before.png") : files.get("/before.png")!;
+        const after = mode === "retained" ? await readFuseFile(filesystem, "/after.png") : files.get("/after.png")!;
         expect([...decodeImage(before).data]).toEqual([...decodeImage(indexed).data]);
         expect([...decodeImage(after).data]).toEqual([20, 60, 100, 255, 75, 100, 60, 255, ...last]);
         expect(result.stdout).toContain(storage);

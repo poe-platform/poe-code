@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,11 +15,11 @@ const cases = [
 for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
     it.each(cases)(`${mode}: sorts RGBA16 scanlines with $name`, async ({ operations }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         for (const width of [1, 2, 4]) {
             const mask = Buffer.concat([Buffer.from(`P5\n${width} 1\n255\n`), Buffer.alloc(width, 255)]);
             files.set(`mask${width}.pgm`, mask);
-            await fs.writeFile(`/mask${width}.pgm`, mask);
+            await writeFuseFile(fs, `/mask${width}.pgm`, mask);
         }
         const argv = ["xc:#d010a040", "xc:#60606090", "xc:#109090c0", "xc:#d010a040", "+append",
             ...operations, "+read-mask", "-depth", "16", "-endian", "MSB", "rgba:-"];
@@ -27,12 +27,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr } : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const output = "stdoutBytes" in result ? result.stdoutBytes! : Buffer.concat(chunks);
@@ -52,11 +52,11 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         const input = Buffer.concat([Buffer.from(`P7\nWIDTH ${width}\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n`), pixels]);
         const mask = Buffer.concat([Buffer.from(`P5\n${maskWidth} ${maskHeight}\n255\n`), Buffer.alloc(maskWidth * maskHeight, 255)]);
         const files = new Map<string, Uint8Array>([["in.pam", input], ["mask.pgm", mask]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
         const argv = ["in.pam", "-alpha", "opaque", "-read-mask", "mask.pgm", "-sort-pixels", "-format", "%[fx:mean.r]", "info:-"];
         const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(mean);

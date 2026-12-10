@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
@@ -19,24 +19,24 @@ it.each([
     ["72x144", "3x4,72,144"]
 ] as const)(`${mode}: validates resample density %s before replacing output`, async (density, expected) => {
     const files = new Map([["/im.ppm", input], ["/out", keep]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/im.ppm", input);
-    await fs.writeFile("/out", keep);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/im.ppm", input);
+    await writeFuseFile(fs, "/out", keep);
     const args = ["/im.ppm", "-filter", "point", "-resample", density, "-format", "%wx%h,%x,%y", "info:/out"];
     let result;
     if (mode === "command") {
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         result = { ...status, stdout, stderr };
     } else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     const { stdout, stderr } = result;
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(stdout).toBe("");
     expect(result.exitCode, stderr).toBe(expected === undefined ? 1 : 0);
     expect(output).toEqual(expected === undefined ? keep : new TextEncoder().encode(expected));
@@ -51,9 +51,9 @@ it.each([
 
 for (const retained of [false, true])
 it.each(["bogus", "72junk", "144:72", "0x72"])(`mogrify preserves input for invalid resample density %s (retained=${retained})`, async density => {
-    const files = new Map([["/im.ppm", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/im.ppm", input);
-    const result = await runMogrifyCli(["-resample", density, "/im.ppm"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const files = new Map([["/im.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/im.ppm", input);
+    const result = await runMogrifyCli(["-resample", density, "/im.ppm"], retained ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
-    expect(retained ? await filesystem.readFile("/im.ppm") : files.get("/im.ppm")).toEqual(input);
+    expect(retained ? await readFuseFile(filesystem, "/im.ppm") : files.get("/im.ppm")).toEqual(input);
 });

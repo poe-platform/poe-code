@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -39,15 +39,15 @@ for (const mode of ["map", "filesystem", "command"]) {
         { draw: "stroke-linecap round scale 0.5,0.5 line 4,8 20,8", hash: "e5970902c7d4bcac0dede88f62cc2d2781676f77c60a487d08db6e92ff9b36ab" },
     ])(`${mode}: matches native $draw`, async ({ draw, hash }) => {
         const args = ["-size", "15x10", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", "4", "-draw", draw, "-depth", "8", mode === "command" ? "gray:-" : "out.gray"];
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [];
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [];
         const argumentValues = createCommandArguments(args);
         const context: CommandContext = {
             command: "magick", args: argumentValues.args, cwd: "/", env: {}, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } }, stderr: { async write() {} }, fs: filesystem.fuse!,
+            stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } }, stderr: { async write() {} }, fs: filesystem,
         };
-        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("out.gray")! : await filesystem.readFile("/out.gray"));
+        const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("out.gray")! : await readFuseFile(filesystem, "/out.gray"));
         expect(pixels.length).toBe(150);
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);
     });
@@ -55,10 +55,10 @@ for (const mode of ["map", "filesystem", "command"]) {
 
 for (const mode of ["map", "filesystem"]) {
     it.each(["stroke-linecap", "stroke-linecap triangle", "stroke-linecap round line 4,4 10,4 stroke-linecap invalid"])(`${mode}: rejects invalid cap without replacing output: %s`, async draw => {
-        const original = new TextEncoder().encode("keep"), files = new Map([["out.gray", original]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out.gray", original);
-        const result = await runConvertCli(["-size", "15x10", "xc:white", "-stroke", "black", "-strokewidth", "4", "-draw", draw, "out.gray"], mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const original = new TextEncoder().encode("keep"), files = new Map([["out.gray", original]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/out.gray", original);
+        const result = await runConvertCli(["-size", "15x10", "xc:white", "-stroke", "black", "-strokewidth", "4", "-draw", draw, "out.gray"], mode === "map" ? files : { filesystem, cwd: "/" });
         expect(result.exitCode).toBe(1);
-        expect(mode === "map" ? files.get("out.gray") : await filesystem.readFile("/out.gray")).toEqual(original);
+        expect(mode === "map" ? files.get("out.gray") : await readFuseFile(filesystem, "/out.gray")).toEqual(original);
     });
 }

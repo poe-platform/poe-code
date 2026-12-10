@@ -1,23 +1,23 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const font = new Uint8Array(readFileSync(new URL("./fixtures/DejaVuSans.ttf", import.meta.url)));
 for (const mode of ["sync", "buffered", "stored"] as const) {
     for (const operator of ["annotate", "draw", "label", "caption"]) {
         it.each(["none", "yellow"].flatMap(fill => [0, 1, 2].map(width => ({ fill, width }))))(`${mode}: ${operator} paints $fill fill with stroke width $width`, async ({ fill, width }) => {
-            const files = new Map([["font.ttf", font]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/font.ttf", font);
+            const files = new Map([["font.ttf", font]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/font.ttf", font);
             const argv = ["-font", "font.ttf", "-pointsize", "36", "-size", "200x100", "-background", "white",
                 "-fill", fill, "-stroke", "red", ...(width === 1 ? [] : ["-strokewidth", String(width)]),
                 ...(operator === "annotate" ? ["xc:white", "-annotate", "+20+60", "Hello"]
                     : operator === "draw" ? ["xc:white", "-draw", "text 20,60 'Hello'"] : [`${operator}:Hello`]),
                 "-depth", "8", "rgb:out"];
             const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(argv, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode, result.stderr).toBe(0);
-            const pixels = mode === "stored" ? await fs.readFile("/out") : files.get("out")!;
+            const pixels = mode === "stored" ? await readFuseFile(fs, "/out") : files.get("out")!;
             let red = 0, yellow = 0, white = 0;
             for (let i = 0; i < pixels.length; i += 3) {
                 if (pixels[i]! > 200 && pixels[i + 1]! < 200 && pixels[i + 2]! < 200) red++;

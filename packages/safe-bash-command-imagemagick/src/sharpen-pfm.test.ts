@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const gray = [-0.25, 0.125, 1.5, 0.1, 0.5001, 0.9999];
@@ -20,13 +20,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) for (const little 
         bytes.set(header);
         const view = new DataView(bytes.buffer);
         input.forEach((value, index) => view.setFloat32(header.length + index * 4, value, little));
-        const files = new Map([["/in.pfm", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.pfm", bytes);
+        const files = new Map([["/in.pfm", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.pfm", bytes);
         const args = ["/in.pfm", ...operations, "/out.pfm"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!;
         expect(output.subarray(0, header.length)).toEqual(new Uint8Array(header));
         expect(output.length).toBe(header.length + expected.length * 4);
         const samples = new DataView(output.buffer, output.byteOffset + header.length, output.byteLength - header.length);

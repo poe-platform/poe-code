@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,32 +20,32 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     ["kk=1;kk+=(kk=3);kk", "6"],
     ["xx=3;yy=xx*2;yy+1", "7"],
   ])(`${mode}: evaluates FX assignments in properties: %s`, async (expression, expected) => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     const args = ["xc:gray", "-format", `%[fx:${expression}]`, "info:out"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
       signal: new AbortController().signal, registerCleanup() {},
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
     expect(new TextDecoder().decode(output)).toBe(expected);
   });
 
   it(`${mode}: accumulates FX values independently for each pixel and channel`, async () => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     const args = ["-size", "4x1", "gradient:black-white", "-fx", "vv=u;vv*=0.5;vv+=0.25;vv", "-depth", "8", "rgb:out"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
       signal: new AbortController().signal, registerCleanup() {},
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
     expect([...output]).toEqual([64, 64, 64, 106, 106, 106, 149, 149, 149, 191, 191, 191]);
   });
 }

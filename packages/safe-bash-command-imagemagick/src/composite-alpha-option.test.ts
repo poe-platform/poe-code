@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompositeCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -42,14 +42,14 @@ for (const { name, args, hex } of cases) {
         const argv = [...args, "-depth", "8", "rgba:-"];
         let output: Uint8Array;
         if (route === "command" || route === "standalone") {
-            const fs = new MemoryFileSystem();
-            for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+            const fs = createMemoryFuseFileSystem();
+            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const command = route === "standalone" ? createCompositeCommand() : createMagickCommand();
             const result = await command.execute({
                 command: command.name, args: createCommandArguments(route === "standalone" ? argv.slice(1) : argv).args,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },

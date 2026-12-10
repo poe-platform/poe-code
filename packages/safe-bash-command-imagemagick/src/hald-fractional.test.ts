@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -18,33 +18,33 @@ it.each([
         ["/h.ppm", Buffer.concat([Buffer.from("P6\n8 8\n255\n"), Buffer.from(Array.from({ length: 192 }, (_, i) => (13 + 37 * i) % 256))])],
         ["/out", Buffer.from("KEEP")],
     ]);
-    const filesystem = new MemoryFileSystem();
-    for (const [path, bytes] of files) await filesystem.writeFile(path, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const args = ["/a.ppm", "/h.ppm", ...interpolation, "-hald-clut", "-endian", "MSB", "-depth", depth, "rgb:/out"];
     if (mode === "command") {
         const values = createCommandArguments(args);
         let stderr = "";
         expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         })).toMatchObject({ exitCode: 0 });
         expect(stderr).toBe("");
     } else {
         expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });
 
 for (const retained of [false, true])
 it(`preserves Hald colors and masked pixels across storage pages, retained=${retained}`, async () => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     const args = ["-size", "513x2", "xc:red", "-write-mask", "xc:white", "xc:blue", "-hald-clut", "+write-mask", "-depth", "16", "-endian", "MSB", "rgb:/out"];
-    expect(await runMagickCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+    expect(await runMagickCli(args, retained ? { filesystem, cwd: "/" } : files))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
+    const output = retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
     expect(output).toEqual(Uint8Array.from({ length: 513 * 2 * 6 }, (_, i) => i % 6 < 2 ? 255 : 0));
 });

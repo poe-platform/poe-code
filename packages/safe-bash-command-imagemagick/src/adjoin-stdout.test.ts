@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const header = "6661726266656c640000000200000001";
@@ -17,8 +17,8 @@ for (const mode of ["buffered", "sync", "retained", "streamed", "command"] as co
     for (const destination of ["stdout", "-write", "+write", "single", "named", "adjoined"] as const) {
         it.each(frames.filter(frame => destination !== "adjoined" || frame.coder !== "FF"))(`${mode} ${destination} preserves $coder output with +adjoin`, async frame => {
             const files = new Map<string, Uint8Array>([["/in.ff", input]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ff", input);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ff", input);
             const target = `${frame.coder}:${destination === "named" ? "/out" : "-"}`;
             const args = ["/in.ff", ...(destination === "single" ? [] : ["(", "/in.ff", "-flop", ")"]),
                 ...(destination === "adjoined" ? [] : ["+adjoin"]),
@@ -27,22 +27,22 @@ for (const mode of ["buffered", "sync", "retained", "streamed", "command"] as co
             const stdout = { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } };
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(), stdout,
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args,
-                mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/", ...(mode === "streamed" ? { stdout } : {}) });
+                mode === "buffered" ? files : { filesystem: fs, cwd: "/", ...(mode === "streamed" ? { stdout } : {}) });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             const bytes = mode === "command" || mode === "streamed" ? Buffer.concat(chunks)
                 : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.from(result.stdoutBytes) : Buffer.alloc(0);
             const buffered = mode === "buffered" || mode === "sync";
-            const paths = buffered ? [...files.keys()] : (await fs.readdir("/")).map(entry => `/${entry.name}`);
+            const paths = buffered ? [...files.keys()] : (await readFuseDirectory(fs, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`);
             if (destination === "named") {
                 expect(bytes.length).toBe(0);
                 expect(paths.sort()).toEqual(["/in.ff", "/out-0", "/out-1"]);
                 for (const [index, expected] of [frame.first, frame.second].entries()) {
-                    expect(Buffer.from(buffered ? files.get(`/out-${index}`)! : await fs.readFile(`/out-${index}`)).toString("hex")).toBe(expected);
+                    expect(Buffer.from(buffered ? files.get(`/out-${index}`)! : await readFuseFile(fs, `/out-${index}`)).toString("hex")).toBe(expected);
                 }
             } else {
                 expect(bytes.toString("hex")).toBe(frame.first + (destination === "single" ? "" : frame.second));

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,18 +12,18 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         // Native ImageMagick Q16-HDRI reference; white selects the top four rows.
         const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDdUMjM6MTQ6MzcrMDA6MDDu+JGtAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA3VDIzOjE0OjM3KzAwOjAwn6UpEQAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wN1QyMzoxNDozNyswMDowMMiwCM4AAABrSURBVBjTdc7BCYAwDAXQbxAkmJPk2AE6jQM4rmu4QknvIQcPYiuip8D7fPKHadnmJAoTRaoKkx1WFUkUVhWUOeAc8NJvMw7QFz4L5GV94drCzIHROY4WSiCXgEkvkPOF/vviA5+b6G/9bSf+oICXc0KZiQAAAABJRU5ErkJggg==", "base64");
         const mask = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQAAAADsdIMmAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAACYktHRAAB3YoTpAAAAAd0SU1FB+oLBxcOJV3i19AAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDdUMjM6MTQ6MzcrMDA6MDDu+JGtAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA3VDIzOjE0OjM3KzAwOjAwn6UpEQAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wN1QyMzoxNDozNyswMDowMMiwCM4AAAAOSURBVAjXY/jPAIFQAAAv4AP9iEy6bQAAAABJRU5ErkJggg==", "base64");
-        const files = new Map([["input.png", input], ["mask.png", mask]]), filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const files = new Map([["input.png", input], ["mask.png", mask]]), filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         const args = ["input.png", "-read-mask", "mask.png", ...(channels ? ["-channel", channels] : []), "-auto-gamma", "+channel", "+read-mask", "PNG32:out.png"];
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const actual = decodeImage((mode === "retained" || mode === "public") ? await filesystem.readFile("/out.png") : files.get("out.png")!).data;
+        const actual = decodeImage((mode === "retained" || mode === "public") ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!).data;
         expect(Array.from(actual)).toEqual(Array.from(Buffer.from(expected, "base64")));
     });
 }

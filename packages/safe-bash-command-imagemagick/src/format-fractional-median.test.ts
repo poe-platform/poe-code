@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -50,16 +50,16 @@ describe.each(["command", "sync", "buffered", "retained"] as const)("formatted f
   ])("preserves $name in plain, channel, and image lookups", async ({ inputs, expected }) => {
     const format = "%[median]|%[fx:median]|%[mean]|%[fx:median.r]|%[fx:u.median]|%[fx:u[0].median]";
     const args = [...inputs, "-format", format, "info:"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
     const median = expected.split("|")[1];
     expect("stdout" in result ? result : { ...result, stdout, stderr })
       .toEqual({ exitCode: 0, stdout: [expected, median, median, median].join("|"), stderr: "" });

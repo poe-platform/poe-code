@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,18 +18,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ] as const)(`${mode}: validates brightness-contrast %s before replacing output`, async (geometry, exitCode, expected) => {
         const destination = new TextEncoder().encode("KEEP");
         const files = new Map([["out", destination]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", destination);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", destination);
         const argv = ["xc:#267ada80", "-brightness-contrast", geometry, "-endian", "MSB", "-depth", "16", "rgba:out"];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("out")!;
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(result.exitCode).toBe(exitCode);
         expect(Buffer.from(output).toString("hex")).toBe(expected);
         if (exitCode) expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-brightness-contrast'");

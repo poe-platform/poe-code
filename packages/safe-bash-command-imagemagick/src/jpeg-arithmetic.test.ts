@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 const width = 33, height = 25;
@@ -31,11 +31,11 @@ function markers(bytes: Uint8Array) {
 
 for (const retained of [false, true]) for (const progressive of [false, true]) for (const restart of [0, 2]) {
   it(`honors arithmetic coding and resets at each write, retained=${retained}, progressive=${progressive}, restart=${restart}`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
-    await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:arithmetic-coding=true", "-write", "arithmetic.jpg", "-define", "jpeg:arithmetic-coding=false", "-write", "huffman.jpg", "-define", "jpeg:arithmetic-coding=true", "+define", "jpeg:arithmetic-coding", "-write", "reset.jpg", "-define", "jpeg:arithmetic-coding=TRUE", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["grid.png", png]]);
+    await writeFuseFile(fs, "/grid.png", png);
+    const result = await runConvertCli(["grid.png", "-define", `jpeg:restart-interval=${restart}`, "-define", "jpeg:optimize-coding=true", "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:arithmetic-coding=true", "-write", "arithmetic.jpg", "-define", "jpeg:arithmetic-coding=false", "-write", "huffman.jpg", "-define", "jpeg:arithmetic-coding=true", "+define", "jpeg:arithmetic-coding", "-write", "reset.jpg", "-define", "jpeg:arithmetic-coding=TRUE", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const [arithmetic, huffman, reset, final] = await Promise.all(["arithmetic.jpg", "huffman.jpg", "reset.jpg", "out.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
+    const [arithmetic, huffman, reset, final] = await Promise.all(["arithmetic.jpg", "huffman.jpg", "reset.jpg", "out.jpg"].map(path => retained ? readFuseFile(fs, `/${path}`) : files.get(path)!));
     expect(markers(arithmetic!)).toContain(progressive ? 0xca : 0xc9);
     expect(markers(arithmetic!)).toContain(0xcc);
     expect(markers(arithmetic!)).not.toContain(0xc4);

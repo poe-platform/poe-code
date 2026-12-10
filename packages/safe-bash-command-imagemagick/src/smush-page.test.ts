@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -19,16 +19,16 @@ for (const mode of ["public", "sync"] as const) {
     for (const [direction, operation] of ["-smush", "+smush"].entries()) {
         it.each(cases)(`${mode} ${operation}: $name`, async ({ args, gap, expected }) => {
             const argumentValues = createCommandArguments([...args, operation, gap, "-format", "%wx%h|%g", "info:/out"]);
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files) : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect(result.exitCode).toBe(0);
-            const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+            const output = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
             expect(new TextDecoder().decode(output)).toBe(expected[direction]);
         });
 
@@ -37,16 +37,16 @@ for (const mode of ["public", "sync"] as const) {
                 "(", "xc:red", ...(paged ? ["-repage", "4x6+2+3"] : []), ")", "xc:blue", operation, "0",
                 "-crop", "1x1+2+3", "+repage", "-depth", "8", "rgba:/out"
             ]);
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(argumentValues.args, files) : await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             });
             expect(result.exitCode).toBe(0);
             if (paged) expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+            const output = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
             expect([...output]).toEqual(paged ? [255, 0, 0, 255] : [255, 255, 255, 0]);
         });
     }

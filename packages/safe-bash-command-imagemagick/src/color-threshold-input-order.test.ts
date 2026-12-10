@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -9,7 +9,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             : placement === "after delete" ? ["xc:red", "+delete", "-color-threshold", "black-white", "xc:red"]
             : ["xc:red", "-color-threshold", "red-red"];
         args.push("-depth", "8", "gray:-");
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>();
         const stdout: Uint8Array[] = [];
         let stderr = "";
@@ -17,7 +17,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         let exitCode: number;
         if (mode === "command") {
             const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -25,7 +25,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             exitCode = result.exitCode;
             stderr = result.stderr;
             stdout.push(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));

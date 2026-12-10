@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync, runMontageCli, runMontageCliSync } from "./index.js";
 import cases from "./fixtures/annotation-rotation-gravity.json" with { type: "json" };
 
@@ -15,25 +15,25 @@ for (const command of ["convert", "montage"] as const) for (const mode of ["sync
         const retained = mode === "retained";
         if (command === "montage") args.push("-tile", "1x1", "-geometry", "+0+0");
         args.push("-depth", "8", "rgb:/out");
-        const files = new Map([["/font.ttf", font]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/font.ttf", font);
+        const files = new Map([["/font.ttf", font]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/font.ttf", font);
         const runSync = command === "convert" ? runConvertCliSync : runMontageCliSync;
         const run = command === "convert" ? runConvertCli : runMontageCli;
         const result = mode === "sync" ? runSync(args, files)
-            : await run(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await run(args, retained ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = retained ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(output.length).toBe(128 * 128 * 3);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });
 
     it.each(["missing", "invalid", "reset"])(`${command} ${mode}: handles %s annotation fonts without losing output`, async kind => {
         const original = new TextEncoder().encode("KEEP");
-        const files = new Map([["/out", original]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/out", original);
+        const files = new Map([["/out", original]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/out", original);
         if (kind === "invalid") {
             files.set("/font.ttf", original);
-            await filesystem.writeFile("/font.ttf", original);
+            await writeFuseFile(filesystem, "/font.ttf", original);
         }
         const args = ["-size", "32x32", "xc:white", "-font", "/font.ttf", ...(kind === "reset" ? ["+font"] : []),
             "-gravity", "center", "-annotate", "25", "QA", ...(command === "montage" ? ["-tile", "1x1", "-geometry", "+0+0"] : []),
@@ -41,8 +41,8 @@ for (const command of ["convert", "montage"] as const) for (const mode of ["sync
         const runSync = command === "convert" ? runConvertCliSync : runMontageCliSync;
         const run = command === "convert" ? runConvertCli : runMontageCli;
         const result = mode === "sync" ? runSync(args, files)
-            : await run(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-        const output = mode === "retained" ? await filesystem.readFile("/out") : files.get("/out")!;
+            : await run(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         if (kind === "reset") {
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect(output.length).toBe(32 * 32 * 3);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -11,8 +11,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         })))(`${mode}, percent=${percent}: $space trim at $fuzz`, async test => {
             for (const output of ["rgba", "geometry", "bounds"]) {
                 const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/out", files.get("/out")!);
+                const fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/out", files.get("/out")!);
                 const argv = ["xc:#444444", "xc:#454542", "xc:#444444", "+append", "-colorspace", test.space,
                     "-fuzz", test.fuzz, ...(percent ? ["-define", "trim:percent-background=50"] : []),
                     ...(output === "bounds" ? ["-format", "%@|%[bounding-box]", "info:/out"] : ["-trim", ...(output === "rgba"
@@ -20,14 +20,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                 const args = createCommandArguments(argv);
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
                 expect(result.exitCode, stderr).toBe(0);
-                const bytes = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+                const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
                 expect(output === "rgba" ? Buffer.from(bytes).toString("hex") : new TextDecoder().decode(bytes)).toBe(
                     output === "rgba" ? test.hex : output === "bounds" ? test.bounds : test.geometry);
                 expect(stderr).toBe(test.warning);

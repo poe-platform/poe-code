@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,7 +16,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { operation: "Noise", count: 1, hasAlpha: true },
     { operation: "Noise", count: 2, hasAlpha: true },
   ])(`${mode}: $operation with $count inputs (alpha=$hasAlpha)`, async ({ operation, count, hasAlpha }) => {
-    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     const pixels = [0x1234, 0x5678, 0x9abc, 0xdeff, 0x8001, 0x7fff, 0x0044, 0x0123];
     const width = 1031; // Cross the bounded kernel's 1024-pixel window.
     const inputs = Array.from({ length: count }, (_, index) => `/in${index}.png`);
@@ -28,24 +28,24 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         data: Uint8Array.from(data16, value => Math.round(value / 257)) }, { format: "png" }).data;
       expect(decodeImage(bytes).hasAlpha).toBe(hasAlpha);
       files.set(name, bytes);
-      await filesystem.writeFile(name, bytes);
+      await writeFuseFile(filesystem, name, bytes);
     }
     const args = [...inputs, "-evaluate-sequence", operation, "PNG64:/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     if (operation === "Noise") {
       expect(result.exitCode).toBe(1);
       expect(files.has("/out.png")).toBe(false);
-      await expect(filesystem.readFile("/out.png")).rejects.toThrow();
+      await expect(readFuseFile(filesystem, "/out.png")).rejects.toThrow();
       return;
     }
     expect(result).toMatchObject({ exitCode: 0 });
     const output = decodeImage(mode === "retained" || mode === "command"
-      ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+      ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     const mean = [0x491b, 0x6b3c, 0x4d80, 0x7011];
     expect(output.data16).toEqual(Uint16Array.from({ length: width * 4 }, (_, offset) =>
       offset % 4 === 3 && !hasAlpha ? 65535 : operation === "Mean" ? mean[offset % 4]!

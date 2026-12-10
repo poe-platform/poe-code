@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,9 +12,9 @@ for (const type of [13, 4]) for (const mode of ["sync", "buffered", "retained"] 
   it(`preserves TIFF EXIF/GPS on inspection and PNG conversion (${type}, ${mode})`, async () => {
     const bytes = new Uint8Array(original), view = new DataView(bytes.buffer);
     view.setUint16(232, type, true); view.setUint16(244, type, true);
-    const files = new Map([["/in.tif", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.tif", bytes);
-    const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+    const files = new Map([["/in.tif", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.tif", bytes);
+    const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", format, "/in.tif"]))
         .toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
@@ -24,7 +24,7 @@ for (const type of [13, 4]) for (const mode of ["sync", "buffered", "retained"] 
     expect(await run(["/in.tif", "/out.png"])).toMatchObject({ exitCode: 0, stderr: "" });
     expect(await run(["identify", "-format", format, "/out.png"]))
       .toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
-    const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     const inputImage = decodeImage(bytes), outputImage = decodeImage(output);
     expect(outputImage.data).toEqual(Uint8Array.of(0, 127, 255, 255));
     const control = new Uint8Array(bytes), controlView = new DataView(control.buffer);

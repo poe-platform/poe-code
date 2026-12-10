@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCli, runIdentifyCliSync, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -8,7 +8,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const quoted of [false, true])
 for (const surround of [false, true])
 it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, quoted: ${quoted}, surrounding inputs: ${surround}`, async () => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
   const encoder = new TextEncoder();
   for (const [name, text] of [
     ["a.ppm", "P3\n1 1\n255\n255 0 0\n"],
@@ -18,7 +18,7 @@ it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, q
   ]) {
     const bytes = encoder.encode(text);
     files.set(name!, bytes);
-    await fs.writeFile("/" + name, bytes);
+    await writeFuseFile(fs, "/" + name, bytes);
   }
   const args = identify ? ["-format", "%wx%h;", ...(surround ? ["a.ppm"] : []), "@batch.lst", ...(surround ? ["a.ppm"] : [])] : [...(surround ? ["a.ppm"] : []), "@batch.lst", ...(surround ? ["a.ppm"] : []), "-format", "%wx%h;", "info:"];
   let result;
@@ -26,7 +26,7 @@ it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, q
     const command = createMagickCommand(), argumentValues = createCommandArguments(identify ? ["identify", ...args] : args);
     let stdout = "", stderr = "";
     const context: CommandContext = {
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(), registerCleanup() {},
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -34,7 +34,7 @@ it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, q
     result = { ...await command.execute(context), stdout, stderr };
   } else {
     result = mode === "sync" ? (identify ? runIdentifyCliSync : runConvertCliSync)(args, files)
-      : await (identify ? runIdentifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await (identify ? runIdentifyCli : runConvertCli)(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   }
   expect(result.stderr).toBe("");
   expect(result.exitCode).toBe(0);
@@ -43,13 +43,13 @@ it(`expands ordered ${identify ? "identify" : "conversion"} lists via ${mode}, q
 
 for (const retained of [true, false])
 it(`identify continues after missing listed images, retained: ${retained}`, async () => {
-  const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+  const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
   for (const [name, text] of [["a.ppm", "P3\n1 1\n255\n255 0 0\n"], ["batch.lst", "a.ppm\nmissing.ppm\na.ppm\n"]]) {
     const bytes = new TextEncoder().encode(text);
     files.set(name!, bytes);
-    await fs.writeFile("/" + name, bytes);
+    await writeFuseFile(fs, "/" + name, bytes);
   }
-  const result = await runIdentifyCli(["-format", "%wx%h;", "@batch.lst"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+  const result = await runIdentifyCli(["-format", "%wx%h;", "@batch.lst"], retained ? { filesystem: fs, cwd: "/" } : files);
   expect(result.exitCode).toBe(1);
   expect(result.stdout).toBe("1x1;1x1;");
   expect(result.stderr).toContain("unable to open image 'missing.ppm'");
@@ -57,10 +57,10 @@ it(`identify continues after missing listed images, retained: ${retained}`, asyn
 
 for (const identify of [true, false])
 it(`charges ${identify ? "identify" : "conversion"} list bytes to the input budget`, async () => {
-  const fs = new MemoryFileSystem(), failure = new Error("list input limit");
-  await fs.writeFile("/batch.lst", new TextEncoder().encode("a.ppm\n"));
+  const fs = createMemoryFuseFileSystem(), failure = new Error("list input limit");
+  await writeFuseFile(fs, "/batch.lst", new TextEncoder().encode("a.ppm\n"));
   await expect((identify ? runIdentifyCli : runConvertCli)(identify ? ["@batch.lst"] : ["@batch.lst", "info:"], {
-    filesystem: fs.fuse!, cwd: "/", inputBudget: { check(total) { if (total > 5) throw failure; } }
+    filesystem: fs, cwd: "/", inputBudget: { check(total) { if (total > 5) throw failure; } }
   })).rejects.toBe(failure);
 });
 
@@ -72,5 +72,5 @@ it(`reports missing lists consistently for ${identify ? "identify" : "conversion
   expect(expected.exitCode).toBe(1);
   expect(expected.stderr).toContain("unable to open image '@absent.lst'");
   expect(await (identify ? runIdentifyCli : runConvertCli)(args, files)).toEqual(expected);
-  expect(await (identify ? runIdentifyCli : runConvertCli)(args, { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" })).toEqual(expected);
+  expect(await (identify ? runIdentifyCli : runConvertCli)(args, { filesystem: (createMemoryFuseFileSystem()), cwd: "/" })).toEqual(expected);
 });

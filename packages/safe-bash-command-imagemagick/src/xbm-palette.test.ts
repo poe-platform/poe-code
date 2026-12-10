@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,16 +19,16 @@ for (const mode of ["sync", "map", "filesystem", "command"]) for (const fixture 
     ])(`${mode}: retains the ${fixture.name} XBM palette for $operations`, async ({ operations, cycled }) => {
         const input = new TextEncoder().encode(`#define tile_width 9\n#define tile_height 2\nstatic unsigned char tile_bits[] = { ${fixture.values} };`);
         for (const info of [false, true]) {
-            const files = new Map([["/tile.xbm", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/tile.xbm", input);
+            const files = new Map([["/tile.xbm", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/tile.xbm", input);
             const args = ["/tile.xbm", ...operations, ...(info ? ["-format", "%r|%[colorspace]|%z", "info:-"] : ["-depth", "8", "gray:-"])];
             const stdout: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(chunk) { stdout.push(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+            }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             if (info) expect("stdout" in result ? result.stdout : Buffer.concat(stdout).toString()).toBe("PseudoClass sRGB |sRGB|8");

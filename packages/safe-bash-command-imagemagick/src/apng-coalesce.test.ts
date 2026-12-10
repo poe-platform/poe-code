@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { makeChunk } from "../tests/png-chunk.js";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -27,27 +27,27 @@ it(`preserves APNG ${variant} display frames and timing after coalescing (${mode
     input.set(makeChunk(type, data), offset);
     offset += length + 12;
   }
-  const files = new Map<string, Uint8Array>([["input.png", input]]), fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", input);
+  const files = new Map<string, Uint8Array>([["input.png", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", input);
   const argv = ["APNG:input.png", "-coalesce", "-depth", "8", "-write", "out.gif", "out-%d.png"];
   const args = createCommandArguments(argv);
   let stderr = "";
   const result = mode === "command" ? await createMagickCommand().execute({
-    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   }) : mode === "sync" ? runMagickCliSync(argv, files)
-    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
   expect(result.exitCode).toBe(0);
   expect("stderr" in result ? result.stderr : stderr).toBe("");
-  const output = mode === "command" || mode === "retained" ? await fs.readFile("/out.gif") : files.get("out.gif")!;
+  const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.gif") : files.get("out.gif")!;
   const image = decodeImage(output, { animated: true });
   expect(image).toMatchObject({ width: 1, height: 2, pages: 2, delay: [200, 400], loop: 0 });
   expect([...image.data.subarray(0, 4)]).toEqual([255, 0, 0, 255]);
   for (const page of [0, 1]) {
     const name = `out-${page}.png`;
-    const png = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/" + name) : files.get(name)!);
+    const png = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/" + name) : files.get(name)!);
     expect(png).toMatchObject({ width: 1, height: 1 });
     expect(png.data[3]).toBe(image.data[page * 4 + 3]);
     if (png.data[3]) expect([...png.data]).toEqual([...image.data.subarray(page * 4, page * 4 + 4)]);

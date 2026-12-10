@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -14,19 +14,19 @@ for (const mode of ["command", "buffered", "sync"] as const) {
     ])(`${mode}: preserves PNG64 gradient samples for $size $input`, async ({ size, input, samples }) => {
         const argv = ["-size", size, input, "PNG64:out.png"];
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
-        const image = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const image = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(image.data16 && [...image.data16]).toEqual(samples.flatMap(value => [value, value, value, 0xffff]));
     });
 }

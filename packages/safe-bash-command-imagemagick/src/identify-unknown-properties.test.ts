@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 it.each([
   "A%[widthB", "A%[]B", "%wA%[widthB", "%[height]A%[]B", "%[fx:u[0].w"
 ])("rejects malformed bracket properties without partial stdout: %s", async format => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/tile.ppm", new Uint8Array([
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/tile.ppm", new Uint8Array([
     ...new TextEncoder().encode("P6\n3 2\n255\n"),
     ...[255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255]
   ]));
@@ -16,7 +16,7 @@ it.each([
   const argumentValues = createCommandArguments(["-format", format, "/tile.ppm"]);
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
@@ -28,8 +28,8 @@ it.each([
 
 it.each(["sync", "map", "filesystem", "stream", "identify", "magick"])("omits unknown properties and warns through %s", async route => {
   const bytes = await sharp({ create: { width: 3, height: 2, channels: 3, background: "red" } }).png().toBuffer();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/photo.png", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.png", bytes);
   const files = new Map([["/photo.png", bytes]]);
   for (const { format, expected, unknown } of [
     ...["a", "j", "v", "E", "!", "?"].map(character => ({
@@ -54,16 +54,16 @@ it.each(["sync", "map", "filesystem", "stream", "identify", "magick"])("omits un
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
     else if (route === "map") result = await runIdentifyCli(args, files);
-    else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/" });
+    else if (route === "filesystem") result = await runIdentifyCli(args, { filesystem: fs, cwd: "/" });
     else if (route === "stream") {
-      result = await runIdentifyCli(args, { filesystem: fs.fuse!, cwd: "/", ...sinks });
+      result = await runIdentifyCli(args, { filesystem: fs, cwd: "/", ...sinks });
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       result = { ...result, stdout, stderr };
     } else {
       const command = route === "magick" ? createMagickCommand() : createIdentifyCommand();
       const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
       result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(), ...sinks
       });
       result = { ...result, stdout, stderr };

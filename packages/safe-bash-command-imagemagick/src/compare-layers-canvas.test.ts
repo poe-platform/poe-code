@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -21,19 +21,19 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             { canvas: "4x1", patch: "2x1", offset: "+3+0", frame: "1x1+3+0;", pixels: 1, patchPage: "8x8" },
         ])(`${mode} ${operation.join(" ")} clips $patch at $offset to $canvas`, async ({ canvas, patch, offset, frame, pixels, patchPage }) => {
             for (const output of ["info:", "rgba:-"]) {
-                const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+                const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
                 const argv = ["(", "-size", canvas, "xc:red", "-repage", `${canvas}+0+0`, "-set", "dispose", "None", ")",
                     "(", "-size", patch, clearing ? "xc:none" : "xc:blue", "-repage", `${patchPage ?? canvas}${offset}`, "-set", "dispose", "None", ")",
                     ...operation, "-format", "%wx%h%O;", "-depth", "16", "-endian", "MSB", output];
                 const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { chunks.push(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                    : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
                 expect(result.exitCode).toBe(0);
                 expect("stderr" in result ? result.stderr : stderr).toBe(argv.includes("-deconstruct")
                     ? `magick: option has been replaced '-deconstruct', use "-layers CompareAny" at CLI arg ${argv.indexOf("-deconstruct") + 1}\n` : "");

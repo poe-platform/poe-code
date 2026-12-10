@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -14,7 +14,7 @@ for (const lookup of ["clut", "hald-clut", "scaled-clut"]) {
         const expected = depth === 8 ? multiply ? "102041ff" : "102040ff"
             : multiply ? "207240e481c9ffff" : "202040408080ffff";
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const args = ["-respect-parentheses", "(", lookup === "hald-clut" ? "xc:#20408080" : "xc:#204080",
             ...(multiply ? ["-evaluate", "Multiply", "1.01"] : []), ")", "(",
             ...(lookup === "hald-clut" ? ["hald:2"] : ["xc:black", "xc:white", "+append"]),
@@ -24,14 +24,14 @@ for (const lookup of ["clut", "hald-clut", "scaled-clut"]) {
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+        const output = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
         if (png) {
             const image = decodeImage(output);
             expect([image.width, image.height]).toEqual([1, 1]);

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,18 +15,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { operations: ["+negate", "-cycle", "1"], expected: [0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255, 255, 0, 0, 255] }
   ])(`preserves indexed PNG palette order through negation (${mode}): $operations`, async ({ operations, expected }) => {
     const input = Buffer.from(indexedPng);
-    const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
     const args = ["in.png", ...operations, "out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(Array.from(input)).toEqual(Array.from(indexedPng));
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(expected);
   });
 }
@@ -41,10 +41,10 @@ for (const retained of [false, true]) {
     { operations: ["-channel", "RGB", "-negate"], expected: [0, 255, 255, 255, 175, 175, 175, 255, 0, 255, 255, 255, 235, 235, 235, 64] },
     { operations: ["-channel", "A", "-negate"], expected: [255, 0, 0, 255, 80, 80, 80, 255, 255, 0, 0, 255, 20, 20, 20, 64] }
   ])(`negates unused palette colors while preserving implicit alpha (retained=${retained}): $operations`, async ({ operations, expected }) => {
-    const files = new Map([["in.png", transparentPng]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", transparentPng);
-    expect(await runConvertCli(["in.png", ...operations, "-cycle", "1", "PNG32:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+    const files = new Map([["in.png", transparentPng]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", transparentPng);
+    expect(await runConvertCli(["in.png", ...operations, "-cycle", "1", "PNG32:out.png"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const output = retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(expected);
   });
 
@@ -54,10 +54,10 @@ for (const retained of [false, true]) {
     input.set(opaque.subarray(0, 25));
     input.set([33, 249, 4, 1, 0, 0, 1, 0], 25);
     input.set(opaque.subarray(25), 33);
-    const files = new Map([["in.gif", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.gif", input);
-    expect(await runConvertCli(["in.gif", "-negate", "-cycle", "1", "PNG32:out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-    const output = retained ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+    const files = new Map([["in.gif", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.gif", input);
+    expect(await runConvertCli(["in.gif", "-negate", "-cycle", "1", "PNG32:out.png"], retained ? { filesystem, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+    const output = retained ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
     expect(Array.from(decodeImage(output).data.subarray(0, 16))).toEqual([0, 255, 255, 255, 255, 55, 255, 0, 255, 255, 35, 0, 238, 222, 206, 0]);
   });
 }
@@ -73,18 +73,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { input: cycleOpaquePng, operations: ["-negate", "-cycle", "1"], expected: "cb33acffdfac15ff0432dfff0ff5deff" },
   ])(`uses original palette alpha after negation and cycling (${mode}): $operations $expected`, async ({ input, operations, expected }) => {
     const files = new Map<string, Uint8Array>([["in.png", input], ["out", Buffer.from("KEEP")]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
-    await filesystem.writeFile("/out", Buffer.from("KEEP"));
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
+    await writeFuseFile(filesystem, "/out", Buffer.from("KEEP"));
     const args = ["in.png", ...operations, "-depth", "8", "rgba:out"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("out")!;
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
   });
 }

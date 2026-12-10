@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -9,18 +9,18 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         const beforeInput = placement === "before";
         const input = new Uint8Array([...new TextEncoder().encode("P6\n4 3\n255\n"), ...Array.from({ length: 36 }, (_, i) => i * 7)]);
         const keep = new TextEncoder().encode("KEEP");
-        const files = new Map([["/in.ppm", input], ["/output.png", keep]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        await filesystem.writeFile("/output.png", keep);
+        const files = new Map([["/in.ppm", input], ["/output.png", keep]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        await writeFuseFile(filesystem, "/output.png", keep);
         const args = [...(beforeInput ? ["-splice", "1x1", "/in.ppm"] : placement === "after" ? ["/in.ppm", "-background", "#123456", "-splice", "1x1"] : ["/in.ppm"]), "PNG32:/output.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
         expect(result.exitCode).toBe(beforeInput ? 1 : 0);
         if (beforeInput) {
             expect("stderr" in result ? result.stderr : stderr).toContain("no images found for operation '-splice'");

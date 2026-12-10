@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI output for the same PPM bytes and arguments.
@@ -16,21 +16,21 @@ for (const [space, channel, expected] of [
 ] as const)
 it(`shades ${space} ${channel || "all channels"} through ${mode}`, async () => {
     const input = Buffer.concat([Buffer.from("P6\n3 2\n255\n"), Buffer.from("ff000000ff000000ff40a0209020a0101220", "hex")]);
-    const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", input);
     const args = ["/in.ppm", "-colorspace", space, ...(channel ? ["-channel", channel] : []),
         "-shade", "30x45", "-format", "%[colorspace]", "-write", "info:/space", "-depth", "8", `${space === "CMYK" ? "cmyk" : "rgb"}:/out`];
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
-    const colorspace = mode === "buffered" || mode === "sync" ? files.get("/space")! : await fs.readFile("/space");
+    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+    const colorspace = mode === "buffered" || mode === "sync" ? files.get("/space")! : await readFuseFile(fs, "/space");
     expect(new TextDecoder().decode(colorspace)).toBe(space === "Lab" ? "CIELab" : space);
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

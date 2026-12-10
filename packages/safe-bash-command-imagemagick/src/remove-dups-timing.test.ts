@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Native RemoveDuplicateLayers converts the summed milliseconds using the
@@ -16,20 +16,20 @@ for (const mode of ["sync", "command"] as const) {
     { rates: ["4x20", "4x20"], remove: false, ticks: [4, 4, 10], delays: [200, 200, 100] },
   ])(`serializes duplicate timing (${mode}): $rates remove=$remove`, async ({ rates, remove, ticks, delays }) => {
     for (const format of ["gif", "miff", "info"]) {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const files = new Map<string, Uint8Array>();
       const args = [...rates.flatMap(rate => rate ? ["-delay", rate, "xc:red"] : ["xc:red"]), "-delay", "10", "xc:blue",
         ...(remove ? ["-layers", "RemoveDups"] : []),
         ...(format === "info" ? ["-format", "%T;"] : []), `${format}:out.${format}`];
       let stderr = "";
       const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
       expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-      const bytes = mode === "sync" ? files.get(`out.${format}`)! : await fs.readFile(`/out.${format}`);
+      const bytes = mode === "sync" ? files.get(`out.${format}`)! : await readFuseFile(fs, `/out.${format}`);
       if (format === "info") {
         expect(new TextDecoder().decode(bytes)).toBe(ticks.map(tick => `${tick};`).join(""));
       } else {

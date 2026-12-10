@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli } from "./index.js";
 
@@ -20,17 +20,17 @@ for (const route of ["sync", "buffered", "filesystem", "command"] as const) {
     const bytes = shift === undefined ? Buffer.from("P3\n1 1\n255\n64 96 128\n") : Buffer.from(tiff, "hex");
     if (shift !== undefined) for (let offset = 134; offset < bytes.length; offset += 4) bytes.writeFloatLE(bytes.readFloatLE(offset) + shift, offset);
     const path = shift === undefined ? "/input.ppm" : "/input.tiff";
-    const files = new Map([[path, bytes]]), fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const files = new Map([[path, bytes]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, bytes);
     const args = [...options, "-format", format, path];
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
-    else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
     else {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createIdentifyCommand().execute({
-        command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -45,9 +45,9 @@ for (const route of ["sync", "buffered", "filesystem", "command"] as const) {
 it.each([false, true])("preserves fully masked extrema (filesystem=%s)", async retained => {
   const bytes = Buffer.from(tiff, "hex");
   for (let offset = 134; offset < bytes.length; offset += 4) bytes.writeFloatLE(bytes.readFloatLE(offset) - 4, offset);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.tiff", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.tiff", bytes);
   expect(await runMagickCli(["/input.tiff", "-read-mask", "xc:black", "-format", format, "info:"],
-    retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.tiff", bytes]])))
+    retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.tiff", bytes]])))
     .toEqual({ exitCode: 0, stdout: "-294908|-131070|2.7431e+303|-2.7431e+303", stderr: "" });
 });

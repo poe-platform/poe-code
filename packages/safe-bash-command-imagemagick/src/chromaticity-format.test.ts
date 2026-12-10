@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
 
@@ -26,7 +26,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
   ])(`${mode} formats chromaticity settings with $input`, async ({ input, format, expected, missing }) => {
     const args = [...input, "-format", format, ...(missing ? [] : ["-write", "info:/format.txt"]), "info:"];
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let result;
     if (mode === "sync") result = runMagickCliSync(args, files);
     else if (mode === "buffered") result = await runConvertCli(args, files);
@@ -34,7 +34,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
       const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -45,6 +45,6 @@ for (const mode of ["command", "buffered", "sync"] as const) {
       exitCode: 0, stdout: expected,
       stderr: (missing ?? []).map(name => `magick: unknown image property '%[${name}]'\n`).join("")
     });
-    if (!missing) expect(new TextDecoder().decode(mode === "command" ? await fs.readFile("/format.txt") : files.get("/format.txt"))).toBe(expected);
+    if (!missing) expect(new TextDecoder().decode(mode === "command" ? await readFuseFile(fs, "/format.txt") : files.get("/format.txt"))).toBe(expected);
   });
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -29,17 +29,17 @@ const cases = [
 for (const mode of ["command", "buffered", "sync"] as const) {
     for (const test of cases) it(`matches native ${test.name} (${mode})`, async () => {
         const files = new Map([["/in.ppm", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(test.args, files) : mode === "buffered" ? await runConvertCli(test.args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async () => {} },
             stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
         });
         expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const bytes = mode === "command" ? await fs.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         if (test.text !== undefined) expect(new TextDecoder().decode(bytes)).toBe(test.text);
         else if (test.raw !== undefined) expect(Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("")).toBe(test.raw);
         else if (test.contains !== undefined) expect(new TextDecoder().decode(bytes)).toContain(test.contains);

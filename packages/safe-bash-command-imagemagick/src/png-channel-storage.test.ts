@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,21 +22,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const write of [false, true])
 it.each(cases)(`${mode}, write=${write}: $name`, async ({ input, options, color, samples, depth = 16 }) => {
     const argv = [...input, ...options, ...(write ? ["-write", "/output.png", "null:"] : ["png:-"])];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const files = new Map<string, Uint8Array>();
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const argumentValues = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = write ? mode === "command" || mode === "retained" ? await fs.readFile("/output.png") : files.get("/output.png")!
+    const bytes = write ? mode === "command" || mode === "retained" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!
         : mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
     expect([bytes[24], bytes[25], bytes[28]]).toEqual([depth, color, 0]);
     const decoded = decodeImage(bytes);

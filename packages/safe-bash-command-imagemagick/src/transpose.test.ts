@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 import fixtures from "./transpose-fixtures.json" with { type: "json" };
 
@@ -11,14 +11,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     for (const fixture of fixtures) {
         it.each(fixture.outputs)(`matches native $operation pixels and page for ${fixture.name} (${mode})`, async ({ operation, png, geometry }) => {
             const input = Buffer.from(fixture.input, "base64");
-            const files = new Map<string, Uint8Array>([["/input.png", input]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/input.png", input);
+            const files = new Map<string, Uint8Array>([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/input.png", input);
             const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-                : runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             const result = await run(["/input.png", operation, "/output.png"]);
             expect(result.exitCode, result.stderr).toBe(0);
             expect((await run(["identify", "-format", "%wx%h %g", "/output.png"])).stdout).toBe(geometry);
-            const output = mode === "retained" ? await filesystem.readFile("/output.png") : files.get("/output.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
             const actual = decodeImage(output), expected = decodeImage(Buffer.from(png, "base64"));
             expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
             expect(actual.data).toEqual(expected.data);

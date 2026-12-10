@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { decodePngImage } from "@poe-code/image-ast";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
@@ -15,33 +15,33 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const depth of [undefined, 1, 2, 4, 8, 16])
 for (const regardWarnings of [false, true]) {
   it(`keeps automatic palettes after depth ${depth} fallback, ${mode}, regard=${regardWarnings}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const sentinel = new TextEncoder().encode("existing destination");
     const files = new Map<string, Uint8Array>([["/input.png", source], ["/output.png", sentinel]]);
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const argv = ["/input.png", ...(regardWarnings ? ["-regard-warnings"] : []),
       ...(depth === undefined ? [] : ["-define", `png:bit-depth=${depth}`]), "/output.png"];
     const argumentValues = createCommandArguments(argv);
     const errors: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
     }) : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     const fallback = depth !== undefined && depth < 8;
     expect(result.exitCode).toBe(fallback && regardWarnings ? 1 : 0);
     expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(
       fallback ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : ""
     );
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/output.png") : files.get("/output.png")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
     const indexed = depth === undefined || fallback;
     expect(Array.from(output.subarray(24, 26))).toEqual([depth === 16 ? 16 : 8, indexed ? 3 : 2]);
     const decoded = decodePngImage(output);
     expect([decoded.width, decoded.height]).toEqual([559, 39]);
     expect(decoded.data).toEqual(pixels);
     if (indexed) expect(decoded.pngPalette!.bytes.length / 3).toBe(53);
-    expect(Buffer.from(await fs.readFile("/input.png"))).toEqual(source);
+    expect(Buffer.from(await readFuseFile(fs, "/input.png"))).toEqual(source);
     expect(files.get("/input.png")).toEqual(source);
   });
 }

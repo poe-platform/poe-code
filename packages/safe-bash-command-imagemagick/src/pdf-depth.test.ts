@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { PdfDocument, dictGet, type PdfCosStream } from "@poe-code/pdf-ast";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
@@ -25,23 +25,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const input = format === "tiff" ? tiff : encodeImage(source, { format: "png" }).data;
             expect(decodeImage(input).data16).toEqual(source.data16);
             for (const depth of [[], ["-depth", "8"], ["-resize", "invalid"]]) {
-                const fs = new MemoryFileSystem(), files = new Map([["/input", input]]), stdout: Uint8Array[] = [];
-                await fs.writeFile("/input", input);
+                const fs = createMemoryFuseFileSystem(), files = new Map([["/input", input]]), stdout: Uint8Array[] = [];
+                await writeFuseFile(fs, "/input", input);
                 const invalid = depth[0] === "-resize", sentinel = new TextEncoder().encode("existing output bytes");
-                if (invalid) { await fs.writeFile("/output.pdf", sentinel); files.set("/output.pdf", sentinel); }
+                if (invalid) { await writeFuseFile(fs, "/output.pdf", sentinel); files.set("/output.pdf", sentinel); }
                 const argv = ["/input", ...depth, invalid ? "/output.pdf" : "pdf:-"], argumentValues = createCommandArguments(argv);
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write() {} },
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
-                expect(await fs.readFile("/input")).toEqual(input);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                expect(await readFuseFile(fs, "/input")).toEqual(input);
                 expect(files.get("/input")).toEqual(input);
                 if (invalid) {
                     expect(result.exitCode).not.toBe(0);
-                    expect(await fs.readFile("/output.pdf")).toEqual(sentinel);
+                    expect(await readFuseFile(fs, "/output.pdf")).toEqual(sentinel);
                     expect(files.get("/output.pdf")).toEqual(sentinel);
                     continue;
                 }

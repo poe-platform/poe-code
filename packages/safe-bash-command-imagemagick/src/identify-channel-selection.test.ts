@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -22,16 +22,16 @@ for (const route of ["sync", "buffered", "retained", "identify", "magick"] as co
     { args: ["-channel", "Foo", "/b.ppm"], stdout: "", error: "unrecognized channel type 'Foo'" },
     { args: ["-channel"], stdout: "", error: "missing required argument '-channel'" }
   ])(`${route}: selects channels in operand order ($args)`, async ({ args, stdout: expected, error }) => {
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     let result;
     if (route === "sync") result = runIdentifyCliSync(args, files);
-    else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    else if (route === "buffered" || route === "retained") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
     else {
       const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...args] : args);
       let stdout = "", stderr = "";
       const status = await (route === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-        command: route, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: route, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

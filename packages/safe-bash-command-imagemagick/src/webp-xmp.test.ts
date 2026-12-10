@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -46,14 +46,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const input of [webp, edited, png, removed]) {
       const expected = input === removed ? undefined : input === edited ? chunks(edited).get("XMP ") : xmp;
       const before = input.slice();
-      const files = new Map<string, Uint8Array>([["/input", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/input", input);
+      const files = new Map<string, Uint8Array>([["/input", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", input);
       const run = async (args: string[]) => {
         if (mode === "sync") return runMagickCliSync(args, files);
-        if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         let stdout = "", stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
@@ -68,7 +68,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       for (const [extension, options] of [["webp", []], ["webp", ["-define", "webp:lossless=true"]], ["png", []], ["jpg", []], ["webp", ["-strip"]]] as const) {
         const path = `/output.${extension}`;
         expect(await run(["/input", "-crop", "1x1+0+0", "+repage", ...options, path])).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = (mode === "retained" || mode === "command") ? await fs.readFile(path) : files.get(path)!;
+        const output = (mode === "retained" || mode === "command") ? await readFuseFile(fs, path) : files.get(path)!;
         const metadata = readImageMetadata(output), stripped = options[0] === "-strip";
         expect(metadata.xmp).toEqual(stripped ? undefined : expected);
         expect(metadata.icc).toEqual(stripped ? undefined : pixels.icc);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -29,14 +29,14 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
             ["+unknown.ppm", a], ["+precision.ppm", a]]);
         if (mode === "sync") return runCompareCliSync(argv, files);
         if (mode === "buffered") return runCompareCli(argv, files);
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        if (mode === "retained") return runCompareCli(argv, { filesystem:filesystem.fuse!, cwd: "/" });
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+        if (mode === "retained") return runCompareCli(argv, { filesystem, cwd: "/" });
         const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
         const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
         let stdout = "", stderr = "";
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

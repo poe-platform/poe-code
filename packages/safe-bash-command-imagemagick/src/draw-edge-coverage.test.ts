@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -10,17 +10,17 @@ for (const mode of ["command", "map"] as const)
 for (const prefix of ["", "point 6,4 "])
 for (const switches of [[], ["-antialias"], ["+antialias"], ["+antialias", "-antialias"]])
 it.each(["circle 2,2 4,2", "stroke blue stroke-width 1 line 1,1 4,1", "fill none stroke blue stroke-width 1 line 1,1 4,1"])(`${mode} ${prefix}${switches.join(" ")}: native edge pixels for %s`, async draw => {
-    const fs = new MemoryFileSystem(), keep = new TextEncoder().encode("keep");
-    await fs.writeFile("/out.png", keep);
+    const fs = createMemoryFuseFileSystem(), keep = new TextEncoder().encode("keep");
+    await writeFuseFile(fs, "/out.png", keep);
     const files = new Map([["/out.png", keep]]);
     const args = ["-size", "7x5", "xc:white", "-fill", "red", ...switches, "-draw", prefix + draw, "/out.png"];
     const result = mode === "map" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });
     expect(result.exitCode).toBe(0);
-    const image = decodeImage(mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png"));
+    const image = decodeImage(mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
     const hard = switches.at(-1) === "+antialias";
     const expected = Array.from({ length: 35 }, (_, i) => {
         if (prefix && i === 34) return [255, 0, 0, 255];

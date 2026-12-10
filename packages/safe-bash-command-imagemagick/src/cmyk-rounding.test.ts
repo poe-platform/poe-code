@@ -1,4 +1,4 @@
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -16,11 +16,11 @@ for (const mode of ["command", "sync"] as const) {
             const keep = Buffer.from("KEEP");
             const args = [`xc:${color}`, ...(explicit ? ["-colorspace", "CMYK"] : []), "-depth", String(depth), "-endian", "MSB", "cmyk:out.raw"];
             const files = new Map<string, Uint8Array>([["out.raw", keep]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/out.raw", keep);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/out.raw", keep);
             let stdout = "", stderr = "";
             const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -28,7 +28,7 @@ for (const mode of ["command", "sync"] as const) {
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect("stdout" in result ? result.stdout : stdout).toBe("");
-            expect(Buffer.from(mode === "sync" ? files.get("out.raw")! : await fs.readFile("/out.raw")).toString("hex")).toBe(expected);
+            expect(Buffer.from(mode === "sync" ? files.get("out.raw")! : await readFuseFile(fs, "/out.raw")).toString("hex")).toBe(expected);
         });
     }
 }

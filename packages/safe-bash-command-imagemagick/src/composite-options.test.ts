@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompositeCommand, createMagickCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
 
@@ -19,8 +19,8 @@ it(`${route}: composite ${options.join(" ") || "control"} preserves native diagn
         ["/right.ppm", new TextEncoder().encode("P3\n3 1\n255\n101 111 121  131 141 151  161 171 181\n")],
         ["/out.raw", new TextEncoder().encode("KEEP")],
     ]);
-    const fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = [...options, "/left.ppm", "/right.ppm", "rgb:/out.raw"];
     let stdout = "", stderr = "";
     let exitCode: number;
@@ -28,18 +28,18 @@ it(`${route}: composite ${options.join(" ") || "control"} preserves native diagn
         const command = route === "magick" ? createMagickCommand() : createCompositeCommand();
         ({ exitCode } = await command.execute({
             command: command.name, args: createCommandArguments(route === "magick" ? ["composite", ...args] : args).args,
-            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }));
     } else {
         ({ exitCode, stdout, stderr } = route === "sync" ? runCompositeCliSync(args, files)
-            : await runCompositeCli(args, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files));
+            : await runCompositeCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files));
     }
     expect(exitCode).toBe(diagnostic ? 1 : 0);
     expect(stdout).toBe("");
     expect(stderr).toBe(diagnostic ? `composite: ${diagnostic}\n` : "");
-    const bytes = route === "buffered" || route === "sync" ? files.get("/out.raw")! : await fs.readFile("/out.raw");
+    const bytes = route === "buffered" || route === "sync" ? files.get("/out.raw")! : await readFuseFile(fs, "/out.raw");
     expect(Buffer.from(bytes).toString("hex")).toBe(output);
 });

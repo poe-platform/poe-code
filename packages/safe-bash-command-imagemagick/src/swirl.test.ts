@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-31 Q16-HDRI: RGBA input encoded as PNG, -swirl angle, 8-bit RGBA output.
@@ -19,13 +19,13 @@ it.each(cases)(`matches native swirl $width x $height at $angle degrees via ${mo
     const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) =>
         i % 4 === 3 ? 255 : impulse ? (Math.floor(i / 4) === 4 ? 255 : 0) : (Math.floor(i / 4) * [37, 91, 53][i % 4]! + 17) % 256);
     const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", input);
     const args = ["input.png", "-swirl", String(angle), "out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+    const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
     expect([output.width, output.height]).toEqual([width, height]);
     expect(Array.from(output.data)).toEqual(expected);
     if (angle === 0) expect(output.data).toEqual(pixels);

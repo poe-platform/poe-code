@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,21 +29,21 @@ const cases = [
 for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     it.each(cases)(`${mode}: $name`, async ({ args, expected }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         for (const [name, width, height, background] of [["red", 4, 3, "red"], ["green", 6, 5, "lime"]] as const) {
             const bytes = await sharp({ create: { width, height, channels: 3, background } }).png().toBuffer();
             files.set(`/${name}.png`, bytes);
-            await fs.writeFile(`/${name}.png`, bytes);
+            await writeFuseFile(fs, `/${name}.png`, bytes);
         }
         const argv = ["-format", "%wx%h %g;", ...args, "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
             .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
@@ -52,11 +52,11 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
 for (const montage of [false, true]) for (const merge of montage ? [false, true] : [false]) {
 it.each([false, true])(`preserves all shifted pixels and fills the enlarged canvas (montage=${montage}, merge=${merge}, retained=%s)`, async retained => {
     const input = await sharp({ create: { width: 4, height: 3, channels: 3, background: "red" } }).png().toBuffer();
-    const files = new Map<string, Uint8Array>([["/red.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/red.png", input);
-    expect(await runMagickCli([...(montage ? ["montage"] : []), ...first, "-background", montage ? "white" : "blue", ...(merge ? ["-layers", "merge"] : []), "-coalesce", ...(montage ? ["-geometry", "+0+0", "-tile", "1x1"] : []), "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files))
+    const files = new Map<string, Uint8Array>([["/red.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/red.png", input);
+    expect(await runMagickCli([...(montage ? ["montage"] : []), ...first, "-background", montage ? "white" : "blue", ...(merge ? ["-layers", "merge"] : []), "-coalesce", ...(montage ? ["-geometry", "+0+0", "-tile", "1x1"] : []), "/out.png"], retained ? { filesystem, cwd: "/" } : files))
         .toMatchObject({ exitCode: 0, stderr: "" });
-    const output = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([6, 4]);
     for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) {
         const offset = (y * 6 + x) * 4;

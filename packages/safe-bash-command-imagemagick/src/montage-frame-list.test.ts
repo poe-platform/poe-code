@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -20,15 +20,15 @@ it.each([
 ])(`applies montage operators to frames via ${mode}: $inputs`, async ({ inputs, order }) => {
   const files = new Map<string, Uint8Array>();
   expect(runMagickCliSync(["-size", "1x1", "xc:red", "xc:lime", "xc:blue", "trio.gif"], files).exitCode).toBe(0);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/trio.gif", files.get("trio.gif")!);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/trio.gif", files.get("trio.gif")!);
   const args = ["-geometry", "1x1+0+0", "-tile", "x1", ...inputs, "-depth", "8", "rgb:-"];
   let bytes: Uint8Array;
   if (mode === "command") {
     const argumentValues = createCommandArguments(["montage", ...args]);
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(data) { chunks.push(data.slice()); } },
       stderr: { async write(data) { errors.push(data.slice()); } }, registerCleanup() {}
@@ -39,7 +39,7 @@ it.each([
     bytes = Buffer.concat(chunks);
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     bytes = result.stdoutBytes!;
   }

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -15,9 +15,9 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const)
 for (const geometry of ["2x2+2+2", "+2+2"])
 it.each([true, false])(`renders montage texture and foreground via ${mode}, ${geometry}, texture %s`, async enabled => {
   const files = new Map([["tile.png", tile]]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/tile.png", tile);
-  await fs.writeFile("/out.png", new TextEncoder().encode("keep"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/tile.png", tile);
+  await writeFuseFile(fs, "/out.png", new TextEncoder().encode("keep"));
   const args = ["tile.png", "-geometry", geometry, "-tile", "1x1",
     ...(enabled ? ["-texture", "tile.png"] : []), "out.png"];
   let output: Uint8Array;
@@ -25,18 +25,18 @@ it.each([true, false])(`renders montage texture and foreground via ${mode}, ${ge
     const argumentValues = createCommandArguments(["montage", ...args]);
     const stderr: unknown[] = [];
     const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
     };
     expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
     expect(stderr).toEqual([]);
-    output = await fs.readFile("/out.png");
+    output = await readFuseFile(fs, "/out.png");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    output = mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!;
+    output = mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
   }
   const inline = `inline:data:image/png;base64,${Buffer.from(tile).toString("base64")}`;
   const native = spawnSync("magick", ["montage", "-font", font, ...args.map(arg => arg === "tile.png" ? inline : arg === "out.png" ? "png:-" : arg)]);
@@ -65,12 +65,12 @@ for (const mode of ["sync", "buffered", "retained"] as const)
 it.each(["missing.png", "bad.png"])(`preserves output on texture failure via ${mode}: %s`, async texture => {
   const keep = new TextEncoder().encode("keep");
   const files = new Map([["tile.png", tile], ["bad.png", keep], ["out.png", keep]]);
-  const fs = new MemoryFileSystem();
-  for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
   const args = ["tile.png", "-texture", texture, "out.png"];
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(texture);
-  expect(mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(keep);
+  expect(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")).toEqual(keep);
 });

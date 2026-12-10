@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,12 +17,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { width: 5, height: 3, radius: "1", seed: "9007199254740993", method: "random", expected: "77a5ea7c537e292836e4455d72a4b398124494b689c386fcdcddd325ce325b61" },
     ])(`${mode}: repeats paint $radius on $width x $height with seed $seed and $method virtual pixels`, async ({ width, height, radius, seed, method, expected }) => {
         for (let repeat = 0; repeat < 3; repeat++) {
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
             if (width) {
                 const input = Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`),
                     Buffer.from(Array.from({ length: width * height * 3 }, (_, i) => (i * 37 + 19) % 256))]);
                 files.set("/in.ppm", input);
-                await fs.writeFile("/in.ppm", input);
+                await writeFuseFile(fs, "/in.ppm", input);
             }
             const inputs = width ? ["/in.ppm"] : ["xc:#505860", "xc:#789080", "xc:#d0c0a0", "+append", "-colorspace", "sRGB"];
             const args = ["-limit", "thread", "1", ...inputs, "-seed", seed, "-virtual-pixel", method,
@@ -31,12 +31,12 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             let stderr = "";
             const argumentValues = createCommandArguments(args);
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
             if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout.push(result.stdoutBytes);
             expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });

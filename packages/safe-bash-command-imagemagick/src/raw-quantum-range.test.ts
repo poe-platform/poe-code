@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: xc:#12345680, MSB, depths 16/32/64.
@@ -39,7 +39,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                 const stdout: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
+                    command: "magick", args, cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal: new AbortController().signal,
                     stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }) : mode === "sync" ? runMagickCliSync(args, new Map()) : await runMagickCli(args, new Map());
@@ -60,26 +60,26 @@ for (const mode of ["command", "buffered", "sync"] as const) {
 
 for (const mode of ["retained", "buffered", "sync"] as const) {
     it.each([32, 64])(`${mode}: intermediate writes capture quantum defines and resets at depth %s`, async depth => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const args = ["xc:#12345680", "-depth", String(depth), "-endian", "MSB", "-define", "quantum:format=floating-point",
             "-define", "quantum:minimum=-1", "-define", "quantum:maximum=255", "-define", "quantum:scale=2",
             "-write", "rgb:/ranged", "+define", "quantum:scale", "+define", "quantum:minimum", "+define", "quantum:maximum", "rgb:/reset"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const read = async (path: string) => Buffer.from(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!).toString("hex");
+        const read = async (path: string) => Buffer.from(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!).toString("hex");
         expect(await read("/ranged")).toBe(fixtures[4]!.hex[depth === 32 ? 1 : 2]);
         expect(await read("/reset")).toBe(fixtures[0]!.hex[depth === 32 ? 1 : 2]);
     });
     it.each([false, true])(`${mode}: split outputs retain quantum defines, intermediate=%s`, async intermediate => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const args = ["xc:#12345680", "xc:#12345680", "-depth", "32", "-endian", "MSB", "-define", "quantum:format=floating-point",
             "-define", "quantum:maximum=255", "+adjoin", ...(intermediate ? ["-write", "rgb:/out", "null:"] : ["rgb:/out"])];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/out-0", "/out-1"]) {
-            expect(Buffer.from(mode === "retained" ? await filesystem.readFile(path) : files.get(path)!).toString("hex")).toBe(fixtures[1]!.hex[1]);
+            expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!).toString("hex")).toBe(fixtures[1]!.hex[1]);
         }
     });
 }

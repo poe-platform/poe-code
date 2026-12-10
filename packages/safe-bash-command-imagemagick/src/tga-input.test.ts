@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -27,11 +27,11 @@ for (const retained of [false, true]) {
         }
         const input = Uint8Array.from([...header, 65, 66, 67, ...pixels]);
         const files = new Map([["/in.tga", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tga", input);
-        const result = await runConvertCli(["/in.tga", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.tga", input);
+        const result = await runConvertCli(["/in.tga", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         const image = decodeImage(output);
         expect(image).toMatchObject({ width: 12, height: 3 });
         expect(image.data).toEqual(expected);
@@ -49,11 +49,11 @@ for (const retained of [false, true]) {
       const pixels = [216, 69, 75, 76, 150, 29];
       const input = Uint8Array.from([...header, ...(rle ? [5, ...pixels] : pixels)]);
       const files = new Map([["/in.tga", input]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.tga", input);
-      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.tga", input);
+      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+      const output = retained ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
       expect(output).toEqual(Uint8Array.from([76, 150, 29, 216, 69, 75].flatMap(gray => [gray, gray, gray, 255])));
     });
   }
@@ -67,11 +67,11 @@ for (const retained of [false, true]) {
     it(`reads packed 16-bit TGA samples (retained=${retained}, ${hex})`, async () => {
       const input = Uint8Array.from(Buffer.from(hex!, "hex"));
       const files = new Map([["/in.tga", input]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.tga", input);
-      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.tga", input);
+      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+      const output = retained ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
       expect(output).toEqual(Uint8Array.from(Buffer.from(rgba!, "hex")));
     });
   }
@@ -86,11 +86,11 @@ for (const retained of [false, true]) {
       const palette = Buffer.from("0000ff00ff00ff000000eeff771199845324", "hex");
       const input = Buffer.concat([header, palette, Buffer.from(rle ? [5, 0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5])]);
       const files = new Map([["/in.tga", new Uint8Array(input)]]);
-      const filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.tga", input);
-      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.tga", input);
+      const result = await runConvertCli(["/in.tga", "-depth", "8", "rgba:/out.raw"], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const output = retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+      const output = retained ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
       expect(Buffer.from(output).toString("hex")).toBe("ff0000ff00ff00ff0000ffffffee00ff991177ff245384ff");
     });
   }

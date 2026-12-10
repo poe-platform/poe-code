@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -23,23 +23,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ["0.5,0.5", "404040ff"]
         ].map(([point, pixel]) => ({ input: grid, method: "blend", operation: ["-fx", `p{${point}}`], hex: pixel!.repeat(4) }))
     ])(`${mode}: samples $method $operation`, async fixture => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const args = [...fixture.input, "-interpolate", fixture.method, ...fixture.operation,
             ...("hex" in fixture ? ["-depth", "8", "rgba:/out.rgba"] : [])];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? {
             ...await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }), stdout, stderr
         } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "stdout" in fixture ? fixture.stdout : "", stderr: "" });
         if ("hex" in fixture) {
-            const output = mode === "command" || mode === "retained" ? await filesystem.readFile("/out.rgba") : files.get("/out.rgba")!;
+            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.rgba") : files.get("/out.rgba")!;
             expect(Buffer.from(output).toString("hex")).toBe(fixture.hex);
         }
     });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -8,19 +8,19 @@ const input = Buffer.concat([Buffer.from("P6\n5 3\n255\n"), Buffer.from(Array.fr
 // ImageMagick 7.1.2-35 Q16-HDRI promotes blurred indexed input to DirectClass.
 for (const mode of ["buffered", "retained", "command"])
 it.each([false, true])(`reports indexed storage correctly with rotational blur=%s (${mode})`, async blur => {
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.ppm", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.ppm", input);
     const args = ["in.ppm", "-colors", "16", ...(blur ? ["-rotational-blur", "130"] : []), "-format", "%r|%k", "info:"];
     let stdout = "", stderr = "", exitCode: number;
     if (mode === "command") {
         const command = createMagickCommand(), argumentValues = createCommandArguments(args);
         const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
         exitCode = result.exitCode;
     } else {
-        const result = await runMagickCli(args, mode === "buffered" ? new Map([["in.ppm", input]]) : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = await runMagickCli(args, mode === "buffered" ? new Map([["in.ppm", input]]) : { filesystem, cwd: "/" });
         ({ stdout, stderr, exitCode } = result);
     }
     expect(exitCode).toBe(0);

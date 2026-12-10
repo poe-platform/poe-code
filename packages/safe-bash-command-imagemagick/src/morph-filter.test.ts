@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-31 Q16-HDRI, RGB inputs with unequal dimensions.
@@ -18,12 +18,12 @@ for (const mode of ["map", "sync", "filesystem"])
 it(`honors the morph resize filter: ${filter}, ${mode}`, async () => {
     const small = await sharp(Uint8Array.of(0,0,0, 0,0,0, 0,0,0, 255,255,255), { raw: { width: 2, height: 2, channels: 3 } }).png().toBuffer();
     const big = await sharp(Uint8Array.from(Array.from({ length: 24 }, () => [0,0,255]).flat()), { raw: { width: 6, height: 4, channels: 3 } }).png().toBuffer();
-    const files = new Map([["/small.png", small], ["/big.png", big]]), fs = new MemoryFileSystem();
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const files = new Map([["/small.png", small], ["/big.png", big]]), fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     const args = ["/small.png", "-repage", "20x20+4+8", "/big.png", "-repage", "30x30+8+6", ...(filter === "default" ? [] : ["-filter", filter]), "-morph", "1", "-delete", "0,2", "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "filesystem" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "filesystem" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([4, 3]);
     expect([...output.data]).toEqual(pixels);
 });

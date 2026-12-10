@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -8,17 +8,17 @@ import { createMagickCommand, runConvertCliSync } from "./index.js";
 for (const mode of ["sync", "public"] as const) {
     async function execute(args: string[], input?: Uint8Array) {
         const files = new Map<string, Uint8Array>(input ? [["/in.ppm", input]] : []);
-        const fs = new MemoryFileSystem();
-        if (input) await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        if (input) await writeFuseFile(fs, "/in.ppm", input);
         let stderr = "";
         const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        return mode === "sync" ? files.get("/out")! : fs.readFile("/out");
+        return mode === "sync" ? files.get("/out")! : readFuseFile(fs, "/out");
     }
 
     for (const [value, expected] of [["150%", "0.75098,0.25098,0.25098"], ["-50%", "0.25098,0.25098,0.25098"]]) {

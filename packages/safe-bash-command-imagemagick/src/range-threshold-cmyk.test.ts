@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -35,20 +35,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "RGBA16 control", input: rgba, args: ["-channel", "R", ...threshold, "PNG64:out"], pixels: "0000177000000000dbf6bb80000a2af8ffff7fff7ffe7fff2f6c3e809470800000002af8ffffffff" }
     ])(`retains native range-threshold channels via ${mode}: $name`, async ({ input, args, text, pixels }) => {
         const keep = Buffer.from("KEEP");
-        const files = new Map([["in.pam", input], ["out", keep]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pam", input);
-        await fs.writeFile("/out", keep);
+        const files = new Map([["in.pam", input], ["out", keep]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pam", input);
+        await writeFuseFile(fs, "/out", keep);
         const argv = ["in.pam", ...args];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         if (text !== undefined) expect(new TextDecoder().decode(output)).toBe(text);
         else {
             const decoded = decodeImage(output);

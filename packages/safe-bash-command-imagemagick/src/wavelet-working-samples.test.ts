@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const original = "0000c8112fc1225eba338db344bcac55eba5661a9e77499788789099a789aad682bb057bcc3474dd636dee9266";
@@ -17,20 +17,20 @@ it.each([undefined, "0", "20%"])(`preserves ${depth}-bit working samples after $
         Buffer.from(`P6\n5 3\n${depth === 16 ? 65535 : 255}\n`),
         depth === 16 ? Buffer.from(Array.from(pixels).flatMap(value => [value, value])) : pixels
     ]);
-    const files = new Map([["/input.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.ppm", input);
+    const files = new Map([["/input.ppm", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.ppm", input);
     const args = ["/input.ppm", ...before,
         ...(threshold === undefined ? [] : ["-wavelet-denoise", threshold]),
         ...after, "-depth", "8", "rgb:/output.rgb"];
     let stderr = "";
     const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+        command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }), stderr } : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
-    const output = mode === "command" || mode === "retained" ? await fs.readFile("/output.rgb") : files.get("/output.rgb")!;
+    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/output.rgb") : files.get("/output.rgb")!;
     expect(Buffer.from(output).toString("hex")).toBe(threshold === "20%" ? denoised : original);
 });

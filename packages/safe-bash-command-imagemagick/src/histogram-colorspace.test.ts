@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runMagickCliSync } from "./index.js";
 
 // Saved MIFF read back with ImageMagick 7.1.2-35 Q16-HDRI as sRGB, depth 8.
@@ -14,13 +14,13 @@ const cases = [
 for (const repeats of [1, 129]) for (const mode of ["buffered", "retained", "sync", "streamed"] as const) {
     it.each(cases)(`preserves $colorspace in saved histogram plots (${mode}, repeats=${repeats})`, async ({ colorspace, space, channels, hash }) => {
         const source = Buffer.concat([Buffer.from(`P6\n4 ${2 * repeats}\n255\n`), Buffer.from(("ff0000".repeat(4) + "00ff00".repeat(2) + "0000ff000000").repeat(repeats), "hex")]);
-        const files = new Map<string, Uint8Array>([["in.ppm", source]]), filesystem = new MemoryFileSystem(), chunks: Uint8Array[] = [];
-        await filesystem.writeFile("/in.ppm", source);
+        const files = new Map<string, Uint8Array>([["in.ppm", source]]), filesystem = createMemoryFuseFileSystem(), chunks: Uint8Array[] = [];
+        await writeFuseFile(filesystem, "/in.ppm", source);
         const args = ["in.ppm", "-colorspace", colorspace, mode === "streamed" ? "histogram:miff:-" : "histogram:out.miff"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } });
+            : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } });
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const bytes = mode === "streamed" ? Buffer.concat(chunks) : mode === "retained" ? await filesystem.readFile("/out.miff") : files.get("out.miff")!;
+        const bytes = mode === "streamed" ? Buffer.concat(chunks) : mode === "retained" ? await readFuseFile(filesystem, "/out.miff") : files.get("out.miff")!;
         const image = decodeImage(bytes);
         expect(image).toMatchObject({ width: 256, height: 200, space, channels, hasAlpha: false, magickColorspace: colorspace });
         const rgb = image.data.filter((_, index) => index % 4 !== 3);

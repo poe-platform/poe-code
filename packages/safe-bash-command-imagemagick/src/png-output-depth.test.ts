@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -16,17 +16,17 @@ const cases = [
 for (const retained of [false, true]) {
   for (const output of ["stdout", "file", "write", "frames", "write frames"] as const) {
     it.each(cases)(`writes $name PNG storage, retained=${retained}, output=${output}`, async ({ args, depth, pixels }) => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const files = new Map<string, Uint8Array>();
       const destination = output === "stdout" ? ["png:-"] : output.startsWith("write") ? ["-write", "/out.png", "null:"] : ["/out.png"];
       const result = await runConvertCli([
         "xc:#123456789abc", ...(output.includes("frames") ? ["xc:#123456789abc"] : []),
         ...args, "-define", "png:color-type=2", ...destination,
-      ], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      ], retained ? { filesystem: fs, cwd: "/" } : files);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
       for (const path of output.includes("frames") ? ["/out-0.png", "/out-1.png"] : ["/out.png"]) {
-        const bytes = output === "stdout" ? result.stdoutBytes! : retained ? await fs.readFile(path) : files.get(path)!;
+        const bytes = output === "stdout" ? result.stdoutBytes! : retained ? await readFuseFile(fs, path) : files.get(path)!;
         expect(Array.from(bytes.slice(24, 29))).toEqual([depth, 2, 0, 0, 0]);
         const decoded = decodeImage(bytes);
         expect(Array.from(decoded.data16 ?? Uint16Array.from(decoded.data, value => value * 257))).toEqual(pixels);
@@ -39,7 +39,7 @@ it("public magick command writes 8-bit RGB PNG after reducing a 16-bit pixel", a
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createMagickCommand().execute({
     command: "magick", args: createCommandArguments(["xc:#123456789abc", "-depth", "8", "-define", "png:color-type=2", "png:-"]).args,
-    cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr.push(bytes); } },
   });
   expect(result.exitCode).toBe(0);

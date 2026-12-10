@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -13,10 +13,10 @@ for (const retained of [false, true]) {
     ] as const)(`matches native opaque sharpen %s (retained=${retained})`, async (geometry, values) => {
         const pixels = Uint8Array.from([50, 100, 150].flatMap(value => [value, value, value, 255]));
         const input = await sharp(pixels, { raw: { width: 3, height: 1, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
-        expect((await runConvertCli(["input.png", "-sharpen", geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
+        expect((await runConvertCli(["input.png", "-sharpen", geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(output.data).toEqual(Uint8Array.from(values.flatMap(value => [value, value, value, 255])));
     });
 }
@@ -28,15 +28,15 @@ for (const retained of [false, true]) {
             return [30 + 30 * x + 10 * y, 200 - 40 * x - 20 * y, 20 + 20 * x + 50 * y, 255];
         }).flat());
         const input = await sharp(pixels, { raw: { width: 3, height: 3, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file sharpen I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
         expect((await runConvertCli(["input.png", "-sharpen", "0x1", "out.png"], retained ? { filesystem, cwd: "/" } : files)).exitCode).toBe(0);
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         // ImageMagick 7 opaque RGB output, including clipping at zero.
         expect(output.data).toEqual(Uint8Array.from([
             18, 219, 0, 255, 57, 166, 25, 255, 96, 114, 51, 255,

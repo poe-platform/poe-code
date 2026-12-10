@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI; a textured RGB image with a 4×4 edit.
@@ -23,8 +23,8 @@ for (const [definitions, score] of [
         for (let y = 3; y < 7; y++) for (let x = 4; x < 8; x++) edit.set([233, 15, 110], (y * 12 + x) * 3);
         const images = await Promise.all([base, edit].map(data => sharp(data, { raw: { width: 12, height: 10, channels: 3 } }).png().toBuffer()));
         const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-        const filesystem = new MemoryFileSystem();
-        for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
         const options = ["-metric", "PHASH", ...definitions.flatMap(value => ["-define", value])];
         for (const identical of [false, true]) {
             const args = [...options, "a.png", identical ? "a.png" : "b.png", "null:"];
@@ -32,7 +32,7 @@ for (const [definitions, score] of [
             const expected = { exitCode: identical ? 0 : 1, stdout: "", stderr: `${value} (${value})` };
             expect(runCompareCliSync(args, files)).toEqual(expected);
             expect(await runCompareCli(args, files)).toEqual(expected);
-            expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
+            expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(expected);
             expect(await runMagickCli(["compare", ...args], files)).toEqual(expected);
         }
     });

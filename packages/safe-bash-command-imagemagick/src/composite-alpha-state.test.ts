@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,20 +20,20 @@ for (const alphaOn of [false, true])
 for (const { modes, base, source, rgb, alpha } of cases)
 for (const mode of modes) {
   it(`${route}: ${mode} preserves destination alpha enabled=${alphaOn}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const files = new Map<string, Uint8Array>();
     const args = ["-size", "1x1", `xc:${base}`, ...(alphaOn ? ["-alpha", "on"] : []),
       "-size", "1x1", `xc:${source}`, "-define", "compose:args=50", "-compose", mode, "-composite", "-depth", "8"];
     const result = route === "command"
       ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments([...args, "/out.png"]).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments([...args, "/out.png"]).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
       })
       : route === "sync" ? runMagickCliSync([...args, "/out.png"], files)
       : await runMagickCli([...args, "/out.png"], files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(route === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(route === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
     expect(output.data[3]).toBe(alphaOn ? alpha : 255);
     for (let channel = 0; channel < 3; channel++) {
       expect(Math.abs(output.data[channel]! - rgb[channel]!)).toBeLessThanOrEqual(mode === "Blend" ? 1 : 0);

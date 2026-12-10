@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const thresholds = ["0", "-1", "1e2", "0.9", "1", "100%", "65535", "100000"];
@@ -12,10 +12,10 @@ for (const metric of metrics) {
         const images = await Promise.all(["red", "blue"].map(background =>
             sharp({ create: { width: 3, height: 2, channels: 3, background } }).png().toBuffer()));
         const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         for (const [name, bytes] of files)
-            await filesystem.writeFile(`/${name}`, bytes);
-        for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
+            await writeFuseFile(filesystem, `/${name}`, bytes);
+        for (const input of [files, { filesystem, cwd: "/" }]) {
             const baseline = await runCompareCli(["-metric", metric, "a.png", "b.png", "null:"], input);
             expect(baseline.exitCode).toBe(1);
             for (const threshold of thresholds) {
@@ -53,15 +53,15 @@ it("rejects invalid dissimilarity thresholds across compare entry points", async
     const images = await Promise.all(["red", "blue"].map(background =>
         sharp({ create: { width: 1, height: 1, channels: 3, background } }).png().toBuffer()));
     const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     for (const [name, bytes] of files)
-        await filesystem.writeFile(`/${name}`, bytes);
+        await writeFuseFile(filesystem, `/${name}`, bytes);
     for (const threshold of invalidThresholds) {
         const args = ["-metric", "AE", "-dissimilarity-threshold", threshold, "a.png", "b.png", "null:"];
         const expected = { exitCode: 2, stdout: "", stderr: `compare: invalid argument for option '-dissimilarity-threshold': ${threshold}\n` };
         expect(runCompareCliSync(args, files)).toEqual(expected);
         expect(await runCompareCli(args, files)).toEqual(expected);
-        expect(await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })).toEqual(expected);
+        expect(await runCompareCli(args, { filesystem, cwd: "/" })).toEqual(expected);
     }
     expect(await runCompareCli(["a.png", "b.png", "null:", "-dissimilarity-threshold"], files))
         .toMatchObject({ exitCode: 2, stdout: "", stderr: "compare: invalid argument for option '-dissimilarity-threshold': \n" });

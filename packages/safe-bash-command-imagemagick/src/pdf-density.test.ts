@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
 import { PdfDocument, extractDocumentImages } from "@poe-code/pdf-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -20,16 +20,16 @@ for (const mode of ["buffered", "retained", "command"]) {
             { options: ["-units", "PixelsPerCentimeter", "-density", "100x50"], size: [300 * 72 / 254, 150 * 72 / 127], ppi: [254, 127] },
         ]) {
             it(`sizes PDF pages and image placement from density (${mode}, before=${before}, ${options.join(" ")})`, async () => {
-                const files = new Map([["/input.png", input]]), fs = new MemoryFileSystem();
-                await fs.writeFile("/input.png", input);
+                const files = new Map([["/input.png", input]]), fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/input.png", input);
                 const args = [...(before ? options : []), "/input.png", ...(before ? [] : options), "/output.pdf"];
                 const result = mode === "command" ? await createMagickCommand().execute({ command: "magick",
-                    args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} }, stderr: { write: async () => {} } })
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
                 expect(result).toMatchObject({ exitCode: 0 });
-                const bytes = mode === "buffered" ? files.get("/output.pdf")! : await fs.readFile("/output.pdf");
+                const bytes = mode === "buffered" ? files.get("/output.pdf")! : await readFuseFile(fs, "/output.pdf");
                 const document = PdfDocument.load(bytes), page = document.getPage(0);
                 expect(page.width).toBeCloseTo(size[0]!, 4);
                 expect(page.height).toBeCloseTo(size[1]!, 4);

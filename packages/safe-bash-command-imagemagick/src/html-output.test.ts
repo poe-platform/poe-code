@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -36,15 +36,15 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         ["RGB control", [...paletteArgs, "-depth", "8", "rgb:-"], undefined, palette],
     ] as const) {
         it(`${mode} emits ${name}`, async () => {
-            const files = new Map([["in.ppm", input]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", input);
+            const files = new Map([["in.ppm", input]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", input);
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result: { exitCode: number; stdout?: string; stdoutBytes?: Uint8Array; stderr?: string } = mode === "sync" ? runConvertCliSync(args, files)
                 : mode === "buffered" ? await runConvertCli(args, files)
-                : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+                : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
                 : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk.slice()); } },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
@@ -64,7 +64,7 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
                 expect(Buffer.from(image.data.filter((_, index) => index % 4 !== 3)).toString("hex")).toBe(rgb);
             }
             expect(files.has("html:-")).toBe(false);
-            await expect(fs.stat("/html:-")).rejects.toMatchObject({ code: "ENOENT" });
+            await expect(statFusePath(fs, "/html:-")).rejects.toMatchObject({ code: "ENOENT" });
         });
     }
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -18,12 +18,12 @@ for (const mode of ["buffered", "retained", "command"]) {
   ];
   for (const test of cases) {
     it(`${test.name} through ${mode}`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       if (mode === "command") {
         const bytes: number[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async chunk => { bytes.push(...chunk); } },
           stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
@@ -32,7 +32,7 @@ for (const mode of ["buffered", "retained", "command"]) {
         expect(stderr).toBe(test.stderr);
         expect(bytes).toEqual(test.bytes);
       } else {
-        const result = await runMagickCli(test.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+        const result = await runMagickCli(test.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe(test.stderr);
         expect([...(result.stdoutBytes ?? new TextEncoder().encode(result.stdout))]).toEqual(test.bytes);

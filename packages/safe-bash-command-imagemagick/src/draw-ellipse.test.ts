@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -27,17 +27,17 @@ const fixtures = [
 for (const mode of ["map", "filesystem", "command"]) {
     it.each(fixtures)(`${mode}: matches native %s`, async (draw, hash) => {
         const args = ["-size", "12x10", "xc:white", "-fill", "black", "-stroke", "none", "-draw", draw, "-depth", "8", mode === "command" ? "gray:-" : "out.gray"];
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>(), chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
         const argumentValues = createCommandArguments(args);
         const context = {
             command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
-            stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } }, registerCleanup() {}, fs: filesystem.fuse!,
+            stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } }, registerCleanup() {}, fs: filesystem,
         } as unknown as CommandContext;
-        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "command" ? await createMagickCommand().execute(context) : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
-        const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("out.gray")! : await filesystem.readFile("/out.gray"));
+        const pixels = mode === "command" ? Buffer.concat(chunks) : Buffer.from(mode === "map" ? files.get("out.gray")! : await readFuseFile(filesystem, "/out.gray"));
         expect(pixels.length).toBe(120);
         expect(createHash("sha256").update(pixels).digest("hex")).toBe(hash);
     });

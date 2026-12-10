@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
 
@@ -15,19 +15,19 @@ it(`${route}: composite accepts ${stream} as ${direction}`, async () => {
     const input = direction === "stdin" ? overlay : undefined;
     let output: Uint8Array;
     if (route === "command") {
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const chunks: number[] = [];
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: (async function* () { if (input) yield input; })(),
             stdout: { async write(chunk) { chunks.push(...chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         });
         expect({ ...result, stderr }).toEqual({ exitCode: 0, stderr: "" });
-        output = direction === "stdout" ? Uint8Array.from(chunks) : await fs.readFile("/out.png");
+        output = direction === "stdout" ? Uint8Array.from(chunks) : await readFuseFile(fs, "/out.png");
     } else {
         const result = route === "sync" ? runCompositeCliSync(args, files, input) : await runCompositeCli(args, files, input);
         expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,14 +13,14 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       { edits: ["-set", `option:${name}`, ""], output: "||", warnings: [] }
     ])(`resolves ${name} option and artifact namespaces (${mode}): $edits`, async ({ edits, output, warnings }) => {
       const args = ["xc:red", ...edits, "-format", `%[${name}]|%[option:${name}]|%[artifact:${name}]`, "info:-"];
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const files = new Map<string, Uint8Array>();
       let result;
       if (mode === "command") {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -28,7 +28,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         result = { ...status, stdout, stderr };
       } else {
         result = mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       }
       expect(result).toEqual({
         exitCode: 0, stdout: output,

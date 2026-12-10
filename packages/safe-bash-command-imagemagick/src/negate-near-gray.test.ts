@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,21 +16,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                     "-channel", channel, "-evaluate", "Add", amount, "+channel", "+negate",
                     ...(meta ? ["-channel", "Meta0", "-separate", "+channel"] : []),
                     "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out"];
-                const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+                const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
                 const argumentValues = createCommandArguments(argv);
                 const stdout: Uint8Array[] = [];
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", fs:fs.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", fs,
                     env: { LC_ALL: "C", MAGICK_THREAD_LIMIT: "1" },
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runMagickCliSync(argv, files)
-                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                 expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
                 const output = mode === "command" ? Buffer.concat(stdout)
-                    : mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+                    : mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
                 expect(Buffer.from(output).toString("hex")).toBe(expected);
             });
         }

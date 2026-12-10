@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
@@ -10,7 +10,7 @@ const nativeMagick = spawnSync("magick", ["-version"]).status === 0;
 for (const mode of ["command", "filesystem", "map", "sync"] as const)
 for (const intermediate of [false, true])
 it.each([undefined, 16, 8])(`preserves interpolated MIFF samples (${mode}, intermediate=${intermediate}, depth=%s)`, async depth => {
-    const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
     const operation = ["xc:#1e423966", "xc:#b56a9287", "-morph", "2", "-delete", "0,2,3",
         ...(depth === undefined ? [] : ["-depth", String(depth)]), "-define", "quantum:format=unsigned"];
     const destination = mode === "command" ? "miff:-" : "/out.miff";
@@ -18,13 +18,13 @@ it.each([undefined, 16, 8])(`preserves interpolated MIFF samples (${mode}, inter
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, stderr).toBe(0);
-    const output = mode === "command" ? Buffer.concat(stdout) : mode === "filesystem" ? await fs.readFile("/out.miff") : files.get("/out.miff")!;
+    const output = mode === "command" ? Buffer.concat(stdout) : mode === "filesystem" ? await readFuseFile(fs, "/out.miff") : files.get("/out.miff")!;
     const header = new TextDecoder().decode(output.subarray(0, output.indexOf(26)));
     expect(header).toContain(`depth=${depth ?? 16}\n`);
     const expected = depth === 8 ? "50504f4f57577171" : "50a64fa557017171";

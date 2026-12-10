@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,19 +15,19 @@ for (const [space, output, expected] of [
     ["Gray", "rgba", "000000ff000000ff000000ff000000ffffffffff"],
 ]) for (const mode of ["buffered", "retained", "sync", "public"] as const) {
     it(`quantizes in ${space} before ${output} output (${mode})`, async () => {
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/out", Buffer.from("KEEP")]]);
-        await filesystem.writeFile("/out", Buffer.from("KEEP"));
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/out", Buffer.from("KEEP")]]);
+        await writeFuseFile(filesystem, "/out", Buffer.from("KEEP"));
         const argv = [...inputs, "-quantize", space!, "+dither", "-colors", "2", ...(output === "info" ? ["-format", "%r|%k"] : ["-depth", "8"]), `${output}:/out`];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
-        const bytes = mode === "retained" || mode === "public" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const bytes = mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex")).toBe(expected);
     });
 }
@@ -39,20 +39,20 @@ for (const retained of [false, true]) {
             ["-quantize", "HSL", "-quantize", "sRGB", "-colors", "2"],
             ["-colors", "2", "-quantize", "CMYK"],
         ]) {
-            const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
-            const result = await runMagickCli([...inputs, "+dither", ...options, "-depth", "8", "rgba:/out"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
+            const result = await runMagickCli([...inputs, "+dither", ...options, "-depth", "8", "rgba:/out"], retained ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const bytes = retained ? await filesystem.readFile("/out") : files.get("/out")!;
+            const bytes = retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
             expect(Buffer.from(bytes).toString("hex")).toBe("a85040ff706b3bff706b3bffa85040ffa85040ff");
         }
     });
 
     it(`preserves Lab palette samples across raster chunks and later conversion (retained=${retained})`, async () => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const argv = [...inputs, "-scale", "1025x1!", "-quantize", "lAb", "+dither", "-colors", "2", "-depth", "8", "-colorspace", "sRGB", "rgba:/out"];
-        const result = await runMagickCli(argv, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = await runMagickCli(argv, retained ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const bytes = retained ? await filesystem.readFile("/out") : files.get("/out")!;
+        const bytes = retained ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         const expected = ["6d2c11ff", "6d2c11ff", "6d2c11ff", "9b8466ff", "9b8466ff"].map(pixel => pixel.repeat(205)).join("");
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });

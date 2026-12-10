@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,37 +13,37 @@ for (const width of [11, 259]) {
     for (const output of ["/out.otb", "OTB:/out.bin"]) {
       it(`writes native OTB bytes (${width}px, ${mode}, ${output})`, async () => {
         const files = new Map<string, Uint8Array>([["/in.pbm", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.pbm", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pbm", input);
         const args = ["/in.pbm", "-write", output, "/control.pbm"];
         if (mode === "command") {
           const argumentValues = createCommandArguments(args);
           let stderr = "";
           const result = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
           });
           expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
         } else {
-          expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files))
+          expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const path = output.startsWith("OTB:") ? output.slice(4) : output;
-        const bytes = mode === "retained" || mode === "command" ? await fs.readFile(path) : files.get(path)!;
+        const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
         expect(Buffer.from(bytes)).toEqual(expected);
-        const control = mode === "retained" || mode === "command" ? await fs.readFile("/control.pbm") : files.get("/control.pbm")!;
+        const control = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/control.pbm") : files.get("/control.pbm")!;
         expect(Buffer.from(control).subarray(-raster.length)).toEqual(raster);
       });
     }
     if (mode !== "command") it(`selects OTB for the final output (${width}px, ${mode})`, async () => {
       const files = new Map<string, Uint8Array>([["/in.pbm", input]]);
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/in.pbm", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pbm", input);
       const args = ["/in.pbm", "/out.otb"];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      expect(Buffer.from(mode === "retained" ? await fs.readFile("/out.otb") : files.get("/out.otb")!)).toEqual(expected);
+      expect(Buffer.from(mode === "retained" ? await readFuseFile(fs, "/out.otb") : files.get("/out.otb")!)).toEqual(expected);
     });
   }
 }

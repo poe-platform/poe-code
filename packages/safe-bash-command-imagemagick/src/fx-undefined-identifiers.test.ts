@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,19 +12,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     const placed = encodeImage({ ...decodeImage(tile), resolution: { x: 100, y: 200, unit: "inch" }, virtualCanvas: { width: 9, height: 7, x: 2, y: 1 } }, { format: "png" }).data;
     const solidPng = encodeImage(decodeImage(solid), { format: "png" }).data;
     for (const [filename, bytes] of [["/tile.ppm", tile], ["/solid.png", solidPng], ["/placed.png", placed]] as const) {
-      const fs = new MemoryFileSystem(), files = new Map([[filename, bytes]]);
-      await fs.writeFile(filename, bytes);
+      const fs = createMemoryFuseFileSystem(), files = new Map([[filename, bytes]]);
+      await writeFuseFile(fs, filename, bytes);
       for (const [expression, identifier] of [["no_such_variable", "no_such_variable"], ["entropy", "entropy"], ["missing.w", "missing"], ["1 ? 2 : missing", "missing"], ["constructor", "constructor"], ["__proto__", "__proto__"]] as const) {
         const args = ["identify", "-format", `A%[fx:${expression}]Z`, filename];
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         const output = "stdout" in result && "stderr" in result ? result : { ...result, stdout, stderr };
         expect(output.exitCode, expression).toBe(1);
         expect(output.stdout, expression).toBe("AZ");
@@ -35,15 +35,15 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
 }
 
 it.each([false, true])("rejects invalid conversion FX without replacing output, retained=%s", async retained => {
-  const fs = new MemoryFileSystem(), files = new Map([["/tile.ppm", tile], ["/out.png", tile]]);
-  await fs.writeFile("/tile.ppm", tile);
-  await fs.writeFile("/out.png", tile);
-  const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/tile.ppm", tile], ["/out.png", tile]]);
+  await writeFuseFile(fs, "/tile.ppm", tile);
+  await writeFuseFile(fs, "/out.png", tile);
+  const input = retained ? { filesystem: fs, cwd: "/" } : files;
   for (const expression of ["no_such_variable", "entropy"]) {
     const result = await runMagickCli(["/tile.ppm", "-fx", expression, "/out.png"], input);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(expression);
-    expect(retained ? await fs.readFile("/out.png") : files.get("/out.png")).toEqual(tile);
+    expect(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")).toEqual(tile);
     const formatted = await runMagickCli(["/tile.ppm", "-format", `A%[fx:${expression}]Z`, "info:"], input);
     expect(formatted).toMatchObject({ exitCode: 1, stdout: "AZ" });
     expect(formatted.stderr).toContain(expression);

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -40,20 +40,20 @@ it.each([[], ["-strip"], ["-define", "png:exclude-chunk=cHRM"],
       input.writeUInt32BE(crc32(input.subarray(offset + 4, offset + 40)), offset + 40);
     }
     const original = Buffer.from(input);
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/input.png", input]]);
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/input.png", input]]);
+    await writeFuseFile(fs, "/input.png", input);
     const args = ["/input.png", ...options, "-write", "/intermediate.png", "/output-%d.png"];
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: createCommandArguments(args).args, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     for (const path of ["/intermediate.png", "/output-0.png"]) {
-      const output = mode === "command" || mode === "retained" ? await fs.readFile(path) : files.get(path)!;
+      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
       const metadata = chunks(output);
       const expectedChromaticity = options.length ? undefined : chunks(input).get("cHRM");
       if (expectedChromaticity) expect(Array.from(metadata.get("cHRM")!)).toEqual(Array.from(expectedChromaticity));

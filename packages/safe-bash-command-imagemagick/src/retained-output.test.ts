@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage, readImageMetadata } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 const pipelines = [
@@ -16,13 +16,13 @@ const pipelines = [
     ["first", "out.gif"]
 ];
 it.each(pipelines.map(args => ({ args })))("retains output $args", async ({ args }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     for (const [name, width, height] of [["first", 13, 17], ["second", 7, 11]] as const) {
         files.set(name, await sharp(Uint8Array.from({ length: width * height * 4 }, (_, i) => i * 37 % 256), { raw: { width, height, channels: 4 } }).png().toBuffer());
     }
     expect((await runConvertCli(["-size", "7x5", "xc:red", "xc:blue", "animated.gif"], files)).exitCode).toBe(0);
-    for (const [path, bytes] of files) await fs.writeFile("/" + path, bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file output I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -31,19 +31,19 @@ it.each(pipelines.map(args => ({ args })))("retains output $args", async ({ args
     expect(expected.exitCode).toBe(0);
     expect(await runConvertCli(args, { filesystem, cwd: "/" })).toEqual(expected);
     for (const [path, bytes] of files) {
-        const actual = await fs.readFile("/" + path), metadata = readImageMetadata(bytes);
+        const actual = await readFuseFile(fs, "/" + path), metadata = readImageMetadata(bytes);
         expect({ ...readImageMetadata(actual), size: 0 }).toEqual({ ...metadata, size: 0 });
         for (let page = 0; page < (metadata.pages ?? 1); page++) expect(decodeImage(actual, { page })).toEqual(decodeImage(bytes, { page }));
     }
-    expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual([...files.keys()].sort());
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual([...files.keys()].sort());
 });
 
 it.each([false, true])("streams animated output with backpressure and cancellation=%s", async abort => {
-    const fs = new MemoryFileSystem(), controller = new AbortController(), reason = new Error("cancel animated output");
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel animated output");
     const pixels = Uint8Array.from({ length: 1003 * 97 * 4 }, (_, index) => index * 37 % 256);
     const bytes = await sharp(pixels, { raw: { width: 1003, height: 97, channels: 4 } }).png().toBuffer();
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file animated I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -72,5 +72,5 @@ it.each([false, true])("streams animated output with backpressure and cancellati
         expect((await runConvertCli(["input", "+clone", "-flop", "out.gif"], files)).exitCode).toBe(0);
         for (let page = 0; page < 2; page++) expect(decodeImage(actual, { page })).toEqual(decodeImage(files.get("out.gif")!, { page }));
     }
-    expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["input"]);
 });

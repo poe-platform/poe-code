@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
@@ -17,8 +17,8 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
         { args: ["-verbose"], expected: "  Depth: 4/8-bit\n" },
         { args: ["-format", "%z colors=%k type=%[type]"], expected: "4 colors=8 type=Palette" }
     ])(`reports indexed PNG depths consistently (${route}): $args`, async ({ args, expected }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map([["/pal.png", png]]);
-        await filesystem.writeFile("/pal.png", png);
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["/pal.png", png]]);
+        await writeFuseFile(filesystem, "/pal.png", png);
         const argv = [...args, "/pal.png"];
         let result;
         if (route === "identify" || route === "magick") {
@@ -26,11 +26,11 @@ for (const route of ["sync", "map", "sdk", "identify", "magick"] as const) {
             const argumentValues = createCommandArguments(route === "magick" ? ["identify", ...argv] : argv);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs: filesystem.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
-        } else result = route === "sync" ? runIdentifyCliSync(argv, files) : await runIdentifyCli(argv, route === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        } else result = route === "sync" ? runIdentifyCliSync(argv, files) : await runIdentifyCli(argv, route === "map" ? files : { filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         if (args[0] === "-verbose") expect(result.stdout).toContain(expected);
         else expect(result.stdout).toBe(expected);

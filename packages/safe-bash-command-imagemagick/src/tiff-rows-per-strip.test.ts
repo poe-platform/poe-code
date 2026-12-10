@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => i % 4 === 3 ? 255 : (7 * (Math.floor(i / 4) % 48) + 11 * Math.floor(i / 192)) % 256);
@@ -19,13 +19,13 @@ function tags(bytes: Uint8Array) {
 }
 for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([5, 10, 7, 40, 1, 80])(`writes requested TIFF strips in ${mode} conversion (%i rows)`, async rows => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", "-define", `tiff:rows-per-strip=${rows}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await filesystem.readFile(path) : files.get(path)!;
+            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
             const fields = tags(bytes), count = Math.ceil(40 / rows);
             expect(fields.get(278)).toEqual([rows]);
             expect(fields.get(273)).toHaveLength(count);
@@ -45,12 +45,12 @@ it("resets the rows-per-strip define", () => {
 });
 
 it.each(["sync", "retained"])("preserves strip offsets and pixels on later TIFF pages (%s)", async mode => {
-    const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
     const args = ["/in.png", "/in.png", "-define", "tiff:rows-per-strip=7", "/out.tif"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(0);
-    const bytes = mode === "sync" ? files.get("/out.tif")! : await filesystem.readFile("/out.tif");
+    const bytes = mode === "sync" ? files.get("/out.tif")! : await readFuseFile(filesystem, "/out.tif");
     const first = decodeImage(bytes), second = decodeImage(bytes, { page: 1 });
     expect(first.data).toEqual(pixels);
     expect(second.data).toEqual(pixels);

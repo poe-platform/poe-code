@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { magnifyPixelSteps } from "./magnify-kernel.js";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -9,19 +9,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     for (const space of ["HSL", "Lab", "XYZ", "sRGB", "CMYK"]) {
         it.each([1, 2, 3])(`${mode}: magnifies ${space} working pixels by %s`, async factor => {
             const files = new Map<string, Uint8Array>();
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             const args = ["xc:#204080c0", "xc:#a0403060", "+append", "-colorspace", space,
                 ...(factor === 3 ? ["-define", "magnify:method=scale3x"] : []),
                 ...(factor > 1 ? ["-magnify"] : []), "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
             expect(result.exitCode, stderr).toBe(0);
-            const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await filesystem.readFile("/out");
+            const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(filesystem, "/out");
             expect(Buffer.from(output).toString("hex")).toBe(("204080c0".repeat(factor) + "a0403060".repeat(factor)).repeat(factor));
         });
     }
@@ -56,15 +56,15 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             const args = ["xc:#f0c814", "xc:#204090", "+append", "-colorspace", space, "-magnify",
                 ...(output === "info" ? ["-format", "%[colorspace] %wx%h", "info:"]
                     : ["-depth", "8", space === "CMYK" ? "cmyk:-" : "rgb:-"])];
-            const filesystem = new MemoryFileSystem();
+            const filesystem = createMemoryFuseFileSystem();
             let stdout = "", stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                 stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex"); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             }) : mode === "sync" ? runConvertCliSync(args, new Map())
-                : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem, cwd: "/" });
             expect(result.exitCode, stderr).toBe(0);
             expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
                 ? Buffer.from(result.stdoutBytes).toString(output === "info" ? "utf8" : "hex")
@@ -79,17 +79,17 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
 // Native retains RGB-compatible colorspaces, including linear and wide-gamut RGB.
 for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     it.each(["RGB", "scRGB", "Gray", "LinearGray", "DisplayP3", "Adobe98", "ProPhoto"])(`${mode}: magnify preserves %s metadata`, async space => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const args = ["xc:#f0c814", "xc:#204090", "+append", "-colorspace", space, "-magnify",
             "-format", "%[colorspace] %wx%h", "info:"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem:filesystem.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "buffered" ? new Map() : { filesystem, cwd: "/" });
         expect(result.exitCode, stderr).toBe(0);
         expect("stdout" in result ? result.stdout : stdout).toBe(`${space} 4x2`);
     });

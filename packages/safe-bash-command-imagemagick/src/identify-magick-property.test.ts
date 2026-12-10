@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand } from "./index.js";
 
@@ -17,15 +17,15 @@ for (const magick of [false, true]) {
       data: Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
         255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255])
     }, { format }).data;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, bytes);
     const command = magick ? createMagickCommand() : createIdentifyCommand();
     const argumentValues = createCommandArguments([
       ...(magick ? ["identify"] : []), "-format", "%m|%[magick]", path
     ]);
     let stdout = "", stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

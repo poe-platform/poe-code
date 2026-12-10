@@ -1,5 +1,5 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
@@ -20,14 +20,14 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     { inputs: ["xc:red", "(", "xc:lime", "xc:blue", "+insert", ")"], order: "RBG" },
   ])(`moves the last montage tile via ${mode}: $inputs`, async ({ inputs, order }) => {
     const args = ["-background", "white", "-geometry", "1x1+0+0", "-tile", "3x", ...inputs, "ppm:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [];
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
         stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
@@ -37,7 +37,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -60,14 +60,14 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   ])(`rejects invalid montage insertion without overwriting output via ${mode}: %j`, async (...inputs) => {
     const original = new TextEncoder().encode("KEEP");
     const files = new Map([["out.ppm", original]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/out.ppm", original);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/out.ppm", original);
     const args = [...inputs, "out.ppm"];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).not.toContain("unrecognized option");
-    expect(mode === "retained" ? await filesystem.readFile("/out.ppm") : files.get("out.ppm")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(filesystem, "/out.ppm") : files.get("out.ppm")).toEqual(original);
   });
 
   it(`keeps labels attached to inserted montage tiles via ${mode}`, async () => {
@@ -78,7 +78,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     ]) {
       const args = ["-geometry", "20x1+0+0", "-tile", "3x", ...inputs, "ppm:-"];
       const result = mode === "sync" ? runMontageCliSync(args, new Map())
-        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: (createMemoryFuseFileSystem()), cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       outputs.push(decodeImage(result.stdoutBytes!));
     }

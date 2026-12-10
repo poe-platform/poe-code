@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 for (const retained of [false, true])
@@ -20,10 +20,10 @@ it.each([
     const input = await sharp(Uint8Array.from([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255]), {
         raw: { width: vertical ? 1 : 3, height: vertical ? 3 : 1, channels: 4 }
     }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", operator, geometry, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", operator, geometry, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(Array.from(output.data)).toEqual(expected);
 });
 
@@ -34,10 +34,10 @@ it.each([
 ] as const)(`matches native two-dimensional %s impulse (retained=${retained})`, async (operator, expected) => {
     const pixels = Uint8Array.from({ length: 36 }, (_, i) => i % 4 === 3 || Math.floor(i / 4) === 4 ? 255 : 0);
     const input = await sharp(pixels, { raw: { width: 3, height: 3, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    expect((await runConvertCli(["input.png", operator, "0x1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    expect((await runConvertCli(["input.png", operator, "0x1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect(Array.from(output.data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
 });
 
@@ -45,9 +45,9 @@ it.each(["-blur", "-gaussian-blur"])("retains bounded reads and matching pixels 
     const input = await sharp(Uint8Array.from({ length: 1031 * 3 * 4 }, (_, i) => i % 4 === 3 ? 255 : i * 37 % 256), {
         raw: { width: 1031, height: 3, channels: 4 }
     }).png().toBuffer();
-    const files = new Map([["input.png", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file blur I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -55,5 +55,5 @@ it.each(["-blur", "-gaussian-blur"])("retains bounded reads and matching pixels 
     const args = ["input.png", operator, "0x1", "out.png"];
     expect((await runConvertCli(args, files)).exitCode).toBe(0);
     expect((await runConvertCli(args, { filesystem, cwd: "/" })).exitCode).toBe(0);
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });

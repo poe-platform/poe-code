@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -54,19 +54,19 @@ it.each(cases)(`${mode}: seeded Mode $geometry on $width x $height ($seed, $meth
         : Array.from({ length: width * height }, (_, i) => (i * 7 + Math.floor(i / width)) % 4 + 1);
     const input = Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`), Buffer.from(pixels.flatMap(i => [i * 40, i * 20, 255 - i * 30]))]);
     for (let repeat = 0; repeat < 3; repeat++) {
-        const fs = new MemoryFileSystem(), files = new Map([["/in.ppm", input]]);
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/in.ppm", input]]);
+        await writeFuseFile(fs, "/in.ppm", input);
         // A later seed must not affect a queued statistic operation.
         const args = ["-limit", "thread", "1", "-seed", seed, "/in.ppm", "-virtual-pixel", method, "-statistic", "Mode", geometry, "-seed", "123", "-depth", "8", "rgb:-"];
         const stdout: number[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(...bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         stderr = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
         const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);

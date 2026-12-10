@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -12,21 +12,21 @@ for (const mode of ["sync", "map", "filesystem", "command"]) for (const rle of [
       const header = Buffer.from("000101000002001800000000020001000800", "hex");
       header[2] = rle ? 9 : 1;
       const input = Buffer.concat([header, Buffer.from("1e140a826e5a", "hex"), Buffer.from(rle ? [1, 0, 1] : [0, 1])]);
-      const files = new Map([["/in.tga", new Uint8Array(input)]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.tga", input);
+      const files = new Map([["/in.tga", new Uint8Array(input)]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.tga", input);
       const args = ["/in.tga", ...(info ? ["-format", "%r", "info:-"] : ["/out.tga"])];
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-      }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem, cwd: "/" });
       expect(result.exitCode).toBe(0);
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       if (info) expect("stdout" in result ? result.stdout : Buffer.concat(stdout).toString()).toBe("PseudoClass sRGB ");
       else {
-        const output = mode === "filesystem" || mode === "command" ? await filesystem.readFile("/out.tga") : files.get("/out.tga")!;
+        const output = mode === "filesystem" || mode === "command" ? await readFuseFile(filesystem, "/out.tga") : files.get("/out.tga")!;
         expect([...output.subarray(0, 3)]).toEqual([0, 1, rle ? 9 : 1]);
         expect([...output.subarray(5, 8)]).toEqual([2, 0, 24]);
         expect(Buffer.from(output.subarray(18)).toString("hex")).toBe(rle ? "1e140a826e5a010001" : "1e140a826e5a0001");

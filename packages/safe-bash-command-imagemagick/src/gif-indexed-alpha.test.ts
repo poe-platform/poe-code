@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -15,18 +15,18 @@ it.each(["buffered", "retained", "command", "sdk-sync", "sdk-async"])("preserves
   if (mode === "sdk-sync") output = sharp(input).gif().toBufferSync();
   else if (mode === "sdk-async") output = await sharp(input).gif().toBuffer();
   else {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
     const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(["/input.png", "gif:-"]).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(["/input.png", "gif:-"]).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
       stderr: { async write(chunk) { errors.push(chunk.slice()); } }
-    }) : await runConvertCli(["/input.png", "gif:-"], mode === "buffered" ? new Map([["/input.png", input]]) : { filesystem: fs.fuse!, cwd: "/" });
+    }) : await runConvertCli(["/input.png", "gif:-"], mode === "buffered" ? new Map([["/input.png", input]]) : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
-    expect(await fs.readFile("/input.png")).toEqual(new Uint8Array(input));
+    expect(await readFuseFile(fs, "/input.png")).toEqual(new Uint8Array(input));
     output = "stdoutBytes" in result ? result.stdoutBytes! : Buffer.concat(chunks);
   }
   const pixels = await nativeSharp(output).ensureAlpha().raw().toBuffer();
@@ -39,9 +39,9 @@ it.each(["buffered", "retained", "command", "sdk-sync", "sdk-async"])("preserves
 });
 
 it.each([false, true])("keeps explicit alpha thresholding before GIF conversion (retained=%s)", async retained => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", input);
-  const result = await runConvertCli(["/input.png", "-channel", "A", "-threshold", "50%", "+channel", "gif:-"], retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", input]]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", input);
+  const result = await runConvertCli(["/input.png", "-channel", "A", "-threshold", "50%", "+channel", "gif:-"], retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", input]]));
   expect(result.exitCode).toBe(0);
   const pixels = await nativeSharp(result.stdoutBytes!).ensureAlpha().raw().toBuffer();
   expect([...pixels].filter((_, i) => i % 4 === 3 && pixels[i] === 0)).toHaveLength(93);

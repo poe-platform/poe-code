@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,16 +23,16 @@ const cases: { method: string; geometry: string; page: string; pixels: string; i
 
 for (const mode of ["buffered", "retained", "sync", "command"] as const) for (const operator of ["-distort", "+distort"]) {
     it.each(cases.filter(test => operator === "-distort" || test.method === "Resize"))(`matches native ${operator} $method $geometry via ${mode} with $options`, async ({ method, geometry, page, pixels, invalid, options = [], format = "rgb" }) => {
-        const files = new Map([["/in.ppm", input], ["/out.raw", keep]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.ppm", input);
-        await filesystem.writeFile("/out.raw", keep);
+        const files = new Map([["/in.ppm", input], ["/out.raw", keep]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.ppm", input);
+        await writeFuseFile(filesystem, "/out.raw", keep);
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", "point", ...options, operator, method, geometry,
             "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", `${format}:/out.raw`];
         let stdout = "", stderr = "", exitCode: number;
         if (mode === "command") {
             const arguments_ = createCommandArguments(args);
             const result = await createMagickCommand().execute({
-                command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
                 stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -40,14 +40,14 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) for (co
             exitCode = result.exitCode;
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             ({ stdout, stderr, exitCode } = result);
         }
         expect(exitCode, stderr).toBe(invalid ? 1 : 0);
         if (invalid) expect(stderr).toContain("invalid geometry");
         else expect(stderr).toBe("");
         expect(stdout).toBe(page);
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.raw") : files.get("/out.raw")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
         expect(Buffer.from(output).toString("hex")).toBe(pixels);
     });
 }

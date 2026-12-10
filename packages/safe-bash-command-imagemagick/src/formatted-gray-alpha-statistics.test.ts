@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { runIdentifyCli, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,25 +20,25 @@ describe.each(["command", "sync", "buffered", "retained"] as const)("gray statis
     { name: "pixel FX statistics", input: ["xc:#40404080", "-colorspace", "Gray", "-channel", "RGBA", "-fx", "mean"], expected: "12336|12336|0|0.188235" }
   ])("weights physical channels for $name", async ({ input, expected }) => {
     const args = [...input, "-format", format, "info:"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const argumentValues = createCommandArguments(args);
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
     expect("stdout" in result ? result : { ...result, stdout, stderr })
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
   });
 });
 
 it.each([false, true])("identifies encoded GrayAlpha (retained=%s)", async retained => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const files = new Map<string, Uint8Array>();
-  const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+  const input = retained ? { filesystem: fs, cwd: "/" } : files;
   expect(await runMagickCli(["xc:#40404080", "-colorspace", "Gray", "/gray.png"], input))
     .toMatchObject({ exitCode: 0, stderr: "" });
   expect(await runIdentifyCli(["-format", format + "|%[fx:mean.g]|%[fx:mean.b]|%[fx:median]", "/gray.png"], input))

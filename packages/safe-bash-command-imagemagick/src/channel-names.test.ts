@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick: -channel <selection> -function Polynomial 0.8.
@@ -22,13 +22,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     const pixels = [11, 22, 33, 88, 55, 66, 77, 99];
     const input = await sharp(Uint8Array.from(pixels), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["/in.png", input]]);
-    const filesystem = createMemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
     const args = ["/in.png", "-channel", selection, "-function", "Polynomial", "0.8", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     expect([...decodeImage(output).data]).toEqual(pixels.map((value, index) => selected.includes("rgba"[index % 4]!) ? 204 : value));
   });
 
@@ -42,26 +42,26 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   ] as const)(`${mode}: sigmoidal contrast honors %s`, async (selection, expected) => {
     const input = await sharp(Uint8Array.from([100, 150, 200, 160]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
     const files = new Map([["/in.png", input]]);
-    const filesystem = createMemoryFileSystem();
-    await filesystem.writeFile("/in.png", input);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.png", input);
     const args = ["/in.png", "-channel", selection, "-sigmoidal-contrast", "5x40%", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
     expect([...decodeImage(output).data]).toEqual(expected);
   });
 
   it.each(["Greener", "AlphaRed", "constructor"])(`${mode}: rejects unknown channel token %s without replacing output`, async selection => {
     const original = new Uint8Array([1, 2, 3]);
     const files = new Map([["/out.png", original]]);
-    const filesystem = createMemoryFileSystem();
-    await filesystem.writeFile("/out.png", original);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/out.png", original);
     const args = ["-size", "1x1", "xc:red", "-channel", selection, "-function", "Polynomial", "0.8", "/out.png"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain("unrecognized channel type");
-    expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")).toEqual(original);
   });
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli } from "./index.js";
 
@@ -22,20 +22,20 @@ for (const mode of ["buffered", "retained", "command"]) {
             Uint8Array.from({ length: 24 }, (_, i) => (i * 41 + 7) % 256),
         ]);
         const files = new Map([["im.pam", input], ["out", Buffer.from("KEEP")]]);
-        const fs = new MemoryFileSystem();
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const argv = [...args, "-splice", "1x0+1+0", "-depth", "8", "rgba:out"];
         if (mode === "command") {
             const command = createMagickCommand(), argumentValues = createCommandArguments(argv);
             const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                cwd: "/", env: {}, fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
             expect(result.exitCode).toBe(0);
         } else {
-            const result = await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            const result = await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
             expect(result.stderr).toBe("");
             expect(result.exitCode).toBe(0);
         }
-        expect(Buffer.from(mode === "buffered" ? files.get("out")! : await fs.readFile("/out")).toString("hex")).toBe(hex);
+        expect(Buffer.from(mode === "buffered" ? files.get("out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(hex);
     });
 }

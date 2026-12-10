@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
 it.each(["buffered", "retained", "sync", "mogrify"])("honors Point filtering during deskew (%s)", async mode => {
@@ -13,13 +13,13 @@ it.each(["buffered", "retained", "sync", "mogrify"])("honors Point filtering dur
         }
     }
     const input = encodeImage({ width, height, data, format: "png", density: 72, channels: 3, hasAlpha: false, space: "srgb", depth: "uchar" }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", input);
     const options = ["-filter", "Point", "-deskew", "40%"];
     const args = ["/input.png", ...options, "png:-"];
     const result = mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], files)
         : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
     const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")! : result.stdoutBytes!);
     const defaultResult = runConvertCliSync(["/input.png", "-deskew", "40%", "png:-"], new Map([["/input.png", input]]));
@@ -44,20 +44,20 @@ for (const [name, options] of [
     it.each(["buffered", "retained", "sync", "mogrify", "magick"])(`matches native deskew with ${options.join(" ")} (%s)`, async mode => {
         const input = readFileSync(new URL("./fixtures/deskew-filter.png", import.meta.url));
         const expected = decodeImage(readFileSync(new URL(`./fixtures/deskew-filter-${name}.png`, import.meta.url)));
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", ...options, "-deskew", "40%", "PNG32:/output.png"];
         let stderr = "";
         const result = mode === "magick" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stderr } : mode === "mogrify" ? await runMogrifyCli([...options, "-deskew", "40%", "/input.png"], files)
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const actual = decodeImage(mode === "mogrify" ? files.get("/input.png")!
-            : mode === "retained" || mode === "magick" ? await filesystem.readFile("/output.png") : files.get("/output.png")!);
+            : mode === "retained" || mode === "magick" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!);
         expect([actual.width, actual.height, actual.virtualCanvas]).toEqual([expected.width, expected.height, expected.virtualCanvas]);
         expect(actual.data.reduce((count, value, i) => count + Number(value !== expected.data[i]), 0)).toBe(0);
     });

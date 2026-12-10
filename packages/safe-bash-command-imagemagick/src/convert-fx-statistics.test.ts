@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 // RGBA8 controls from ImageMagick 7.1.2-32, including its zero red statistic.
@@ -24,15 +24,15 @@ it.each([false, true].flatMap(retained => cases.map(test => ({ ...test, retained
     "evaluates $expression with channel $channel (retained=$retained)",
     async ({ expression, pixels, expected, channel, retained }) => {
         const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: pixels.length / 4, height: 1, channels: 4 } }).png().toBuffer();
-        const files = new Map([["/input", bytes]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/input", bytes);
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        const files = new Map([["/input", bytes]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", bytes);
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file statistics I/O forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
         const result = await runConvertCli(["/input", ...(channel ? ["-channel", channel] : []), "-fx", expression, "/out.png"], retained ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        expect(Array.from(decodeImage(retained ? await fs.readFile("/out.png") : files.get("/out.png")!).data)).toEqual(expected);
+        expect(Array.from(decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!).data)).toEqual(expected);
     }
 );

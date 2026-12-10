@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -16,18 +16,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { name: "chunk boundary", color: "2346567889ab", alpha: "ffff", width: 1025 },
         { name: "original canvas for third frame", color: "2346567889ab", alpha: "ffff", repeat: true },
     ])(`${mode} preserves 16-bit OptimizeTransparency samples: $name`, async ({ color, alpha, options = [], optimize = true, width = 1, repeat = false }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>(), stdout: Uint8Array[] = [];
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>(), stdout: Uint8Array[] = [];
         let stderr = "";
         const argv = ["-size", `${width}x1`, "xc:#2345567889ab", `xc:#${color}`, ...(repeat ? [`xc:#${color}`] : []),
             ...options, ...(optimize ? ["-layers", "OptimizeTransparency"] : []), "-depth", "16", "-endian", "MSB", "rgba:-"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const output = mode === "command" ? Buffer.concat(stdout)

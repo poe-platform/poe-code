@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 function fits(overrides: string[] = [], pixels = [0, 64, 255, 128, 32, 16]) {
@@ -11,12 +11,12 @@ function fits(overrides: string[] = [], pixels = [0, 64, 255, 128, 32, 16]) {
 }
 
 it.each(["buffered", "retained", "sync"] as const)("decodes unsigned FITS primary rows through %s convert", async mode => {
-  const bytes = fits(), files = new Map([["known.fits", bytes]]), filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/known.fits", bytes);
+  const bytes = fits(), files = new Map([["known.fits", bytes]]), filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/known.fits", bytes);
   const args = ["known.fits", "-depth", "8", "gray:plane.raw"];
-  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+  const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-  const output = mode === "retained" ? await filesystem.readFile("/plane.raw") : files.get("plane.raw");
+  const output = mode === "retained" ? await readFuseFile(filesystem, "/plane.raw") : files.get("plane.raw");
   expect(output).toEqual(new Uint8Array([128, 32, 16, 0, 64, 255]));
 });
 

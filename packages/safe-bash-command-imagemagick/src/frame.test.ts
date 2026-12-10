@@ -1,16 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
 it("rejects malformed frame geometry through the public command without replacing the destination", async () => {
-    const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
     expect(runConvertCliSync(["-size", "10x8", "gradient:black-white", "input.png"], files).exitCode).toBe(0);
     expect(runConvertCliSync(["-size", "1x1", "xc:#010101", "out.png"], files).exitCode).toBe(0);
-    for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+    for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
     const args = createCommandArguments(["input.png", "-mattecolor", "red", "-frame", "bogus", "out.png"]);
     let stderr = "";
     const context = {
@@ -18,11 +18,11 @@ it("rejects malformed frame geometry through the public command without replacin
         stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-        registerCleanup() {}, fs: filesystem.fuse!,
+        registerCleanup() {}, fs: filesystem,
     } as unknown as CommandContext;
     expect((await createMagickCommand().execute(context)).exitCode).toBe(1);
     expect(stderr).toContain("invalid argument for option '-frame'");
-    expect(await filesystem.readFile("/out.png")).toEqual(files.get("out.png"));
+    expect(await readFuseFile(filesystem, "/out.png")).toEqual(files.get("out.png"));
 });
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -36,11 +36,11 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ])(`frames only the specified axes, ${mode}: $geometry`, async ({ geometry, horizontal, vertical }) => {
         const data = Uint8Array.from({ length: 10 * 8 * 4 }, (_, i) => i % 4 === 3 ? 255 : Math.floor(i / 4) + 1);
         const input = encodeImage({ width: 10, height: 8, data, format: "png", depth: "uchar", density: 72, channels: 4, space: "srgb", hasAlpha: false }, { format: "png" }).data;
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-mattecolor", "red", "-frame", geometry, "png:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const image = decodeImage(result.stdoutBytes!);
         expect([image.width, image.height]).toEqual([10 + 2 * horizontal, 8 + 2 * vertical]);
@@ -53,17 +53,17 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         expect([...image.data]).toEqual(expected);
     });
     it.each(["bogus", "2xjunk", "", "+", "4x4oops", "2x2+2+1"])(`preserves the destination for invalid frame geometry %s, ${mode}`, async geometry => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         expect(runConvertCliSync(["-size", "10x8", "gradient:black-white", "input.png"], files).exitCode).toBe(0);
         expect(runConvertCliSync(["-size", "1x1", "xc:#010101", "out.png"], files).exitCode).toBe(0);
         const original = files.get("out.png")!.slice();
-        for (const [path, bytes] of files) await filesystem.writeFile(`/${path}`, bytes);
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
         const args = ["input.png", "-mattecolor", "red", "-frame", geometry, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         if (geometry !== "2x2+2+1") expect(result.stderr).toContain("invalid argument for option '-frame'");
-        expect(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")).toEqual(original);
+        expect(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")).toEqual(original);
     });
     it.each([
         { options: [], corner: [189, 189, 189, 255] },
@@ -71,9 +71,9 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         { options: ["-bordercolor", "green"], corner: [189, 189, 189, 255] },
     ])(`uses mattecolor for a flat frame, ${mode}: $options`, async ({ options, corner }) => {
         const args = ["-size", "1x1", "xc:red", ...options, "-frame", "2x2", "png:-"];
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const image = decodeImage(result.stdoutBytes!);
         expect([image.width, image.height]).toEqual([5, 5]);
@@ -83,7 +83,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`renders all four bevel shades, ${mode}`, async () => {
         const args = ["-size", "1x1", "xc:red", "-frame", "3x3+1+1", "-depth", "8", "png:-"];
         const result = mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+            : await runConvertCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
         expect(result.exitCode, result.stderr).toBe(0);
         const image = decodeImage(result.stdoutBytes!);
         for (const [x, y, shade] of [[0, 0, 210], [0, 1, 221], [6, 1, 100], [0, 6, 82], [1, 1, 189], [2, 2, 82], [2, 3, 100], [4, 3, 221], [2, 4, 210]]) {
@@ -94,7 +94,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(["2x2+2+1", "2x2-1-1"])(`rejects impossible bevels %s, ${mode}`, async geometry => {
         const args = ["xc:red", "-frame", geometry, "png:-"], files = new Map<string, Uint8Array>();
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : files);
         expect(result.exitCode).not.toBe(0);
     });
     it.skipIf(!nativeAvailable).each([
@@ -114,7 +114,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ])(`matches native frame and border pixels, ${mode}: %j`, async (...options) => {
         const args = ["-size", "3x2", options.includes("-border") ? "xc:red" : "xc:#ff000080", ...options, "png:-"];
         const result = mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+            : await runConvertCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
         expect(result.exitCode, result.stderr).toBe(0);
         const reference = spawnSync("magick", [...args.slice(0, -1), "-depth", "8", "png:-"]);
         expect(reference.status, reference.stderr.toString()).toBe(0);
@@ -137,16 +137,16 @@ it("applies mattecolor and frame through mogrify", async () => {
 it("reads colon-separated frame dimensions through the public command", async () => {
     const data = Uint8Array.from({ length: 10 * 8 * 4 }, (_, i) => i % 4 === 3 ? 255 : Math.floor(i / 4) + 1);
     const input = encodeImage({ width: 10, height: 8, data, format: "png", depth: "uchar", density: 72, channels: 4, space: "srgb", hasAlpha: false }, { format: "png" }).data;
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", input);
     const argumentValues = createCommandArguments(["input.png", "-mattecolor", "red", "-frame", "1:2", "out.png"]);
     const result = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);
-    const image = decodeImage(await fs.readFile("/out.png"));
+    const image = decodeImage(await readFuseFile(fs, "/out.png"));
     expect([image.width, image.height]).toEqual([12, 12]);
     for (let y = 0; y < 8; y++) {
         const offset = ((y + 2) * image.width + 1) * 4;

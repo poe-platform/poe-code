@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -24,22 +24,22 @@ const cases = [
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each(cases)(`${mode}: $method retains the canvas for $name`, async ({ frames, method, geometry, pixels }) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const argv = [...frames, ...(method === "-deconstruct" ? [method] : ["-layers", method]), "-depth", "16", "-endian", "MSB", "-write", "out.rgba", "-format", "%wx%h%O;", "info:"];
         let stdout = "", stderr = "";
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe(argv.includes("-deconstruct")
             ? `magick: option has been replaced '-deconstruct', use "-layers CompareAny" at CLI arg ${argv.indexOf("-deconstruct") + 1}\n` : "");
         expect("stdout" in result ? result.stdout : stdout).toBe(geometry);
-        const output = mode === "sync" || mode === "buffered" ? files.get("out.rgba")! : await fs.readFile("/out.rgba");
+        const output = mode === "sync" || mode === "buffered" ? files.get("out.rgba")! : await readFuseFile(fs, "/out.rgba");
         expect(Buffer.from(output).toString("hex")).toBe(pixels);
     });
 }

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -24,20 +24,20 @@ for (const [alpha, space, channel, combine, expected] of [
             "-channel", channel, "-separate", "+channel", combine ? "-combine" : "+append", "-depth", "8", `${combine ? "rgba" : "gray"}:out`];
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["out", keep]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", keep);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", keep);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = execution === "sync" ? runMagickCliSync(argv, files)
             : execution === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        expect(Buffer.from(execution === "command" ? await fs.readFile("/out") : files.get("out")!).toString("hex")).toBe(expected);
+        expect(Buffer.from(execution === "command" ? await readFuseFile(fs, "/out") : files.get("out")!).toString("hex")).toBe(expected);
     });
 }
 
@@ -46,13 +46,13 @@ for (const alpha of ["Discrete", "Disassociate"]) {
     it(`${execution}: compares the stored alpha plane after ${alpha}`, async () => {
         const argv = ["compare", "-metric", "RMSE", "(", "xc:#80402860", "-alpha", alpha,
             "-channel", "A", "-separate", "+channel", ")", "xc:gray(96)", "null:"];
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = execution === "sync" ? runMagickCliSync(argv, new Map())
             : execution === "buffered" ? await runMagickCli(argv, new Map())
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });

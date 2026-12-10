@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,21 +15,21 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
         ["#80402060", "Disassociate", "16", "ffffaaaa5555ffff"],
     ])(`${execution}: exports %s alpha %s at depth %s`, async (color, mode, depth, hex) => {
         const argv = [`xc:${color}`, "-alpha", mode, "-depth", depth, "-endian", "MSB", "rgba:out"];
-        const keep = new TextEncoder().encode("KEEP"), fs = new MemoryFileSystem();
+        const keep = new TextEncoder().encode("KEEP"), fs = createMemoryFuseFileSystem();
         const files = new Map([["out", keep]]);
-        await fs.writeFile("/out", keep);
+        await writeFuseFile(fs, "/out", keep);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : execution === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = execution === "command" || execution === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const output = execution === "command" || execution === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
 
@@ -42,19 +42,19 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
         ["#804020ff", ["associate", "disassociate"], "808040402020ffff"],
     ])(`${execution}: preserves HDRI RGB through %s %j`, async (color, modes, hex) => {
         const argv = [`xc:${color}`, ...modes.flatMap(mode => ["-alpha", mode]), "-depth", "16", "-endian", "MSB", "rgba:out"];
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : execution === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = execution === "command" || execution === "retained" ? await fs.readFile("/out") : files.get("out")!;
+        const output = execution === "command" || execution === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
 
@@ -65,19 +65,19 @@ for (const execution of ["command", "retained", "buffered", "sync"] as const) {
             format: "png", space: "srgb", channels: 4, depth: samples ? "ushort" : "uchar", density: 72, hasAlpha: true
         }, { format: "png" }).data;
         const argv = ["in.png", "-background", "#123456", "-alpha", mode, ...operators, `${format}:out.png`];
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : execution === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, execution === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, execution === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
-        return decodeImage(execution === "command" || execution === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        return decodeImage(execution === "command" || execution === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     }
 
     it.each(["off", "opaque", "transparent"])(`${execution}: alpha %s preserves distinct 16-bit RGB`, async mode => {

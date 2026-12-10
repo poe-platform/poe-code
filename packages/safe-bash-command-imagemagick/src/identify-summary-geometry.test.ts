@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-summary-fixtures.json" with { type: "json" };
@@ -19,17 +19,17 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
         { options: ["+ping", "-format", "%w|%h|%G|%g"], suffix: "[30x20+10+5]", formatted: "30|20|70x46|70x46+10+5" }
     ])(`preserves source and page geometry (${route}): $options $suffix`, async (testCase) => {
         const { options, suffix } = testCase;
-        const fs = new MemoryFileSystem(), files = new Map([["/gray.png", bytes.slice()]]);
-        await fs.writeFile("/gray.png", bytes);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/gray.png", bytes.slice()]]);
+        await writeFuseFile(fs, "/gray.png", bytes);
         const args = [...options, `/gray.png${suffix}`];
         let result;
         if (route === "sync") result = runIdentifyCliSync(args, files);
-        else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem: fs, cwd: "/" });
         else {
             const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
             let stdout = "", stderr = "";
             const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
+                fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             result = { ...status, stdout, stderr };
@@ -39,6 +39,6 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
         if ("formatted" in testCase) expect(result.stdout).toBe(testCase.formatted);
         else expect(result.stdout.split(" ").slice(1, 4).join(" ")).toBe(`PNG ${testCase.geometry}`);
         expect(files.get("/gray.png")).toEqual(bytes);
-        expect(await fs.readFile("/gray.png")).toEqual(bytes);
+        expect(await readFuseFile(fs, "/gray.png")).toEqual(bytes);
     });
 }

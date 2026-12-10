@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -15,9 +15,9 @@ for (const retained of [false, true]) {
         data: Uint8Array.from(samples, value => Math.round(value / 257)), data16: samples,
         format: "png", density: 72, space: "srgb", channels: 4, hasAlpha: true, depth: "ushort"
       }, { format: "png" }).data;
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", bytes);
-      const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", bytes]]);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.png", bytes);
+      const input = retained ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", bytes]]);
       const expected = `${width}|${width === 256 ? "PaletteAlpha" : "TrueColorAlpha"}|16|16`;
       // Type must also be correct without asking for the unbounded color count.
       for (const countColors of [false, true]) {
@@ -28,7 +28,7 @@ for (const retained of [false, true]) {
         expect(await runMagickCli(["/input.png", "-format", format, "info:"], input))
           .toEqual({ exitCode: 0, stdout, stderr: "" });
       }
-      expect(await fs.readFile("/input.png")).toEqual(bytes);
+      expect(await readFuseFile(fs, "/input.png")).toEqual(bytes);
     });
   }
 }

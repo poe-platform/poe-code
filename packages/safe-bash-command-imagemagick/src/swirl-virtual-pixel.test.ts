@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -24,19 +24,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["black", "#2872a3ff", "vertical-tile", "bilinear", "0d5526003655ffff"],
         ["black", "#2872a380", "vertical-tile", "bilinear", "Blend:True"],
     ] as const)(`${mode}: preserves source alpha with %s, background %s, %s, %s (%s)`, async (color, background, virtualPixel, interpolation, expected) => {
-        const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const info = expected === "Blend:True";
         const args = ["-size", "2x5", `xc:${color}`, "-background", background, "-virtual-pixel", virtualPixel, "-interpolate", interpolation, "-swirl", "-210",
             ...(info ? ["-format", "%A:%[opaque]", "info:"] : ["-crop", "1x1+1+4", "+repage", "-depth", "16", "-endian", "MSB", "rgba:-"])];
         const stdout: Buffer[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
         if (info) expect("stdout" in result ? result.stdout : Buffer.concat(stdout).toString()).toBe(expected);
         else {
@@ -55,18 +55,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { options: ["-virtual-pixel", "tile"], angle: "-360", expected: tile },
         { options: ["-background", "red"], angle: "0", expected: unchanged },
     ])(`${mode}: matches native narrow swirl $angle with $options`, async ({ options, angle, expected }) => {
-        const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["/input.png", ...options, "-swirl", angle, "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([2, 9]);
         expect([...output.data]).toEqual(expected);
     });

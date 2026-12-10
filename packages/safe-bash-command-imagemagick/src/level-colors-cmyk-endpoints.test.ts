@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -23,7 +23,7 @@ const cases = [
 
 for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
     it.each(cases)(`${mode}: $options $operator '$colors' matches native endpoint bytes`, async ({ options, operator, colors, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         const command = mode === "magick" || mode === "convert";
         const output = options.includes("CMYK") ? "cmyka" : "rgba";
         const argv = ["xc:#345caa80", ...options, operator, colors, "-depth", "8", `${output}:${command ? "-" : "/out.raw"}`];
@@ -31,17 +31,17 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         let stderr = "";
         const result = command
             ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
                 stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             })
             : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = command ? Buffer.concat(chunks)
-            : mode === "retained" ? await fs.readFile("/out.raw") : files.get("/out.raw")!;
+            : mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
 }

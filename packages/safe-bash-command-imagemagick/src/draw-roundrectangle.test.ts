@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -25,10 +25,10 @@ for (const mode of ["map", "filesystem", "command"] as const) {
         const args = ["-size", "12x10", "xc:white", "-fill", fill, "-stroke", stroke, "-draw", draw, "-depth", "8", "gray:-"];
         const chunks: Uint8Array[] = [];
         let stderr = "";
-        const filesystem = new MemoryFileSystem();
-        const cli = mode === "command" ? undefined : await runConvertCli(args, mode === "filesystem" ? { filesystem:filesystem.fuse!, cwd: "/" } : new Map());
+        const filesystem = createMemoryFuseFileSystem();
+        const cli = mode === "command" ? undefined : await runConvertCli(args, mode === "filesystem" ? { filesystem, cwd: "/" } : new Map());
         const result = cli ?? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { chunks.push(bytes.slice()); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCliSync } from "./index.js";
 
@@ -13,17 +13,17 @@ const identity = ["-distort", "PerspectiveProjection", "1,0,0,0,1,0,0,0"];
 for (const mode of ["public", "sync"] as const) {
     async function run(options: string[], success = true) {
         const keep = new TextEncoder().encode("KEEP");
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", keep]]);
-        await fs.writeFile("/input.png", input);
-        await fs.writeFile("/out.png", keep);
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", keep]]);
+        await writeFuseFile(fs, "/input.png", input);
+        await writeFuseFile(fs, "/out.png", keep);
         const args = ["/input.png", "-filter", "point", ...options, "/out.png"];
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} }
         }) : runConvertCliSync(args, files);
         expect(result.exitCode).toBe(success ? 0 : 1);
-        const bytes = mode === "public" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+        const bytes = mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
         if (!success) { expect(bytes).toEqual(keep); return source; }
         return decodeImage(bytes);
     }

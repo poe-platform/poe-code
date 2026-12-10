@@ -1,19 +1,19 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { readImageMetadata } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 const avif = readFileSync(new URL("../../image-ast/src/fixtures/avif/icc_profile.avif", import.meta.url));
 for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) {
     it(`requires ping for embedded AVIF ICC without decoding (${command}, ${mode}, ping=${ping})`, async () => {
-      const files = new Map([["/input.avif", avif]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/input.avif", avif);
+      const files = new Map([["/input.avif", avif]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/input.avif", avif);
       const args = [...(command === "magick" ? ["identify"] : []), ...(ping ? ["-ping"] : []), "-format", "%m %wx%h %[profiles]|%[icc:description]", "/input.avif"];
       const runSync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
       const run = command === "magick" ? runMagickCli : runIdentifyCli;
-      const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      const result = mode === "sync" ? runSync(args, files) : await run(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
       if (ping) expect(result).toEqual({ exitCode: 0, stdout: "AVIF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
       else {
         expect(result.exitCode).toBe(1);
@@ -29,10 +29,10 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const icc = avif.subarray(244, 3388);
     const tiff = readFileSync(new URL("../../image-ast/src/fixtures/avif/icc_profile.tif", import.meta.url));
     expect(new Uint8Array(readImageMetadata(tiff).icc!)).toEqual(new Uint8Array(icc));
-    const files = new Map([["/control.tif", tiff]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/control.tif", tiff);
+    const files = new Map([["/control.tif", tiff]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/control.tif", tiff);
     const args = ["-ping", "-format", "%m %wx%h %[profiles]|%[icc:description]", "/control.tif"];
-    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "TIFF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
   });
 }
@@ -51,11 +51,11 @@ for (const mode of ["sync", "retained"] as const) {
       found = true;
     }
     expect(found).toBe(true);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", tiff);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.tif", tiff);
     const args = ["-ping", "-format", "%[profiles]", "/input.tif"];
     const result = mode === "sync" ? runIdentifyCliSync(args, new Map([["/input.tif", tiff]]))
-      : await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runIdentifyCli(args, { filesystem, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
   });
 }

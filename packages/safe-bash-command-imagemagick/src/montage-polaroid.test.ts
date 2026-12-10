@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -14,7 +14,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     { options: ["-bordercolor", "lime", "-polaroid", "0"], width: 80, height: 36, hash: "f91846e154b63e59e598a1c686d86de5dfca197d21eb18b27a601517dc68826f" }
   ])(`${mode}: decorates each montage tile before layout: $options`, async ({ options, width, height, hash }) => {
     const argv = ["-size", "12x8", "xc:red", "xc:blue", ...options, "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
       const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
@@ -22,7 +22,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const stdout: Uint8Array[] = [];
       let stderr = "";
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     } else {
       const files = new Map<string, Uint8Array>();
       const result = mode === "sync" ? runMontageCliSync(argv, files)
-        : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -47,20 +47,20 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   it.each([[], [""], ["NaN"], ["Infinity"], ["15oops"]])(`${mode}: rejects invalid polaroid angle %j without overwriting output`, async (...angle) => {
     const argv = ["-size", "12x8", "xc:red", "-polaroid", ...angle, ...(angle.length ? ["ppm:out"] : [])];
     const files = new Map([["out", Buffer.from("KEEP")]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/out", files.get("out")!);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", files.get("out")!);
     const result = mode === "sync" ? runMontageCliSync(argv, files)
-      : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("-polaroid");
-    expect(new TextDecoder().decode(mode === "retained" ? await fs.readFile("/out") : files.get("out"))).toBe("KEEP");
+    expect(new TextDecoder().decode(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out"))).toBe("KEEP");
   });
 
   it(`${mode}: limits polaroid to its input group and captures border color before later settings`, async () => {
     const argv = ["-size", "12x8", "(", "xc:red", "-bordercolor", "lime", "-polaroid", "0", ")", "xc:blue",
       "-bordercolor", "yellow", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
     const result = mode === "sync" ? runMontageCliSync(argv, new Map())
-      : await runMontageCli(argv, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+      : await runMontageCli(argv, mode === "buffered" ? new Map() : { filesystem: (createMemoryFuseFileSystem()), cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const header = Buffer.from("P6\n52 36\n255\n");
     const output = Buffer.from(result.stdoutBytes!);

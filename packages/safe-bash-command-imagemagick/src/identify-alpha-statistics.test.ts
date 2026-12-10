@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runMagickCli } from "./index.js";
 
@@ -14,19 +14,19 @@ const cases = [
 for (const route of ["command", "buffered", "retained", "info"] as const) {
   it.each(cases)(`${route}: matches native overall and channel statistics for $name`, async ({ channels, width, pixels, expected, alpha }) => {
     const bytes = await sharp(new Uint8Array(pixels), { raw: { width, height: pixels.length / width / channels, channels } }).png().toBuffer();
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", bytes);
     const format = "%[mean]|%[standard-deviation]|%[min]|%[max]|%[fx:mean.r]|%[fx:standard_deviation.r]" + (alpha ? "|%[fx:mean.a]|%[fx:standard_deviation.a]" : "");
     const args = ["-format", format, "/input.png"];
     if (route === "command") {
       const argumentValues = createCommandArguments(args);
       let stdout = "", stderr = "";
-      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+      const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
       expect(result).toEqual({ exitCode: 0 });
       expect(stderr).toBe("");
       expect(stdout).toBe(expected + alpha);
     } else {
-      const input = route === "buffered" ? new Map([["/input.png", bytes]]) : { filesystem: fs.fuse!, cwd: "/" };
+      const input = route === "buffered" ? new Map([["/input.png", bytes]]) : { filesystem: fs, cwd: "/" };
       const result = route === "info" ? await runMagickCli(["/input.png", "-format", format, "info:"], input) : await runIdentifyCli(args, input);
       expect(result).toEqual({ exitCode: 0, stdout: expected + alpha, stderr: "" });
     }

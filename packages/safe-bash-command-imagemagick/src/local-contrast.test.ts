@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
@@ -14,15 +14,15 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
         [50, 110, "814df9f16d86e118a33ea6b0a29be37a9ad3c9aa0fd59800d791c780f3675b22"],
         [100, 145, "7de0a06a64cda2bc7934036568398a51b6bb569a147ff37485b754d7cf5a876a"],
     ] as const)(`matches every native local-contrast pixel at strength %s via ${mode}`, async (strength, blue, hash) => {
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const options = ["-local-contrast", `12x${strength}`, "-depth", "8"];
         const args = ["input.png", ...options, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
             : mode === "mogrify" ? await runMogrifyCli([...options, "input.png"], files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get(mode === "mogrify" ? "input.png" : "out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get(mode === "mogrify" ? "input.png" : "out.png")!);
         expect([output.width, output.height]).toEqual([64, 48]);
         expect([...output.data.slice(0, 4)]).toEqual([0, 0, blue, 255]);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
@@ -46,13 +46,13 @@ const nativeCases = [
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(nativeCases)(`matches native local-contrast radius, defaults and settings via ${mode}: $options`, async ({ options, hash }) => {
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", ...options, "-depth", "8", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
     });
 
@@ -61,13 +61,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const data16 = Uint16Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? i * 73 % 65536 : (i * 173 + 4097) % 65536);
         const input = encodeImage({ width, height, data16, data: Uint8Array.from(data16, value => Math.round(value / 257)),
             format: "png", density: 72, channels: 4, hasAlpha: true, space: "srgb", depth: "ushort" }, { format: "png" }).data;
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-local-contrast", "100x50", "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
         expect(output.data16).toBeDefined();
         expect(output.data16!.filter((_, i) => i % 4 === 3)).toEqual(data16.filter((_, i) => i % 4 === 3));
         const bytes = new Uint8Array(output.data16!.length * 2), view = new DataView(bytes.buffer);
@@ -76,14 +76,14 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     });
 
     it.each(["1e999x50", "12x1e999", "100000000x50"])(`rejects invalid or excessive local-contrast geometry %s before output via ${mode}`, async geometry => {
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-local-contrast", geometry, "out.png"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr.toLowerCase()).toContain("local contrast");
-        if (mode === "retained") await expect(filesystem.stat("/out.png")).rejects.toMatchObject({ code: "ENOENT" });
+        if (mode === "retained") await expect(statFusePath(filesystem, "/out.png")).rejects.toMatchObject({ code: "ENOENT" });
         else expect(files.has("out.png")).toBe(false);
     });
 }
@@ -97,21 +97,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { channels: ["-channel", "R"], depth: "8", hash: "1def40ec8c7c502222d9242c8c75d173c905ef034db1c60a65e2597945b97682" },
     ])(`preserves calculated RGB8 local contrast at depth $depth with $channels via ${mode}`, async ({ channels, depth, hash }) => {
         const input = Uint8Array.from([...new TextEncoder().encode("P6\n7 5\n255\n"), ...Array.from({ length: 105 }, (_, i) => (i * 41 + 51) % 256)]);
-        const files = new Map([["/input.ppm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.ppm", input);
+        const files = new Map([["/input.ppm", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.ppm", input);
         const args = ["/input.ppm", ...channels, "-local-contrast", "10x20", "-endian", "MSB", "-depth", depth, "rgb:/out"];
         const argumentValues = createCommandArguments(args);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out") : files.get("/out")!;
+        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
         expect(output.length).toBe(105 * (depth === "16" ? 2 : 1));
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,20 +29,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ].filter(test => !identify || (test.input !== plain && test.options.length === 0)))(
       `reads embedded ICC description (${mode}, identify=${identify}): $options, $expected`,
       async ({ input, options, expected }) => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/input.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.png", input);
         const format = "%[icc:description]|%[ICC:Description]";
         const args = identify ? ["identify", ...(identify === "ping" ? ["-ping"] : []), "-quiet", "-format", format, "/input.png"]
           : ["-quiet", "/input.png", ...options, "-format", format, "info:"];
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, new Map([["/input.png", input]]))
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map([["/input.png", input]]));
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", input]]));
         expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
           .toEqual({ exitCode: 0, stdout: `${expected}|${expected}`, stderr: "" });
       }
@@ -51,13 +51,13 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 }
 
 it("preserves the ICC bytes, EXIF Make/Model and raster on a plain public-command PNG32 rewrite", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.png", tagged);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", tagged);
   const argumentValues = createCommandArguments(["input.png", "PNG32:-"]);
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createMagickCommand().execute({
-    command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+    command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,5 +1,5 @@
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync, runMagickCli, runConvertCliSync } from "./index.js";
 
@@ -23,8 +23,8 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     { scenes: "8,1,9", later: [], hex: "00ff00", invalid: true },
   ])(`${mode}: montage retains valid input scenes [$scenes] and later inputs $later`, async ({ scenes, later, hex, invalid }) => {
     const args = ["-geometry", "1x1+0+0", "-tile", "x1", `trio.gif[${scenes}]`, ...later, "-depth", "8", "rgb:-"];
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/trio.gif", trio);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/trio.gif", trio);
     const files = new Map([["trio.gif", new Uint8Array(trio)]]);
     let exitCode: number, stderr = "", output: Uint8Array;
     if (mode === "magick" || mode === "montage") {
@@ -32,7 +32,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
       const chunks: Uint8Array[] = [];
       ({ exitCode } = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -40,7 +40,7 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
       output = Buffer.concat(chunks);
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
       ({ exitCode, stderr } = result);
       output = result.stdoutBytes ?? new Uint8Array();
     }
@@ -55,14 +55,14 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   it.each(["0,8,2", "8,1", "8"])(`${mode}: convert still rejects invalid scene selections [%s] without replacing output`, async scenes => {
     const original = new Uint8Array(trio);
     const files = new Map([["trio.gif", new Uint8Array(trio)], ["output.gif", original]]);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/trio.gif", trio);
-    await filesystem.writeFile("/output.gif", original);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/trio.gif", trio);
+    await writeFuseFile(filesystem, "/output.gif", original);
     const args = [`trio.gif[${scenes}]`, "output.gif"];
     const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("invalid image index 8");
-    expect(mode === "retained" ? await filesystem.readFile("/output.gif") : files.get("output.gif")).toEqual(original);
+    expect(mode === "retained" ? await readFuseFile(filesystem, "/output.gif") : files.get("output.gif")).toEqual(original);
   });
 }

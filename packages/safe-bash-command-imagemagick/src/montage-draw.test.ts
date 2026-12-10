@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -17,7 +17,7 @@ it.each([
   { inputs: ["xc:black", "-fill", "red", "-draw", "rectangle 0,0 1,1", "xc:blue"], rows: [rectangle, rectangle, unchanged] }
 ])(`draws native montage primitives in tile coordinates via ${mode}: $inputs`, async ({ inputs, rows }) => {
   const args = ["-size", "3x3", ...inputs, "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let output: Uint8Array;
   if (mode === "magick" || mode === "montage") {
     const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
@@ -25,7 +25,7 @@ it.each([
     const stdout: Uint8Array[] = [];
     let stderr = "";
     const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+      command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(chunk); } },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -35,7 +35,7 @@ it.each([
   } else {
     const files = new Map<string, Uint8Array>();
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }
@@ -51,13 +51,13 @@ it.each([
 ])(`rejects invalid montage drawing without overwriting output via ${mode}: $drawing`, async ({ drawing, error }) => {
   const args = ["-size", "3x3", "xc:black", ...drawing, ...(drawing.length === 1 ? [] : ["out.ppm"])];
   const original = new TextEncoder().encode("keep");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/out.ppm", original);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out.ppm", original);
   const files = new Map([["out.ppm", original]]);
   const result = mode === "sync" ? runMontageCliSync(args, files)
-    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+    : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(error);
   expect(result.stdoutBytes?.byteLength ?? 0).toBe(0);
-  expect(mode === "retained" ? await fs.readFile("/out.ppm") : files.get("out.ppm")).toEqual(original);
+  expect(mode === "retained" ? await readFuseFile(fs, "/out.ppm") : files.get("out.ppm")).toEqual(original);
 });

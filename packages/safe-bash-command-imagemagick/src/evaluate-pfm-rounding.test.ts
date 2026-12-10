@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: compare packed float32 samples, including HDR values.
@@ -16,13 +16,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         ])(`${mode}, color=${color}: preserves float32 rounding for $name`, async ({ operations, expected }) => {
             const header = Buffer.from(color ? "PF\n1 2\n1.0\n" : "Pf\n3 2\n1.0\n");
             const bytes = new Uint8Array(Buffer.concat([header, Buffer.from(input, "hex")]));
-            const files = new Map([["/in.pfm", bytes]]), filesystem = new MemoryFileSystem();
-            await filesystem.writeFile("/in.pfm", bytes);
+            const files = new Map([["/in.pfm", bytes]]), filesystem = createMemoryFuseFileSystem();
+            await writeFuseFile(filesystem, "/in.pfm", bytes);
             const args = ["/in.pfm", ...operations, "/out.pfm"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.pfm") : files.get("/out.pfm")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!;
             expect(Buffer.from(output).toString("hex")).toBe(header.toString("hex") + expected);
         });
     }

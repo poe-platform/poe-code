@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
 
@@ -17,18 +17,18 @@ it(`${route}: composite consumes ${option} ${value} as an option`, async () => {
     const args = [option, value, "/a.png", "/b.png", "/out.png"];
     let output: Uint8Array;
     if (route === "command") {
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         let stderr = "";
         const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(["composite", ...args]).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal,
             stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
         });
         expect({ ...result, stderr }).toEqual({ exitCode: 0, stderr: "" });
-        output = await fs.readFile("/out.png");
+        output = await readFuseFile(fs, "/out.png");
     } else {
         const result = route === "sync" ? runCompositeCliSync(args, files) : await runCompositeCli(args, files);
         expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });

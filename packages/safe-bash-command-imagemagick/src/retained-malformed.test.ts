@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { runConvertCli, runCompareCli, runIdentifyCli, runCompositeCli, runMogrifyCli } from "./index.js";
 
 for (const entry of ["convert", "compare", "identify", "identify-verbose", "composite", "mogrify"] as const)
@@ -9,10 +9,10 @@ it(`rejects large unknown images with bounded memory via ${entry}, failure=${fai
     const args = entry === "compare" || entry === "composite" ? ["input", "input", "out.png"] : entry === "identify-verbose" ? ["-verbose", "input"] : entry === "identify" || entry === "mogrify" ? ["input"] : ["input", "out.png"];
     const expected = await runner(args, new Map([["input", Uint8Array.of(255)]]));
     expect(expected.exitCode).not.toBe(0);
-    const fs = new MemoryFileSystem(), Native = Uint8Array, size = 1048593, controller = new AbortController(), failure = new Error("late malformed read failure");
-    await fs.writeFile("/input", Native.of(255));
+    const fs = createMemoryFuseFileSystem(), Native = Uint8Array, size = 1048593, controller = new AbortController(), failure = new Error("late malformed read failure");
+    await writeFuseFile(fs, "/input", Native.of(255));
     let opened = 0, closed = 0, maxAllocation = 0, readBytes = 0;
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const filesystem = new Proxy(fs, { get(target, key) {
         if(key==="open")return async(...args:Parameters<typeof target.open>)=>{opened++;return target.open(...args);};
         if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return attr.type==="file"?{...attr,size:BigInt(size)}:attr;};
         if(key==="read")return async(...args:Parameters<typeof target.read>)=>{const [, ,position,length]=args;readBytes+=length;if(position>=16384n&&failureMode!=="none"){if(failureMode==="cancel")controller.abort(failure);else throw failure;}return new Native(length).fill(255);};
@@ -37,5 +37,5 @@ it(`rejects large unknown images with bounded memory via ${entry}, failure=${fai
     // Compare diagnoses both operands, including repeated input paths.
     expect(readBytes).toBeLessThan((entry === "compare" ? 2 : 1) * (size + 16384));
     expect(closed).toBe(opened);
-    expect((await fs.readdir("/")).map(entry => entry.name)).toEqual(["input"]);
+    expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name))).toEqual(["input"]);
 });

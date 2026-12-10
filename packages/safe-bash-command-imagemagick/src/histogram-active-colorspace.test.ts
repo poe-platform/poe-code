@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runMagickCliSync } from "./index.js";
 
 const source = new TextEncoder().encode("P3\n3 1\n255\n255 0 0 255 0 0 0 0 255\n");
@@ -42,9 +42,9 @@ const cases = [
 for (const retained of [false, true]) {
     it.each(cases)(`formats $space histogram rows at depth $depth, alpha=$alpha (retained=${retained})`, async ({ space, depth, alpha, expected }) => {
         const bytes = alpha ? alphaSource : source;
-        const filesystem = new MemoryFileSystem(), files = new Map([["in.ppm", bytes]]);
-        await filesystem.writeFile("/in.ppm", bytes);
-        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["in.ppm", bytes]]);
+        await writeFuseFile(filesystem, "/in.ppm", bytes);
+        const input = retained ? { filesystem, cwd: "/" } : files;
         const args = ["in.ppm", "-depth", String(depth), "-colorspace", space, "-format", "%c"];
         expect(await runConvertCli([...args, "histogram:info:"], input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
@@ -52,15 +52,15 @@ for (const retained of [false, true]) {
 
 it("uses the same active-color histogram rows in sync, streamed, file, and saved-comment output", async () => {
     const expected = cases[0]!.expected;
-    const filesystem = new MemoryFileSystem(), files = new Map([["in.ppm", source]]), chunks: Uint8Array[] = [];
-    await filesystem.writeFile("/in.ppm", source);
+    const filesystem = createMemoryFuseFileSystem(), files = new Map([["in.ppm", source]]), chunks: Uint8Array[] = [];
+    await writeFuseFile(filesystem, "/in.ppm", source);
     const args = ["in.ppm", "-colorspace", "HSL", "-format", "%c"];
     expect(runMagickCliSync([...args, "histogram:info:"], files)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
-    expect(await runConvertCli([...args, "histogram:info:"], { filesystem:filesystem.fuse!, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await runConvertCli([...args, "histogram:info:"], { filesystem, cwd: "/", stdout: { async write(bytes) { chunks.push(bytes.slice()); } } })).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(expected);
-    for (const input of [files, { filesystem:filesystem.fuse!, cwd: "/" }]) {
+    for (const input of [files, { filesystem, cwd: "/" }]) {
         expect(await runConvertCli([...args, "histogram:info:out.txt"], input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        expect(new TextDecoder().decode(input === files ? files.get("out.txt") : await filesystem.readFile("/out.txt"))).toBe(expected);
+        expect(new TextDecoder().decode(input === files ? files.get("out.txt") : await readFuseFile(filesystem, "/out.txt"))).toBe(expected);
         expect(await runConvertCli([...args, "histogram:out.miff"], input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(await runConvertCli(["out.miff", "-format", "%c", "info:"], input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     }
@@ -69,9 +69,9 @@ it("uses the same active-color histogram rows in sync, streamed, file, and saved
 for (const retained of [false, true]) {
     it(`keeps separate source bins when rounded color rows are identical (retained=${retained})`, async () => {
         const bytes = new TextEncoder().encode("P3\n2 1\n255\n250 150 50 250 151 50\n");
-        const filesystem = new MemoryFileSystem(), files = new Map([["in.ppm", bytes]]);
-        await filesystem.writeFile("/in.ppm", bytes);
-        const result = await runConvertCli(["in.ppm", "-colorspace", "HSL", "-precision", "1", "-format", "%c", "histogram:info:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["in.ppm", bytes]]);
+        await writeFuseFile(filesystem, "/in.ppm", bytes);
+        const result = await runConvertCli(["in.ppm", "-colorspace", "HSL", "-precision", "1", "-format", "%c", "histogram:info:"], retained ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const rows = result.stdout.trim().split("\n").map(row => row.trim());
         expect(rows).toHaveLength(2);
@@ -85,9 +85,9 @@ for (const retained of [false, true]) {
         { space: "sRGB", expected: "             1: (0,0,255) #0000FF blue\n             2: (255,0,0) #FF0000 red\n" },
         { space: "CMYK", expected: "             2: (0,255,255,0) #00FFFF00 cmyk(0,255,255,0)\n             1: (255,255,0,0) #FFFF0000 cmyk(255,255,0,0)\n" }
     ])(`preserves $space formatting after MIFF roundtrip (retained=${retained})`, async ({ space, expected }) => {
-        const filesystem = new MemoryFileSystem(), files = new Map([["in.ppm", source]]);
-        await filesystem.writeFile("/in.ppm", source);
-        const input = retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files;
+        const filesystem = createMemoryFuseFileSystem(), files = new Map([["in.ppm", source]]);
+        await writeFuseFile(filesystem, "/in.ppm", source);
+        const input = retained ? { filesystem, cwd: "/" } : files;
         expect(await runConvertCli(["in.ppm", "-colorspace", space, "out.miff"], input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         expect(await runConvertCli(["out.miff", "-format", "%c", "histogram:info:"], input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });

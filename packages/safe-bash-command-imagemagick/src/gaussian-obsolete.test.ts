@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -8,17 +8,17 @@ const input = Buffer.concat([Buffer.from("P6\n5 3\n255\n"), Uint8Array.from([1, 
 
 for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each([{ quiet: false, option: "-gaussian" }, { quiet: true, option: "-gaussian" }, { quiet: false, option: "-gaussian-blur" }])(`${mode}: matches native $option (quiet=$quiet)`, async ({ quiet, option }) => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
         const argv = [...(quiet ? ["-quiet"] : []), "/in.ppm", option, "3", "-depth", "8", "rgb:-"];
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, new Map([["/in.ppm", input]]))
-            : await runMagickCli(argv, mode === "buffered" ? new Map([["/in.ppm", input]]) : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? new Map([["/in.ppm", input]]) : { filesystem: fs, cwd: "/" });
         expect.soft(result.exitCode).toBe(option === "-gaussian" ? 1 : 0);
         expect.soft("stderr" in result ? result.stderr : stderr).toBe(option === "-gaussian-blur" ? "" :
             (quiet ? "" : `magick: option has been replaced '-gaussian', use "-gaussian-blur" at CLI arg 2\n`)

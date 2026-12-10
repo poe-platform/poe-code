@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand } from "./index.js";
 
@@ -22,8 +22,8 @@ it.each([
     { format: "A\\", expected: "A\\" },
     { format: "A\\q%wB", expected: "Aq3B" }
 ])(`${mode} matches native format escape bytes: $format`, async ({ format, expected }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/tile.ppm", new Uint8Array([
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/tile.ppm", new Uint8Array([
         ...new TextEncoder().encode("P6\n3 2\n255\n"),
         255, 0, 0, 0, 255, 0, 0, 0, 255,
         255, 0, 0, 0, 255, 0, 0, 0, 255
@@ -34,7 +34,7 @@ it.each([
         : [...(mode === "magick identify" ? ["identify"] : []), "-format", format, "tile.ppm"]);
     const stdout: number[] = [], stderr: number[] = [];
     const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+        command: command.name, args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(...bytes); } },
         stderr: { async write(bytes) { stderr.push(...bytes); } }

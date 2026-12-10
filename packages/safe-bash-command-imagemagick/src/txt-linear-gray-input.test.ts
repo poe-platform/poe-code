@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Independently generated with ImageMagick 7.1.2-31 Q16-HDRI from
@@ -14,12 +14,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
   for (const { space, maximum, pixels, hex } of fixtures) {
     it(`decodes native ${space} TXT at maximum ${maximum} through ${mode}`, async () => {
       const bytes = new TextEncoder().encode(`# ImageMagick pixel enumeration: 2,1,0,${maximum},${space}\n${pixels}`);
-      const files = new Map([["/in.txt", bytes]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.txt", bytes);
+      const files = new Map([["/in.txt", bytes]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.txt", bytes);
       const args = ["/in.txt", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "retained" ? await filesystem.readFile("/out") as Uint8Array : files.get("/out")!;
+      const output = mode === "retained" ? await readFuseFile(filesystem, "/out") as Uint8Array : files.get("/out")!;
       expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
   }

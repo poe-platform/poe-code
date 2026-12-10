@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -28,7 +28,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     { options: ["-interlace", ""], output: "raw", expected: "", exitCode: 1 },
     { options: ["-interlace", "pl ane"], output: "raw", expected: "", exitCode: 1 },
   ])(`${mode}: $options with $output output`, async ({ options, output, expected, exitCode = 0 }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const argv = ["xc:#204080", "xc:#305090", "+append", ...options,
       ...(output === "info" ? ["-format", "%[interlace]/%[option:interlace]", "info:-"]
         : output === "raw" ? ["-depth", "8", "rgb:-"] : ["PNG24:-"])];
@@ -36,13 +36,13 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     let stderr = "";
     const result = mode === "command" ? {
       ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(argv).args, fs:fs.fuse!, cwd: "/", env: {},
+        command: "magick", args: createCommandArguments(argv).args, fs, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
       }), stdout: "", stdoutBytes: Buffer.concat(chunks), stderr
     } : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, result.stderr).toBe(exitCode);
     const bytes = Buffer.from(result.stdoutBytes ?? result.stdout);
     if (exitCode === 0) expect(result.stderr).toBe("");

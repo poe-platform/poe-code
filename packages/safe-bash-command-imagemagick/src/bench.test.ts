@@ -1,30 +1,30 @@
 import { expect, it, vi } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["public", "retained", "buffered", "sync"] as const) {
     it.each([1, 2, 3])(`executes every benchmark iteration (${mode}, %i)`, async count => {
-        const filesystem = new MemoryFileSystem();
+        const filesystem = createMemoryFuseFileSystem();
         const files = new Map<string, Uint8Array>();
-        const write = vi.spyOn(filesystem.fuse!, "publish");
+        const write = vi.spyOn(filesystem, "publish");
         const set = vi.spyOn(files, "set");
         const args = ["-bench", String(count), "-size", "2x1", "xc:red", "-depth", "8", "rgb:/out.raw"];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         if ("stdout" in result && "stderr" in result) { stdout += result.stdout; stderr += result.stderr; }
         expect(result.exitCode).toBe(0);
         expect(stdout).toBe("");
         expect(stderr).toContain(`Performance[1]: ${count}i `);
         const retained = mode === "public" || mode === "retained";
-        expect(retained ? await filesystem.readFile("/out.raw") : files.get("/out.raw")).toEqual(new Uint8Array([255, 0, 0, 255, 0, 0]));
+        expect(retained ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")).toEqual(new Uint8Array([255, 0, 0, 255, 0, 0]));
         expect((retained ? write.mock.calls.map(([, name]) => "/" + new TextDecoder().decode(name)) : set.mock.calls.map(([path]) => path)).filter(path => path === "/out.raw")).toHaveLength(count);
     });
 }
@@ -46,7 +46,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     it(`preserves repeated stdout (${mode})`, async () => {
         const args = ["-bench", "2", "-size", "2x1", "xc:red", "-depth", "8", "rgb:-"];
         const result = mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
         expect(result.stdoutBytes).toEqual(new Uint8Array([255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0]));
     });
@@ -60,10 +60,10 @@ it("stops on a failed conversion", async () => {
 
 it("honors cancellation between iterations", async () => {
     const controller = new AbortController();
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     let writes = 0;
     await expect(runMagickCli(["-bench", "3", "xc:red", "-format", "%w", "info:-"], {
-        filesystem:filesystem.fuse!, cwd: "/", stdout: { async write() { writes++; controller.abort(); } }
+        filesystem, cwd: "/", stdout: { async write() { writes++; controller.abort(); } }
     }, undefined, controller.signal)).rejects.toThrow();
     expect(writes).toBe(1);
 });
@@ -71,7 +71,7 @@ it("honors cancellation between iterations", async () => {
 it("streams the benchmark report to a supplied stderr sink", async () => {
     let stderr = "";
     const result = await runMagickCli(["-bench", "2", "xc:red", "null:"], {
-        filesystem: (new MemoryFileSystem()).fuse!, cwd: "/",
+        filesystem: (createMemoryFuseFileSystem()), cwd: "/",
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });

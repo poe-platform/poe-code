@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage, decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -9,17 +9,17 @@ const source = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAIGNI
 for (const mode of ["memory", "retained", "public"]) {
   for (const flop of [false, true]) {
     it(`selects a lossless one-bit palette, mode=${mode}, flop=${flop}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input.png", source);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.png", source);
       const files = new Map([["/input.png", source]]);
       const args = ["/input.png", ...(flop ? ["-flop"] : []), "/output.png"];
       const result = mode === "public" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} }
-      }) : await runConvertCli(args, mode === "memory" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      }) : await runConvertCli(args, mode === "memory" ? files : { filesystem: fs, cwd: "/" });
       expect(result.exitCode).toBe(0);
-      const bytes = mode === "memory" ? files.get("/output.png")! : await fs.readFile("/output.png");
+      const bytes = mode === "memory" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
       expect(Array.from(bytes.slice(24, 26))).toEqual([1, 3]);
       expect(Array.from(decodeImage(bytes).data)).toEqual(flop ? [0, 0, 255, 255, 255, 0, 0, 255] : [255, 0, 0, 255, 0, 0, 255, 255]);
     });
@@ -36,11 +36,11 @@ for (const retained of [false, true]) for (const alpha of [false, true]) {
     }
     const source = encodeImage({ width, height, data, density: 72, format: "png", channels: alpha ? 4 : 3, hasAlpha: alpha, space: "srgb", depth: "uchar" }, { format: "png" }).data;
     const files = new Map([["/input.png", source]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.png", source);
-    const result = await runConvertCli(["/input.png", "-write", "/output.png", "null:"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.png", source);
+    const result = await runConvertCli(["/input.png", "-write", "/output.png", "null:"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
-    const bytes = retained ? await fs.readFile("/output.png") : files.get("/output.png")!;
+    const bytes = retained ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!;
     expect(Array.from(bytes.slice(24, 26))).toEqual([colors <= 2 ? 1 : colors <= 4 ? 2 : colors <= 16 ? 4 : 8, colors <= 256 ? 3 : alpha ? 6 : 2]);
     expect(decodeImage(bytes).data).toEqual(data);
   });

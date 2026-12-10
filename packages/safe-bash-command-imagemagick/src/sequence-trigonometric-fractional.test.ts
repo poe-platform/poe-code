@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,17 +20,17 @@ it.each([
     const samples = [10, 20, 30, 90, 110, 130];
     const input = new Uint8Array([...new TextEncoder().encode(`P6\n2 1\n${inputDepth === 16 ? 65535 : 255}\n`),
         ...samples.flatMap(value => inputDepth === 16 ? [value, value] : [value])]);
-    const files = new Map([["/in.ppm", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", input);
     const args = ["/in.ppm", ...(clone ? ["(", "+clone", "-evaluate", "Multiply", "0.47", ")"] : []),
         ...(clone && swap ? ["+swap"] : []), "/in.ppm", "-evaluate-sequence", operation, "-depth", String(depth), "-endian", "MSB", "rgb:/out"];
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(output).toString("hex")).toBe(depth === 16 ? rgb16 : rgb8);
 });

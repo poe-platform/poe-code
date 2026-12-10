@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick: -size 4x2 -depth <depth> -endian MSB rgba:- -compress <compression> miff:-
@@ -34,18 +34,18 @@ const fixtures = [
 for (const fixture of fixtures) for (const mode of ["command", "sync"] as const) for (const flop of [false, true]) {
     it(`reads native ${fixture.compression} RGBA${fixture.depth} in ${mode}, flop=${flop}`, async () => {
         const bytes = new Uint8Array(Buffer.from(fixture.bytes, "base64"));
-        const fs = new MemoryFileSystem(), files = new Map([["in.miff", bytes]]);
-        await fs.writeFile("/in.miff", bytes);
-        await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
+        const fs = createMemoryFuseFileSystem(), files = new Map([["in.miff", bytes]]);
+        await writeFuseFile(fs, "/in.miff", bytes);
+        await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
         const args = ["in.miff", ...(flop ? ["-flop"] : []), ...(fixture.depth === 16 ? ["PNG64:out"] : ["-depth", "8", "rgba:out"])];
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            command: "magick", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
         expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "sync" ? files.get("out")! : await fs.readFile("/out");
+        const output = mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
         const raw = Buffer.from(fixture.raw, "hex"), pixelBytes = fixture.depth / 8 * 4;
         const expected = Array.from({ length: 8 }, (_, pixel) => {
             const source = flop ? Math.floor(pixel / 4) * 4 + 3 - pixel % 4 : pixel;
@@ -61,18 +61,18 @@ for (const fixture of fixtures) for (const mode of ["command", "sync"] as const)
 }
 
 it("leaves the destination intact when RLE input is truncated", async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const fixture = fixtures.find(fixture => fixture.compression === "RLE" && fixture.depth === 16)!;
     const bytes = Buffer.from(fixture.bytes, "base64");
-    await fs.writeFile("/in.miff", bytes.subarray(0, bytes.length - 1));
-    await fs.writeFile("/out.png", new TextEncoder().encode("KEEP"));
+    await writeFuseFile(fs, "/in.miff", bytes.subarray(0, bytes.length - 1));
+    await writeFuseFile(fs, "/out.png", new TextEncoder().encode("KEEP"));
     let stderr = "";
     const result = await createMagickCommand().execute({
-        command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: ["in.miff", "PNG64:out.png"], cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     expect(result.exitCode).toBe(1);
     expect(stderr).toContain("Truncated MIFF raster");
-    expect(new TextDecoder().decode(await fs.readFile("/out.png"))).toBe("KEEP");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/out.png"))).toBe("KEEP");
 });

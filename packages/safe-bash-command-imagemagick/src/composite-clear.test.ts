@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 import { compositePixelsSteps } from "./composite-pixels.js";
@@ -19,18 +19,18 @@ for (const route of ["command", "buffered", "retained", "sync"] as const) {
             ["in.ppm", new Uint8Array([...new TextEncoder().encode("P6\n2 1\n255\n"), 10, 20, 30, 90, 110, 130])],
             ["base.ppm", new Uint8Array([...new TextEncoder().encode("P6\n5 1\n255\n"), ...Array(5).fill([160, 110, 60]).flat()])],
         ]);
-        const fs = createMemoryFileSystem();
-        for (const [path, data] of files) await fs.writeFile(`/${path}`, data);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, data] of files) await writeFuseFile(fs, `/${path}`, data);
         const argv = [...args, "-depth", "8", "rgba:-"];
         const chunks: Uint8Array[] = [];
         const argumentValues = createCommandArguments(argv);
         const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
             stderr: { async write() {} },
         }) : route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         const output = route === "command" ? Buffer.concat(chunks)
             : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();

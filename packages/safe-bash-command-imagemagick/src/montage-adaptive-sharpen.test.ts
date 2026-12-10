@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -17,20 +17,20 @@ const cases = [
 
 for (const mode of ["command", "montage", "sync", "buffered", "retained"] as const)
 it.each(cases)(`matches native montage $name (${mode})`, async ({ inputs, rows, height, digest }) => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", input);
     const args = [...inputs, "-tile", "1x", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
     const chunks: Uint8Array[] = [];
     let stderr = "";
     const files = new Map([["/in.ppm", input]]);
     const command = mode === "montage" ? createMontageCommand() : createMagickCommand();
     const result = mode === "command" || mode === "montage" ? await command.execute({
-        command: command.name, args: createCommandArguments(mode === "montage" ? args : ["montage", ...args]).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: command.name, args: createCommandArguments(mode === "montage" ? args : ["montage", ...args]).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+        : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
@@ -41,15 +41,15 @@ it.each(cases)(`matches native montage $name (${mode})`, async ({ inputs, rows, 
 });
 
 it.each(["bad", "", "2x1junk", "5000x1"])("preserves an existing output when adaptive geometry %j is invalid", async geometry => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.ppm", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", input);
     const previous = new TextEncoder().encode("keep this output");
-    await fs.writeFile("/out.ppm", previous);
+    await writeFuseFile(fs, "/out.ppm", previous);
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["montage", "/in.ppm", "-adaptive-sharpen", geometry, "/out.ppm"]).args,
-        cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).not.toBe(0);
-    expect(await fs.readFile("/out.ppm")).toEqual(previous);
+    expect(await readFuseFile(fs, "/out.ppm")).toEqual(previous);
 });

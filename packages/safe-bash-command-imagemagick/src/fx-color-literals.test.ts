@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -19,12 +19,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     let output = "", stderr = "";
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
       stdin: (async function* () {})(), stdout: { async write(data) { output += typeof data === "string" ? data : new TextDecoder().decode(data); } },
       stderr: { async write(data) { stderr += typeof data === "string" ? data : new TextDecoder().decode(data); } },
       signal: new AbortController().signal, registerCleanup() {},
     }) : mode === "sync" ? runConvertCliSync(args, new Map())
-      : await runConvertCli(args, mode === "retained" ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+      : await runConvertCli(args, mode === "retained" ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
     if ("stdout" in result) { output = result.stdout; stderr = result.stderr; }
     expect({ exitCode: result.exitCode, stderr, stdout: output }).toEqual({ exitCode: 0, stderr: "", stdout });
   });
@@ -46,17 +46,17 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     ["rgb(1,2,3).r", "RGB", null],
   ] as const)(`${mode}: evaluates color literal %s with %s channels`, async (expression, channels, expected) => {
     const sentinel = new TextEncoder().encode("keep");
-    const files = new Map([["out.png", sentinel]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/out.png", sentinel);
+    const files = new Map([["out.png", sentinel]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/out.png", sentinel);
     const args = ["-size", "2x1", "xc:red", "-alpha", "set", "-channel", channels, "-fx", expression, "+channel", "-depth", "8", "out.png"];
     const argumentValues = createCommandArguments(args);
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
       signal: new AbortController().signal, registerCleanup() {},
     }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
-    const output = mode === "retained" || mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!;
+      : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
+    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
     expect(result.exitCode).toBe(expected ? 0 : 1);
     expect(expected ? Array.from(decodeImage(output).data) : output).toEqual(expected ?? sentinel);
   });

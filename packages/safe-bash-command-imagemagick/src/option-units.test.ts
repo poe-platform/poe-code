@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -22,22 +22,22 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "expanded option", args: ["in.ppm", "-set", "option:u", "PixelsPerCentimeter", "-set", "option:units", "%[option:u]"], unit: "cm", x: 72 / 2.54, y: 72 / 2.54 },
     ])(`${mode}: $name preserves MIFF resolution and pixels`, async ({ args, unit, x, y }) => {
         const files = new Map<string, Uint8Array>([["in.ppm", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.ppm", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.ppm", input);
         const argv = [...args, "-write", "copy.miff", "miff:-"];
         const argumentValues = createCommandArguments(argv);
         const chunks: Uint8Array[] = [];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const copy = mode === "command" || mode === "retained" ? await fs.readFile("/copy.miff") : files.get("copy.miff")!;
+        const copy = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/copy.miff") : files.get("copy.miff")!;
         const stdout = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
         for (const bytes of [copy, stdout]) {
             const decoded = decodeImage(bytes);

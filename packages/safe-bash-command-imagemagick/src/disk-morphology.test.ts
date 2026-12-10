@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 // Pixel grids captured from ImageMagick 7.1.2-31, using an opaque black
@@ -25,10 +25,10 @@ it.each(cases.flatMap(([method, kernel, grid]) => [false, true].map(retained => 
         const pixels = new Uint8Array(5 * 5 * 4);
         for (let i = 0; i < 25; i++) pixels.set([i === 12 ? 255 : 0, i === 12 ? 255 : 0, i === 12 ? 255 : 0, 255], i * 4);
         const input = await sharp(pixels, { raw: { width: 5, height: 5, channels: 4 } }).png().toBuffer();
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
-        expect(await runConvertCli(["in.png", "-morphology", method, kernel, "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
+        expect(await runConvertCli(["in.png", "-morphology", method, kernel, "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).toMatchObject({ exitCode: 0 });
+        const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         const expected = [...grid.split("/").join("")].flatMap(pixel => pixel === "#" ? [255, 255, 255] : [0, 0, 0]);
         expect([...output.data].filter((_, i) => i % 4 !== 3)).toEqual(expected);
         if (["Dilate", "Erode", "Open", "Close"].includes(method)) {

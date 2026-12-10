@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -15,19 +15,19 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         const source = await sharp(Uint8Array.from(pixels), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/in.png", source], ["/out.png", keep]]);
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.png", source);
-        await fs.writeFile("/out.png", keep);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", source);
+        await writeFuseFile(fs, "/out.png", keep);
         const args = ["/in.png", "-channel", mask,
           ...(operation === "Polynomial" ? ["-function", "Polynomial", "0.8"] : ["-negate", "+channel"]), "PNG32:/out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+          command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
         }) : mode === "sync" ? runConvertCliSync(args, files)
-          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await fs.readFile("/out.png");
+          : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
         const diagnostic = "stderr" in result ? result.stderr : stderr;
         if (selected === undefined) {
           expect(result.exitCode).toBe(1);

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -37,28 +37,28 @@ for (const [name, base64] of Object.entries(inputs)) {
       for (const write of [false, true]) {
         it(`writes valid XWD (${name}, retained=${retained}, ${output}, write=${write})`, async () => {
           const input = Buffer.from(base64, "base64"), files = new Map<string, Uint8Array>([["/in.png", input]]);
-          const filesystem = new MemoryFileSystem();
-          await filesystem.writeFile("/in.png", input);
-          const result = await runConvertCli(["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+          const filesystem = createMemoryFuseFileSystem();
+          await writeFuseFile(filesystem, "/in.png", input);
+          const result = await runConvertCli(["/in.png", ...(write ? ["-write", output, "/final.png"] : [output])], retained ? { filesystem, cwd: "/" } : files);
           expect(result.exitCode, result.stderr).toBe(0);
           const path = output.startsWith("XWD:") ? output.slice(4) : output;
-          checkXwd(retained ? await filesystem.readFile(path) : files.get(path)!);
+          checkXwd(retained ? await readFuseFile(filesystem, path) : files.get(path)!);
         });
       }
     }
   }
   it(`writes XWD through the public magick command and preserves PNG output (${name})`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/in.png", Buffer.from(base64, "base64"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.png", Buffer.from(base64, "base64"));
     const argumentValues = createCommandArguments(["/in.png", "-write", "/out.xwd", "/out.png"]);
     const result = await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs:fs.fuse!,
+      command: "magick", args: argumentValues.args, argumentValues, env: {}, cwd: "/", fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write() {} }
     });
     expect(result.exitCode).toBe(0);
-    checkXwd(await fs.readFile("/out.xwd"));
-    const png = decodeImage(await fs.readFile("/out.png"));
+    checkXwd(await readFuseFile(fs, "/out.xwd"));
+    const png = decodeImage(await readFuseFile(fs, "/out.png"));
     expect([png.width, png.height]).toEqual([7, 3]);
     const rgb = png.data.filter((_, index) => index % 4 !== 3);
     expect(createHash("sha256").update(rgb).digest("hex")).toBe(rgbHash);

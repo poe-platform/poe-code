@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,19 +29,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const fixture of cases) {
         it(`${mode} conversion applies ${fixture.args.join(" ")}`, async () => {
             const files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", Buffer.from("KEEP")]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
             const args = [...fixture.args, "/out.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+            const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
             expect([output.width, output.height]).toEqual(fixture.size);
             expect([...output.data]).toEqual(fixture.rgba);
             expect(output.virtualCanvas).toEqual(fixture.page);
@@ -52,19 +52,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         it(`${mode} conversion rejects ${JSON.stringify(options)} without overwriting output`, async () => {
             const keep = new TextEncoder().encode("KEEP");
             const files = new Map<string, Uint8Array>([["/in.png", input], ["/out.png", keep]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
             const args = ["/in.png", ...options, "/out.png"];
             let stderr = "";
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
             }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result.exitCode).toBe(1);
             expect("stderr" in result ? result.stderr : stderr).toContain("argument for option '-extract'");
-            expect(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")).toEqual(keep);
+            expect(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")).toEqual(keep);
         });
     }
 }

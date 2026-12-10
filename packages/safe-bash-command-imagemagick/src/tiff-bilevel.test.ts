@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 function fixture(width: number, rows: number, little: boolean, photometric: number, fillOrder: number) {
@@ -38,24 +38,24 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     it(`matches the native ImageMagick one-bit rectangle (${mode})`, async () => {
         // magick -size 23x19 xc:white -fill black -draw 'rectangle 2,3 11,15' -type bilevel -depth 1 -compress None one.tif
         const bytes = Uint8Array.from(Buffer.from("SUkqAEIAAAD///7///7///7AD/7AD/7AD/7AD/7AD/7AD/7AD/7AD/7AD/7AD/7AD/7AD/7AD/7///7///7///4ADQAAAQMAAQAAABcAAAABAQMAAQAAABMAAAACAQMAAQAAAAEAAAADAQMAAQAAAAEAAAAGAQMAAQAAAAEAAAAKAQMAAQAAAAEAAAARAQQAAQAAAAgAAAASAQMAAQAAAAEAAAAVAQMAAQAAAAEAAAAWAQMAAQAAABMAAAAXAQQAAQAAADkAAAAcAQMAAQAAAAEAAAApAQMAAgAAAAAAAQAAAAAA", "base64"));
-        const files = new Map([["/in.tif", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tif", bytes);
+        const files = new Map([["/in.tif", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.tif", bytes);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(fixture(23, 19, true, 1, 1).expected);
     });
     it.each([
         [23, 19, true, 0, 1], [23, 4, false, 1, 1], [24, 4, true, 0, 1], [23, 4, true, 1, 2]
     ] as const)(`decodes packed bilevel TIFF (${mode}, width=%i, rows=%i, little=%s, photometric=%i, fillOrder=%i)`, async (width, rows, little, photometric, fillOrder) => {
         const { bytes, expected } = fixture(width, rows, little, photometric, fillOrder);
-        const files = new Map([["/in.tif", bytes]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.tif", bytes);
+        const files = new Map([["/in.tif", bytes]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.tif", bytes);
         const args = ["/in.tif", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         const image = decodeImage(output);
         expect([image.width, image.height]).toEqual([width, 19]);
         expect(Array.from(image.data)).toEqual(expected);

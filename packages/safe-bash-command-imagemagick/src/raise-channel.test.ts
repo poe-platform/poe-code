@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const)
@@ -13,15 +13,15 @@ it(`honors ${selection} channels for ${option}, ${depth}-bit, ${mode}`, async ()
     const input = encodeImage({ width: 12, height: 10, data,
         ...(depth === 16 ? { data16: Uint16Array.from(data, value => value * 257) } : {}),
         format: "png", space: "srgb", channels: 4, depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.png", input);
+    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.png", input);
     const channelArgs = selection === "reset" ? ["-channel", "A", "+channel"] : ["-channel", selection];
     // The trailing reset must not change the mask captured by retained execution.
     const args = ["/input.png", ...channelArgs, option, "2", "+channel", "/out.png"];
     const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const output = decodeImage(mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     const pixels = depth === 16 ? output.data16! : output.data;
     const original = source.map(value => value * (depth === 16 ? 257 : 1));
     // Native ImageMagick Q16 top-left values for this input and bevel.

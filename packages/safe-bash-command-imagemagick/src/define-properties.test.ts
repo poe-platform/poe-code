@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,13 +13,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       { options: ["-define", `${key}=amber`, "-set", key, "gold"], expected: "gold|amber|amber", missing: [] }
     ])(`formats custom defines and image properties (${mode}, ${key}): $options`, async ({ options, expected, missing }) => {
       const args = ["xc:red", ...options, "-format", `%[${key}]|%[option:${key}]|%[artifact:${key}]`, "info:-"];
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       let result;
       if (mode === "command") {
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
@@ -27,7 +27,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         result = { ...status, stdout, stderr };
       } else {
         result = mode === "sync" ? runMagickCliSync(args, new Map())
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
       }
       expect(result).toEqual({
         exitCode: 0, stdout: expected,

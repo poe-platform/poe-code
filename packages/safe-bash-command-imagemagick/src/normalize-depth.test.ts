@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
@@ -18,13 +18,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
                 depth: "ushort", density: 72, hasAlpha: false
             }, { format: "png" }).data;
             const files = new Map([["/in.png", input]]);
-            const filesystem = new MemoryFileSystem();
-            if (mode === "retained") await filesystem.writeFile("/in.png", input);
+            const filesystem = createMemoryFuseFileSystem();
+            if (mode === "retained") await writeFuseFile(filesystem, "/in.png", input);
             const args = ["/in.png", ...(kind === "red" ? ["-channel", "R"] : []), ...operation, "+channel", "/out.png"];
             const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-            const output = mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
             const decoded = decodeImage(output);
             const actual = decoded.data16 ?? Uint16Array.from(decoded.data, value => value * 257);
             expect([...actual]).toEqual(samples.map((value, index) =>

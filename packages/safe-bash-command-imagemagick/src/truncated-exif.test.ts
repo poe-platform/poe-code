@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -29,16 +29,16 @@ for (const mode of ["sync", "async", "command"] as const) {
   it.each(["plain", "strip", "removed", "invalid"])(`converts with truncated optional EXIF: %s (${mode})`, async control => {
     const input = control === "removed" ? withoutExif : control === "invalid" ? jpeg.slice(0, 100) : jpeg;
     const unchanged = new TextEncoder().encode("UNCHANGED");
-    const files = new Map([["/in.jpg", input], ["/out.png", unchanged]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.jpg", input); await fs.writeFile("/out.png", unchanged);
+    const files = new Map([["/in.jpg", input], ["/out.png", unchanged]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.jpg", input); await writeFuseFile(fs, "/out.png", unchanged);
     const argv = ["/in.jpg", ...(control === "strip" ? ["-strip"] : []), "/out.png"];
     const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+      command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { write: async () => {} }, stderr: { write: async () => {} }
     }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
     expect(result.exitCode).toBe(control === "invalid" ? 1 : 0);
-    const bytes = mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+    const bytes = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
     if (control === "invalid") { expect(bytes).toEqual(unchanged); return; }
     const output = decodeImage(bytes);
     expect(output).toMatchObject({ width: 480, height: 640 });
@@ -58,13 +58,13 @@ for (const mode of ["sync", "async", "command"] as const) {
   });
 
   it(`identifies the image without fabricating EXIF values (${mode})`, async () => {
-    const files = new Map([["/in.jpg", jpeg]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/in.jpg", jpeg);
+    const files = new Map([["/in.jpg", jpeg]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.jpg", jpeg);
     const argv = ["-format", "%w|%h|%z|%x|%y|%[orientation]", "/in.jpg"];
     let stdout = "", stderr = "";
     const result = mode === "command" ? {
       ...await createIdentifyCommand().execute({
-        command: "identify", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "identify", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async text => { stdout += new TextDecoder().decode(text); } }, stderr: { write: async text => { stderr += new TextDecoder().decode(text); } }
       }), stdout, stderr

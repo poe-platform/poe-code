@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -17,20 +17,20 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         const arithmetic = evaluate ? ["-evaluate", "Add", "0.4"] : [];
         const argv = ["in.png", ...arithmetic, "-channel", channel, "-separate", "+channel", ...arithmetic, "out.png"];
         const files = new Map([["in.png", source]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", source);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", source);
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "sync" ? runMagickCliSync(argv, files)
             : mode === "buffered" ? await runMagickCli(argv, files)
             : await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
         expect(result.exitCode).toBe(0);
         expect(stderr).toBe("");
-        const output = decodeImage(mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height, output.hasAlpha]).toEqual([2, 1, false]);
         expect(Array.from(output.data16!)).toEqual([0, 4].flatMap(offset => {
             const value = data16[offset + index]! + (evaluate ? 1 : 0);

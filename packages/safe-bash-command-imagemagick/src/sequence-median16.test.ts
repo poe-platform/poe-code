@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI selects the middle tuple exactly, including alpha.
@@ -20,7 +20,7 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
         { name: "mixed depth with 8-bit first input", pixels: [[257, 514, 771, 1028], high, middle], selected: middle, mixed: true },
         { name: "chunk boundary", pixels: [high, low, middle], selected: middle, width: 129 },
     ])(`${mode}: preserves Median tuples at source precision ($name)`, async ({ pixels, selected, mixed, width = 1 }) => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         for (const [index, pixel] of pixels.entries()) {
             const samples = Array.from({ length: width }, () => pixel).flat();
             const highDepth = !mixed || index !== 0;
@@ -28,17 +28,17 @@ for (const mode of ["map", "sync", "filesystem", "command"] as const) {
                 depth: highDepth ? "ushort" : "uchar", data: Uint8Array.from(samples, value => Math.round(value / 257)),
                 ...(highDepth ? { data16: Uint16Array.from(samples) } : {}) }, { format: "png" }).data;
             files.set(`/in${index}.png`, bytes);
-            await fs.writeFile(`/in${index}.png`, bytes);
+            await writeFuseFile(fs, `/in${index}.png`, bytes);
         }
         const args = [...pixels.map((_, index) => `/in${index}.png`), "-evaluate-sequence", "Median", "PNG64:/out.png"];
         const commandArgs = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: commandArgs.args, argumentValues: commandArgs,
-            cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
             : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "filesystem" || mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+        const output = decodeImage(mode === "filesystem" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, 1]);
         expect(Array.from(output.data16 ?? [])).toEqual(Array.from({ length: width }, () => selected).flat());
     });
@@ -58,20 +58,20 @@ it.each([
     { name: "large RGBA ranking", colors: ["xc:#e0206040", "xc:#406020d0"], before: ["-evaluate", "Multiply", "100000000"], after: ["-evaluate", "Divide", "100000000"], median: true, expected: "e0206040" },
     { name: "RGBA ranking control", colors: ["xc:#e0206040", "xc:#406020d0"], before: [], after: [], median: true, expected: "e0206040" },
 ])(`${mode}: retains the selected Median working pixel ($name)`, async ({ before, after, median, colors, expected = "ef7f4359" }) => {
-    const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-    await fs.writeFile("/out", new TextEncoder().encode("KEEP"));
+    const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
+    await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
     files.set("/out", new TextEncoder().encode("KEEP"));
     const inputs = (colors ?? (median ? ["xc:#ef7f4359", "xc:#9c5a27e1"] : ["xc:#ef7f4359"]))
         .flatMap(input => ["(", input, ...before, ")"]);
     const argv = [...inputs, ...(median ? ["-evaluate-sequence", "Median"] : []), ...after, "-depth", "8", "rgba:/out"];
     const args = createCommandArguments(argv);
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
     }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runConvertCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+    const output = mode === "map" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

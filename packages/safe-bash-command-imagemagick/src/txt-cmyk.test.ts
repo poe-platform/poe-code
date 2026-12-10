@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -128,24 +128,24 @@ const cases = [
 for (const mode of ["command", "buffered", "retained", "sync"] as const)
 it.each(cases)(`${mode}: writes $name channel tuples, hex and color names`, async ({ args, expected, input }) => {
     const bytes = Uint8Array.from(Buffer.from(input, "hex"));
-    const files = new Map([["in.ppm", bytes]]), filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/in.ppm", bytes);
+    const files = new Map([["in.ppm", bytes]]), filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/in.ppm", bytes);
     for (const output of ["txt:out.txt", "txt:-"]) {
         const argv = [...args, output];
         let stdout = "", stderr = "";
         const commandArgs = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
             stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         if ("stderr" in result) expect(result.stderr).toBe("");
         const text = output === "txt:-" ? "stdout" in result ? result.stdout : stdout
-            : new TextDecoder().decode(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.txt") : files.get("out.txt"));
+            : new TextDecoder().decode(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.txt") : files.get("out.txt"));
         expect(text).toBe(expected);
     }
 });

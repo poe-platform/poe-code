@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,19 +22,19 @@ for (const bpp of [1, 4, 8]) for (const count of [0, 2 ** bpp, 2 ** bpp + 1]) {
             input.writeUInt32LE(count, 46);
             input.set([0x11, 0x22, 0x33, 0, 0x44, 0x55, 0x66, 0], 54);
             input.set(bpp === 8 ? [0, 1] : [bpp === 4 ? 0x01 : 0x40], offset);
-            const keep = Buffer.from("keep"), fs = new MemoryFileSystem();
+            const keep = Buffer.from("keep"), fs = createMemoryFuseFileSystem();
             const files = new Map<string, Uint8Array>([["/in.bmp", input], ["/out.png", keep]]);
-            await fs.writeFile("/in.bmp", input);
-            await fs.writeFile("/out.png", keep);
+            await writeFuseFile(fs, "/in.bmp", input);
+            await writeFuseFile(fs, "/out.png", keep);
             const args = ["/in.bmp", "/out.png"];
             const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} }
             }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
             const valid = count <= 2 ** bpp;
             expect(result.exitCode).toBe(valid ? 0 : 1);
-            const output = mode === "command" ? await fs.readFile("/out.png") : files.get("/out.png")!;
+            const output = mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
             if (valid) expect(Array.from(decodeImage(output).data)).toEqual([0x33, 0x22, 0x11, 255, 0x66, 0x55, 0x44, 255]);
             else expect(Array.from(output)).toEqual(Array.from(keep));
         });

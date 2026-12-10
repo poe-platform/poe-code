@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,20 +12,20 @@ for (const mode of ["map", "retained", "sync", "command"] as const) {
   ])(`${mode}: validates median geometry %s against native ImageMagick`, async (geometry, expected) => {
     const bytes = new Uint8Array([...new TextEncoder().encode("P6\n5 3\n255\n"), ...Array.from({ length: 45 }, (_, i) => (i * 73 + 19) % 256)]);
     const files = new Map([["/in.ppm", bytes]]);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.ppm", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.ppm", bytes);
     const args = ["-quiet", "/in.ppm", "-median", geometry!, "-depth", "8", "rgba:-"];
     const stdout: number[] = [];
     let stderr = "";
     const result = mode === "command" ? {
       ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async bytes => { stdout.push(...bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
       }), stderr, stdoutBytes: Uint8Array.from(stdout)
     } : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode).toBe(expected === undefined ? 1 : 0);
     expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(expected ?? "");
     if (expected === undefined) {

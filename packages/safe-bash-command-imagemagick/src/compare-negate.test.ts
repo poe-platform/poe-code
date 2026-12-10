@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -22,8 +22,8 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
     ] as const) {
         it(`matches native compare ${inputs.join(" ")} (${mode})`, async () => {
             const files = new Map([["a.pgm", pgm(false)], ["negative.pgm", pgm(true)]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", "RMSE", ...inputs, "diff.ppm"];
             let result;
             if (mode === "compare" || mode === "magick") {
@@ -31,22 +31,22 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
                 const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
                 let stdout = "", stderr = "";
                 result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem.fuse!, signal: new AbortController().signal,
+                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
                     stdin: (async function* () { })(),
                     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
                 }), stdout, stderr };
             } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "memory" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+                : await runCompareCli(args, mode === "memory" ? files : { filesystem, cwd: "/" });
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: equal ? 0 : 1, stdout: "", stderr: equal ? "0 (0)" : "44010.1 (0.671551)" });
-            const diff = decodeImage(mode === "memory" || mode === "sync" ? files.get("diff.ppm")! : await filesystem.readFile("/diff.ppm"));
+            const diff = decodeImage(mode === "memory" || mode === "sync" ? files.get("diff.ppm")! : await readFuseFile(filesystem, "/diff.ppm"));
             expect([diff.width, diff.height]).toEqual([4, 2]);
             // Native ImageMagick 7.1.2-35 Q16-HDRI replays image operators at finalization.
             if (firstPixel !== undefined) expect([...diff.data]).toEqual(Array.from({ length: 8 }, (_, i) => {
                 const gray = firstPixel === 206 ? 206 + 2 * i : 253 - 2 * i;
                 return [gray, gray, gray, 255];
             }).flat());
-            expect(await filesystem.readFile("/a.pgm")).toEqual(pgm(false));
+            expect(await readFuseFile(filesystem, "/a.pgm")).toEqual(pgm(false));
         });
     }
 }
@@ -60,11 +60,11 @@ for (const retained of [false, true]) {
                 hasAlpha: false, space: "srgb", depth: "ushort", data16,
                 data: Uint8Array.from(data16, sample => Math.round(sample / 257)) }, { format: "png" }).data);
         }
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         for (const [candidate, stderr, exitCode] of [["negative.png", "0 (0)", 0], ["near.png", "0.57735 (8.8098e-06)", 1]] as const) {
             const args = ["a.png", "-channel", "R", "-negate", "+channel", candidate, "null:"];
-            const result = await runCompareCli(args, retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            const result = await runCompareCli(args, retained ? { filesystem, cwd: "/" } : files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ stdout: "", stderr, exitCode });
         }
     });
@@ -78,9 +78,9 @@ for (const retained of [false, true]) {
             files.set(name, encodeImage({ width: 2, height: 1, format: "png", density: 72, channels: 4,
                 hasAlpha: true, space: "srgb", depth: "uchar", data: Uint8Array.from(samples) }, { format: "png" }).data);
         }
-        const filesystem = new MemoryFileSystem();
-        for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
-        const result = await runCompareCli(["a.png", "+negate", "b.png", "null:"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const filesystem = createMemoryFuseFileSystem();
+        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+        const result = await runCompareCli(["a.png", "+negate", "b.png", "null:"], retained ? { filesystem, cwd: "/" } : files);
         expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
 }

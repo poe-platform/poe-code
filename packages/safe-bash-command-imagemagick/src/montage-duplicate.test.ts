@@ -1,7 +1,7 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
@@ -26,11 +26,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   ])(`duplicates preceding montage inputs via ${mode}: $inputs`, async ({ inputs, order }) => {
     const pixels = [[255, 0, 0, 255, 0, 255, 0, 255], [0, 0, 255, 255, 255, 255, 255, 255]];
     const files = new Map<string, Uint8Array>();
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     for (const [index, name] of ["a.png", "b.png"].entries()) {
       const bytes = await sharp(new Uint8Array(pixels[index]!), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
       files.set(name, bytes);
-      await fs.writeFile("/" + name, bytes);
+      await writeFuseFile(fs, "/" + name, bytes);
     }
     const args = ["-geometry", "+0+0", "-tile", `${order.length}x1`, ...inputs, "png:-"];
     let output: Uint8Array;
@@ -38,16 +38,16 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       const argumentValues = createCommandArguments(["montage", ...args.slice(0, -1), "sheet.png"]);
       const stderr: unknown[] = [];
       const context: CommandContext = {
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
       };
       expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
       expect(stderr).toEqual([]);
-      output = await fs.readFile("/sheet.png");
+      output = await readFuseFile(fs, "/sheet.png");
     } else {
       const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }

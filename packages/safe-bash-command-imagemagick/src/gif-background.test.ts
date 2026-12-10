@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runMagickCli } from "./index.js";
 
 for (const retained of [false, true]) {
@@ -12,11 +12,11 @@ for (const retained of [false, true]) {
       const index = Array.from({ length: paletteSize }, (_, i) => i).find(i => input[13 + i * 3] === 40)!;
       expect(index).toBeDefined();
       input[11] = index;
-      const files = new Map([["/in.gif", input]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.gif", input);
-      const result = await runMagickCli(["/in.gif", ...(explicit ? ["-background", "#505050"] : []), "+repage", operation, operation === "-extent" ? "5x3" : "1x1+0+0", "/out.png"], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      const files = new Map([["/in.gif", input]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.gif", input);
+      const result = await runMagickCli(["/in.gif", ...(explicit ? ["-background", "#505050"] : []), "+repage", operation, operation === "-extent" ? "5x3" : "1x1+0+0", "/out.png"], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const image = decodeImage(retained ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+      const image = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
       const fill = explicit ? 80 : 40;
       const expected = operation === "-extent" ? [10, 20, 30, fill, fill, 40, 50, 60, fill, fill, fill, fill, fill, fill, fill] : [fill, fill, fill, fill, fill, 10, 20, 30, fill, 40, 50, 60];
       expect(Array.from(image.data)).toEqual(expected.flatMap(value => [value, value, value, 255]));
@@ -33,13 +33,13 @@ for (const retained of [false, true]) {
     ["-splice", "10x10"], ["-wave", "5x30"], ["-flatten"], ["-layers", "merge"]
   ])(`preserves transparent GIF background (retained=${retained}) %s %s`, async (...operation) => {
     for (const background of [undefined, "none", "red"]) {
-      const files = new Map([["/in.gif", transparentGif]]), filesystem = new MemoryFileSystem();
-      await filesystem.writeFile("/in.gif", transparentGif);
+      const files = new Map([["/in.gif", transparentGif]]), filesystem = createMemoryFuseFileSystem();
+      await writeFuseFile(filesystem, "/in.gif", transparentGif);
       const result = await runMagickCli([
         "/in.gif", ...(background ? ["-background", background] : []), ...operation, "-write", "/out.gif", "-format", "%[pixel:p{0,0}]", "info:"
-      ], retained ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      ], retained ? { filesystem, cwd: "/" } : files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = retained ? await filesystem.readFile("/out.gif") : files.get("/out.gif")!;
+      const output = retained ? await readFuseFile(filesystem, "/out.gif") : files.get("/out.gif")!;
       expect(result.stdout).toBe(background === "red" ? "srgba(255,0,0,1)" : "srgba(0,0,0,0)");
       // GIF quantization may change the hidden RGB of fully transparent pixels.
       expect(decodeImage(output).data[3]).toBe(background === "red" ? 255 : 0);

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick accepts colon dimensions but rejects comma and slash separators.
@@ -15,18 +15,18 @@ it.each([
 ])(`matches native copy rectangle %s (${mode}, ${format})`, async (geometry, offset, exitCode, pixels) => {
     const input = new Uint8Array([...new TextEncoder().encode("P6\n4 2\n255\n"), ...Array.from({ length: 24 }, (_, i) => i * 10)]);
     const files = new Map([["in.ppm", input], ["out", new TextEncoder().encode("KEEP")]]);
-    const fs = new MemoryFileSystem();
-    for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+    const fs = createMemoryFuseFileSystem();
+    for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
     const args = ["-set", "option:src", "2x1", "-set", "option:dst", "+2+1", "in.ppm", "-copy", geometry, offset, "-format", "%w %h", `${format}:out`];
     let stderr = "";
     const result = mode === "command"
-        ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+        ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
         : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(exitCode);
-    const output = mode === "sync" || mode === "buffered" ? files.get("out")! : await fs.readFile("/out");
+    const output = mode === "sync" || mode === "buffered" ? files.get("out")! : await readFuseFile(fs, "/out");
     if (exitCode !== 0) expect(new TextDecoder().decode(output)).toBe("KEEP");
     else if (format === "info") expect(new TextDecoder().decode(output)).toBe("4 2");
     else expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(pixels);

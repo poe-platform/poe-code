@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick standalone DIB: 40-byte header, bottom-up BGR rows padded to four bytes.
@@ -11,13 +11,13 @@ const input = encodeImage({ width: 3, height: 2, format: "png", hasAlpha: false,
 
 it.each(["sync", "buffered", "retained"] as const)("writes standalone DIB with original RGB pixels (%s)", async mode => {
     for (const target of ["out.dib", "DIB:out.bin"]) for (const write of [false, true]) {
-        const files = new Map<string, Uint8Array>([["in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map<string, Uint8Array>([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["in.png", ...(write ? ["-write", target, "null:"] : [target])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const path = target.includes(":") ? "out.bin" : target;
-        const bytes = mode === "retained" ? await filesystem.readFile(`/${path}`) : files.get(path)!;
+        const bytes = mode === "retained" ? await readFuseFile(filesystem, `/${path}`) : files.get(path)!;
         expect(Buffer.from(bytes)).toEqual(expected);
     }
 });

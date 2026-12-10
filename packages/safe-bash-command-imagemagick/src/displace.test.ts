@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -21,16 +21,16 @@ it.each(cases)(`${route}: Displace $map map by $scale, vertical=${vertical}, dep
         "-size", vertical ? "1x3" : "3x1", `xc:${map}`, "-compose", "Displace",
         "-define", `compose:args=${vertical ? `0x${scale}` : `${scale}x0`}`, "-composite",
         "-depth", String(depth), "-endian", "MSB", "rgb:-"];
-    const filesystem = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+    const filesystem = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
     const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
     let stderr = "";
     const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runMagickCli(argv, route === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
     const bytes = route === "command" ? Buffer.concat(stdout)
@@ -45,7 +45,7 @@ for (const retained of [false, true])
 it.each(["white", "black"])(`Displace reads the original pixels across storage spans, retained=${retained}, map=%s`, async map => {
     const result = await runMagickCli(["-size", "512x1", "xc:red", "-size", "1x1", "xc:blue", "+append",
         "-size", "513x1", `xc:${map}`, "-compose", "Displace", "-define", "compose:args=1x0",
-        "-composite", "-depth", "8", "rgb:-"], retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map());
+        "-composite", "-depth", "8", "rgb:-"], retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     const expected = Buffer.from(Array.from({ length: 513 }, (_, pixel) =>

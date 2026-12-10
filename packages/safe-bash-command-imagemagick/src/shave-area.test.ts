@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,22 +15,22 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         ["1@", 0, 0], ["0@", 0, 0], ["0x0@", 0, 0],
         ["1x1", 1, 1], ["1x2", 1, 2], ["0x0", 0, 0],
     ] as const)(`resolves shave %s before extracting pixels (${mode})`, async (geometry, horizontal, vertical) => {
-        const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["/in.png", "-shave", geometry, "PNG24:/out.png"];
         let stderr = "";
         const argumentValues = createCommandArguments(args);
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runMagickCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
         const bytes = mode === "command" || mode === "retained"
-            ? await filesystem.readFile("/out.png") : files.get("/out.png")!;
+            ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
         const output = decodeImage(bytes);
         const width = 7 - 2 * horizontal, height = 6 - 2 * vertical;
         expect([output.width, output.height]).toEqual([width, height]);

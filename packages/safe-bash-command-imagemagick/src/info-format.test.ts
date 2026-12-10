@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,26 +15,26 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
         ["/tile.ppm", new TextEncoder().encode("P3\n3 2\n255\n255 0 0  0 255 0  0 0 255\n0 0 0  255 255 255  128 64 32\n")],
         ["/solid.ppm", new TextEncoder().encode("P3\n2 1\n255\n64 96 128  64 96 128\n")]
       ]);
-      const fs = new MemoryFileSystem();
-      for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+      const fs = createMemoryFuseFileSystem();
+      for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
       const args = ["/tile.ppm", "/solid.ppm", ...(format === undefined ? [] : ["-format", format]), target];
       let result;
       if (mode === "command") {
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(args);
         const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         result = { ...status, stdout, stderr };
       } else result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
       const fileOutput = target === "info:/result.txt";
       expect(result).toEqual({ exitCode: 0, stdout: fileOutput ? "" : expected, stderr: "" });
       if (fileOutput) expect(new TextDecoder().decode(mode === "map" || mode === "sync"
-        ? files.get("/result.txt") : await fs.readFile("/result.txt"))).toBe(expected);
+        ? files.get("/result.txt") : await readFuseFile(fs, "/result.txt"))).toBe(expected);
     });
   }
 }

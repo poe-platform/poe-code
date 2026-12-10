@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
 import { readExifTextProperties } from "./exif-text.js";
@@ -22,14 +22,14 @@ for (const route of ["command", "async", "sync"] as const) {
       }
       const files = new Map([["/input.jpg", bytes]]);
       expect(runMagickCliSync(["/input.jpg", "-strip", "/stripped.png"], files).exitCode).toBe(0);
-      const fs = new MemoryFileSystem();
-      for (const [path, data] of files) await fs.writeFile(path, data);
+      const fs = createMemoryFuseFileSystem();
+      for (const [path, data] of files) await writeFuseFile(fs, path, data);
       const run = async (args: string[]) => {
         if (route === "sync") return runIdentifyCliSync(args, files);
         if (route === "async") return runIdentifyCli(args, files);
         const argumentValues = createCommandArguments(args);
         let stdout = "", stderr = "";
-        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
+        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
         return { ...result, stdout, stderr };
       };
       const properties = { Orientation: "1", "Thumbnail.Orientation": String(orientation), "Thumbnail.Compression": "6", "Thumbnail.XResolution": "72/1", "Thumbnail.YResolution": "72/1", "Thumbnail.ResolutionUnit": "2", "Thumbnail.JPEGInterchangeFormat": "13212", "Thumbnail.JPEGInterchangeFormatLength": "28", "Thumbnail.YCbCrPositioning": "1" };

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runMagickCliSync } from "./index.js";
 import fixtures from "./resize-mitchell-fixtures.json" with { type: "json" };
 
@@ -12,13 +12,13 @@ for (const mode of ["buffered", "stored", "sync"] as const) {
     it(`${mode}: ${filter} ${size} matches every native pixel`, async () => {
         const input = Buffer.from(fixtures.input, "base64");
         const files = new Map([["in.png", input as Uint8Array]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", ...(filter === "default" ? [] : ["-filter", filter]), "-resize", `${size}!`, "out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runConvertCli(args, mode === "stored" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "stored" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "stored" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "stored" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual(size.split("x").map(Number));
         const expected = Buffer.from(fixtures[`${filter === "default" ? "Mitchell" : filter}${size}`], "base64");
         // PNG encoders may retain different RGB under fully transparent pixels.

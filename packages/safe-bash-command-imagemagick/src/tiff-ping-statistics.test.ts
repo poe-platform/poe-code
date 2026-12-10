@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
@@ -19,19 +19,19 @@ for (const mode of ["magick", "identify", "sync", "buffered", "retained"] as con
     for (const full of [false, true]) {
       it(`keeps TIFF ping statistics metadata-only (${mode}, valid=${good}, full=${full})`, async () => {
         const bytes = good ? valid : invalid, files = new Map([["/input.tif", bytes]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.tif", bytes);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.tif", bytes);
         const args = ["-ping", ...(full ? ["+ping"] : []), "-format",
           "%w|%h|%z|%[colorspace]|%[min]|%[max]|%[mean]|%k|%[entropy]|%[standard-deviation]|%[opaque]|%[type]", "/input.tif"];
         let stdout = "", stderr = "";
         const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
         const result = mode === "magick" || mode === "identify" ? { ...await (mode === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+          command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }), stdout, stderr } : mode === "sync" ? runIdentifyCliSync(args, files)
-          : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem:filesystem.fuse!, cwd: "/" });
+          : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
         if (full && !good) {
           expect(result.exitCode).toBe(1);
           expect(result.stderr).toContain("TIFF");
@@ -55,10 +55,10 @@ for (const mode of ["sync", "retained"] as const) {
   ])(`matches native TIFF ping header types (${mode}, $options)`, async ({ options, expected }) => {
     const files = new Map<string, Uint8Array>();
     expect(runMagickCliSync(["-size", "2x2", ...options, "/input.tif"], files).exitCode).toBe(0);
-    const filesystem = new MemoryFileSystem();
-    await filesystem.writeFile("/input.tif", files.get("/input.tif")!);
+    const filesystem = createMemoryFuseFileSystem();
+    await writeFuseFile(filesystem, "/input.tif", files.get("/input.tif")!);
     const args = ["-ping", "-format", "%k|%[min]|%[max]|%[opaque]|%[type]|%[bit-depth]", "/input.tif"];
-    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem:filesystem.fuse!, cwd: "/" });
+    const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem, cwd: "/" });
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: expected });
   });
 }

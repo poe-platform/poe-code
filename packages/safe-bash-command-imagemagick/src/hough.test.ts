@@ -2,22 +2,22 @@ import { createHash } from "node:crypto";
 import fixtures from "./hough-fixtures.json" with { type: "json" };
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCliSync } from "./index.js";
 
 for (const mode of ["command", "buffered", "retained", "sync"]) {
     it(`resets animation metadata on rendered Hough frames without changing the source via ${mode}`, async () => {
         const args = ["-size", "3x2", "xc:black", "-set", "delay", "7", "-set", "dispose", "Previous",
             "(", "+clone", "-background", "black", "-hough-lines", "1x1+3", ")", "-format", "%T|%D;", "info:"];
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem.fuse!,
+            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: "7|Previous;0|Undefined;", stderr: "" });
     });
 }
@@ -31,12 +31,12 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             pixels.fill(white ? 255 : 0, i, i + 3); pixels[i + 3] = 255;
         }
         const input = await sharp(pixels, { raw: { width: 32, height: 24, channels: 4 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-background", "black", "-stroke", "white", ...(includeAccumulator ? ["-define", "hough-lines:accumulator=true"] : []), "-hough-lines", "5x5+16", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const read = async (name: string) => decodeImage(mode === "retained" ? await filesystem.readFile(`/${name}`) : files.get(name)!);
+        const read = async (name: string) => decodeImage(mode === "retained" ? await readFuseFile(filesystem, `/${name}`) : files.get(name)!);
         const lines = await read(includeAccumulator ? "out-0.png" : "out.png");
         expect([lines.width, lines.height]).toEqual([32, 24]);
         expect([...lines.data]).toEqual(Array.from({ length: 32 * 24 }, (_, i) => {
@@ -63,26 +63,26 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
 for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each(fixtures)(`matches native angled lines and every vote via ${mode}: $name`, async fixture => {
         const input = Buffer.from(fixture.input, "base64"), files = new Map<string, Uint8Array>([["input.png", input]]);
-        const filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/input.png", input);
+        const filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/input.png", input);
         const args = ["input.png", "-background", "black", "-stroke", "white", "-define", "hough-lines:accumulator=true", "-hough-lines", "5x5+16", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const read = async (name: string) => decodeImage(mode === "retained" ? await filesystem.readFile(`/${name}`) : files.get(name)!);
+        const read = async (name: string) => decodeImage(mode === "retained" ? await readFuseFile(filesystem, `/${name}`) : files.get(name)!);
         expect([...(await read("out-0.png")).data]).toEqual([...Buffer.from(fixture.gray, "base64")].flatMap(gray => [gray, gray, gray, 255]));
         expect(createHash("sha256").update((await read("out-1.png")).data).digest("hex")).toBe(fixture.accumulatorSha256);
     });
     it(`honors accumulator reset and processes image sequences via ${mode}`, async () => {
-        const files = new Map<string, Uint8Array>(), filesystem = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
         const args = ["-size", "32x24", "xc:white", "xc:black", "-background", "black", "-define", "hough-lines:accumulator=true", "+define", "hough-lines:accumulator", "-hough-lines", "5x5+100", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0 });
         for (const name of ["out-0.png", "out-1.png"]) {
-            const output = decodeImage(mode === "retained" ? await filesystem.readFile(`/${name}`) : files.get(name)!);
+            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, `/${name}`) : files.get(name)!);
             expect([output.width, output.height]).toEqual([32, 24]);
             expect(new Set(output.data.filter((_, index) => index % 4 !== 3))).toEqual(new Set([0]));
         }
-        if (mode === "retained") await expect(filesystem.stat("/out-2.png")).rejects.toMatchObject({ code: "ENOENT" });
+        if (mode === "retained") await expect(statFusePath(filesystem, "/out-2.png")).rejects.toMatchObject({ code: "ENOENT" });
         else expect(files.has("out-2.png")).toBe(false);
     });
 }

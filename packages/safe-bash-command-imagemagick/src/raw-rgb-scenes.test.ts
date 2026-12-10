@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCliSync } from "./index.js";
 
@@ -26,18 +26,18 @@ for (const mode of ["file", "stream", "sync"] as const) {
             exitCode = result.exitCode;
             output = files.get("out")!;
         } else {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/raw.bin", bytes);
-            await fs.writeFile("/out", Buffer.from("KEEP"));
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/raw.bin", bytes);
+            await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
             const args = createCommandArguments(argv);
             const result = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal,
                 stdin: (async function* () { for (const byte of bytes) yield Uint8Array.of(byte); })(),
                 stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
             exitCode = result.exitCode;
-            output = await fs.readFile("/out");
+            output = await readFuseFile(fs, "/out");
         }
         expect(exitCode).toBe(error ? 1 : 0);
         if (error) expect(stderr).toContain(error);
@@ -66,12 +66,12 @@ for (const mode of ["file", "stream", "sync"] as const) {
                 expect(result.stderr).toBe("");
                 stdout = Buffer.from(result.stdoutBytes ?? []);
             } else {
-                const fs = new MemoryFileSystem();
-                await fs.writeFile("/in.bin", bytes);
+                const fs = createMemoryFuseFileSystem();
+                await writeFuseFile(fs, "/in.bin", bytes);
                 const args = createCommandArguments(argv);
                 let stderr = "";
                 const result = await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
                     signal: new AbortController().signal,
                     stdin: (async function* () { yield bytes; })(),
                     stdout: { async write(chunk) { stdout = Buffer.concat([stdout, chunk]); } },
@@ -80,8 +80,9 @@ for (const mode of ["file", "stream", "sync"] as const) {
                 expect(result.exitCode).toBe(0);
                 expect(stderr).toBe("");
                 if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout = Buffer.from(result.stdoutBytes);
-                for (const entry of await fs.readdir("/")) {
-                    if (entry.name.startsWith("out-")) files.set(entry.name, await fs.readFile(`/${entry.name}`));
+                for (const entry of await readFuseDirectory(fs, "/")) {
+                    const name = new TextDecoder().decode(entry.name);
+                    if (name.startsWith("out-")) files.set(name, await readFuseFile(fs, `/${name}`));
                 }
             }
             if (destination === "rgb:-") expect(stdout.toString("hex")).toBe(scenes.map(scene => frames[scene]).join(""));

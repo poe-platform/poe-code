@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
 
@@ -20,21 +20,21 @@ for (const mode of ["buffered", "sync", "retained", "compare", "magick"] as cons
     const files = new Map(Object.entries(fixtures).map(([name, bytes]) => [name, Uint8Array.from(Buffer.from(bytes, "base64"))]));
     files.set("diff.png", original);
     files.set("invalid.icc", Uint8Array.of(1, 2, 3));
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
     const args = ["-metric", "RMSE", ...inputs, "diff.png"];
     let stdout = "", stderr = "";
     const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
     const result = mode === "compare" || mode === "magick" ? await command.execute({
       command: command.name, args: createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]).args,
-      cwd: "/", env: {}, fs: filesystem.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: filesystem, stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+      : await runCompareCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     return { exitCode: result.exitCode, stdout: "stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout,
       stderr: "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr,
-      output: mode === "buffered" || mode === "sync" ? files.get("diff.png")! : await filesystem.readFile("/diff.png"), original };
+      output: mode === "buffered" || mode === "sync" ? files.get("diff.png")! : await readFuseFile(filesystem, "/diff.png"), original };
   };
   for (const inputs of cases) {
     it(`${mode} compare attaches a profile: ${inputs.join(" ")}`, async () => {

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,17 +13,17 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             const input = encodeImage({ width: 5, height: 1, format: "png", space: "srgb", channels: 3,
                 density: 72, hasAlpha: false, depth: "ushort", data16: Uint16Array.from(samples),
                 data: Uint8Array.from(samples, value => Math.round(value / 257)) }, { format: "png" }).data;
-            const files = new Map([["/in.png", input]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
+            const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.png", input);
             const argv = ["/in.png", operator, geometry, "PNG48:/out.png"];
             const args = createCommandArguments(argv);
             const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-                argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+                argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
                 stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
                 : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("/out.png")!);
+            const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
             expect(output.depth).toBe("ushort");
             const red = Array.from(output.data16!).filter((_, index) => index % 4 === 0);
             if (geometry === "6:25%" || geometry === "0.24x1%") {
@@ -48,18 +48,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         // ImageMagick 7.1.2-35 Q16-HDRI: a.ppm [operator] [geometry] -depth 8 rgb:out.
         const input = new TextEncoder().encode("P3\n3 1\n255\n15 80 145 17 152 231 195 208 65\n");
         const original = new TextEncoder().encode("KEEP");
-        const files = new Map([["/a.ppm", input], ["/out", original]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/a.ppm", input);
-        await fs.writeFile("/out", original);
+        const files = new Map([["/a.ppm", input], ["/out", original]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/a.ppm", input);
+        await writeFuseFile(fs, "/out", original);
         const argv = ["/a.ppm", operator, geometry, "-depth", "8", "rgb:/out"];
         const args = createCommandArguments(argv);
         const result = mode === "command" ? await createMagickCommand().execute({ command: "magick", args: args.args,
-            argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+            argumentValues: args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })
             : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
 }

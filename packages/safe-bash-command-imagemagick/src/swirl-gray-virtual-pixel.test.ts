@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,12 +15,12 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: swirls $angle with $virtualPixel virtual pixels and $background background`, async ({ background, virtualPixel, angle, expected }) => {
         const args = ["-size", "2x5", "xc:black", "-background", background, "-virtual-pixel", virtualPixel,
             "-interpolate", "bilinear", "-swirl", angle, "-crop", "1x1+1+4", "+repage", "-depth", "16", "-endian", "MSB", "rgba:-"];
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         let output: Uint8Array;
         if (mode === "command") {
             const stdout: Buffer[] = [], stderr: Buffer[] = [];
             const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
                 stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
@@ -30,7 +30,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             output = Buffer.concat(stdout);
         } else {
             const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             output = result.stdoutBytes ?? Buffer.from(result.stdout);
         }

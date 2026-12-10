@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 const operators = [
     ["-shear", "17x9"], ["-shear", "-13x7"], ["-shear", "0x0"],
@@ -33,10 +33,10 @@ const implodeGradients = [
 it.each(implodeGradients.flatMap(test => [false, true].map(retained => ({ ...test, retained }))))("implodes a $width x $height gradient: $amount, retained=$retained", async ({ width, height, amount, expected, retained }) => {
     const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : Math.round(Math.floor(i / (width * 4)) * 255 / (height - 1)));
     const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input", input]]), fs = new MemoryFileSystem();
-    await fs.writeFile("/input", input);
-    expect((await runConvertCli(["input", "-implode", String(amount), "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files)).exitCode).toBe(0);
-    const output = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+    const files = new Map([["input", input]]), fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", input);
+    expect((await runConvertCli(["input", "-implode", String(amount), "out.png"], retained ? { filesystem: fs, cwd: "/" } : files)).exitCode).toBe(0);
+    const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     expect([output.width, output.height]).toEqual([width, height]);
     // Allow 8-bit rounding differences from native's higher precision gradient.
     for (let y = 0; y < height; y++) expect(Math.abs(output.data[(y * width + Math.floor(width / 2)) * 4]! - expected[y]!)).toBeLessThanOrEqual(2);
@@ -84,24 +84,24 @@ it("preserves original warp pixel vectors", async () => {
     `);
 });
 it.each([...operators, ...["edge", "background", "transparent", "black", "white", "gray", "tile", "mirror"].map(method => ["-virtual-pixel", method, "+distort", "SRT", "45"])].flatMap(args => (["-shear", "-swirl", "-wave"].includes(args[0]!) ? [[13, 17], [1031, 17], [1, 1]] : [[13, 17], [1, 1]]).map(([width, height]) => ({ width: width!, height: height!, args }))))("retains $width x $height $args", async ({ width, height, args }) => {
-    const bytes = await fixture(width, height), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+    const bytes = await fixture(width, height), fs = createMemoryFuseFileSystem(), files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const filesystem = new Proxy(fs, { get(target, key) {
         if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file warp I/O forbidden"); };
         const value = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
     } });
     const argv = ["input", ...args, "out.png"];
     expect(await runConvertCli(argv, { filesystem, cwd: "/" })).toEqual(await runConvertCli(argv, files));
-    expect(decodeImage(await fs.readFile("/out.png"))).toEqual(decodeImage(files.get("out.png")!));
+    expect(decodeImage(await readFuseFile(fs, "/out.png"))).toEqual(decodeImage(files.get("out.png")!));
 });
 
 it.each([false, true])("rejects unknown distortion methods, retained=%s", async retained => {
-    const bytes = await fixture(), fs = new MemoryFileSystem(), files = new Map([["input", bytes]]);
-    await fs.writeFile("/input", bytes);
-    const result = await runConvertCli(["input", "-distort", "unknown", "1", "out.png"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const bytes = await fixture(), fs = createMemoryFuseFileSystem(), files = new Map([["input", bytes]]);
+    await writeFuseFile(fs, "/input", bytes);
+    const result = await runConvertCli(["input", "-distort", "unknown", "1", "out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("unknown");
-    if (retained) await expect(fs.readFile("/out.png")).rejects.toMatchObject({ code: "ENOENT" });
+    if (retained) await expect(readFuseFile(fs, "/out.png")).rejects.toMatchObject({ code: "ENOENT" });
     else expect(files.has("out.png")).toBe(false);
 });

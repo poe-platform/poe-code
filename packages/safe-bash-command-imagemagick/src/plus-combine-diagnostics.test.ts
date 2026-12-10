@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI identifies the operator's one-based CLI position.
@@ -13,15 +13,15 @@ for (const { prefix, operand, suffix, position, expected } of [
 ])
 it(`${mode}: +combine ${operand} at CLI arg ${position}`, async () => {
     const args = [...prefix, "xc:red", "xc:blue", "+combine", operand, ...suffix, "rgb:-"];
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let stdout = "", stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runMagickCliSync(args, new Map())
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
     if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array)
         stdout = Buffer.from(result.stdoutBytes).toString("hex");

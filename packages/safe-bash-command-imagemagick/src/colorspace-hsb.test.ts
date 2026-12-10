@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, runConvertCliSync, runConvertCli } from "./index.js";
 
@@ -9,9 +9,9 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
     it(`converts real PNG pixels to ${space} and back, retained=${retained}`, async () => {
         const pixels = [32, 64, 96, 128, 255, 0, 0, 255, 128, 128, 128, 255, 0, 255, 0, 255, 0, 0, 255, 255];
         const { data } = encodeImage({ width: 5, height: 1, data: Uint8Array.from(pixels), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png" });
-        const files = new Map([["in.png", data]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", data);
-        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+        const files = new Map([["in.png", data]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", data);
+        const input = retained ? { filesystem: fs, cwd: "/" } : files;
         const format = "%[colorspace] %[fx:p{0,0}.r] %[fx:p{0,0}.g] %[fx:p{0,0}.b] %[pixel:p{1,0}]";
         const args = ["in.png", "-colorspace", space, "-format", format, "info:"];
         const result = await runConvertCli(args, input);
@@ -32,7 +32,7 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
         for (const format of ["png", "tiff"]) {
             const output = await runConvertCli(["in.png", "-colorspace", space, `out.${format}`], input);
             expect(output.exitCode, output.stderr).toBe(0);
-            const encoded = retained ? await fs.readFile(`/out.${format}`) : files.get(`out.${format}`)!;
+            const encoded = retained ? await readFuseFile(fs, `/out.${format}`) : files.get(`out.${format}`)!;
             const decoded = decodeImage(encoded);
             expect([...decoded.data.slice(0, 4)]).toEqual(format === "png" ? pixels.slice(0, 4) : [149, 170, 96, 128]);
         }
@@ -44,7 +44,7 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
         }
         const written = await runConvertCli(["in.png", "-colorspace", space, "-write", "written.png", "-format", "%[colorspace]", "info:"], input);
         expect(written.stdout.trim()).toBe(space);
-        expect([...decodeImage(retained ? await fs.readFile("/written.png") : files.get("written.png")!).data]).toEqual(pixels);
+        expect([...decodeImage(retained ? await readFuseFile(fs, "/written.png") : files.get("written.png")!).data]).toEqual(pixels);
         const reported = await runConvertCli(["in.png", "-colorspace", space, "-format", "%[pixel:p{0,0}] %[colorspace]", "info:"], input);
         expect(reported.stdout.trim()).toBe(`${space.toLowerCase()}a(210,66.6667%,37.6471%,0.501961) ${space}`);
         const repeated = await runConvertCli(["in.png", "-colorspace", space, "-colorspace", space, "-format", format, "info:"], input);
@@ -56,7 +56,7 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
 
 for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
     it(`reports opaque and achromatic ${space}, retained=${retained}`, async () => {
-        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map<string, Uint8Array>();
         for (const [color, expected] of [["red", `${space.toLowerCase()}(0,100%,100%)`], ["black", `${space.toLowerCase()}(0,0%,0%)`], ["white", `${space.toLowerCase()}(0,0%,100%)`], ["blue", `${space.toLowerCase()}(240,100%,100%)`], ["lime", `${space.toLowerCase()}(120,100%,100%)`]]) {
             const result = await runConvertCli(["-size", "1x1", `xc:${color}`, "-colorspace", space, "-format", "%[pixel:p{0,0}] %[colorspace]", "info:"], input);
             expect(result.exitCode, result.stderr).toBe(0);
@@ -68,8 +68,8 @@ for (const space of ["HSB", "HSV"]) for (const retained of [false, true]) {
 for (const space of ["HSB", "HSV"]) for (const mode of ["buffered", "sync", "command"] as const) {
     it(`converts opaque PNG through the public ${mode} API in ${space}`, async () => {
         const { data } = encodeImage({ width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255), format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" });
-        const files = new Map([["/in.png", data]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", data);
+        const files = new Map([["/in.png", data]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", data);
         for (const [spaces, expected] of [
             [[space], `${space} ${space.toLowerCase()}(0,100%,100%)`],
             [["HSB", space], `${space} ${space.toLowerCase()}(0,100%,100%)`],
@@ -81,7 +81,7 @@ for (const space of ["HSB", "HSV"]) for (const mode of ["buffered", "sync", "com
             const args = ["/in.png", ...spaces.flatMap(space => ["-colorspace", space]), "-format", "%[colorspace] %[pixel:p{0,0}]", "info:"];
             let stdout = "";
             const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
                 stderr: { write: async () => {} },

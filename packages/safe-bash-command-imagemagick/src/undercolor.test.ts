@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { expect, it } from "vitest";
 import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli, runMontageCli } from "./index.js";
@@ -8,18 +8,18 @@ import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli, run
 const font = new Uint8Array(readFileSync(new URL("./fixtures/DejaVuSans.ttf", import.meta.url)));
 for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     async function render(options: string[], background = "white") {
-        const files = new Map([["font.ttf", font]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/font.ttf", font);
+        const files = new Map([["font.ttf", font]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/font.ttf", font);
         const argv = ["-size", "200x60", `xc:${background}`, "-font", "font.ttf", "-pointsize", "24", ...options, "out.png"];
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
-        return decodeImage(mode === "retained" || mode === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        return decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
     }
     function pixel(image: ReturnType<typeof decodeImage>, x: number, y: number) {
         return Array.from(image.data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4));
@@ -57,33 +57,33 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
 
 for (const retained of [false, true]) {
     it(`snapshots undercolor for each annotation (retained=${retained})`, async () => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
         const result = await runMagickCli(["-size", "100x60", "xc:white", "-pointsize", "12", "-fill", "none",
             "-undercolor", "yellow", "-annotate", "+5+20", "A", "+undercolor", "-annotate", "+50+20", "B", "out.png"],
-            retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            retained ? { filesystem: fs, cwd: "/" } : files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect(Array.from(image.data.slice((10 * 100 + 6) * 4, (10 * 100 + 6) * 4 + 4))).toEqual([255, 255, 0, 255]);
         expect(Array.from(image.data.slice((10 * 100 + 51) * 4, (10 * 100 + 51) * 4 + 4))).toEqual([255, 255, 255, 255]);
     });
     for (const option of ["-undercolor", "-box"]) {
         it(`rejects missing or invalid ${option} without replacing output (retained=${retained})`, async () => {
             for (const args of [[option], [option, "invalid-color", "out.png"]]) {
-                const fs = new MemoryFileSystem(), bytes = new Uint8Array([1, 2, 3]), files = new Map([["out.png", bytes]]);
-                await fs.writeFile("/out.png", bytes);
-                const result = await runMagickCli(["xc:white", ...args], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                const fs = createMemoryFuseFileSystem(), bytes = new Uint8Array([1, 2, 3]), files = new Map([["out.png", bytes]]);
+                await writeFuseFile(fs, "/out.png", bytes);
+                const result = await runMagickCli(["xc:white", ...args], retained ? { filesystem: fs, cwd: "/" } : files);
                 expect(result.exitCode).not.toBe(0);
-                expect(retained ? await fs.readFile("/out.png") : files.get("out.png")).toEqual(bytes);
+                expect(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")).toEqual(bytes);
             }
         });
     }
     it(`accepts undercolor in mogrify and montage (retained=${retained})`, async () => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
-        const input = retained ? { filesystem: fs.fuse!, cwd: "/" } : files;
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
+        const input = retained ? { filesystem: fs, cwd: "/" } : files;
         expect((await runMagickCli(["-size", "30x30", "xc:white", "input.png"], input)).exitCode).toBe(0);
         expect((await runMogrifyCli(["-undercolor", "yellow", "-pointsize", "12", "-annotate", "+5+20", "A", "input.png"], input)).exitCode).toBe(0);
         expect((await runMontageCli(["input.png", "-box", "red", "-annotate", "+15+20", "B", "+box", "-geometry", "+0+0", "out.png"], input)).exitCode).toBe(0);
-        const image = decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const image = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         const colors = Array.from({ length: image.width * image.height }, (_, i) => Array.from(image.data.slice(i * 4, i * 4 + 4)));
         expect(colors).toContainEqual([255, 255, 0, 255]);
         expect(colors).toContainEqual([255, 0, 0, 255]);

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import sharp from "@poe-code/image-ast";
 import { runCompareCli } from "./index.js";
 
@@ -20,11 +20,11 @@ for (const { a, b, fuzz, expected, status } of cases) {
         const files = new Map<string, Uint8Array>();
         for (const [name, color] of [["a.png", a], ["b.png", b]] as const)
             files.set(name, await sharp({ create: { width: 3, height: 2, channels: color.startsWith("rgba") ? 4 : 3, background: color } }).png().toBuffer());
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         for (const [name, bytes] of files)
-            await fs.writeFile(`/${name}`, bytes);
+            await writeFuseFile(fs, `/${name}`, bytes);
         const args = ["-metric", "AE", "-fuzz", fuzz, "a.png", "b.png", "null:"];
-        for (const input of [files, { filesystem: fs.fuse!, cwd: "/" }])
+        for (const input of [files, { filesystem: fs, cwd: "/" }])
             expect(await runCompareCli(args, input)).toMatchObject({ exitCode: status, stdout: "", stderr: expected });
     });
 }

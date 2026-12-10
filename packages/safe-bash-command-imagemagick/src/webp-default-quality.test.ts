@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -13,21 +13,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
       const expectedQuality = decodeImage(source).quality || 75;
       const outputs: Uint8Array[] = [];
       for (const quality of [undefined, expectedQuality, 92, 20]) {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in", source);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in", source);
         const files = new Map([["in", source]]);
         const argv = ["in", ...(quality === undefined ? [] : ["-quality", String(quality)]), "-write", pattern ? "copy-%d.webp" : "copy.webp", pattern ? "out-%d.webp" : "out.webp"];
         const argumentValues = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+          command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-          : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+          : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, "stderr" in result ? result.stderr : stderr).toBe(0);
-        const read = async (path: string) => mode === "command" || mode === "retained" ? fs.readFile(`/${path}`) : files.get(path)!;
+        const read = async (path: string) => mode === "command" || mode === "retained" ? readFuseFile(fs, `/${path}`) : files.get(path)!;
         const output = await read(pattern ? "out-0.webp" : "out.webp");
         expect(await read(pattern ? "copy-0.webp" : "copy.webp")).toEqual(output);
         expect(decodeImage(output)).toMatchObject({ width: 128, height: 128 });

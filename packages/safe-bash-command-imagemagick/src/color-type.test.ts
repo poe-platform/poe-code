@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,19 +12,19 @@ const fixtures = {
 
 for (const mode of ["sync", "buffered", "command"] as const) {
     async function convert(input: Uint8Array, operations: string[]) {
-        const files = new Map([["in.png", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/in.png", input);
         const args = ["in.png", ...operations, "PNG32:out.png"];
         const result = mode === "sync" ? runMagickCliSync(args, files)
             : mode === "buffered" ? await runMagickCli(args, files)
                 : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async () => {} }, stderr: { write: async () => {} },
                 });
         if ("stderr" in result) expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        return decodeImage(mode === "command" ? await filesystem.readFile("/out.png") : files.get("out.png")!);
+        return decodeImage(mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
     }
 
     it.each([
@@ -83,12 +83,12 @@ it.each([
     { type: ["-type", "TrueColorAlpha"], alpha: 68 },
     { type: ["-type", "TrueColor"], alpha: 255 },
 ])("writes numbered PNG output with alpha $alpha for $type", async ({ type, alpha }) => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const result = await createMagickCommand().execute({
         command: "magick", args: createCommandArguments(["-size", "1x1", "xc:#11223344", ...type, "tile-%02d.png"]).args,
-        cwd: "/", env: {}, fs:fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+        cwd: "/", env: {}, fs, stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} },
     });
     expect(result.exitCode).toBe(0);
-    expect([...decodeImage(await fs.readFile("/tile-00.png")).data]).toEqual([17, 34, 51, alpha]);
+    expect([...decodeImage(await readFuseFile(fs, "/tile-00.png")).data]).toEqual([17, 34, 51, alpha]);
 });

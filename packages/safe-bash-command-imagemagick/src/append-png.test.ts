@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,8 +16,8 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
       { count: 2, coder: "PNG32:", alpha: false, depth: 8, colorType: 6 },
       { count: 2, coder: "", alpha: true, depth: 1, colorType: 3 },
     ])(`${mode} ${direction} selects PNG encoding for $count inputs, coder '$coder', alpha $alpha`, async ({ count, coder, alpha, depth, colorType }) => {
-      const files = new Map([["/a.png", input]]), fs = new MemoryFileSystem();
-      await fs.writeFile("/a.png", input);
+      const files = new Map([["/a.png", input]]), fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/a.png", input);
       const argumentValues = createCommandArguments([
         ...Array<string>(count).fill("/a.png"),
         ...(alpha ? ["-alpha", "set", "-channel", "A", "-evaluate", "set", "50%", "+channel"] : []),
@@ -25,14 +25,14 @@ for (const mode of ["sync", "map", "filesystem", "command"] as const) {
       ]);
       let stderr = "";
       const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-        : await runMagickCli(argumentValues.args, mode === "map" ? files : { filesystem: fs.fuse!, cwd: "/" });
+        : await runMagickCli(argumentValues.args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
       expect("stderr" in result ? result.stderr : stderr).toBe("");
       expect(result.exitCode).toBe(0);
-      const bytes = mode === "sync" || mode === "map" ? files.get("/out.png")! : await fs.readFile("/out.png");
+      const bytes = mode === "sync" || mode === "map" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
       expect([...bytes.subarray(24, 26)]).toEqual([depth, colorType]);
       const chunks = new Map<string, Uint8Array>();
       for (let offset = 8; offset < bytes.length;) {

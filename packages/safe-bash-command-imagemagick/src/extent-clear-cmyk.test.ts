@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -12,15 +12,15 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     ])(`${mode}: Clear extent in $space produces $expected (evaluate=${evaluate})`, async ({ space, output, expected }) => {
         const argv = ["xc:#b5267382", "-colorspace", space, ...(evaluate ? ["-evaluate", "Add", "0"] : []),
             "-background", "white", "-compose", "Clear", "-extent", "1x1", ...output];
-        const fs = new MemoryFileSystem(), argumentValues = createCommandArguments(argv);
+        const fs = createMemoryFuseFileSystem(), argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : new Map());
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
         expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr })
             .toEqual({ exitCode: 0, stderr: "" });
         expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array

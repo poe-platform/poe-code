@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([
@@ -19,11 +19,11 @@ for (const options of [
     ["-set", "option:deskew:auto-crop", "1", "+set", "option:deskew:auto-crop"],
 ]) {
     it.each(["buffered", "retained", "sync"])(`honors deskew auto-crop ${JSON.stringify(options)} (%s)`, async mode => {
-        const files = new Map([["/tilt.pgm", input]]), filesystem = new MemoryFileSystem();
-        await filesystem.writeFile("/tilt.pgm", input);
+        const files = new Map([["/tilt.pgm", input]]), filesystem = createMemoryFuseFileSystem();
+        await writeFuseFile(filesystem, "/tilt.pgm", input);
         const args = ["/tilt.pgm", ...options, "-deskew", "40%", "miff:-"];
         const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+            : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode, result.stderr).toBe(0);
         const image = decodeImage(result.stdoutBytes!);
         const cropped = options.length > 0 && !options.includes("+set");

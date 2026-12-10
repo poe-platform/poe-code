@@ -1,6 +1,6 @@
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
 
@@ -13,13 +13,13 @@ it.each([
   { page: [], format: "%wx%h", expected: "2x1" }
 ])(`reports montage virtual page separately from raster size via ${mode}: $page $format`, async ({ page, format, expected }) => {
   const args = ["xc:red", "xc:blue", "-tile", "2x1", "-geometry", "+0+0", ...page, "-format", format, "info:"];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   if (mode === "magick" || mode === "montage") {
     const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
     const stdout: Uint8Array[] = [];
     const stderr: Uint8Array[] = [];
     const context: CommandContext = {
-      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+      command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
       stderr: { async write(chunk) { stderr.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }, registerCleanup() {}
@@ -30,7 +30,7 @@ it.each([
     expect(Buffer.concat(stderr).toString()).toBe("");
   } else {
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
   }
 });
@@ -38,11 +38,11 @@ it.each([
 for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`preserves page metadata and raster pixels for file-backed montage via ${mode}`, async () => {
     const files = new Map([["tile.ppm", Buffer.from("P3\n1 1\n255\n255 0 0\n")]]);
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/tile.ppm", files.get("tile.ppm")!);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/tile.ppm", files.get("tile.ppm")!);
     const args = ["tile.ppm", "tile.ppm", "-tile", "2x1", "-geometry", "+0+0", "-page", "9x8-2+3", "miff:-"];
     const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     const image = decodeImage(result.stdoutBytes!);
     expect(image).toMatchObject({ width: 2, height: 1, virtualCanvas: { width: 9, height: 8, x: -2, y: 3 } });
@@ -52,7 +52,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
   it(`rejects missing montage page geometry via ${mode}`, async () => {
     const args = ["-page"];
     const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" });
+      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: (createMemoryFuseFileSystem()), cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: "montage: missing argument for -page\n" });
   });
 }

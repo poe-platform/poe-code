@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const invalid = ["bogus", "NaN", "Infinity", "12bogus", ""];
@@ -11,13 +11,13 @@ it("rejects invalid compare fuzz and preserves numeric and percent tolerances", 
     const images = await Promise.all(["red", "blue"].map(background =>
         sharp({ create: { width: 1, height: 1, channels: 3, background } }).png().toBuffer()));
     const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-    const filesystem = new MemoryFileSystem();
+    const filesystem = createMemoryFuseFileSystem();
     for (const [name, bytes] of files)
-        await filesystem.writeFile(`/${name}`, bytes);
+        await writeFuseFile(filesystem, `/${name}`, bytes);
     for (const fuzz of [...invalid, ...valid]) {
         const args = ["-fuzz", fuzz, "a.png", "b.png", "null:"];
         const results = [runCompareCliSync(args, files), await runCompareCli(args, files),
-            await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })];
+            await runCompareCli(args, { filesystem, cwd: "/" })];
         for (const result of results) {
             expect(result.exitCode).toBe(invalid.includes(fuzz) ? 2 : 1);
             if (invalid.includes(fuzz)) {
@@ -55,11 +55,11 @@ for (const metric of ["AE", "PDC", "FUZZ"]) {
             const images = await Promise.all([100, red].map(r =>
                 sharp({ create: { width: 1, height: 1, channels: 3, background: { r, g: 100, b: 100 } } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = new MemoryFileSystem();
-            for (const [name, bytes] of files) await filesystem.writeFile(`/${name}`, bytes);
+            const filesystem = createMemoryFuseFileSystem();
+            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
             const args = ["-metric", metric, "-fuzz", fuzz, "a.png", "b.png", "null:"];
             const results = [runCompareCliSync(args, files), await runCompareCli(args, files),
-                await runCompareCli(args, { filesystem:filesystem.fuse!, cwd: "/" })];
+                await runCompareCli(args, { filesystem, cwd: "/" })];
             const reference = native.error ? undefined : spawnSync("magick", ["compare", ...args.slice(0, 4),
                 ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
             for (const result of results) {

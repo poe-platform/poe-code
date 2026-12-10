@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -13,19 +13,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     it.each(fixtures.cases)(`${mode}: matches native HCL conversion $args`, async ({ args: options, rgba, text }) => {
         const argv = ["in.png", ...options, "-write", "PNG32:out.png", "-format", "%[colorspace] %[pixel:p{0,0}]", "info:"];
         const files = new Map<string, Uint8Array>([["in.png", input]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = createCommandArguments(argv);
         let stderr = "";
         let stdout = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([output.width, output.height]).toEqual([8, 8]);
         expect([...output.data]).toEqual([...Buffer.from(rgba, "base64")]);
         expect(("stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(text);
@@ -34,7 +34,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
 
 for (const retained of [false, true]) {
     it.each(["HCL", "HCLp"])(`preserves alpha and text precision in %s, retained=${retained}`, async space => {
-        const input = retained ? { filesystem: (new MemoryFileSystem()).fuse!, cwd: "/" } : new Map<string, Uint8Array>();
+        const input = retained ? { filesystem: (createMemoryFuseFileSystem()), cwd: "/" } : new Map<string, Uint8Array>();
         for (const output of ["info:", "txt:-", "histogram:info:-"]) {
             const result = await runConvertCli(["-size", "1x1", "xc:rgba(39,69,86,0.4)", "-colorspace", space.toLowerCase(), "-format", "%[pixel:p{0,0}]", ...(output === "histogram:info:-" ? ["-format", "%c"] : []), output], input);
             expect(result.exitCode, result.stderr).toBe(0);

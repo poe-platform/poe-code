@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -18,19 +18,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ] as const)(`matches every frame pixel for $matte (${mode}, ${outputPrefix || "PNG"}, gray=${grayscale})`, async ({ matte, rgba }) => {
                 const source = decodeImage(gray);
                 const input = grayscale ? gray : encodeImage({ ...source, space: "srgb", channels: 3 }, { format: "png", pngColorType: 2 }).data;
-                const files = new Map([["/in.png", input]]), filesystem = new MemoryFileSystem();
-                await filesystem.writeFile("/in.png", input);
+                const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
+                await writeFuseFile(filesystem, "/in.png", input);
                 const argv = ["/in.png", "-mattecolor", matte, "-frame", "1x1+0+0", `${outputPrefix}/out.png`];
                 const argumentValues = createCommandArguments(argv);
                 let stderr = "";
                 const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem.fuse!,
+                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
                     signal: new AbortController().signal, stdin: (async function* () {})(),
                     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                 }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+                    : await runConvertCli(argv, mode === "retained" ? { filesystem, cwd: "/" } : files);
                 expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-                const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+                const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
                 expect([output.width, output.height]).toEqual([5, 4]);
                 const mattePixel = grayscale ? [rgba[2], rgba[2], rgba[2], rgba[3]] : rgba;
                 const expected: number[] = [];

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { runConvertCli } from "./index.js";
 
 const width = 128, height = 96;
@@ -36,11 +36,11 @@ function inspect(bytes: Uint8Array) {
 
 for (const retained of [false, true]) for (const progressive of [false, true]) for (const quality of [80, 92]) {
   it(`places restart markers between scan units, retained=${retained}, progressive=${progressive}, quality=${quality}`, async () => {
-    const fs = new MemoryFileSystem(), files = new Map([["grid.png", png]]);
-    await fs.writeFile("/grid.png", png);
-    const result = await runConvertCli(["grid.png", "-quality", String(quality), "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:restart-interval=2", "-write", "restart.jpg", "-define", "jpeg:restart-interval=0", "-write", "zero.jpg", "-define", "jpeg:restart-interval=2", "+define", "jpeg:restart-interval", "out.jpg"], retained ? { filesystem: fs.fuse!, cwd: "/" } : files);
+    const fs = createMemoryFuseFileSystem(), files = new Map([["grid.png", png]]);
+    await writeFuseFile(fs, "/grid.png", png);
+    const result = await runConvertCli(["grid.png", "-quality", String(quality), "-interlace", progressive ? "Plane" : "None", "-define", "jpeg:restart-interval=2", "-write", "restart.jpg", "-define", "jpeg:restart-interval=0", "-write", "zero.jpg", "-define", "jpeg:restart-interval=2", "+define", "jpeg:restart-interval", "out.jpg"], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const [restart, zero, reset] = await Promise.all(["restart.jpg", "zero.jpg", "out.jpg"].map(path => retained ? fs.readFile(`/${path}`) : files.get(path)!));
+    const [restart, zero, reset] = await Promise.all(["restart.jpg", "zero.jpg", "out.jpg"].map(path => retained ? readFuseFile(fs, `/${path}`) : files.get(path)!));
     const inspected = inspect(restart!);
     expect(inspected.interval).toBe(2);
     const units = quality < 90 ? 48 : 192;

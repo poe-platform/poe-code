@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -20,8 +20,8 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ]);
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/im.ppm", input], ["/out", keep], ["/pixels", keep]]);
-        const fs = new MemoryFileSystem();
-        for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+        const fs = createMemoryFuseFileSystem();
+        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
         const argumentValues = createCommandArguments([
             "/im.ppm", "-set", "option:target", target, "-liquid-rescale", geometry,
             "-set", "option:target", "invalid", "-depth", "8", "-write", "rgb:/pixels",
@@ -29,14 +29,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ]);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-            : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
-        const pixels = mode === "command" || mode === "retained" ? await fs.readFile("/pixels") : files.get("/pixels")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const pixels = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/pixels") : files.get("/pixels")!;
         if (!shape) {
             expect(result.exitCode).toBe(1);
             expect(stderr).toContain("invalid argument for option '-liquid-rescale': invalid");
@@ -56,19 +56,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     });
 
     it(`liquid-rescale expands FX against each current image (${mode})`, async () => {
-        const files = new Map<string, Uint8Array>(), fs = new MemoryFileSystem();
+        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         const argumentValues = createCommandArguments([
             "-size", "5x4", "xc:red", "-size", "6x5", "xc:blue",
             "-liquid-rescale", "%[fx:w-1]x%h!", "-format", "%wx%h;", "info:",
         ]);
         let stdout = "", stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-            : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stdout" in result && typeof result.stdout === "string") stdout = result.stdout;
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);

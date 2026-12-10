@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -22,20 +22,20 @@ it.each([
 ])(`${mode}: matches native $input $operation with masked=$masked`, async ({ input, operation, amount, masked, hash }) => {
     const files = new Map(Object.entries(inputs).map(([name, bytes]) => [`/${name}`, bytes]));
     files.set("/out.png", Buffer.from("KEEP"));
-    const filesystem = new MemoryFileSystem();
-    for (const [name, bytes] of files) await filesystem.writeFile(name, bytes);
+    const filesystem = createMemoryFuseFileSystem();
+    for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
     const args = [`/${input}`, ...(masked ? ["-write-mask", "/mask.png"] : []), operation, amount, "PNG32:/out.png"];
     const commandArgs = createCommandArguments(args);
     let stderr = "";
     const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: commandArgs.args, argumentValues: commandArgs, fs: filesystem.fuse!, cwd: "/", env: {},
+        command: "magick", args: commandArgs.args, argumentValues: commandArgs, fs: filesystem, cwd: "/", env: {},
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem.fuse!, cwd: "/" } : files);
+        : await runConvertCli(args, mode === "retained" ? { filesystem, cwd: "/" } : files);
     expect(result.exitCode).toBe(0);
     expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = decodeImage(mode === "command" || mode === "retained" ? await filesystem.readFile("/out.png") : files.get("/out.png")!);
+    const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([9, 7]);
     expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
 });

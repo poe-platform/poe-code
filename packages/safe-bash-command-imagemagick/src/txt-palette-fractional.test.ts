@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,15 +20,15 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         ["named colors", ["-size", "2x1", "xc:red", "txt:-"], new TextEncoder().encode("# ImageMagick pixel enumeration: 2,1,0,65535,srgb\n0,0: (65535,0,0)  #FFFF00000000  red\n1,0: (65535,0,0)  #FFFF00000000  red\n")],
     ] as const) {
         it(`${mode} preserves ${name}`, async () => {
-            const files = new Map([["in.ppm", input]]), fs = new MemoryFileSystem();
-            await fs.writeFile("/in.ppm", input);
+            const files = new Map([["in.ppm", input]]), fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.ppm", input);
             const chunks: Uint8Array[] = [];
             let stderr = "";
             const result = mode === "sync" ? runConvertCliSync(args, files)
                 : mode === "buffered" ? await runConvertCli(args, files)
-                : mode === "retained" ? await runConvertCli(args, { filesystem: fs.fuse!, cwd: "/" })
+                : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
                 : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                     stdin: (async function* () {})(), signal: new AbortController().signal,
                     stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk.slice()); } },
                     stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },

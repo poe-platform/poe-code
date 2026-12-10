@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -15,9 +15,9 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         for (const repeats of [1, 2]) {
             for (const output of ["info", "rgb"] as const) {
                 it(`preserves density ${placement} input through ${repeats} resample(s), ${output} (${mode})`, async () => {
-                    const fs = new MemoryFileSystem();
-                    await fs.writeFile("/im.ppm", input);
-                    await fs.writeFile("/out", Buffer.from("KEEP"));
+                    const fs = createMemoryFuseFileSystem();
+                    await writeFuseFile(fs, "/im.ppm", input);
+                    await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
                     const files = new Map<string, Uint8Array>([["/im.ppm", input], ["/out", Buffer.from("KEEP")]]);
                     const args = [
                         ...(placement === "before" ? ["-density", "72"] : []), "/im.ppm",
@@ -30,16 +30,16 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                         let stdout = "", stderr = "";
                         const argumentValues = createCommandArguments(args);
                         const status = await createMagickCommand().execute({
-                            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs.fuse!,
+                            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs,
                             stdin: (async function* () {})(), signal: new AbortController().signal,
                             stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
                             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
                         });
                         result = { ...status, stdout, stderr };
                     } else result = mode === "sync" ? runMagickCliSync(args, files)
-                        : await runMagickCli(args, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+                        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
                     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-                    const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await fs.readFile("/out");
+                    const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
                     const doubled = repeats === 2 && placement !== "none";
                     if (output === "info") {
                         expect(new TextDecoder().decode(bytes)).toBe(`${doubled ? "12x8" : "6x4"},${placement === "none" ? "144,144" : "72,72"}`);
@@ -57,11 +57,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
 
 for (const mode of ["buffered", "retained"] as const) {
     it(`uses the density active at each resample (${mode})`, async () => {
-        const fs = new MemoryFileSystem(), files = new Map([["/im.ppm", input]]);
-        await fs.writeFile("/im.ppm", input);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/im.ppm", input]]);
+        await writeFuseFile(fs, "/im.ppm", input);
         const result = await runMagickCli(["/im.ppm", "-density", "72", "-filter", "point",
             "-resample", "144", "-density", "144", "-resample", "144",
-            "-format", "%wx%h,%x,%y", "info:"], mode === "buffered" ? files : { filesystem: fs.fuse!, cwd: "/" });
+            "-format", "%wx%h,%x,%y", "info:"], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
         expect(result).toEqual({ exitCode: 0, stdout: "6x4,144,144", stderr: "" });
     });
 }

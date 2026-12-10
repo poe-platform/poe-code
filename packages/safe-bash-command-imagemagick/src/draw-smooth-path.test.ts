@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli } from "./index.js";
 
@@ -11,16 +11,16 @@ for (const mode of ["command", "map"] as const) {
     ])(`${mode}: renders smooth path %s identically to its long form`, async (short, long) => {
         const outputs: Uint8Array[] = [];
         for (const path of [short, long]) {
-            const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
+            const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
             const args = ["-size", "9x9", "xc:white", "-fill", "black", "-stroke", "none",
                 "-draw", `path '${path}'`, "-depth", "8", "gray:/out.gray"];
             const result = mode === "map" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs.fuse!,
+                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs,
                 stdin: (async function* () {})(), signal: new AbortController().signal,
                 stdout: { write: async () => {} }, stderr: { write: async () => {} },
             });
             expect(result.exitCode).toBe(0);
-            const output = mode === "map" ? files.get("/out.gray")! : await fs.readFile("/out.gray");
+            const output = mode === "map" ? files.get("/out.gray")! : await readFuseFile(fs, "/out.gray");
             expect(output).toHaveLength(81);
             outputs.push(output);
         }

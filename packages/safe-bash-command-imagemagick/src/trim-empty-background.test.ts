@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
@@ -16,17 +16,17 @@ for (const mode of ["command", "sync"] as const) {
     ])(`${mode}: uses the empty trim background ($background, $alpha)`, async ({ background, alpha, pixel }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/out", keep]]);
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/out", keep);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/out", keep);
         const argv = ["-size", "6x5", "xc:white", ...background, "-trim", ...alpha, "-depth", "8", "rgba:/out"];
         const args = createCommandArguments(argv);
         const result = mode === "sync" ? runMagickCliSync(argv, files) : await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         });
         expect(result.exitCode).toBe(0);
-        expect(mode === "sync" ? files.get("/out") : await fs.readFile("/out")).toEqual(new Uint8Array(pixel));
+        expect(mode === "sync" ? files.get("/out") : await readFuseFile(fs, "/out")).toEqual(new Uint8Array(pixel));
     });
 }
 
@@ -39,21 +39,21 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { background: "#123456", depth: "16", alpha: [], hex: "1212343456560000" },
     ])(`${mode}: retains $background at depth $depth ($alpha)`, async ({ background, depth, alpha, hex }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = new MemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const argv = ["-size", "3x2", "xc:#123456", "-colorspace", "sRGB", "-background", background,
             "-trim", ...alpha, "-depth", depth, "-endian", "MSB", "rgba:/out"];
         const args = createCommandArguments(argv);
         let stderr = "";
         const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs.fuse!,
+            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs,
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs.fuse!, cwd: "/" } : files);
+            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
         if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("magick: geometry does not contain image '#123456'\n");
-        const output = mode === "command" || mode === "retained" ? await fs.readFile("/out") : files.get("/out")!;
+        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
 }

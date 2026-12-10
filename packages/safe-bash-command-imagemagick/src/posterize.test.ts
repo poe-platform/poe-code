@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
@@ -20,15 +20,15 @@ for (const retained of [false, true]) {
         [16, "#80402080", [136, 68, 17, 136]],
         [17, "#80402080", [128, 64, 32, 128]]
     ] as const)(`posterizes with %i levels, %s like ImageMagick, retained=${retained}`, async (levels, color, expected) => {
-        const fs = new MemoryFileSystem(), files = new Map<string, Uint8Array>();
-        const filesystem = new Proxy(fs.fuse!, { get(target, key) {
+        const fs = createMemoryFuseFileSystem(), files = new Map<string, Uint8Array>();
+        const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file conversion forbidden"); };
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
         const result = await runConvertCli(["-size", "1x1", `xc:${color}`, "-posterize", String(levels), "out.png"], retained ? { filesystem, cwd: "/" } : files);
         expect(result.exitCode).toBe(0);
-        expect([...decodeImage(retained ? await fs.readFile("/out.png") : files.get("out.png")!).data]).toEqual(expected);
+        expect([...decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("out.png")!).data]).toEqual(expected);
     });
 }
 
@@ -45,17 +45,17 @@ for (const execution of ["command", "buffered", "sync"] as const) {
     ] as const)(`${execution}: posterize dithering %ix%i %j`, async (width, height, options, expected) => {
         const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : 127);
         const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", ...options, "-posterize", "4", "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createConvertCommand().execute({
-            command: "convert", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "convert", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([...output.data]).toEqual(expected.flatMap(value => [value, value, value, 255]));
     });
 }
@@ -65,10 +65,10 @@ it.each([
     [1031, 5, "0e9f3735b1e4a3595be95b02561886fb6c69dc98ecf0a4e0523b2de9c384de4d"],
     [1, 4097, "109c0f8680a7d66a53efd9931dfa2bccbd8b1d690910dd89e78111d125a14198"],
 ] as const)("retains native posterize dithering across %ix%i", async (width, height, expected) => {
-    const filesystem = new MemoryFileSystem();
-    const result = await runConvertCli(["-size", `${width}x${height}`, "xc:#7f7f7f", "-posterize", "4", "out.png"], { filesystem:filesystem.fuse!, cwd: "/" });
+    const filesystem = createMemoryFuseFileSystem();
+    const result = await runConvertCli(["-size", `${width}x${height}`, "xc:#7f7f7f", "-posterize", "4", "out.png"], { filesystem, cwd: "/" });
     expect(result.exitCode).toBe(0);
-    const output = decodeImage(await filesystem.readFile("/out.png"));
+    const output = decodeImage(await readFuseFile(filesystem, "/out.png"));
     expect(createHash("sha256").update(output.data).digest("hex")).toBe(expected);
 });
 
@@ -89,17 +89,17 @@ for (const execution of ["command", "buffered", "sync"] as const) {
         ["A", ["+dither"], [32, 96, 160, 255, 192, 64, 16, 255, 80, 112, 176, 255]],
     ] as const)(`${execution}: posterize channel %s %j`, async (channel, options, expected) => {
         const input = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAACUgoPjAAAAEklEQVQI12NQSFhwwEEgoGADABEKA6ELQwJoAAAAAElFTkSuQmCC", "base64"));
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", "-channel", channel, ...options, "-posterize", "3", "+channel", "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([...output.data]).toEqual(expected);
     });
 }
@@ -113,17 +113,17 @@ for (const execution of ["command", "buffered", "sync"] as const) {
         const input = await sharp(Uint8Array.from([25, 100, 220]), {
             raw: { width: 1, height: 1, channels: 3 }
         }).png().toBuffer();
-        const files = new Map([["in.png", input]]), fs = new MemoryFileSystem();
-        await fs.writeFile("/in.png", input);
+        const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.png", input);
         const args = ["in.png", "+dither", "-posterize", levels, "out.png"];
         const argumentValues = createCommandArguments(args);
         const result = execution === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+            command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
             signal: new AbortController().signal, stdin: (async function* () {})(),
             stdout: { async write() {} }, stderr: { async write() {} },
         }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!);
+        const output = decodeImage(execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
         expect([...output.data]).toEqual(expected);
     });
 
@@ -136,18 +136,18 @@ for (const execution of ["command", "buffered", "sync"] as const) {
                 raw: { width: 1, height: 1, channels: 3 }
             }).png().toBuffer();
             const files = new Map([["in.png", input], ["out.png", original]]);
-            const fs = new MemoryFileSystem();
-            await fs.writeFile("/in.png", input);
-            await fs.writeFile("/out.png", original);
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, "/in.png", input);
+            await writeFuseFile(fs, "/out.png", original);
             const args = ["in.png", "+dither", "-posterize", levels, "out.png"];
             const argumentValues = createCommandArguments(args);
             let stderr = "";
             const result = execution === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs.fuse!, cwd: "/", env: {},
+                command: "magick", args: argumentValues.args, argumentValues, fs, cwd: "/", env: {},
                 signal: new AbortController().signal, stdin: (async function* () {})(),
                 stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
             }) : execution === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
-            const output = execution === "command" ? await fs.readFile("/out.png") : files.get("out.png")!;
+            const output = execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
             if (levels === "4") {
                 expect(result.exitCode).toBe(0);
                 expect([...decodeImage(output).data]).toEqual([0, 85, 255, 255]);

@@ -14,7 +14,8 @@ normally and never invokes trash. Revision history is retained independently
 according to the provider's policy.
 No purge command or retention policy is installed by this package.
 
-FUSE providers implement `trashPut(parent, name)`, `trashList(directory)` and
+Rust providers implement `FuseFileSystem::trash_put`, `trash_list`, and
+`trash_restore`. JavaScript and Wasm FUSE providers implement `trashPut(parent, name)`, `trashList(directory)` and
 `trashRestore(directory, item)` using retained directory inodes. Mount and device
 views forward these operations to the owning provider.
 

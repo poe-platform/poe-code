@@ -6,7 +6,9 @@ import { build } from "esbuild";
 // Run against the installed tarball, with its real exports and sideEffects.
 export async function verifySafeBashPdf(consumer) {
   consumer = path.resolve(consumer);
-  for (const [name, budget] of [["cosNull", 512], ["formatExtractedPageText", 4096]]) {
+  // Bidirectional text support predates FUSE (76705d3c21): 16,412 installed
+  // bytes, including 12,474 from bidi-js. Keep 2% headroom for this export.
+  for (const [name, budget] of [["cosNull", 512], ["formatExtractedPageText", 16741]]) {
     const result = await build({
       absWorkingDir: consumer,
       stdin: { contents: `export { ${name} } from "@poe-platform/safe-bash/pdf-ast";`, resolveDir: consumer },

@@ -18,7 +18,7 @@ const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 interface Entry {
   type: string;
   mode: number;
-  nlink: number;
+  nlink: bigint;
   value?: string;
 }
 
@@ -27,7 +27,7 @@ async function snapshot(fs: ReturnType<typeof createMemoryFuseFileSystem>): Prom
   const visit = async (path: string): Promise<void> => {
     const stat = await statFusePath(fs, path, {followFinal:false});
     entries[path] = {
-      type: stat.type, mode: stat.mode!, nlink: Number(stat.nlink ?? 1n),
+      type: stat.type, mode: stat.mode!, nlink: stat.nlink!,
       ...(stat.type === "file" ? { value: Buffer.from(await readFuseFile(fs, path)).toString("base64") }
         : stat.type === "symlink" ? { value: await readlinkFusePath(fs, path) } : {}),
     };
@@ -107,7 +107,7 @@ for (const vector of vectors) {
       if (vector.change) {
         const { path, value } = vector.change;
         if (value === null) delete expected[path];
-        else expected[path] = { ...(before[path] ?? { type: "file", mode: 0o100644, nlink: 1 }), value: Buffer.from(value).toString("base64") };
+        else expected[path] = { ...(before[path] ?? { type: "file", mode: 0o100644, nlink: 1n }), value: Buffer.from(value).toString("base64") };
       }
       assert.deepEqual(await snapshot(fs), expected, "entire VFS: only the authorized target may change");
     } finally { await shell.dispose(); }

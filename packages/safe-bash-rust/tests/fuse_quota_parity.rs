@@ -42,7 +42,7 @@ fn logical_file_byte_limit_excludes_symlink_targets() {
     fs.forget(published.ino, 1).unwrap();
 }
 #[test]
-fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
+fn preserve_identity_updates_live_handle_at_full_logical_file_byte_capacity() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 3,
         ..Default::default()
@@ -62,6 +62,7 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
         &Default::default(),
     ))
     .unwrap();
+    let chunk = fs.read(original.ino, fh, 0, 1, &Default::default()).unwrap();
     let result = fuse_async::block_on(fs.publish(
         fs.root(),
         b"file",
@@ -74,6 +75,11 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
     ))
     .unwrap();
     assert_eq!(result.entry.ino, original.ino);
+    assert_eq!(chunk, b"o");
+    assert_eq!(
+        fs.read(original.ino, fh, 1, 2, &Default::default()).unwrap(),
+        b"ew"
+    );
     assert_eq!(
         fs.read(original.ino, fh, 0, 3, &Default::default())
             .unwrap(),
@@ -81,6 +87,8 @@ fn preserve_identity_publication_at_full_logical_file_byte_capacity() {
     );
     fs.release(original.ino, fh, &Default::default()).unwrap();
     fs.forget(original.ino, 2).unwrap();
+    fuse_async::block_on(remove_fuse_path(&fs, b"/file", &Default::default())).unwrap();
+    fuse_async::block_on(write_fuse_file(&fs, b"/reuse", b"all", &Default::default())).unwrap();
 }
 
 #[test]
@@ -252,7 +260,7 @@ fn replacement_backup_keeps_retained_versions_charged() {
 }
 
 #[test]
-fn preserve_identity_updates_unread_chunks_and_keeps_already_read_bytes_immutable() {
+fn preserve_identity_keeps_open_snapshot_streams_unchanged() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_total_bytes: 4,
         ..Default::default()
@@ -260,8 +268,15 @@ fn preserve_identity_updates_unread_chunks_and_keeps_already_read_bytes_immutabl
     .unwrap();
     let fs = storage.fuse();
     fuse_async::block_on(write_fuse_file(&fs, b"/file", b"old!", &Default::default())).unwrap();
-    let mut stream =
-        run_fuse_future(read_fuse_file_stream(&fs, b"/file", &Default::default())).unwrap();
+    let mut stream = run_fuse_future(read_fuse_file_stream(
+        &fs,
+        b"/file",
+        &FuseReadOptions {
+            chunk_size: 2,
+            ..Default::default()
+        },
+    ))
+    .unwrap();
     let mut unread =
         run_fuse_future(read_fuse_file_stream(&fs, b"/file", &Default::default())).unwrap();
     let chunk = stream.next().unwrap().unwrap();
@@ -282,8 +297,9 @@ fn preserve_identity_updates_unread_chunks_and_keeps_already_read_bytes_immutabl
         fuse_async::block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(),
         b"new!"
     );
-    assert_eq!(chunk, b"old!");
-    assert_eq!(unread.next().unwrap().unwrap(), b"new!");
+    assert_eq!(chunk, b"ol");
+    assert_eq!(stream.next().unwrap().unwrap(), b"d!");
+    assert_eq!(unread.next().unwrap().unwrap(), b"old!");
     drop(unread);
     drop(stream);
     fs.forget(original.ino, 2).unwrap();

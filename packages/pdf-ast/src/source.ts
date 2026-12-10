@@ -35,7 +35,7 @@ function sourceLimits(options: PdfFileSourceOptions) {
 
 async function verifyReceipt(fs: FuseFileSystem, ino: FuseInode, fh: FuseFileHandle, expected: FuseStat, signal?: AbortSignal): Promise<FuseStat> {
   let actual: FuseStat;
-  try { actual = await fs.getattr(ino, fh, { signal, expected: expected.revision }); }
+  try { actual = await fs.getattr(ino, fh, { ...(signal === undefined ? {} : { signal }), ...(expected.revision === undefined ? {} : { expected: expected.revision }) }); }
   catch (error) {
     signal?.throwIfAborted();
     if (!(error instanceof FsError) || error.code !== "EAGAIN") throw error;

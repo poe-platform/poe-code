@@ -1,7 +1,7 @@
 import { acquire, connect, sessions } from '@cloudflare/playwright';
 import { createPlaywrightCli, createPlaywrightAdapter } from '@safe-bash-fixture/playwright';
 import { Shell } from '@safe-bash-fixture/shell';
-import { MemoryFileSystem } from '@safe-bash-fixture/memory';
+import { createMemoryFuseFileSystem } from '@safe-bash-fixture/memory';
 
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
@@ -111,7 +111,7 @@ export default {
       },
     } });
     const cli = createPlaywrightCli({ adapter, limits: { actionTimeoutMs: 3000 } });
-    const shell = new Shell({ fs: new MemoryFileSystem(), limits: { maxWallClockMs: 20000, maxCpuMs: 20000 } }).use(cli.plugin);
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), limits: { maxWallClockMs: 20000, maxCpuMs: 20000 } }).use(cli.plugin);
     try {
       for (const command of [`playwright-cli open ${options.url}`, 'playwright-cli snapshot', 'playwright-cli click e1']) {
         const commandStarted = Date.now() - started;
@@ -128,7 +128,12 @@ export default {
         report.uploadCompleted = true;
         event('upload-completed');
       }
-      report.beforeShellDispose = { connected: connectedBrowser?.isConnected(), elapsedMs: Date.now() - started };
+      report.beforeShellDispose = {
+        connected: connectedBrowser?.isConnected(),
+        sessionPresent: (await sessions(env.BROWSER)).some(session => session.sessionId === ownedSessionId),
+        releaseStarted: report.events.some(event => event.name === 'release-start'),
+        elapsedMs: Date.now() - started,
+      };
       const disposalStarted = Date.now() - started;
       await shell.dispose();
       disposed = true;

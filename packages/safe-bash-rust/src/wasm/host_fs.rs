@@ -375,6 +375,23 @@ impl FuseFileSystem for HostFs {
             )
         })
     }
+    fn open_snapshot<'a>(
+        &'a self,
+        i: FuseInode,
+        o: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        Box::pin(async move {
+            o.check()?;
+            self.request(
+                "openSnapshot",
+                |w| {
+                    w.ino(i);
+                    Ok(())
+                },
+                |r| self.file_handle(r),
+            )
+        })
+    }
     fn file_info(
         &self,
         i: FuseInode,

@@ -249,3 +249,48 @@ fn backup_cancellation_during_source_close_cannot_commit() {
         assert_eq!(closed.load(Ordering::SeqCst), 1);
     }
 }
+
+#[test]
+fn snapshot_host_sends_only_inode_and_checks_cancellation_before_admission() {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn snapshot(request: *const Request, reply: *mut Reply, _: u32) -> i32 {
+        CALLS.fetch_add(1, Ordering::SeqCst);
+        let data = unsafe { &(*request).data };
+        let mut input = Input(unsafe { std::slice::from_raw_parts(data.ptr, data.len) });
+        assert_eq!(input.text().unwrap(), "openSnapshot");
+        assert_eq!(input.ino().unwrap(), FuseInode { scope: 1, id: 1 });
+        input.end().unwrap();
+        let mut out = Output::default();
+        out.fh(FuseFileHandle {
+            scope: 1,
+            id: u64::MAX - 1,
+        });
+        let len = out.0.len();
+        unsafe {
+            reply.write(Reply {
+                ptr: Box::into_raw(out.0.into_boxed_slice()).cast::<u8>(),
+                len,
+            });
+        }
+        0
+    }
+    let mut fs = host();
+    fs.call = snapshot;
+    let token = CancellationToken::new();
+    token.cancel();
+    let options = FuseOptions {
+        cancel: Some(&token),
+        ..Default::default()
+    };
+    assert!(run_fuse_future(fs.open_snapshot(fs.root(), &options)).is_err());
+    assert_eq!(CALLS.load(Ordering::SeqCst), 0);
+    let handle = run_fuse_future(fs.open_snapshot(fs.root(), &Default::default())).unwrap();
+    assert_eq!(
+        handle,
+        FuseFileHandle {
+            scope: 1,
+            id: u64::MAX - 1
+        }
+    );
+    assert_eq!(CALLS.load(Ordering::SeqCst), 1);
+}

@@ -24,8 +24,8 @@
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
-    "test": "cd ../.. && vitest run packages/spreadsheet-format-xls",
-    "test:unit": "cd ../.. && vitest run packages/spreadsheet-format-xls",
+    "test": "cd ../.. && vitest run packages/spreadsheet-format-xls/",
+    "test:unit": "cd ../.. && vitest run packages/spreadsheet-format-xls/",
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {

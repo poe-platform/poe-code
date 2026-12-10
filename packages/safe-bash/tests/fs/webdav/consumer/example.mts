@@ -6,7 +6,7 @@ export type BackingResolver = (resource: object | string, options: FsOptions)
   => ReturnType<typeof resolveFuseIdentity>;
 
 export function applicationWebDav(baseUrl: string, fetch: WebDavFetch, resolveBacking: BackingResolver): FuseFileSystem {
-  const core = createWebDavFuseFileSystem({ baseUrl, fetch, overwritePolicy: "etag" });
+  const core = createWebDavFuseFileSystem({ baseUrl, fetch, requestStreamSupport: "native", overwritePolicy: "etag" });
   const filesystem = { ...core };
   registerFuseIdentity(filesystem, async (ino, options) => {
     const resource = await resolveFuseIdentity(core, ino, options);

@@ -207,7 +207,7 @@ for (const configured of [false, true]) {
     assert.equal((await statFusePath(fs, "/empty")).type, "directory");
     await writeFuseFile(fs, "/empty/later", bytes);
     assert.deepEqual(await readFuseFile(fs, "/empty/later"), bytes);
-    await assert.rejects(statFusePath(overlay, "/empty/later"), error("ENOENT", "/empty"));
+    await assert.rejects(statFusePath(overlay, "/empty/later"), error("ENOENT", "/empty/later"));
     assert.deepEqual(await readFuseFile(overlay, "/sibling"), bytes);
     assert.equal(requests.length, 0, "lower whiteout is not forwarded atomic removal");
     noDelete(mock);

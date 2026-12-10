@@ -38098,6 +38098,13 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
                 Ok(text) => text,
                 Err(_) => return err_out("mmdc: E_SYNTAX: Diagram input is not valid UTF-8\n", 1),
             },
+            Err(error) if error.starts_with("EFBIG: file exceeds read byte limit") || error.starts_with("EFBIG: read byte limit exceeded") => {
+                let limit = budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes));
+                return io_error(match error.split_once("; ") {
+                    Some((_, cleanup)) => format!("{limit}; {cleanup}"),
+                    None => limit,
+                });
+            }
             Err(error) if error.starts_with("ENOENT:") => return io_error(format!("ENOENT: no such file or directory, readFile '{full}'")),
             Err(error) => return io_error(error),
         }

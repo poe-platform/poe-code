@@ -313,14 +313,13 @@ slot and the write/append frame's bytes before canonical mutation. Its
 either bound refuses that callback before changing canonical storage. Read bounds
 remain independent of receipt bounds. Store configuration is captured on creation.
 
-Capability callbacks query the admitted canonical `capabilitiesFor` method when
-available. Its denial or malformed result never falls back to a broader policy.
-Without that optional method, callbacks observe the admitted
-`FileSystem.capabilities` facet, including live changes to that facet. Replacing
-the public facet cannot redirect an issued binding. Both routes narrow advertised
-guarantees to executable canonical operations and apply read-only restrictions;
-absent policy remains unsupported. A global facet must describe guarantees valid
-throughout its protected filesystem, not guessed guarantees for individual mounts.
+Capability callbacks resolve the target through the shared FUSE resolver and
+check write access on its inode, or on its parent when creating a missing entry.
+`EACCES` disables advertised writes; `EROFS` also marks the target read-only.
+Other access failures propagate. Advertised mutations require the corresponding
+native FUSE methods. Method presence establishes only that primitive; compound
+publication and provider guarantees remain subject to admission by the actual
+operation. Capability observations do not acquire a file or grant future access.
 
 Descriptor writes combine their caller signal with the borrowed lease's optional
 `consumerClosed` signal. Closure refuses subsequent writes and cancels cooperative
@@ -329,10 +328,12 @@ canonical write that returns settled progress retains its byte-count acknowledgm
 even when destination closure arrives before the promise settles. Closure is not
 permission to reopen a pathname, bypass shell output accounting, or undo progress.
 
-Native creation requires `FileSystem.objects.create`, including when the request
-omits its flag and uses the default `w`. A legacy host `create` hook without the
-canonical flag/disposition contract is never a fallback. Unavailable creation
-rejects `ENOTSUP` at that callback; no creation or truncation is inferred.
+Native creation uses `openFuseFile` on the admitted `FuseFileSystem`. It requires
+`create`, including when the request omits its flag and uses the default `w`;
+`w` also requires `setattr` for truncating an existing file. The returned
+`created`, `opened` or `truncated` disposition determines the recorded effect.
+Unavailable primitives reject `ENOTSUP` at that callback. Settled effects remain
+recorded even if subsequent admission or cleanup fails.
 
 `OutputSource.freshness(identityId, signal)` optionally returns a host-issued
 `OutputFreshness` with a qualified local `identity`, a stable `version` string

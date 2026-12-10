@@ -54,10 +54,13 @@ callback JSON does not carry media payloads.
 ## Canonical execution
 
 `createJobBinding` requires `sessionId`, `epoch`, `buildId`, `sourceAuthorityId`,
-`bindingId`, canonical `fs`, local `credential`, `maxCallbacks`, `maxHandles`,
+`bindingId`, canonical `FuseFileSystem` as `fs`, local `credential`, `maxCallbacks`, `maxHandles`,
 `prepare` and `run`. Optional settings are `handles`, `effects`, `retainOutput`,
 `endpoints`, `maxIoBytes`, `maxDirectoryEntries`, `maxArgvBytes`, `maxArgumentBytes`,
 `maxPathBytes`, `validate` and `release`.
+`retainOutput` receives the acquired FUSE `ino`, `fh` and `attr`. It returns an
+independently owned `RetainedReadFile`; its optional `identity` must be that same
+inode. Output retrieval uses the retain without reopening a pathname.
 Local process byte limits (`maxArgvBytes`, `maxArgumentBytes`, `maxPathBytes`)
 default independently to `Infinity`; explicit bounds must be positive safe
 integers or `Infinity`. Aggregate argv accounting includes one NUL terminator

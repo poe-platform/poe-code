@@ -1,9 +1,10 @@
+import { mkdirFusePath, readFuseFile, rmdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { FsError } from "../../../../src/contracts/errors.js";
-import { MockS3Client, S3FileSystem } from "../../../../src/fs/s3/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "../../../../src/fs/s3/index.js";
 
 const historical = new URL("./historical/", import.meta.url);
 const repository = new URL("../../../../", import.meta.url);
@@ -24,13 +25,14 @@ test("historical report and unconditional fixture remain authenticated captured 
 test("live S3 snapshot removal still fails the unconditional rejection assertion", async () => {
   const bucket = "safe-workflows";
   const mock = new MockS3Client({ buckets: [bucket] });
-  const fs = new S3FileSystem({ transport: mock, bucket });
+  const fs = createS3FuseFileSystem({ transport: mock, bucket });
   const nested = "/work/scratch/nested";
-  await fs.mkdir(nested, { recursive: true });
-  await fs.writeFile("/sentinel", new Uint8Array([255, 3]));
-  assert.equal(fs.capabilities.snapshotRmdir, true);
+  await mkdirFusePath(fs, nested, { recursive: true });
+  await writeFuseFile(fs, "/sentinel", new Uint8Array([255, 3]));
+  assert.equal((await fs.getattr(fs.root)).snapshotRmdir, true);
+  const marker = await mock.headObject({ Bucket: bucket, Key: "work/scratch/nested/" });
   const requestStart = mock.requests.length;
-  await assert.rejects(assert.rejects(fs.rmdir(nested), error => {
+  await assert.rejects(assert.rejects(rmdirFusePath(fs, nested), error => {
     assert.ok(error instanceof FsError);
     assert.equal(error.code, "ENOTSUP");
     assert.equal(error.syscall, "rmdir");
@@ -39,18 +41,30 @@ test("live S3 snapshot removal still fails the unconditional rejection assertion
   }), { code: "ERR_ASSERTION", message: "Missing expected rejection." });
   assert.deepEqual(mock.requests.slice(requestStart).filter(request =>
     ["putObject", "copyObject", "deleteObject"].includes(request.operation)), [
-    { operation: "deleteObject", input: { Bucket: bucket, Key: "work/scratch/nested/" } },
+    { operation: "deleteObject", input: { Bucket: bucket, Key: "work/scratch/nested/", IfMatch: marker.ETag } },
   ]);
-  await assert.rejects(fs.stat(nested), { code: "ENOENT" });
-  for (const path of ["/work", "/work/scratch"]) assert.equal((await fs.stat(path)).type, "directory");
-  assert.deepEqual(await fs.readFile("/sentinel"), new Uint8Array([255, 3]));
+  await assert.rejects(statFusePath(fs, nested), { code: "ENOENT" });
+  for (const path of ["/work", "/work/scratch"]) assert.equal((await statFusePath(fs, path)).type, "directory");
+  assert.deepEqual(await readFuseFile(fs, "/sentinel"), new Uint8Array([255, 3]));
 });
 
 test("migration preserves original workflow inputs, unrelated cases and exact WebDAV refusal guards", () => {
-  const original = readFileSync(new URL(manifest.originalFixture.archived, historical), "utf8");
+  let original = readFileSync(new URL(manifest.originalFixture.archived, historical), "utf8");
+  const helpers = {
+    mkdir: "mkdirFusePath", readFile: "readFuseFile", writeFile: "writeFuseFile", rm: "removeFusePath",
+    rmdir: "rmdirFusePath", stat: "statFusePath", readdir: "readFuseDirectory",
+  };
+  for (const [method, helper] of Object.entries(helpers)) {
+    for (const receiver of ["fs", "local", "remote"]) {
+      original = original.replaceAll(receiver + "." + method + "(", helper + "(" + receiver + ", ")
+        .replaceAll(receiver + "." + method + "!(", helper + "(" + receiver + ", ");
+    }
+  }
+  original = original.replaceAll("new MemoryFileSystem()", "createMemoryFuseFileSystem()")
+    .replaceAll(".map(entry => entry.name)", ".map(entry => new TextDecoder().decode(entry.name))");
   const migrated = readFileSync(new URL(manifest.originalFixture.path, repository), "utf8");
   const inputStart = '    const nested = "/work/scratch/nested";';
-  const inputEnd = "    assert.deepEqual(await fs.readdir(nested), []);";
+  const inputEnd = "    assert.deepEqual(await readFuseDirectory(fs, nested), []);";
   const inputBlock = (source: string): string => source.slice(source.indexOf(inputStart), source.indexOf(inputEnd) + inputEnd.length);
   assert.ok(original.includes(inputStart) && migrated.includes(inputStart));
   assert.ok(original.includes(inputEnd) && migrated.includes(inputEnd));
@@ -59,8 +73,8 @@ test("migration preserves original workflow inputs, unrelated cases and exact We
   assert.ok(migrated.includes(unchangedStart));
   assert.equal(migrated.slice(migrated.indexOf(unchangedStart)), original.slice(original.indexOf(unchangedStart)));
   const normalize = (source: string): string => source.split("\n").map(line => line.trim()).join("\n");
-  const rejectionStart = "    await assert.rejects(fs.rmdir(nested), error => {";
-  const rejectionEnd = '    for (const path of ["/work", "/work/scratch", nested]) assert.equal((await fs.stat(path)).type, "directory");';
+  const rejectionStart = "    await assert.rejects(rmdirFusePath(fs, nested), error => {";
+  const rejectionEnd = '    for (const path of ["/work", "/work/scratch", nested]) assert.equal((await statFusePath(fs, path)).type, "directory");';
   const guards = original.slice(original.indexOf(rejectionStart), original.indexOf(rejectionEnd) + rejectionEnd.length);
   assert.ok(guards.includes('assert.equal(error.code, "ENOTSUP")'));
   assert.ok(normalize(migrated).includes(normalize(guards)));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { FuseStat } from "@poe-code/safe-fs/runtime-core";
-import type { MockS3Request, S3ObjectInput } from "../../../../src/fs/s3/index.js";
+import type { MockS3Request, S3DeleteInput } from "../../../../src/fs/s3/index.js";
 
 export interface ObjectSnapshot {
   readonly key: string;
@@ -9,7 +9,7 @@ export interface ObjectSnapshot {
   readonly etag: string | undefined;
 }
 
-export function assertSnapshotProfile(capabilities: FuseStat): void {
+export function assertSnapshotProfile(capabilities: Pick<FuseStat, "snapshotRmdir">): void {
   assert.equal(capabilities.snapshotRmdir, true);
 }
 
@@ -17,7 +17,7 @@ export function assertExactMarkerRemoval(
   before: readonly ObjectSnapshot[],
   after: readonly ObjectSnapshot[],
   mutations: readonly MockS3Request[],
-  marker: S3ObjectInput,
+  marker: S3DeleteInput,
 ): void {
   const markers = before.filter(entry => entry.key === marker.Key);
   assert.equal(markers.length, 1);

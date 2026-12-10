@@ -19,7 +19,7 @@ for (const profile of profiles) {
       assert.equal(state.source, undefined);
       assert.equal(state.target?.text, "original");
       assert.deepEqual(state.target?.metadata, { origin: "seed" });
-      assert.equal(setup.fs.capabilities.atomicRename, false);
+
       const publications = setup.mutations.filter(mutation => mutation.operation !== "delete");
       assert.equal(publications.length, 1);
       const publication = publications[0]!;

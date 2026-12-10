@@ -1,6 +1,7 @@
+import { renameFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {
-  createS3Transport, MockS3Client, S3FileSystem, S3ServiceError,
+  createS3Transport, MockS3Client, createS3FuseFileSystem, S3ServiceError,
   type S3CopyInput, type S3DeleteInput, type S3PutInput,
 } from "../../../src/fs/s3/index.js";
 import type { S3StreamPutInput } from "poe-code/safe-fs";
@@ -24,7 +25,7 @@ export async function profileFixture(profile: Profile, initial: Record<string, s
   const reads = { buffered: 0, streaming: 0 };
   let before: (mutation: Mutation) => Promise<void> = async () => {};
   let after: (mutation: Mutation) => Promise<void> = async () => {};
-  const fs = new S3FileSystem({ bucket, pageSize: 2, maxReadBytes, transport: {
+  const fs = createS3FuseFileSystem({ bucket, pageSize: 2, maxReadBytes, transport: {
     ...base,
     async getObject(input, options) {
       reads.buffered++;
@@ -102,7 +103,7 @@ export async function profileFixture(profile: Profile, initial: Record<string, s
   };
 }
 
-export async function renameOutcome(fs: S3FileSystem, signal?: AbortSignal): Promise<unknown> {
-  try { await fs.rename("/source", "/target", signal ? { signal } : {}); return undefined; }
+export async function renameOutcome(fs: FuseFileSystem, signal?: AbortSignal): Promise<unknown> {
+  try { await renameFusePath(fs, "/source", "/target", signal ? { signal } : {}); return undefined; }
   catch (error) { return error; }
 }

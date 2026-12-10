@@ -254,7 +254,9 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
 
 export async function renameFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions & { readonly noReplace?: boolean } = {}): Promise<void> {
   options.signal?.throwIfAborted();
-  if (!fs.rename) throw new FsError("ENOTSUP");
+  const context = { syscall: "rename", ...(typeof source === "string" ? { path: source } : {}),
+    ...(typeof destination === "string" ? { dest: destination } : {}) };
+  if (!fs.rename) throw new FsError("ENOTSUP", context);
   const operand = (path: FusePath) => {
     const bytes = mutationPathBytes(fs, path, options);
     let end = bytes.length;
@@ -271,7 +273,7 @@ export async function renameFusePath(fs: FuseFileSystem, source: FusePath, desti
   try {
     const directory = from.attr.type === "directory";
     if (sourcePath.trailingSlash) {
-      if (!directory) throw new FsError("ENOTDIR");
+      if (!directory) throw new FsError("ENOTDIR", context);
       await fs.access(from.ino, 1, options);
     }
     const targetPath = operand(destination);
@@ -279,12 +281,12 @@ export async function renameFusePath(fs: FuseFileSystem, source: FusePath, desti
     try {
       if (targetPath.trailingSlash) {
         if (to.entry) {
-          if (to.entry.attr.type !== "directory") throw new FsError("ENOTDIR");
+          if (to.entry.attr.type !== "directory") throw new FsError("ENOTDIR", context);
           await fs.access(to.entry.ino, 1, options);
-        } else if (!directory) throw new FsError("ENOENT");
+        } else if (!directory) throw new FsError("ENOTDIR", context);
       }
       const binding = from.ancestors.at(-1);
-      if (sourcePath.protected || targetPath.protected || !binding) throw new FsError("EBUSY");
+      if (sourcePath.protected || targetPath.protected || !binding) throw new FsError("EBUSY", context);
       await fs.rename(binding.parent, binding.name, to.parent, to.name, options);
     } catch (error) { failed = true; throw error; }
     finally { await finishCleanup(to.forget, failed); }

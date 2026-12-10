@@ -18,7 +18,9 @@ for (const existing of [false, true]) test(`anonymous spreadsheet publication fo
   expect((await readFuseDirectory(memory, "/dir")).map(entry => entry.name)).toEqual(existing ? [bytes("output")] : []);
   await output.close();
   expect(await readFuseFile(memory, "/dir/output")).toEqual(bytes("new content"));
-  expect((await statFusePath(memory, "/dir/output")).mode & 0o7777).toBe(existing ? 0o640 : 0o644);
+  const mode = (await statFusePath(memory, "/dir/output")).mode;
+  expect(mode).toBeDefined();
+  expect(mode! & 0o7777).toBe(existing ? 0o640 : 0o644);
   expect(await readlinkFusePath(memory, "/alias")).toBe("dir/output");
 });
 test("spreadsheet publication preserves concurrent writes and releases anonymous storage", async () => {

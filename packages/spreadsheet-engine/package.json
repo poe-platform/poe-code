@@ -59,12 +59,12 @@
     "lint": "node scripts/harfbuzz/verify.mjs && eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-ast": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/image-ast": "*",
+    "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.1",
     "linebreak": "^1.1.0",
     "bidi-js": "1.1.0",
-    "@poe-code/compression": "*"
+    "@poe-code/compression": "npm:@poe-platform/compression@0.0.1"
   },
   "poeCode": {
     "safeLibraryExports": {
@@ -128,6 +128,6 @@
   "devDependencies": {
     "@pdf-lib/fontkit": "1.1.1",
     "jpeg-js": "0.4.4",
-    "safe-bash-checksum-engine": "*"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
   }
 }

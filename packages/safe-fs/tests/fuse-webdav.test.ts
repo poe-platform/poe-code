@@ -6,6 +6,40 @@ import { openFuseFile, readFuseFile, writeFuseFile } from "../src/fs/fuse-runtim
 import { MockDav, multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+for (const path of ["/", "/directory"]) test(`WebDAV lookup rechecks revoked parent authority at ${path}`, async () => {
+    const mock = new MockDav();
+    mock.files.set("/directory", null);
+    mock.files.set(path === "/" ? "/file" : "/directory/file", bytes("data"));
+    let revoked = false;
+    const requested: string[] = [];
+    const parentUrl = path === "/" ? "/dav/" : `/dav${path}`;
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {
+        const pathname = new URL(url).pathname;
+        requested.push(pathname);
+        return revoked && pathname === parentUrl ? new Response(null, { status: 403 }) : mock.fetch(url, init);
+    } });
+    try {
+        const parent = path === "/" ? fs.root : (await fs.lookup(fs.root, bytes("directory"))).ino;
+        await fs.getattr(parent);
+        requested.length = 0;
+        revoked = true;
+        await assert.rejects(fs.lookup(parent, bytes("file")), { code: "EACCES" });
+        assert.deepEqual(requested, [parentUrl]);
+        if (parent !== fs.root) await fs.forget(parent, 1);
+    } finally { await fs.destroy(); }
+});
+test("WebDAV lookup rejects a cached parent that is now a nondirectory", async () => {
+    const mock = new MockDav();
+    mock.files.set("/directory", null);
+    mock.files.set("/directory/file", bytes("child"));
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch });
+    try {
+        const parent = await fs.lookup(fs.root, bytes("directory"));
+        mock.files.set("/directory", bytes("replacement"));
+        await assert.rejects(fs.lookup(parent.ino, bytes("file")), { code: "ENOTDIR" });
+        await fs.forget(parent.ino, 1);
+    } finally { await fs.destroy(); }
+});
 test("WebDAV lookup validates an unobserved root before traversing a child", async () => {
     const requested: string[] = [];
     const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async url => {

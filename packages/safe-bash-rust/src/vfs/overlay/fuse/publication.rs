@@ -1,12 +1,15 @@
 use super::*;
 use super::copy_up::Mutation;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+mod batch;
 use std::task::{Context, Poll};
 
 // The producer and its cleanup may mutate this overlay. Only after EOF and
 // successful cleanup do we reserve the namespace through backing commit/adoption.
 struct CommitSource<'a, 'b> {
     source: Option<Box<dyn FuseByteSource + 'b>>,
+    remaining: &'b Cell<usize>,
+    final_source: bool,
     acquire: FuseFuture<'b, Mutation<'a>>,
     held: &'b RefCell<Option<Mutation<'a>>>,
     eof: bool,
@@ -22,10 +25,19 @@ impl FuseByteSource for CommitSource<'_, '_> {
         if !self.closed {
             match self.source.as_mut().unwrap().poll_close(cx) {
                 Poll::Pending => return Poll::Pending,
-                Poll::Ready(result) => { self.closed = true; drop(self.source.take()); result?; }
+                Poll::Ready(result) => {
+                    self.closed = true;
+                    drop(self.source.take());
+                    result?;
+                    if self.eof {
+                        let left = self.remaining.get() - 1;
+                        self.remaining.set(left);
+                        self.final_source = left == 0;
+                    }
+                }
             }
         }
-        if !self.eof { return Poll::Ready(Ok(())); }
+        if !self.final_source { return Poll::Ready(Ok(())); }
         match self.acquire.as_mut().poll(cx) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(result) => {
@@ -215,7 +227,9 @@ impl OverlayFuse {
                 Content::File(source) => {
                     drop(mutation);
                     let expected_node = existing.as_ref().map(|(_, entry)| entry.ino.id);
+                    let remaining = Cell::new(1);
                     let source = CommitSource {
+                        remaining: &remaining, final_source: false,
                         source: Some(source), held: &committing, eof: false, closed: false,
                         acquire: Box::pin(async {
                             let mutation = self.mutation(&mapped.mutation.operation).await?;

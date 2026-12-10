@@ -802,6 +802,13 @@ impl FuseFileSystem for MountFuse {
     ) -> FuseFuture<'a, FusePublishedEntry> {
         Box::pin(self.publish_file(parent, name, source, options))
     }
+    fn publish_batch<'a>(
+        &'a self,
+        files: Vec<FuseBatchFile<'a>>,
+        options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseEntry>> {
+        Box::pin(self.publish_files(files, options))
+    }
     fn lookup(
         &self,
         parent: FuseInode,

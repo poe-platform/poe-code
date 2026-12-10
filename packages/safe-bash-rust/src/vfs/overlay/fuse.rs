@@ -1121,6 +1121,13 @@ impl FuseFileSystem for OverlayFuse {
     ) -> FuseFuture<'a, FusePublishedEntry> {
         Box::pin(self.publish_entry(parent, name, publication::Content::File(source), options))
     }
+    fn publish_batch<'a>(
+        &'a self,
+        files: Vec<FuseBatchFile<'a>>,
+        mutation: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, Vec<FuseEntry>> {
+        Box::pin(self.publish_files(files, mutation))
+    }
     fn publish_symlink<'a>(
         &'a self,
         parent: FuseInode,

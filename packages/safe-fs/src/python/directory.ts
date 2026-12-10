@@ -35,12 +35,12 @@ export class PythonDirectory {
   });
   this.#tail=work.catch(()=>{});return work;
  }
- next():Promise<string|null>{
+ next():Promise<{name:string;type:FuseDirectoryEntry['type']}|null>{
   return this.#run(async()=>{
    const value=this.#first??await this.#iterator!.next();this.#first=undefined;
    if(value.done)return null;
    if(++this.#count>this.#limit)throw new FsError('EFBIG',{syscall:'readdir'});
-   return new TextDecoder("utf-8", {fatal:true}).decode(value.value.name);
+   return {name:new TextDecoder("utf-8", {fatal:true}).decode(value.value.name),type:value.value.type};
   });
  }
  stat(){

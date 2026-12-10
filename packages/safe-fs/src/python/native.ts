@@ -417,8 +417,9 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         range(second,third);
         let written = 0;
         while (written + 280 <= third) {
-          const name = await request('directoryNext',entry.handle);
-          if (name === null) break;
+          const listed = await request('directoryNext',entry.handle);
+          if (listed === null) break;
+          const name = listed?.name;
           if (typeof name !== 'string') fail('EIO');
           const bytes = new TextEncoder().encode(name);
           if (bytes.length > 255) fail('ENAMETOOLONG');

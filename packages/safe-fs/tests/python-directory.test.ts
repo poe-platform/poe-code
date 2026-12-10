@@ -17,8 +17,8 @@ it('Python directory cursors consume lazily and close the caller iterator on ear
  try{
   const id=await service.dispatch({op:'directoryOpen',args:['/']});
   expect(consumed).toBe(1);
-  expect(await service.dispatch({op:'directoryNext',args:[id]})).toBe('entry-0');
-  expect(await service.dispatch({op:'directoryNext',args:[id]})).toBe('entry-1');
+  expect(await service.dispatch({op:'directoryNext',args:[id]})).toEqual({name:'entry-0',type:'file'});
+  expect(await service.dispatch({op:'directoryNext',args:[id]})).toEqual({name:'entry-1',type:'file'});
   expect(consumed).toBe(2);
   await service.dispatch({op:'close',args:[id]});expect(closed).toBe(1);
   await expect(service.dispatch({op:'directoryNext',args:[id]})).rejects.toMatchObject({code:'EBADF'});
@@ -31,7 +31,7 @@ it('Python directory cursors share descriptor admission and enforce the configur
  try{
   const id=await service.dispatch({op:'directoryOpen',args:['/']});
   await expect(service.dispatch({op:'open',args:['/a', 0]})).rejects.toMatchObject({code:'EMFILE'});
-  expect(await service.dispatch({op:'directoryNext',args:[id]})).toBe('a');
+  expect(await service.dispatch({op:'directoryNext',args:[id]})).toEqual({name:'a',type:'file'});
   await expect(service.dispatch({op:'directoryNext',args:[id]})).rejects.toMatchObject({code:'EFBIG'});
   await service.dispatch({op:'close',args:[id]});
   const file=await service.dispatch({op:'open',args:['/a', 0]});

@@ -116,9 +116,10 @@ os.lstat = _safe_lstat
 os.fstat = _safe_fstat
 import stat as _safe_stat_module
 class _SafeDirEntry:
- def __init__(self, root, name):
+ def __init__(self, root, name, kind):
   self.name = name
   self.path = os.path.join(root, name)
+  self._type = kind
   self._cache = {}
  def __fspath__(self):
   return self.path
@@ -129,16 +130,21 @@ class _SafeDirEntry:
  def inode(self):
   return self.stat(follow_symlinks=False).st_ino
  def is_dir(self, *, follow_symlinks=True):
+  if self._type is not None and (self._type != 'symlink' or not follow_symlinks):
+   return self._type == 'directory'
   try:
    return _safe_stat_module.S_ISDIR(self.stat(follow_symlinks=follow_symlinks).st_mode)
   except FileNotFoundError:
    return False
  def is_file(self, *, follow_symlinks=True):
+  if self._type is not None and (self._type != 'symlink' or not follow_symlinks):
+   return self._type == 'file'
   try:
    return _safe_stat_module.S_ISREG(self.stat(follow_symlinks=follow_symlinks).st_mode)
   except FileNotFoundError:
    return False
  def is_symlink(self):
+  if self._type is not None:return self._type == 'symlink'
   try:
    return _safe_stat_module.S_ISLNK(self.stat(follow_symlinks=False).st_mode)
   except FileNotFoundError:
@@ -167,12 +173,14 @@ class _SafeScandir:
   try:
    if self._handle is None:
     name = next(self._entries)
+    kind = None
    else:
-    name = _safe_cursor('directoryNext', self._handle)
-    if name is None:
+    entry = _safe_cursor('directoryNext', self._handle)
+    if entry is None:
      raise StopIteration
+    name, kind = entry['name'], entry['type']
     if isinstance(self._path, bytes):name = os.fsencode(name)
-   return _SafeDirEntry(self._path, name)
+   return _SafeDirEntry(self._path, name, kind)
   except BaseException:
    self.close()
    raise

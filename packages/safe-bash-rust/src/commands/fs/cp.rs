@@ -339,7 +339,7 @@ fn copy_leaf(
     };
     if settings.hard_link || previous.is_some() {
         let from = previous.and_then(|p| p.entry.as_ref()).unwrap_or(entry);
-        let options = FuseLinkOptions {
+        let options = FuseLinkOptions { backup: None,
             mutation: mutation(),
             expected: expected
                 .clone()
@@ -363,7 +363,7 @@ fn copy_leaf(
             from.ino,
             target.parent,
             &target.name,
-            &FuseLinkOptions {
+            &FuseLinkOptions { backup: None,
                 expected: FuseExpected::Absent,
                 mutation: mutation(),
             },
@@ -445,7 +445,7 @@ fn copy_leaf(
         preserve_identity: symbolic.is_none() && existing.is_some() && !replace && backup.is_none(),
         backup: backup
             .map(|b| {
-                Ok::<_, String>(FusePublicationBackup {
+                Ok::<_, String>(FusePublicationBackup { rename: false,
                     mutation: Default::default(),
                     parent: b.parent,
                     name: b.name.clone(),

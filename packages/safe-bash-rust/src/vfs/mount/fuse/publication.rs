@@ -8,6 +8,9 @@ impl MountFuse {
         source: Box<dyn FuseByteSource + 'a>,
         options: &'a FusePublicationOptions<'a>,
     ) -> Result<FusePublishedEntry, String> {
+        if options.preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
+            return Err("EINVAL: backup cannot preserve target identity".into());
+        }
         let (node, entries, ancestors, remove, backup, publication) = {
             let mut state = self.live()?;
             options.mutation.operation.check()?;
@@ -44,7 +47,7 @@ impl MountFuse {
             (node, entries, ancestors, remove, backup, publication)
         };
         let combined = crate::CancellationToken::linked(
-            [Some(&self.abort), options.mutation.operation.cancel]
+            [Some(&self.abort), options.mutation.operation.cancel, options.backup.as_ref().and_then(|b| b.mutation.operation.cancel)]
                 .into_iter()
                 .flatten(),
         );
@@ -68,6 +71,7 @@ impl MountFuse {
             remove: &remove,
             backup: options.backup.as_ref().zip(backup.as_ref()).map(
                 |(original, (parent, entries, ancestors))| FusePublicationBackup {
+                    rename: original.rename,
                     mutation: FuseMutationOptions {
                         operation: original.mutation.operation.clone(),
                         entries,

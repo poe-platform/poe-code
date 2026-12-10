@@ -653,7 +653,7 @@ fn cmd_sed(
                     mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &target.ancestors, ..Default::default() },
                     expected: source.stat.revision.clone(),
                     mode: Some(source.stat.metadata.mode & 0o7777),
-                    backup: backup.as_ref().map(|b| FusePublicationBackup {
+                    backup: backup.as_ref().map(|b| FusePublicationBackup { rename: false,
                         mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &b.ancestors, ..Default::default() },
                         parent: b.parent, name: b.name.clone(), expected: b.entry.as_ref().and_then(|e| e.stat.revision.clone()),
                     }),

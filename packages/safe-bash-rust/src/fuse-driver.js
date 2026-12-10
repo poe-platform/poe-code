@@ -1,5 +1,5 @@
 import { FsError, isErrnoCode, isFsError } from "@poe-code/safe-fs/contracts";
-import { Writer } from "./fuse-wire.js";
+import { Reader, Writer } from "./fuse-wire.js";
 import { guestSource } from "./fuse-sources.js";
 
 const encoder = new TextEncoder(), decoder = new TextDecoder();
@@ -125,7 +125,8 @@ export function nativeRequest(shell, data, signal, synchronous = false, invoke =
       if (errors.has(message)) throw errors.get(message);
       const code = message.split(":", 1)[0];
       if (code === "ECANCELED") signal?.throwIfAborted();
-      throw new FsError(isErrnoCode(code) ? code : "EIO", { syscall: "fuse", message: message.slice(message.indexOf(":") + 1).trim() });
+      const syscall = invoke === x.safe_bash_fuse_request ? new Reader(data).string() : "seed";
+      throw new FsError(isErrnoCode(code) ? code : "EIO", { syscall, message: message.slice(message.indexOf(":") + 1).trim() });
     }
     return value;
   };

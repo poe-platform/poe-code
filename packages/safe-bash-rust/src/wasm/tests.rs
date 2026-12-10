@@ -190,3 +190,20 @@ fn parent_disposal_retires_its_session_without_revoking_its_fork() {
     assert_eq!(exec(child, b"cat file"), (0, b"data".to_vec()));
     safe_bash_destroy_session(child);
 }
+
+
+#[test]
+fn native_fuse_replies_preserve_provider_diagnostic_bytes() {
+    for message in [
+        "ENOENT: missing entry",
+        "EACCES: provider says: denied",
+        "EIO:fuse-host:1:2",
+    ] {
+        let mut response = std::ptr::null_mut();
+        let status = unsafe { write_reply(&mut response, Err(message.to_owned())) };
+        assert!(status < 0);
+        let len = status.unsigned_abs() as usize;
+        let bytes = unsafe { Vec::from_raw_parts(response, len, len) };
+        assert_eq!(bytes, message.as_bytes());
+    }
+}

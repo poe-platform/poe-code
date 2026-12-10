@@ -1,48 +1,21 @@
 use super::*;
 
-fn admit_rename(fs: &dyn FuseFileSystem, path: &str, budget: &ExecutionBudget) -> Result<(), String> {
-    let mut candidate = path.to_owned();
-    loop {
-        match fs.access_path(&candidate, true) {
-            Ok(entry) => {
-                match fs.lstat(&entry) {
-                    Ok(st)
-                        if st.allocated_bytes == Some(0)
-                            && st.filesystem_type.is_none()
-                            && (st.mode & 0o170000 == 0o020000
-                                || st.kind == VfsEntryKind::Directory) =>
-                    {
-                        return Err(format!("ENOTSUP: operation not supported, mv '{path}'"));
-                    }
-                    Err(e)
-                        if entry.starts_with("/dev/")
-                            && e.contains(", overlay '")
-                            && e.starts_with("ENOENT:") =>
-                    {
-                        candidate = crate::vfs::dirname_posix_path(&entry);
-                        continue;
-                    }
-                    _ => {}
-                }
-                return Ok(());
-            }
-            Err(e) if candidate != "/" && e.starts_with("ENOENT:") => {
-                candidate = crate::vfs::dirname_posix_path(&candidate)
-            }
-            Err(e) if e.starts_with("ENOTDIR:") || e.starts_with("ELOOP:") => {
-                if candidate != "/"
-                    && fs
-                        .inspect_command_entry(&candidate, false, "lstat")
-                        .is_ok_and(|(_, st)| st.kind == VfsEntryKind::Symlink)
-                {
-                    candidate = crate::vfs::dirname_posix_path(&candidate);
-                } else {
-                    return Err(e);
-                }
-            }
-            Err(e) => return Err(e),
-        }
-    }
+fn admit_rename(
+    fs: &dyn FuseFileSystem,
+    path: &str,
+    budget: &ExecutionBudget,
+) -> Result<(), String> {
+    let options = budget.fuse_path_options(path)?;
+    let mut parent = resolve_fuse_parent(fs, &stream_string_to_bytes(path), &options)?;
+    let result = fs.access(
+        parent.path.entry.ino,
+        3,
+        &crate::vfs::fuse::FuseAccessOptions {
+            operation: options.operation,
+            ..Default::default()
+        },
+    );
+    combine_cleanup(result, parent.path.forget())
 }
 
 pub(super) fn cmd_mv(
@@ -209,8 +182,8 @@ pub(super) fn cmd_mv(
     };
     let inspect_dest = |follow| {
         let op = if follow { "stat" } else { "lstat" };
-        fs.inspect_command_entry(&dst_base, follow, op)
-            .map(|(_, st)| st)
+        operand_stat(fs, budget, &dst_base, follow)
+            .map(|stat| stat.metadata)
             .map_err(|e| {
                 if e.starts_with("EACCES:") && e.contains(", ") {
                     e
@@ -223,18 +196,7 @@ pub(super) fn cmd_mv(
         false
     } else {
         match inspect_dest(true) {
-            Ok(st) => {
-                // The implicit memory lookup uses the literal final entry name.
-                let name = dst_base
-                    .trim_end_matches('/')
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or_default();
-                st.kind == VfsEntryKind::Directory
-                    && !(target_dir.is_none()
-                        && matches!(name, "." | "..")
-                        && fs.indexed_directory_entry(&dst_base) == Some(false))
-            }
+            Ok(st) => st.kind == VfsEntryKind::Directory,
             Err(e) if target_dir.is_none() && e.starts_with("ENOENT:") => false,
             Err(e)
                 if target_dir.is_none()
@@ -279,275 +241,229 @@ pub(super) fn cmd_mv(
         };
         Ok::<_, &str>((src, display, target))
     };
-    let plain = fs.link_free_memory();
     let sources = &eff_operands[..eff_operands.len() - 1];
-    let inspect = |path: &str| {
-        fs.inspect_command_entry(path, false, "lstat")
-            .map(|(_, st)| st)
-            .map_err(|e| copy_error(&e, "lstat", path))
-    };
-    let maybe_stat = |path: &str| match inspect(path) {
-        Ok(st) => Ok(Some(st)),
-        Err(e) if e.starts_with("ENOENT:") => Ok(None),
-        Err(e) => Err(e),
-    };
-    let distinct_entries = |src: &str, target: &str| -> Result<bool, String> {
-        let a = crate::vfs::dirname_posix_path(src);
-        let b = crate::vfs::dirname_posix_path(target);
-        if a != b {
-            let (_, left) = fs.inspect_command_entry(&a, true, "stat")?;
-            let (_, right) = fs.inspect_command_entry(&b, true, "stat")?;
-            if left.identity.is_some()
-                && right.identity.is_some()
-                && left.identity != right.identity
-            {
-                return Ok(true);
-            }
-        }
-        let src_name = basename_posix_path(src);
-        let dst_name = basename_posix_path(target);
-        if src_name == dst_name {
-            return Ok(false);
-        }
-        fs.command_descriptor_op()?;
-        let names = fs.list_dir(&a)?;
-        if !names.contains(&src_name) {
-            return Ok(false);
-        }
-        if a == b {
-            return Ok(names.contains(&dst_name));
-        }
-        fs.command_descriptor_op()?;
-        Ok(fs.list_dir(&b)?.contains(&dst_name))
-    };
-    let check_pair = |src: &str,
-                      target: &str,
-                      from: &crate::vfs::FileStat,
-                      to: &crate::vfs::FileStat,
-                      operand: &str,
-                      display: &str|
-     -> Result<(), String> {
-        if src == target
-            || from.identity.is_some()
-                && from.identity == to.identity
-                && (backup_mode == BackupMode::None
-                    || from.kind == VfsEntryKind::Directory
-                    || !distinct_entries(src, target)?)
-        {
-            return Err(format!(
-                "{} and {} are the same file",
-                shell_quoted_operand(operand),
-                shell_quoted_operand(display)
-            ));
-        }
-        Ok(())
-    };
-    let should_skip =
-        |src: &str, target: &str, operand: &str, display: &str| -> Result<bool, String> {
-            if !no_clobber && !update_only {
-                return Ok(false);
-            }
-            let Some(to) = maybe_stat(target)? else {
-                return Ok(false);
-            };
-            if no_clobber {
-                return Ok(true);
-            }
-            let from = inspect(src)?;
-            if from.kind == VfsEntryKind::Directory
-                || to.kind == VfsEntryKind::Directory
-                || from
-                    .mtime_ms
-                    .partial_cmp(&to.mtime_ms)
-                    .is_none_or(|o| o.is_gt())
-            {
-                return Ok(false);
-            }
-            check_pair(src, target, &from, &to, operand, display)?;
-            Ok(true)
-        };
-    let admit_pair = |src: &str, target: &str| -> Result<(), String> {
-        if plain
-            && [src, target]
-                .iter()
-                .all(|p| direct_memory_capabilities(fs, p, budget))
-        {
-            return Ok(());
-        }
-        admit_rename(fs, src, budget)?;
-        admit_rename(fs, target, budget)
-    };
     for operand in sources {
-        let Ok((src, display, target)) = paths(operand) else {
+        let Ok((src, _, target)) = paths(operand) else {
             continue;
         };
-        let check = || -> Result<(), String> {
-            if !should_skip(&src, &target, operand, &display)? {
-                admit_pair(&src, &target)?;
-                if no_clobber {
-                    admit_rename(fs, &target, budget)?;
-                }
-            }
-            Ok(())
-        };
-        if let Err(e) = check()
-            && (e.contains("Execution aborted:")
-                || e.starts_with("ENOTSUP:")
-                || e.starts_with("EROFS:"))
+        let result = admit_rename(fs, &src, budget).and_then(|_| admit_rename(fs, &target, budget));
+        if let Err(error) = result
+            && (error.starts_with("EROFS:")
+                || error.starts_with("ENOTSUP:")
+                || error.contains("Execution aborted:")
+                || error.starts_with("ECANCELED:"))
         {
-            return err_out(&format!("mv: {e}\n"), 1);
+            return err_out(&format!("mv: {error}\n"), 1);
         }
     }
     let mut destinations = std::collections::BTreeSet::new();
-    for src_raw in sources {
-        let (src, disp_target, target) = match paths(src_raw) {
-            Ok(paths) => paths,
-            Err(e) => {
-                stderr.push_str(&format!("mv: {e}\n"));
-                code = 1;
-                continue;
-            }
-        };
-        let mut run = || -> Result<(), String> {
-            let mut backup = None;
-            if should_skip(&src, &target, src_raw, &disp_target)? {
-                return Ok(());
-            }
-            if no_clobber {
-                admit_rename(fs, &target, budget)?;
-            }
-            let inspect_pair = || -> Result<_, String> {
-                let source = inspect(&src)?;
-                let Some(to) = maybe_stat(&target)? else {
-                    return Ok(None);
-                };
-                check_pair(&src, &target, &source, &to, src_raw, &disp_target)?;
-                Ok(Some((source, to)))
-            };
-            if interactive && inspect_pair()?.is_some() {
-                stderr.push_str(&format!(
-                    "mv: overwrite {}? ",
-                    shell_quoted_operand(&disp_target)
-                ));
-                if !answers.yes(false)? {
-                    declined = true;
-                    return Ok(());
-                }
-            }
-            if backup_mode != BackupMode::Numbered
-                && destinations.contains(&target)
-                && let Some((source, destination)) = inspect_pair()?
-                && source.kind != VfsEntryKind::Directory
-                && destination.kind != VfsEntryKind::Directory
-            {
-                return Err(format!(
-                    "will not overwrite just-created {} with {}",
-                    shell_quoted_operand(&disp_target),
-                    shell_quoted_operand(src_raw)
-                ));
-            }
-            if backup_mode != BackupMode::None
-                && let Some((source_stat, target_stat)) = inspect_pair()?
-            {
-                if source_stat.identity.is_none() || target_stat.identity.is_none() {
-                    return Err(format!(
-                        "ENOTSUP: backup rename lacks authoritative distinctness '{src}' -> '{target}'"
-                    ));
-                }
-                if (source_stat.kind == VfsEntryKind::Directory)
-                    != (target_stat.kind == VfsEntryKind::Directory)
-                {
-                    let reason = if source_stat.kind == VfsEntryKind::Directory {
-                        "ENOTDIR: not a directory"
-                    } else {
-                        "EISDIR: illegal operation on a directory"
-                    };
-                    return Err(format!("{reason} '{target}'"));
-                }
-                let backup_conflict = || {
-                    format!(
-                        "backing up {} might destroy source;  {} not moved",
-                        shell_quoted_operand(&disp_target),
-                        shell_quoted_operand(src_raw)
-                    )
-                };
-                if backup_mode != BackupMode::Numbered {
-                    let (simple, _) = backup_path(&target, BackupMode::Simple, &backup_suffix, fs, budget)?;
-                    if basename_posix_path(&src) == basename_posix_path(&simple)
-                        && !distinct_entries(&src, &simple)?
-                    {
-                        return Err(backup_conflict());
-                    }
-                }
-                if backup_mode != BackupMode::Simple {
-                    fs.command_descriptor_op()?;
-                }
-                let (bak, _) = backup_path(&target, backup_mode, &backup_suffix, fs, budget)?;
-                if bak == src || bak == target {
-                    return Err(backup_conflict());
-                }
-                if let Some(st) = maybe_stat(&bak)?
-                    && (st.identity.is_none()
-                        || source_stat.identity == st.identity && !distinct_entries(&src, &bak)?)
-                {
-                    return Err(backup_conflict());
-                }
-                admit_pair(&target, &bak)?;
-                fs.rename(&target, &bak, false)
-                    .map_err(|e| format!("{e}, rename '{target}' -> '{bak}'"))?;
-                backup = Some(bak);
-            }
-            // As GNU mv does, try the atomic no-replace rename first. A missing
-            // destination and an EXDEV transfer need no extra metadata reads.
-            let rename = if !interactive && !no_clobber && backup_mode == BackupMode::None {
-                match fs.rename(&src, &target, true) {
-                    Err(e) if e.starts_with("EEXIST:") || e.starts_with("ENOTSUP:") => {
-                        inspect_pair()?;
-                        fs.rename(&src, &target, false)
-                    }
-                    result => result,
-                }
-            } else {
-                fs.rename(&src, &target, no_clobber)
-            };
-            let result = match rename {
-                Err(e) if !no_clobber && e.starts_with("EXDEV:") => {
-                    fs.move_across_devices(&src, &target, None)
-                }
-                Err(e) if no_clobber && e.starts_with("EEXIST:") => return Ok(()),
-                Err(e) if e.ends_with('\'') => Err(e), // routed errors already name their operand
-                Err(e) => Err(format!("{e}, rename '{src}' -> '{target}'")),
-                ok => ok,
-            };
-            if let Err(e) = result {
-                if let Some(bak) = backup {
-                    fs.rename(&bak, &target, false)?;
-                }
-                return Err(e);
-            }
-            if sources.len() > 1 {
-                destinations.insert(target.clone());
-            }
-            if verbose {
-                let suffix = backup
+    for operand in sources {
+        let action = (|| {
+            let (src, display, target) = paths(operand)?;
+            with_publication_target(fs, budget, &src, false, |from, controls| {
+                let source = from
+                    .entry
                     .as_ref()
-                    .map(|bak| {
-                        let name = format!("{disp_target}{}", &bak[target.len()..]);
-                        format!(" (backup: {})", shell_quoted_operand(&name))
-                    })
-                    .unwrap_or_default();
-                stdout.push_str(&format!(
-                    "renamed {} -> {}{suffix}\n",
-                    shell_quoted_operand(src_raw),
-                    shell_quoted_operand(&disp_target)
-                ));
-            }
-            Ok(())
-        };
-        if let Err(e) = run() {
-            stderr.push_str(&format!("mv: {e}\n"));
+                    .ok_or_else(|| format!("ENOENT: no such file or directory, rename '{src}'"))?;
+                with_publication_target(fs, budget, &target, false, |to, _| {
+                    let previous = to.entry.as_ref();
+                    if no_clobber && previous.is_some() {
+                        return Ok(());
+                    }
+                    if let Some(existing) = previous {
+                        let same = fs.same_inode(source.ino, existing.ino, controls)?;
+                        let same_name = from.name == to.name
+                            && fs.same_inode(from.parent, to.parent, controls)? != Some(false);
+                        if same_name
+                            || same == Some(true)
+                                && (backup_mode == BackupMode::None
+                                    || source.stat.metadata.kind == VfsEntryKind::Directory)
+                        {
+                            return Err(format!(
+                                "{} and {} are the same file",
+                                shell_quoted_operand(operand),
+                                shell_quoted_operand(&display)
+                            ));
+                        }
+                        if backup_mode != BackupMode::None && same.is_none() {
+                            return Err(format!(
+                                "ENOTSUP: backup rename lacks authoritative distinctness '{src}' -> '{target}'"
+                            ));
+                        }
+                        if update_only
+                            && source.stat.metadata.kind != VfsEntryKind::Directory
+                            && existing.stat.metadata.kind != VfsEntryKind::Directory
+                            && source
+                                .stat
+                                .mtime_ns
+                                .zip(existing.stat.mtime_ns)
+                                .is_some_and(|(a, b)| a <= b)
+                        {
+                            return Ok(());
+                        }
+                        if backup_mode != BackupMode::Numbered
+                            && destinations.contains(&to.canonical_path)
+                            && source.stat.metadata.kind != VfsEntryKind::Directory
+                            && existing.stat.metadata.kind != VfsEntryKind::Directory
+                        {
+                            return Err(format!(
+                                "will not overwrite just-created {} with {}",
+                                shell_quoted_operand(&display),
+                                shell_quoted_operand(operand)
+                            ));
+                        }
+                        if interactive {
+                            stderr.push_str(&format!(
+                                "mv: overwrite {}? ",
+                                shell_quoted_operand(&display)
+                            ));
+                            if !answers.yes(false)? {
+                                declined = true;
+                                return Ok(());
+                            }
+                        }
+                    }
+                    let backup = if previous.is_some() && backup_mode != BackupMode::None {
+                        Some(backup_path(&target, backup_mode, &backup_suffix, fs, budget)?.0)
+                    } else {
+                        None
+                    };
+                    let commit =
+                        |backup_slot: Option<&FusePublicationTarget<'_>>| -> Result<(), String> {
+                            let read_source_revision = || {
+                                expected_revision(Some(source)).and_then(|r| {
+                                    r.ok_or("ENOTSUP: missing source revision".into())
+                                })
+                            };
+                            if let Some(slot) = backup_slot {
+                                if (source.stat.metadata.kind == VfsEntryKind::Directory)
+                                    != (previous.unwrap().stat.metadata.kind
+                                        == VfsEntryKind::Directory)
+                                {
+                                    return Err(format!(
+                                        "{} '{target}'",
+                                        if source.stat.metadata.kind == VfsEntryKind::Directory {
+                                            "ENOTDIR: not a directory"
+                                        } else {
+                                            "EISDIR: illegal operation on a directory"
+                                        }
+                                    ));
+                                }
+                                if from.canonical_path == slot.canonical_path
+                                    || to.canonical_path == slot.canonical_path
+                                    || slot
+                                        .entry
+                                        .as_ref()
+                                        .map(|entry| fs.same_inode(source.ino, entry.ino, controls))
+                                        .transpose()?
+                                        .is_some_and(|same| same != Some(false))
+                                {
+                                    return Err(format!(
+                                        "backing up {} might destroy source;  {} not moved",
+                                        shell_quoted_operand(&display),
+                                        shell_quoted_operand(operand)
+                                    ));
+                                }
+                                rename_observed(
+                                    fs,
+                                    controls,
+                                    to,
+                                    expected_revision(previous)?.unwrap(),
+                                    slot,
+                                    expected_revision(slot.entry.as_ref())?,
+                                    false,
+                                )?;
+                            }
+                            let dest = if backup_slot.is_some() {
+                                None
+                            } else {
+                                previous
+                            };
+                            let protected = interactive || update_only || backup_slot.is_some();
+                            let rename = if protected {
+                                rename_observed(
+                                    fs,
+                                    controls,
+                                    from,
+                                    read_source_revision()?,
+                                    to,
+                                    expected_revision(dest)?,
+                                    dest.is_none(),
+                                )
+                            } else {
+                                run_fuse_future(fs.rename(
+                                    from.parent,
+                                    &from.name,
+                                    to.parent,
+                                    &to.name,
+                                    &FuseRenameOptions {
+                                        mutation: FuseMutationOptions {
+                                            operation: controls.clone(),
+                                            ..Default::default()
+                                        },
+                                        no_replace: no_clobber || dest.is_none(),
+                                    },
+                                ))
+                            };
+                            let result = match rename {
+                                Err(error) if error.starts_with("EXDEV:") => {
+                                    move_across_devices(fs, budget, &src, &target, from, to, dest)
+                                }
+                                Err(error) if no_clobber && error.starts_with("EEXIST:") => Ok(()),
+                                other => other,
+                            };
+                            if let Err(error) = result {
+                                if let Some(slot) = backup_slot {
+                                    let moved = fs
+                                        .getattr(previous.unwrap().ino, None, controls)?
+                                        .revision
+                                        .ok_or("ENOTSUP: backup lacks conditional revision")?;
+                                    return combine_cleanup(
+                                        Err(error),
+                                        rename_observed(fs, controls, slot, moved, to, None, true),
+                                    );
+                                }
+                                return Err(error);
+                            }
+                            Ok(())
+                        };
+                    if let Some(path) = &backup {
+                        with_publication_target(fs, budget, path, false, |slot, _| {
+                            commit(Some(slot))
+                        })?;
+                    } else {
+                        commit(None)?;
+                    }
+                    if sources.len() > 1 {
+                        destinations.insert(to.canonical_path.clone());
+                    }
+                    if verbose {
+                        let suffix = backup
+                            .as_ref()
+                            .map(|b| {
+                                format!(
+                                    " (backup: {})",
+                                    shell_quoted_operand(&format!(
+                                        "{display}{}",
+                                        &b[target.len()..]
+                                    ))
+                                )
+                            })
+                            .unwrap_or_default();
+                        stdout.push_str(&format!(
+                            "renamed {} -> {}{suffix}\n",
+                            shell_quoted_operand(operand),
+                            shell_quoted_operand(&display)
+                        ));
+                    }
+                    Ok(())
+                })
+            })
+        })();
+        if let Err(error) = action {
+            stderr.push_str(&format!("mv: {error}\n"));
             code = 1;
-            if e.contains("Execution aborted:") {
+            if error.contains("Execution aborted:") || error.starts_with("ECANCELED:") {
                 break;
             }
         }

@@ -644,40 +644,6 @@ pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
     }
 }
 
-fn resolve_record_output(fs: &dyn SafeBashFs, path: &str) -> Result<String, String> {
-    let entry = fs.access_path(path, true).map_err(|e| {
-        let op = if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
-            "writeStream"
-        } else {
-            "access"
-        };
-        stream_file_error(e, op, path)
-    })?;
-    match fs.lstat(&entry) {
-        Ok(st) if st.mode & 0o200 == 0 => {
-            Err(format!("EACCES: permission denied, access '{path}'"))
-        }
-        Ok(st) if st.kind == crate::vfs::VfsEntryKind::Directory => {
-            let op = if entry == "/" { "" } else { ", writeStream" };
-            Err(format!(
-                "EISDIR: illegal operation on a directory{op} '{path}'"
-            ))
-        }
-        Ok(_) => Ok(entry),
-        Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => {
-            let parent = fs
-                .stat(&dirname_posix_path(&entry))
-                .map_err(|e| stream_file_error(e, "writeStream", path))?;
-            if parent.mode & 0o200 == 0 {
-                Err(format!("EACCES: permission denied, writeStream '{path}'"))
-            } else {
-                Ok(entry)
-            }
-        }
-        Err(e) => Err(stream_file_error(e, "access", path)),
-    }
-}
-
 pub(super) fn open_record_input<'a>(
     name: &str,
     cwd: &str,
@@ -691,7 +657,7 @@ pub(super) fn open_record_input<'a>(
         resolution: budget.fuse_path_options(&path)?,
         ..Default::default()
     };
-    let mut stream = run_fuse_future(read_fuse_file_stream(
+    let stream = run_fuse_future(read_fuse_file_stream(
         fs,
         &stream_string_to_bytes(&path),
         &options,
@@ -699,6 +665,13 @@ pub(super) fn open_record_input<'a>(
     .map_err(|error| {
         stream_file_error(error, if stat_first { "stat" } else { "readStream" }, &path)
     })?;
+    record_reader(stream, budget, path, stat_first)
+}
+
+fn record_reader<'a>(
+    mut stream: crate::vfs::fuse_runtime::FuseReadStream<'a>, budget: &'a ExecutionBudget,
+    path: String, stat_first: bool,
+) -> Result<crate::vfs::ChunkReader<'a>, String> {
     if stream.stat().metadata.kind == crate::vfs::VfsEntryKind::Directory {
         let operation = if stat_first { "" } else { ", readStream" };
         let error = format!("EISDIR: illegal operation on a directory{operation} '{path}'");
@@ -2580,7 +2553,7 @@ fn cmd_uniq(
     mut stdin: CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut count_flag = false;
     let mut repeated_only = false;
@@ -2738,62 +2711,56 @@ fn cmd_uniq(
     if operands.len() > 2 {
         return err_out(&format!("uniq: extra operand '{}'\n", operands[2]), 2);
     }
-    if operands.len() == 2 && operands[0] != "-" {
-        let src = absolute_operand(cwd, &operands[0]);
-        let (src_entry, src_stat) = match fs.inspect_command_entry(&src, true, "stat") {
-            Ok(entry) => entry,
-            Err(e) => {
-                return err_out(
-                    &format!("uniq: {}\n", stream_file_error(e, "stat", &src)),
-                    1,
-                );
-            }
-        };
-        let dst = absolute_operand(cwd, &operands[1]);
-        match fs.inspect_command_entry(&dst, true, "stat") {
-            Ok((dst_entry, dst_stat)) => {
-                if src_entry == dst_entry
-                    || src_stat.identity.is_some() && src_stat.identity == dst_stat.identity
-                {
-                    return err_out("uniq: input and output must be different files\n", 2);
-                }
-                if src_stat.identity.is_none() || dst_stat.identity.is_none() {
-                    return err_out(
-                        &format!(
-                            "uniq: ENOTSUP: cannot determine whether input and output are distinct files, uniq '{src}' -> '{dst}'\n"
-                        ),
-                        1,
-                    );
-                }
-            }
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => {}
-            Err(e) => {
-                return err_out(
-                    &format!("uniq: {}\n", stream_file_error(e, "stat", &dst)),
-                    1,
-                );
-            }
-        }
-    }
-
-    let in_name = operands.first().map(|s| s.as_str()).unwrap_or("-");
-    let destination = if let Some(name) = operands.get(1) {
-        let path = absolute_operand(cwd, name);
-        let entry = match resolve_record_output(fs, &path) {
-            Ok(entry) => entry,
+    use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseMutationOptions, FuseSetattrOptions, FuseWriteOperation};
+    use crate::vfs::fuse_runtime::{FuseOutputStream, FuseReadOptions, OpenFuseOutputOptions, open_fuse_output, read_resolved_fuse_file_stream, resolve_fuse_path, run_fuse_future};
+    let in_name = operands.first().map(String::as_str).unwrap_or("-");
+    let named = if in_name == "-" { None } else {
+        let path = absolute_operand(cwd, in_name);
+        let open = (|| {
+            let resolution = budget.fuse_path_options(&path)?;
+            let entry = resolve_fuse_path(fs, &stream_string_to_bytes(&path), &resolution)
+                .map_err(|e| stream_file_error(e, "stat", &path))?;
+            let ino = entry.entry.ino;
+            let options = FuseReadOptions { resolution, ..Default::default() };
+            let stream = run_fuse_future(read_resolved_fuse_file_stream(fs, entry, &options))?;
+            Ok::<_, String>((ino, record_reader(stream, budget, path, false)?))
+        })();
+        match open {
+            Ok(named) => Some(named),
             Err(e) => return err_out(&format!("uniq: {e}\n"), 1),
-        };
-        if let Err(e) = fs.write_file(&entry, &[]) {
-            return err_out(
-                &format!("uniq: {}\n", stream_file_error(e, "writeStream", &path)),
-                1,
-            );
         }
-        Some((entry, path))
-    } else {
-        None
     };
-
+    let mut destination = if let Some(name) = operands.get(1) {
+        let path = absolute_operand(cwd, name);
+        let open = (|| {
+            let resolution = budget.fuse_path_options(&path)?;
+            let mut options = OpenFuseOutputOptions {
+                flag: FuseCreateFlag::Append, write_operation: Some(FuseWriteOperation::Write),
+                resolution, ..Default::default()
+            };
+            let file = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &options))?;
+            let operation = &options.resolution.operation;
+            if file.creation != FuseCreation::Created && let Some((input, _)) = &named {
+                match fs.same_inode(*input, file.path.entry.ino, operation)? {
+                    Some(false) => {}
+                    Some(true) => return Err("input and output must be different files".to_owned()),
+                    None => return Err(format!("ENOTSUP: cannot determine whether input and output are distinct files, uniq '{}' -> '{path}'", absolute_operand(cwd, in_name))),
+                }
+            }
+            if file.path.entry.stat.metadata.mode & 0o170000 == 0o100000 {
+                run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(file.fh),
+                    &FuseSetattrOptions { mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() }))?;
+            }
+            options.flag = FuseCreateFlag::Write;
+            Ok(FuseOutputStream::from_opened(file, options, 0))
+        })();
+        match open {
+            Ok(stream) => Some((stream, path)),
+            Err(e) if e == "input and output must be different files" => return err_out(&format!("uniq: {e}\n"), 2),
+            Err(e) => return err_out(&format!("uniq: {e}\n"), 1),
+        }
+    } else { None };
+    let named_output = destination.is_some();
     let delimiter = if zero_term { 0u8 } else { b'\n' };
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
         .into_iter()
@@ -2855,17 +2822,17 @@ fn cmd_uniq(
         out.push(delimiter);
     };
 
-    let flush = |out: &mut Vec<u8>| -> Result<(), String> {
-        if let Some((entry, path)) = &destination
+    let mut flush = |out: &mut Vec<u8>| -> Result<(), String> {
+        if let Some((stream, path)) = &mut destination
             && !out.is_empty()
         {
-            let result = fs.append_file(entry, out);
+            let result = budget.add_output_bytes(out.len()).and_then(|()| stream.push(out));
             out.clear();
             result.map_err(|e| stream_file_error(e, "writeStream", path))?;
         }
         Ok(())
     };
-    let result = stdin.read_records(in_name, cwd, fs, false, delimiter, |line| {
+    let mut emit = |line: &[u8]| -> Result<(), String> {
         let cur_key = (!identity_key).then(|| compute_key(line));
         if let Some(prev) = previous.as_deref()
             && previous_key.as_deref().unwrap_or(prev) == cur_key.as_deref().unwrap_or(line)
@@ -2900,11 +2867,32 @@ fn cmd_uniq(
                 emitted_group = true;
             }
         }
-        if destination.is_some() && out_bytes.len() >= 65536 {
+        if named_output && out_bytes.len() >= 65536 {
             flush(&mut out_bytes)?;
         }
         Ok(())
-    });
+    };
+    let mut input = named.map(|(_, read)| read);
+    let result = (|| {
+        let mut pending = Vec::new();
+        let mut chunk = Vec::new();
+        loop {
+            match &mut input {
+                Some(read) => read(&mut chunk)?,
+                None => stdin.next_stdin_chunk(&mut chunk)?,
+            }
+            if chunk.is_empty() { break; }
+            let mut status = Ok(());
+            visit_complete_records(&chunk, |b| b == delimiter, &mut pending, |line| {
+                status = emit(line);
+                status.is_ok()
+            });
+            status?;
+        }
+        if !pending.is_empty() { emit(&pending)?; }
+        Ok(())
+    })();
+
     if result.is_ok() {
         if !expanded
             && let Some(prev) = previous
@@ -2917,6 +2905,10 @@ fn cmd_uniq(
         }
     }
     let result = flush(&mut out_bytes).and(result);
+    let result = match destination {
+        Some((stream, _)) => run_fuse_future(stream.finish(result)),
+        None => result,
+    };
     BuiltinOutcome {
         stdout: crate::vfs::bytes_to_stream_string(&out_bytes),
         exit_code: i32::from(result.is_err()),

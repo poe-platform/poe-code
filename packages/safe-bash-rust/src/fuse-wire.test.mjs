@@ -181,3 +181,24 @@ test("hard-link admission carries the two prospective byte coordinates without a
   assert.deepEqual(decodeRequest(frame, refs), { operation: "checkLink", args: coordinates });
   assert.equal(encodeResult("checkLink", undefined, refs).length, 0);
 });
+
+test("guarded file, symlink and hard-link publication encode backup displacement after the backup guards", () => {
+  const name = Uint8Array.of(255);
+  const backup = { parent: handle, name, expected: rev, ancestors: [{ parent: handle, name, ino: handle }] };
+  for (const rename of [false, true]) {
+    const options = { expected: rev, backup: { ...backup, rename } };
+    for (const [op, args] of [
+      ["publish", [handle, name, 12, options]],
+      ["publishSymlink", [handle, name, name, options]],
+      ["link", [handle, handle, name, options]],
+    ]) {
+      const decoded = decodeRequest(encodeRequest(op, args, refs), refs).args.at(-1);
+      assert.equal(decoded.backup.rename, rename);
+      assert.deepEqual(decoded.backup.ancestors, backup.ancestors);
+      assert.equal(decoded.backup.expected, rev);
+    }
+  }
+  const opts = { expected: rev, preserveIdentity: true, backup: { ...backup, rename: true } };
+  assert.throws(() => encodeRequest("publish", [handle, name, 1, opts], refs), e => e.code === "EINVAL");
+  assert.equal(decodeRequest(encodeRequest("link", [handle, handle, name, { expected: null }], refs), refs).args[3].backup, undefined);
+});

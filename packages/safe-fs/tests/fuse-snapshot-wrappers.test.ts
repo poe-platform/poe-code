@@ -162,6 +162,7 @@ test("object publication rejects nonfile snapshots before acquiring a backend ha
   });
   try {
     await assert.rejects(fs.openSnapshot!(fs.root), { code: "ENOTSUP" });
+    await assert.rejects(fs.openReadRange!(fs.root, 0n, 1n), { code: "ENOTSUP" });
     assert.equal(opens, 0);
   } finally { await fs.destroy(); await namespace.destroy(); }
 });
@@ -205,4 +206,87 @@ test("overlay snapshot keeps its lower generation after copy-up", async () => {
     await fs.release(entry.ino, snapshot);
     await fs.forget(entry.ino, 1);
   } finally { await fs.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+for (const kind of wrappers) {
+  test(`${kind} forwards read-range bounds and retains read-only handles`, async () => {
+    const backing = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", bytes("before"));
+    let opened = 0;
+    backing.openReadRange = async (ino, start, end, controls) => {
+      assert.equal(start, 2n); assert.equal(end, 5n); opened++;
+      return backing.openSnapshot!(ino, controls);
+    };
+    const fs = wrap(kind, backing, other);
+    try {
+      const entry = await fs.lookup(fs.root, bytes("file"));
+      const fh = await fs.openReadRange!(entry.ino, 2n, 5n);
+      await writeFuseFile(backing, "/file", bytes("changed"));
+      await fs.forget(entry.ino, 1);
+      assert.equal(opened, 1);
+      assert.deepEqual(await fs.read(entry.ino, fh, 2n, 2), bytes("fo"));
+      assert.equal((await fs.getattr(entry.ino, fh)).size, 6n);
+      await assert.rejects(fs.write!(entry.ino, fh, 2n, bytes("x")), error =>
+        error instanceof FsError && (error.code === "EBADF" || error.code === "EROFS"));
+      await fs.release(entry.ino, fh);
+      await assert.rejects(fs.read(entry.ino, fh, 2n, 1), { code: "EBADF" });
+    } finally { await fs.destroy(); await backing.destroy(); await other.destroy(); }
+  });
+
+  test(`${kind} refuses unsupported ranges before opening`, async () => {
+    const backing = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", bytes("before"));
+    let opens = 0;
+    const open = backing.open;
+    backing.open = (...args) => { opens++; return open(...args); };
+    const fs = wrap(kind, backing, other);
+    try {
+      const entry = await fs.lookup(fs.root, bytes("file"));
+      await assert.rejects(fs.openReadRange!(entry.ino, 1n, 3n), { code: "ENOTSUP" });
+      assert.equal(opens, 0);
+      await fs.forget(entry.ino, 1);
+    } finally { await fs.destroy(); await backing.destroy(); await other.destroy(); }
+  });
+
+  test(`${kind} retires a range handle acquired during cancellation`, async () => {
+    const backing = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", bytes("before"));
+    const controller = new AbortController();
+    let releases = 0;
+    const release = backing.release;
+    backing.release = async (...args) => { releases++; await release(...args); };
+    backing.openReadRange = async (ino, _start, _end, controls) => {
+      const fh = await backing.openSnapshot!(ino, controls);
+      controller.abort(false);
+      return fh;
+    };
+    const fs = wrap(kind, backing, other);
+    try {
+      const entry = await fs.lookup(fs.root, bytes("file"));
+      await assert.rejects(fs.openReadRange!(entry.ino, 1n, 3n, { signal: controller.signal }), error => error === false);
+      assert.equal(releases, 1);
+      await fs.forget(entry.ino, 1);
+    } finally { await fs.destroy(); await backing.destroy(); await other.destroy(); }
+  });
+}
+
+test("object publication range handles retain version bytes and absolute bounds", async () => {
+  const { fs, namespace } = await objectPublicationFixture();
+  try {
+    const entry = await fs.lookup(fs.root, bytes("file"));
+    const fh = await fs.openReadRange!(entry.ino, 2n, 5n);
+    const before = await fs.getattr(entry.ino, fh);
+    const writer = await fs.open(entry.ino, { access: "write" });
+    await fs.write!(entry.ino, writer, 0n, bytes("new!"));
+    await fs.setattr!(entry.ino, { size: 4n }, writer);
+    await fs.release(entry.ino, writer);
+    assert.deepEqual(await fs.read(entry.ino, fh, 2n, 32), bytes("igi"));
+    assert.deepEqual(await fs.read(entry.ino, fh, 5n, 1), new Uint8Array());
+    assert.equal((await fs.getattr(entry.ino, fh)).revision, before.revision);
+    assert.equal((await fs.getattr(entry.ino, fh)).size, 8n);
+    assert.equal((await fs.fileInfo!(entry.ino, fh)).seekable, false);
+    await assert.rejects(fs.seekEnd!(entry.ino, fh), { code: "ESPIPE" });
+    await assert.rejects(fs.write!(entry.ino, fh, 2n, bytes("x")), { code: "EBADF" });
+    await fs.release(entry.ino, fh); await fs.forget(entry.ino, 1);
+  } finally { await fs.destroy(); await namespace.destroy(); }
 });

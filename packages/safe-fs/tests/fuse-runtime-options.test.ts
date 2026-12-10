@@ -243,13 +243,16 @@ test("native path validation reports EINVAL for invalid path values", async () =
 });
 
 
-test("finite nonseekable files collect to EOF while preserving read caps and positioned-read refusal", async () => {
+test("finite nonseekable files collect to EOF and stream bounded ranges while preserving read caps", async () => {
   const raw = await fixture();
   const fs = { ...raw, async fileInfo() { return { seekable: false, wholeFile: true }; } };
   try {
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "abcdef");
     await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 5 }), { code: "EFBIG" });
-    await assert.rejects(readFuseFileStream(fs, "/file", { start: 1 }).next(), { code: "ESPIPE" });
+    const stream = readFuseFileStream(fs, "/file", { start: 1, endExclusive: 3, chunkSize: 1 });
+    assert.deepEqual((await stream.next()).value, new TextEncoder().encode("b"));
+    assert.deepEqual((await stream.next()).value, new TextEncoder().encode("c"));
+    assert.equal((await stream.next()).done, true);
   } finally { await raw.destroy(); }
 });
 

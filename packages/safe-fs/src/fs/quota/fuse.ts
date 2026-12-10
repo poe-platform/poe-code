@@ -360,6 +360,23 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       forgets.add(forgetting);
       await forgetting;
     },
+    async openReadRange(ino, start, endExclusive, controls = {}) {
+      controls = { ...controls };
+      check(controls);
+      if (!owned.openReadRange) throw new FsError('ENOTSUP');
+      return acquire(async () => {
+        const fh = await owned.openReadRange!(ino, start, endExclusive, controls);
+        try {
+          if (limits.maxFileBytes !== Infinity) assertFileSize((await owned.getattr(ino, fh, controls)).size);
+          await remember(ino, fh, controls, false, true);
+          return fh;
+        } catch (error) {
+          try { await owned.release(ino, fh, { discard: true }).catch(() => {}); }
+          finally { handles.delete(fh); privateHandles.delete(fh); }
+          throw error;
+        }
+      });
+    },
     async openSnapshot(ino, controls = {}) {
       controls = { ...controls };
       check(controls);

@@ -38,6 +38,7 @@ interface Node {
 interface Handle {
   node: Node; access: 'read' | 'write' | 'readwrite'; metadata: S3HeadOutput; data?: Uint8Array;
   iterator?: AsyncIterator<Uint8Array>; remainder?: Uint8Array; position: bigint; eof: boolean; dirty: boolean;
+  range?: { start: bigint; end: bigint };
   closeRead?: (reason?: unknown) => void;
   pending: Set<Promise<unknown>>; queue: Promise<void>;
   failure?: { error: unknown };
@@ -275,7 +276,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     node.references++;
     return { ino: node.token, attr: stat(node) };
   };
-  const body = async (node: Pick<Node, 'linked' | 'key' | 'metadata'>, controls: FsOptions): Promise<{ source: ByteSource; metadata: S3HeadOutput; signal: AbortSignal; close: (reason?: unknown) => void }> => {
+  const body = async (node: Pick<Node, 'linked' | 'key' | 'metadata'>, controls: FsOptions, range?: { start: bigint; end: bigint }): Promise<{ source: ByteSource; metadata: S3HeadOutput; signal: AbortSignal; close: (reason?: unknown) => void }> => {
     if (!node.linked) throw new FsError('ENOENT');
     const controller = new AbortController();
     const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
@@ -283,7 +284,8 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     const scoped = { ...controls, signal: cancellation?.signal ?? controller.signal };
     try {
       const output = client.capabilities?.streamingRead && client.getObjectStream
-        ? await request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)))
+        ? await request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}),
+          ...(range && range.end > range.start && (range.start !== 0n || range.end !== BigInt(node.metadata.ContentLength!)) ? { Range: `bytes=${range.start}-${range.end - 1n}` } : {}) }, transportOptions(scoped)))
         : await request(scoped, () => client.getObject({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)));
       const raw = output.Body;
       let source: ByteSource;
@@ -309,15 +311,16 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       }
       else if (raw && 'transformToByteArray' in raw) source = toByteSource(await raw.transformToByteArray());
       else throw new FsError('EIO');
-      if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted) {
+      if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted
+        || range && output.ContentLength !== undefined && output.ContentLength !== Number(range.end - range.start)) {
         close();
         try { await source[Symbol.asyncIterator]().return?.(); } catch { /* Preserve cancellation or the stale validator. */ }
         controls.signal?.throwIfAborted();
-        throw new FsError('EAGAIN');
+        throw new FsError(node.metadata.ETag && output.ETag !== node.metadata.ETag ? 'EAGAIN' : 'EIO');
       }
       const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
         ? { ...output, ContentLength: node.metadata.ContentLength } : output;
-      return { source, metadata, signal: scoped.signal, close };
+      return { source, metadata: range ? node.metadata : metadata, signal: scoped.signal, close };
     } catch (error) { close(); throw error; }
   };
   const put = async (key: string, bytes: Uint8Array, controls: FsOptions, etag: string | null | undefined, metadata: Record<string, string> = {}) => {
@@ -341,11 +344,11 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   const queued = <Value>(held: Pick<Handle, 'queue'>, operation: () => Promise<Value>) => {
     const result = held.queue.then(operation); held.queue = result.then(() => {}, () => {}); return result;
   };
-  const acquire = async (node: Node, access: Handle['access'], controls: FsOptions, initial?: Uint8Array) => {
+  const acquire = async (node: Node, access: Handle['access'], controls: FsOptions, initial?: Uint8Array, range?: { start: bigint; end: bigint }) => {
     if (node.type !== 'file') throw new FsError('EISDIR');
     if (access !== 'read') writable();
-    const opened = initial === undefined ? await body(node, controls) : undefined;
-    const held: Handle = { node, access, metadata: opened?.metadata ?? node.metadata, position: 0n, eof: false, dirty: false, pending: new Set(), queue: Promise.resolve() };
+    const opened = initial === undefined ? await body(node, controls, range) : undefined;
+    const held: Handle = { node, access, metadata: opened?.metadata ?? node.metadata, position: range?.start ?? 0n, eof: false, dirty: false, pending: new Set(), queue: Promise.resolve(), ...(range ? { range } : {}) };
     try {
       if (access === 'read' && opened) { held.closeRead = opened.close; held.iterator = opened.source[Symbol.asyncIterator](); }
       else {
@@ -418,6 +421,18 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         if (mask & 2 && growth !== undefined && stat(node).size + growth > BigInt(Math.min(maximum, options.maxReadBytes ?? Infinity))) throw new FsError('EFBIG');
       });
     },
+    async openReadRange(ino, start, endExclusive, controls = {}) {
+      controls.signal?.throwIfAborted();
+      if (typeof start !== 'bigint' || endExclusive !== undefined && typeof endExclusive !== 'bigint') throw new FsError('EINVAL');
+      fileOffset(start); if (endExclusive !== undefined) { fileOffset(endExclusive); if (endExclusive < start) throw new FsError('EINVAL'); }
+      const node = inode(ino);
+      if (node.type !== 'file' || !client.capabilities?.streamingRead || !client.getObjectStream || !node.metadata.ETag) throw new FsError('ENOTSUP');
+      const size = stat(node).size, stop = endExclusive === undefined || endExclusive > size ? size : endExclusive;
+      const end = stop < start ? start : stop;
+      if (end - start > BigInt(Math.min(maximum, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+      return run(node, controls, () => acquire(node, 'read', controls, end === start && size !== 0n ? new Uint8Array() : undefined, { start, end }), undefined, false,
+        async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; held.closeRead?.(); await held.iterator?.return?.(); retire(node); });
+    },
     async open(ino, controls = {}) {
       unguarded(controls);
         if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL"); const node = inode(ino), access = controls.access ?? 'read'; if (!['read', 'write', 'readwrite'].includes(access)) throw new FsError('EINVAL'); return run(node, controls, () => acquire(node, access, controls), undefined, false, async fh => { const held = handles.get(fh)!; handles.delete(fh); node.opens--; held.closeRead?.(); await held.iterator?.return?.(); retire(node); }); },
@@ -442,9 +457,9 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         catch (error) { const held = nodes.get(entry.ino)!; held.references--; retire(held); throw error; }
       }, undefined, true);
     },
-    async fileInfo(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => ({ seekable: held.data !== undefined, wholeFile: true, appendPosition: held.data !== undefined, publication: 'conditional' as const }), held); },
+    async fileInfo(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => ({ seekable: held.range === undefined && held.data !== undefined, wholeFile: true, appendPosition: held.range === undefined && held.data !== undefined, publication: 'conditional' as const }), held); },
     async probeRead(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => held.eof || held.data !== undefined || held.remainder?.length ? 'ready' as const : 'unknown' as const, held); },
-    async seekEnd(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => { if (!held.data) throw new FsError('ESPIPE'); return BigInt(held.data.length); }, held); },
+    async seekEnd(ino, fh, controls = {}) { const held = file(ino, fh); return run(held.node, controls, async () => { if (!held.data || held.range) throw new FsError('ESPIPE'); return BigInt(held.data.length); }, held); },
     async read(ino, fh, offset, size, controls = {}) {
       const held = file(ino, fh);
       if (held.access === 'write') throw new FsError('EBADF');
@@ -452,13 +467,18 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       return run(held.node, controls, () => queued(held, async () => {
         controls.signal?.throwIfAborted();
         if (held.failure) throw held.failure.error;
+        if (held.range && (offset < held.range.start || offset > held.range.end)) throw new FsError('EINVAL');
         if (held.data) return offset >= BigInt(held.data.length) ? new Uint8Array() : held.data.slice(Number(offset), Number(offset) + size);
         if (offset !== held.position) throw new FsError('ESPIPE');
-        if (!size) return new Uint8Array();
+        if (!size || held.range && offset === held.range.end) return new Uint8Array();
         const iterator = held.iterator!;
         const reader = readBytes({ [Symbol.asyncIterator]: () => iterator }, controls.signal);
         try {
-          while (!held.remainder?.length && !held.eof) { const next = await reader.next(); held.eof = !!next.done; if (!next.done) held.remainder = next.value; }
+          while (!held.remainder?.length && !held.eof) {
+            const next = await reader.next();
+            if (held.range && (next.done ? held.position !== held.range.end : BigInt(next.value.length) > held.range.end - held.position)) throw new FsError('EIO');
+            held.eof = !!next.done; if (!next.done) held.remainder = next.value;
+          }
         } catch (error) {
           // readBytes owns cancellation cleanup, including a late return rejection.
           // Do not return the same producer again when the handle is released.
@@ -470,7 +490,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         controls.signal?.throwIfAborted();
         const result = held.remainder?.slice(0, Math.min(size, 65536)) ?? new Uint8Array();
         if (held.remainder) held.remainder = held.remainder.subarray(result.length); held.position += BigInt(result.length);
-        if (held.position > BigInt(Math.min(maximum, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
+        if (held.position - (held.range?.start ?? 0n) > BigInt(Math.min(maximum, Number.MAX_SAFE_INTEGER))) throw new FsError('EFBIG');
         return result;
       }), held);
     },

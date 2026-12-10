@@ -1,23 +1,25 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { accessFusePath, readFuseFile, readlinkFusePath, removeFusePath, statFusePath, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError } from "../../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../../src/contracts/errors.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import { createMountFileSystem, MountFileSystem } from "../../../../src/fs/mount/index.js";
-import { createReadOnlyFileSystem } from "../../../../src/fs/readonly/index.js";
-import { createRealFileSystem } from "../../../../src/fs/real/index.js";
-import { WebDavFileSystem } from "../../../../src/fs/webdav/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../../src/fs/mount/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../../src/fs/readonly/index.js";
+import { createRealFuseFileSystem } from "../../../../src/fs/real/index.js";
+import { createWebDavFuseFileSystem } from "../../../../src/fs/webdav/index.js";
 import { MockDav } from "../../webdav/mock.js";
 import { withLoopbackDav } from "../../webdav/property-fixture.js";
 
 const bytes = new Uint8Array([0, 255, 13, 10, 128, 17]);
 const prior = new Uint8Array([71, 85, 65, 82, 68]);
 
-function wrapped(backend: FileSystem, overrides: Partial<FileSystem> = {}): FileSystem {
-  return new Proxy({} as FileSystem, { get(_target, key) {
+function wrapped(backend: FuseFileSystem, overrides: Partial<FuseFileSystem> = {}): FuseFileSystem {
+  return new Proxy({} as FuseFileSystem, { get(_target, key) {
     if (Object.hasOwn(overrides, key)) return Reflect.get(overrides, key);
     const value: unknown = Reflect.get(backend, key);
     return typeof value === "function" ? value.bind(backend) : value;
@@ -33,7 +35,7 @@ function seed() {
 }
 
 function remote(service: MockDav) {
-  return new WebDavFileSystem({ baseUrl: "https://authority.invalid/dav/", fetch: service.fetch, timeoutMs: 2000 });
+  return createWebDavFuseFileSystem({ baseUrl: "https://authority.invalid/dav/", fetch: service.fetch, timeoutMs: 2000 });
 }
 
 function rejection(code: ErrnoCode, path: string, syscall: string, destination?: string) {
@@ -47,7 +49,7 @@ function rejection(code: ErrnoCode, path: string, syscall: string, destination?:
   };
 }
 
-function dataCalls(backend: FileSystem) {
+function dataCalls(backend: FuseFileSystem) {
   const calls: string[] = [];
   const filesystem = new Proxy(backend, { get(target, key) {
     const value: unknown = Reflect.get(target, key);
@@ -75,11 +77,11 @@ test("missing permission capability preserves traversal support and actual denia
     if (deny) throw cause;
     await backend.access(path, mode, options);
   } });
-  const local = createMemoryFileSystem();
-  const filesystem = createMountFileSystem({ root: local, mounts: { "/unknown": unknown, "/known": backend } });
+  const local = createMemoryFuseFileSystem();
+  const filesystem = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/unknown",core:unknown,readOnly:false},{path:"/known",core:backend,readOnly:false}]);
   assert.equal(filesystem.capabilities.permissions, undefined);
-  assert.equal((await filesystem.stat("/known/dir/source")).type, "file");
-  await filesystem.access("/unknown/dir", 1);
+  assert.equal((await statFusePath(filesystem, "/known/dir/source")).type, "file");
+  await accessFusePath(filesystem, "/unknown/dir", 1);
   assert.ok(methods(service).every(method => method === "PROPFIND"));
   service.requests.length = 0;
   deny = true;
@@ -91,14 +93,14 @@ test("missing permission capability preserves traversal support and actual denia
   });
   assert.deepEqual(methods(service), ["PROPFIND"]);
   assert.deepEqual(service.files, before);
-  assert.deepEqual(await local.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(local, "/"), []);
   context.diagnostic(JSON.stringify({ case: context.name, expectedCode: "EACCES", methods: methods(service), unchanged: true }));
 });
 
 for (const kind of ["memory", "real"] as const) {
   test(`${kind} destination execute denial is checked before acquiring an authorized WebDAV source`, async context => {
     const root = kind === "real" ? await mkdtemp(fileURLToPath(new URL("./.real-compatibility-traversal-", import.meta.url))) : undefined;
-    const local = root ? await createRealFileSystem({ root }) : createMemoryFileSystem();
+    const local = root ? await createRealFuseFileSystem({ root }) : createMemoryFuseFileSystem();
     await local.mkdir("/locked");
     await local.writeFile("/locked/existing", prior);
     await local.chmod("/locked", 0o600);
@@ -109,9 +111,7 @@ for (const kind of ["memory", "real"] as const) {
     const service = seed();
     const before = structuredClone(service.files);
     const observed = dataCalls(local);
-    const filesystem = createMountFileSystem({ root: createMemoryFileSystem(), mounts: {
-      "/dav": remote(service), "/local": observed.filesystem,
-    } });
+    const filesystem = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dav",core:remote(service),readOnly:false},{path:"/local",core:observed.filesystem,readOnly:false}]);
     assert.equal(filesystem.capabilities.permissions, undefined);
     await assert.rejects(local.access("/locked", 1), (error: unknown) => error instanceof FsError && error.code === "EACCES");
     await assert.rejects(filesystem.copyFile("/dav/dir/source", "/local/locked/new"),
@@ -130,11 +130,11 @@ for (const kind of ["memory", "real"] as const) {
 test("directory execute access survives an opaque readonly nested remote view without enabling writes", async context => {
   const service = seed();
   const before = structuredClone(service.files);
-  const inner = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": remote(service) } });
-  const filesystem = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/view": wrapped(createReadOnlyFileSystem(inner)) } });
-  await filesystem.access("/view/dav/dir", 0);
-  await filesystem.access("/view/dav/dir", 1);
-  for (const mode of [2, 3, 6, 7]) await assert.rejects(filesystem.access("/view/dav/dir", mode), rejection("EROFS", "/view/dav/dir", "access"));
+  const inner = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dav",core:remote(service),readOnly:false}]);
+  const filesystem = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/view",core:wrapped(createReadOnlyFuseFileSystem(inner)),readOnly:false}]);
+  await accessFusePath(filesystem, "/view/dav/dir", 0);
+  await accessFusePath(filesystem, "/view/dav/dir", 1);
+  for (const mode of [2, 3, 6, 7]) await assert.rejects(accessFusePath(filesystem, "/view/dav/dir", mode), rejection("EROFS", "/view/dav/dir", "access"));
   assert.deepEqual(service.files, before);
   assert.ok(methods(service).every(method => method === "PROPFIND"));
   context.diagnostic(JSON.stringify({ case: context.name, expectedCode: "EROFS", methods: methods(service), unchanged: true }));
@@ -144,8 +144,8 @@ for (const status of [401, 403]) {
   test(`real HTTP ${status} on the second directory authorization probe prevents source acquisition and publication`, { timeout: 5000 }, async context => {
     const service = seed();
     const before = structuredClone(service.files);
-    const local = createMemoryFileSystem();
-    await local.writeFile("/source", bytes);
+    const local = createMemoryFuseFileSystem();
+    await writeFuseFile(local, "/source", bytes);
     const observed = dataCalls(local);
     const requests: { method: string; path: string; status: number }[] = [];
     let directoryVisits = 0;
@@ -156,8 +156,8 @@ for (const status of [401, 403]) {
       requests.push({ method: init.method!, path, status: response.status });
       return response;
     }, async baseUrl => {
-      const backend = new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch, timeoutMs: 2000 });
-      const filesystem = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": backend, "/local": observed.filesystem } });
+      const backend = createWebDavFuseFileSystem({ baseUrl, fetch: globalThis.fetch, timeoutMs: 2000 });
+      const filesystem = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dav",core:backend,readOnly:false},{path:"/local",core:observed.filesystem,readOnly:false}]);
       const source = status === 401 ? "/dav/dir/source" : "/local/source";
       const destination = status === 401 ? "/local/new" : "/dav/dir/new";
       await assert.rejects(filesystem.copyFile(source, destination), rejection("EACCES", source, "copyFile", destination));
@@ -167,8 +167,8 @@ for (const status of [401, 403]) {
     assert.ok(requests.every(request => request.method === "PROPFIND"));
     assert.deepEqual(observed.calls, []);
     assert.deepEqual(service.files, before);
-    assert.deepEqual(await local.readdir("/"), [{ name: "source", type: "file" }]);
-    assert.deepEqual(await local.readFile("/source"), bytes);
+    assert.deepEqual(await readFuseDirectory(local, "/"), [{ name: "source", type: "file" }]);
+    assert.deepEqual(await readFuseFile(local, "/source"), bytes);
     context.diagnostic(JSON.stringify({ case: context.name, expectedCode: "EACCES", requests, dataCalls: observed.calls, unchanged: true }));
   });
 }
@@ -183,7 +183,7 @@ test("cancellation during repeated remote authorization retains the exact errno-
   let captured: AbortSignal | null | undefined;
   let directoryVisits = 0;
   const requests: string[] = [];
-  const backend = new WebDavFileSystem({ baseUrl: "https://authority.invalid/dav/", timeoutMs: 2000, fetch: async (url, init) => {
+  const backend = createWebDavFuseFileSystem({ baseUrl: "https://authority.invalid/dav/", timeoutMs: 2000, fetch: async (url, init) => {
     requests.push(init.method!);
     if (new URL(url).pathname.replace(/\/$/, "") === "/dav/dir" && ++directoryVisits === 2) {
       captured = init.signal;
@@ -194,8 +194,8 @@ test("cancellation during repeated remote authorization retains the exact errno-
     }
     return service.fetch(url, init);
   } });
-  const local = createMemoryFileSystem();
-  const filesystem = createMountFileSystem({ root: local, mounts: { "/dav": backend } });
+  const local = createMemoryFuseFileSystem();
+  const filesystem = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/dav",core:backend,readOnly:false}]);
   const result = filesystem.copyFile("/dav/dir/source", "/new", { signal: controller.signal }).then(
     () => assert.fail("cancelled authorization must not publish a copy"), (error: unknown) => error,
   );
@@ -215,7 +215,7 @@ test("cancellation during repeated remote authorization retains the exact errno-
   assert.equal(requests.length, count);
   assert.ok(requests.every(method => method === "PROPFIND"));
   assert.deepEqual(service.files, before);
-  assert.deepEqual(await local.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(local, "/"), []);
   context.diagnostic(JSON.stringify({ case: context.name, expectedCode: "ECANCELED", exactCause: true, exactPreabortReason: true, methods: requests, unchanged: true }));
 });
 
@@ -223,12 +223,12 @@ for (const operation of ["symlink-copy", "hidden-mount-removal"] as const) {
   test(`opaque permissions-false composite keeps its ${operation} boundary`, async context => {
     const service = seed();
     const before = structuredClone(service.files);
-    const backing = createMemoryFileSystem();
-    await backing.symlink("dav/dir/source", "/jump");
-    const inner = createMountFileSystem({ root: backing, mounts: { "/dav": remote(service) } });
+    const backing = createMemoryFuseFileSystem();
+    await symlinkFusePath(backing, "dav/dir/source", "/jump");
+    const inner = createMountFuseFileSystem([{path:'/',core:backing,readOnly:false},{path:"/dav",core:remote(service),readOnly:false}]);
     assert.equal(inner.capabilities.permissions, undefined);
-    const outerRoot = createMemoryFileSystem();
-    const view = operation === "symlink-copy" ? createReadOnlyFileSystem(inner) : inner;
+    const outerRoot = createMemoryFuseFileSystem();
+    const view = operation === "symlink-copy" ? createReadOnlyFuseFileSystem(inner) : inner;
     const { symlinks: ignoredSymlinks, ...unknownLinkCapabilities } = view.capabilities;
     let linkReads = 0;
     const opaqueView = wrapped(view, operation === "symlink-copy" ? {
@@ -238,22 +238,22 @@ for (const operation of ["symlink-copy", "hidden-mount-removal"] as const) {
         return view.readlink!(path, options);
       },
     } : { capabilities: { ...view.capabilities, permissions: false } });
-    assert.equal(opaqueView instanceof MountFileSystem, false);
+    assert.equal(opaqueView instanceof createMountFuseFileSystem, false);
     assert.equal(opaqueView.capabilities.permissions, false);
-    const filesystem = createMountFileSystem({ root: outerRoot, mounts: { "/view": opaqueView } });
-    assert.deepEqual(await filesystem.readFile("/view/dav/dir/source"), bytes);
+    const filesystem = createMountFuseFileSystem([{path:'/',core:outerRoot,readOnly:false},{path:"/view",core:opaqueView,readOnly:false}]);
+    assert.deepEqual(await readFuseFile(filesystem, "/view/dav/dir/source"), bytes);
     service.requests.length = 0;
     if (operation === "symlink-copy") {
       assert.equal(Object.hasOwn(opaqueView.capabilities, "symlinks"), false);
       await assert.rejects(filesystem.copyFile("/view/jump", "/leaked"), rejection("EACCES", "/view/jump", "copyFile", "/leaked"));
       assert.equal(linkReads, 1);
     } else {
-      await assert.rejects(filesystem.rm("/view/dav", { recursive: true }), rejection("EBUSY", "/view/dav", "rm"));
+      await assert.rejects(removeFusePath(filesystem, "/view/dav", { recursive: true }), rejection("EBUSY", "/view/dav", "rm"));
     }
     assert.ok(methods(service).every(method => method === "PROPFIND"));
     assert.deepEqual(service.files, before);
-    assert.deepEqual(await outerRoot.readdir("/"), []);
-    assert.equal(await backing.readlink("/jump"), "dav/dir/source");
+    assert.deepEqual(await readFuseDirectory(outerRoot, "/"), []);
+    assert.equal(await readlinkFusePath(backing, "/jump"), "dav/dir/source");
     context.diagnostic(JSON.stringify({ case: context.name, expectedCode: operation === "symlink-copy" ? "EACCES" : "EBUSY", methods: methods(service), linkReads, opaque: true, unchanged: true }));
   });
 }

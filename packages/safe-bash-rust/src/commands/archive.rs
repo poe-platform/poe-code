@@ -6,7 +6,11 @@ use safe_bash_command_openssl::signatures::Key as OpensslKey;
 use safe_bash_command_openssl::certificates::{CertificateDocument, CertificateParameters, format_certificate_time};
 use super::codecs::ZIP_COMMENT_TYPE;
 use crate::shell::builtins::BuiltinOutcome;
-use crate::vfs::{SafeBashFs, resolve_posix_path};
+use crate::vfs::resolve_posix_path;
+use crate::vfs::fuse::*;
+use crate::vfs::fuse_runtime::*;
+use crate::ExecutionBudget;
+use super::{collect_operand, write_operand, operand_stat};
 use std::collections::BTreeMap;
 use safe_bash_command_gpg as openpgp;
 mod xxd;
@@ -18,7 +22,7 @@ pub fn try_run_archive_command(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     if let Some(info) = crate::commands::coreutils::gnu_information_sync(
         cmd,
@@ -36,7 +40,7 @@ pub fn try_run_archive_command(
                 file: None,
             },
             cwd,
-            fs,
+            fs, budget,
             &mut super::capture_write,
         ));
     }
@@ -49,7 +53,7 @@ pub fn try_run_archive_command(
                 file: None,
             },
             cwd,
-            fs,
+            fs, budget,
         ));
     }
     match cmd {
@@ -61,7 +65,7 @@ pub fn try_run_archive_command(
                 file: None,
             },
             cwd,
-            fs,
+            fs, budget,
             &mut super::capture_write,
         )),
         "xxd" => Some(cmd_xxd(
@@ -72,10 +76,10 @@ pub fn try_run_archive_command(
             },
             cwd,
             env,
-            fs,
+            fs, budget,
             &mut super::capture_write,
         )),
-        "strings" => Some(cmd_strings(args, stdin, cwd, fs)),
+        "strings" => Some(cmd_strings(args, stdin, cwd, fs, budget)),
         "od" => Some(cmd_od(
             args,
             super::CommandInput {
@@ -83,19 +87,19 @@ pub fn try_run_archive_command(
                 file: None,
             },
             cwd,
-            fs,
+            fs, budget,
             &mut super::capture_write,
         )),
-        "hexdump" => Some(cmd_hexdump(args, stdin, cwd, fs, false)),
-        "hd" => Some(cmd_hexdump(args, stdin, cwd, fs, true)),
-        "tar" => Some(cmd_tar(args, stdin, cwd, fs)),
+        "hexdump" => Some(cmd_hexdump(args, stdin, cwd, fs, budget, false)),
+        "hd" => Some(cmd_hexdump(args, stdin, cwd, fs, budget, true)),
+        "tar" => Some(cmd_tar(args, stdin, cwd, fs, budget)),
 
         "ffmpeg" | "ffprobe" | "soffice" | "libreoffice" | "wkhtmltopdf" | "pdfunite"
         | "pdfseparate" | "qpdf" | "pdftk" | "pdfinfo" | "pdffonts" | "pdfdetach" | "pdftotext"
         | "pdftohtml" | "pdftoppm" | "pdftocairo" | "pdfimages" | "diffpdf" | "pdfdiff"
         | "svgo" | "rsvg-convert" | "sox" | "soxi" | "qrencode" | "magick" | "convert"
         | "mogrify" | "composite" | "montage" | "compare" | "sips" | "exiftool" | "identify" => {
-            let mut result = cmd_media_doc(cmd, args, stdin, cwd, fs);
+            let mut result = cmd_media_doc(cmd, args, stdin, cwd, fs, budget);
             if result.exit_code == 1
                 && result.stderr == "shell: line 1: internal error\n"
                 && let Some(line) = env.get("\0lineno")
@@ -111,17 +115,17 @@ pub fn try_run_archive_command(
                 file: None,
             },
             cwd,
-            fs,
+            fs, budget,
             false,
             &mut super::capture_write,
-            &mut |words| words[0] == "unzip" && cmd_unzip(&words[1..], "", cwd, fs).exit_code == 0,
+            &mut |words| words[0] == "unzip" && cmd_unzip(&words[1..], "", cwd, fs, budget).exit_code == 0,
         )),
-        "unzip" => Some(cmd_unzip(args, stdin, cwd, fs)),
-        "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs)),
-        "gpg" => Some(cmd_gpg(args, stdin, cwd, env, fs)),
-        "ssh" => Some(cmd_ssh(args, fs)),
-        "ssh-keygen" => Some(cmd_ssh_keygen(args, stdin, cwd, env, fs)),
-        "dot" | "neato" => Some(cmd_graphviz(cmd, args, stdin, cwd, fs)),
+        "unzip" => Some(cmd_unzip(args, stdin, cwd, fs, budget)),
+        "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs, budget)),
+        "gpg" => Some(cmd_gpg(args, stdin, cwd, env, fs, budget)),
+        "ssh" => Some(cmd_ssh(args, fs, budget)),
+        "ssh-keygen" => Some(cmd_ssh_keygen(args, stdin, cwd, env, fs, budget)),
+        "dot" | "neato" => Some(cmd_graphviz(cmd, args, stdin, cwd, fs, budget)),
         _ => None,
     }
 }
@@ -167,7 +171,8 @@ pub(super) fn checksum_algorithm(cmd: &str) -> Option<&str> {
 struct ChecksumInputs<'a, 'b> {
     stdin: super::CommandInput<'a>,
     cwd: &'b str,
-    fs: &'b dyn SafeBashFs,
+    fs: &'b dyn FuseFileSystem,
+    budget: &'b ExecutionBudget,
     left: usize,
     stdin_used: bool,
 }
@@ -244,31 +249,11 @@ impl<'fs> ChecksumInputs<'_, 'fs> {
                 SumSource::Stdin
             });
         }
-        let path = crate::vfs::path::absolute_operand(self.cwd, name);
-        let message = |e| super::coreutils::stream_file_error(e, "readStream", &path);
-        let (entry, st) = self
-            .fs
-            .inspect_command_entry(&path, true, "capabilitiesFor")
-            .map_err(message)?;
-        if st.kind == crate::vfs::VfsEntryKind::Directory {
-            return Err(format!("{}: Is a directory", escape_sum_name(name).1));
-        }
-        let mut next = self.fs.open_chunks(&entry).map_err(message)?;
-        let mut remaining = if st.mode & 0o170000 == 0o100000 {
-            st.size
-        } else {
-            u64::MAX
-        };
-        Ok(SumSource::File(Box::new(move |chunk| {
-            if remaining == 0 {
-                chunk.clear();
-                return Ok(());
-            }
-            next(chunk).map_err(|e| super::coreutils::stream_file_error(e, "readStream", &path))?;
-            chunk.truncate(remaining.min(chunk.len() as u64) as usize);
-            remaining -= chunk.len() as u64;
-            Ok(())
-        })))
+        super::coreutils::open_record_input(name, self.cwd, self.fs, self.budget, false)
+            .map(SumSource::File)
+            .map_err(|error| if error.starts_with("EISDIR:") {
+                format!("{}: Is a directory", escape_sum_name(name).1)
+            } else { error })
     }
 
     fn next(&mut self, source: &mut SumSource, chunk: &mut Vec<u8>) -> Result<(), String> {
@@ -282,8 +267,7 @@ impl<'fs> ChecksumInputs<'_, 'fs> {
             SumSource::Empty => {}
         }
         self.left = self.left.checked_sub(chunk.len()).ok_or_else(|| {
-            self.fs
-                .limit_error("maxInputBytes", self.fs.max_input_bytes())
+            self.budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", self.budget.limits.max_input_bytes))
         })?;
         Ok(())
     }
@@ -570,14 +554,15 @@ pub(super) fn run_checksum(
     args: &[String],
     stdin: super::CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut inputs = ChecksumInputs {
         stdin,
         cwd,
         fs,
-        left: fs.max_input_bytes(),
+        budget,
+        left: budget.limits.max_input_bytes,
         stdin_used: false,
     };
     if algo == "crc" {
@@ -1179,7 +1164,7 @@ pub(super) fn run_base_cmd(
     args: &[String],
     mut stdin: super::CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let usage_failure_code = if name == "basenc" { 1 } else { 2 };
@@ -1356,7 +1341,7 @@ pub(super) fn run_base_cmd(
             usage_failure_code,
         );
     }
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let mut left = limit;
     let mut result = ok_out("");
     let mut bytes = Vec::new();
@@ -1409,7 +1394,7 @@ pub(super) fn run_base_cmd(
     let mut feed = |chunk: &[u8]| -> Result<bool, String> {
         left = left
             .checked_sub(chunk.len())
-            .ok_or_else(|| fs.limit_error("maxInputBytes", limit))?;
+            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
         if encoding == "z85" && !decode {
             let mut remaining = chunk;
             while !remaining.is_empty() {
@@ -1438,29 +1423,14 @@ pub(super) fn run_base_cmd(
             })
             .and(admission.map(|_| ()))
     } else {
-        let path = crate::vfs::path::absolute_operand(cwd, &files[0]);
-        fs.inspect_command_entry(&path, true, "capabilitiesFor")
-            .and_then(|(entry, stat)| {
-                if stat.kind == crate::vfs::VfsEntryKind::Directory {
-                    return Err("EISDIR: illegal operation on a directory".into());
+        super::coreutils::open_record_input(&files[0], cwd, fs, budget, false)
+            .and_then(|mut next| {
+                let mut chunk = Vec::new();
+                loop {
+                    next(&mut chunk)?;
+                    if chunk.is_empty() || !feed(&chunk)? { return Ok(()); }
                 }
-                let mut remaining = if stat.mode & 0o170000 == 0o100000 {
-                    stat.size
-                } else {
-                    u64::MAX
-                };
-                fs.read_chunks(&entry, &mut |chunk| {
-                    let n = remaining.min(chunk.len() as u64) as usize;
-                    remaining -= n as u64;
-                    for part in chunk[..n].chunks(8192) {
-                        if !feed(part)? {
-                            return Ok(false);
-                        }
-                    }
-                    Ok(remaining != 0)
-                })
             })
-            .map_err(|e| super::coreutils::stream_file_error(e, "readStream", &path))
     };
     if read.is_ok() && !stopped {
         convert(&z85_block, true);
@@ -2051,7 +2021,7 @@ fn cmd_hexdump(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     default_canonical: bool,
 ) -> BuiltinOutcome {
     let name = if default_canonical { "hd" } else { "hexdump" };
@@ -2165,12 +2135,12 @@ fn cmd_hexdump(
             if f == "-" {
                 combined.extend_from_slice(&crate::vfs::stream_string_to_bytes(stdin));
             } else {
-                let p = resolve_posix_path(cwd, f);
-                if fs.is_dir(&p) {
+                let p = crate::vfs::path::absolute_operand(cwd, f);
+                if operand_stat(fs, budget, &p, true).is_ok_and(|st| st.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                     err_buf.push_str(&format!("{name}: {f}: Is a directory\n"));
                     continue;
                 }
-                match fs.read_file(&p) {
+                match collect_operand(fs, budget, &p) {
                     Ok(b) => combined.extend_from_slice(&b),
                     Err(_) => {
                         err_buf.push_str(&format!("{name}: {f}: No such file or directory\n"));
@@ -2744,7 +2714,7 @@ pub(super) fn cmd_od(
     args: &[String],
     mut input: super::CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut addr_radix = 'o';
@@ -3020,7 +2990,7 @@ pub(super) fn cmd_od(
         && let Some(file) = files.first().filter(|f| !f.is_empty() && *f != "-")
     {
         let path = crate::vfs::path::absolute_operand(cwd, file);
-        if let Err(e) = fs.inspect_command_entry(&path, true, "stat") {
+        if let Err(e) = operand_stat(fs, budget, &path, true) {
             let msg = super::coreutils::stream_file_error(e, "stat", &path);
             write(2, &format!("od: {msg}\n"), &mut out);
             out.exit_code = 1;
@@ -3082,7 +3052,7 @@ pub(super) fn cmd_od(
 
     let mut offset = skip_bytes;
     let mut skip = skip_bytes;
-    let limit = fs.max_input_bytes();
+    let limit = budget.limits.max_input_bytes;
     let mut available = limit;
     let mut used_stdin = false;
     let mut partial = Vec::new();
@@ -3098,9 +3068,9 @@ pub(super) fn cmd_od(
             continue;
         }
         let mut writable = true;
-        let read = input.read_operand(&file, cwd, fs, false, |chunk| {
+        let read = input.read_operand(&file, cwd, fs, budget, false, |chunk| {
             let Some(remaining) = available.checked_sub(chunk.len()) else {
-                fs.limit_error("maxInputBytes", limit);
+                budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
                 writable = false;
                 return false;
             };
@@ -3313,7 +3283,7 @@ fn tar_strip_components(name: &str, strip: usize, is_dir: bool) -> Option<String
 }
 
 fn check_archive_symlink(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     root: &str,
     path: &str,
     target: &str,
@@ -3361,13 +3331,13 @@ fn check_archive_symlink(
             continue;
         }
         let next = resolve_posix_path(&current, &part);
-        match fs.lstat(&next) {
+        match operand_stat(fs, budget, &next, false).map(|st| st.metadata) {
             Ok(st) if st.kind == crate::vfs::VfsEntryKind::Symlink => {
                 hops += 1;
                 if hops > 40 {
                     return Err("symlink target chain cannot be safely resolved".into());
                 }
-                let link = fs.readlink(&next)?;
+                let link = (|| -> Result<_, String> { let mut options = budget.fuse_path_options(&next)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&next), &options)?; let link = fs.readlink(entry.entry.ino, &options.operation)?; entry.forget()?; Ok(crate::vfs::bytes_to_stream_string(&link)) })()?;
                 if let Some(absolute) = link.strip_prefix('/') {
                     if zip {
                         return Err("absolute symlink target chain is unsafe".into());
@@ -3395,11 +3365,11 @@ fn check_archive_symlink(
     Ok(())
 }
 
-fn check_extraction_root(fs: &dyn SafeBashFs, root: &str) -> Result<(), String> {
+fn check_extraction_root(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, root: &str) -> Result<(), String> {
     let mut path = String::from("/");
     for part in root.split('/').filter(|s| !s.is_empty()) {
         path = resolve_posix_path(&path, part);
-        if fs.lstat(&path)?.kind != crate::vfs::VfsEntryKind::Directory {
+        if operand_stat(fs, budget, &path, false).map(|st| st.metadata)?.kind != crate::vfs::VfsEntryKind::Directory {
             return Err(format!(
                 "extraction root has a non-directory or symlink ancestor: {}",
                 tar_format::display(&path)
@@ -3409,45 +3379,70 @@ fn check_extraction_root(fs: &dyn SafeBashFs, root: &str) -> Result<(), String> 
     Ok(())
 }
 
-fn create_extraction_parent(
-    fs: &dyn SafeBashFs,
-    path: &str,
-    mode: u32,
-    allow_trusted_ancestry: bool,
-) -> Result<(), String> {
-    let (existing, stamp) = fs.inspect_extraction(path, allow_trusted_ancestry)?;
-    if existing.is_some() {
-        return Err(format!("EAGAIN: extraction directory changed: {path}"));
+fn extraction_target<'a>(fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str) -> Result<FusePublicationTarget<'a>, String> {
+    let mut options = budget.fuse_path_options(path)?;
+    options.follow_final = false;
+    let target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &options)?;
+    let ancestors = &target.ancestors[..target.ancestors.len() - usize::from(target.entry.is_some())];
+    for binding in ancestors {
+        if fs.getattr(binding.ino, None, &options.operation)?.metadata.kind != crate::vfs::VfsEntryKind::Directory {
+            return Err(format!("unsafe non-directory or symlink ancestor: {}", tar_format::display(path)));
+        }
     }
-    let parent = fs.lstat(&crate::vfs::dirname_posix_path(path))?;
-    fs.prepare_extraction_directory(path, &parent, None, mode, (None, None), stamp.version)?;
-    Ok(())
+    if target.entry.as_ref().is_some_and(|entry| entry.stat.revision.is_none()) {
+        return Err("ENOTSUP: extraction destination has no conditional revision".into());
+    }
+    Ok(target)
 }
 
-struct DirectoryMetadata {
-    parent: crate::vfs::FileStat,
-    identity: crate::vfs::FileStat,
-    stamp: crate::vfs::PublicationStamp,
+fn extraction_directory<'a>(fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str, target: &FusePublicationTarget<'_>, mode: u32) -> Result<ResolvedFusePath<'a>, String> {
+    let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+    let created = if target.entry.is_none() {
+        Some(run_fuse_future(fs.mkdir(target.parent, &target.name, mode, &FuseMkdirOptions {
+            mutation: FuseMutationOptions { operation, ancestors: &target.ancestors, ..Default::default() },
+            expected: FuseExpected::Absent, ..Default::default()
+        }))?.entry)
+    } else { None };
+    let expected = created.as_ref().or(target.entry.as_ref()).unwrap();
+    let result = (|| {
+        let mut options = budget.fuse_path_options(path)?;
+        options.follow_final = false;
+        let resolved = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?;
+        if resolved.entry.ino != expected.ino || resolved.entry.stat.metadata.kind != crate::vfs::VfsEntryKind::Directory {
+            return Err(format!("EAGAIN: extraction directory changed: {path}"));
+        }
+        Ok(resolved)
+    })();
+    if let Some(created) = created { fs.forget(created.ino, 1)?; }
+    result
+}
+
+fn create_extraction_parent(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, path: &str, mode: u32, _allow_trusted_ancestry: bool) -> Result<(), String> {
+    let target = extraction_target(fs, budget, path)?;
+    if target.entry.is_some() { return Err(format!("EAGAIN: extraction directory changed: {path}")); }
+    extraction_directory(fs, budget, path, &target, mode)?.forget()
+}
+
+struct DirectoryMetadata<'a> {
+    authority: ResolvedFusePath<'a>,
     mode: u32,
     times: (Option<f64>, Option<f64>),
 }
 
-impl DirectoryMetadata {
-    fn restore(self, fs: &dyn SafeBashFs, path: &str) -> Result<(), String> {
-        check_extraction_root(fs, &crate::vfs::dirname_posix_path(path))?;
-        fs.prepare_extraction_directory(
-            path,
-            &self.parent,
-            Some(&self.identity),
-            self.mode,
-            self.times,
-            self.stamp.version,
-        )?;
-        Ok(())
+impl DirectoryMetadata<'_> {
+    fn restore(mut self, fs: &dyn FuseFileSystem, budget: &ExecutionBudget, _path: &str) -> Result<(), String> {
+        run_fuse_future(fs.setattr(self.authority.entry.ino, &FuseAttributes {
+            mode: Some(self.mode), atime_ns: self.times.0.map(|ms| (ms * 1_000_000.) as i128),
+            mtime_ns: self.times.1.map(|ms| (ms * 1_000_000.) as i128), ..Default::default()
+        }, None, &FuseSetattrOptions {
+            mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &self.authority.ancestors, ..Default::default() },
+            ..Default::default()
+        }))?;
+        self.authority.forget()
     }
 }
 
-fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     const TAR_HELP_TEXT: &str = "Usage: tar [OPTION]... [FILE]...\nCreate, read or modify USTAR/PAX archives in the virtual filesystem.\n\n  -c, --create             Create an archive\n  -t, --list               List archive members\n  -x, --extract, --get      Extract archive members\n  -O, --to-stdout          Extract file contents to standard output\n  -r, --append             Append files to an uncompressed archive\n  -u, --update             Append files newer than archived members\n  -d, --compare, --diff    Compare archive members with filesystem entries\n      --delete            Delete selected archive members\n  -A, --catenate, --concatenate Append archives to an uncompressed archive\n  -f, --file=ARCHIVE        Use ARCHIVE (default - for standard input/output)\n  -z, --gzip               Use gzip compression\n  -j, --bzip2              Use bzip2 compression\n  -J, --xz                 Use xz compression\n  -a, --auto-compress      Select output compression by archive suffix\n  -b, --blocking-factor=N  Use N 512-byte blocks per output record\n      --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)\n  -B, --read-full-records  Join short reads (always enabled for VFS streams)\n  -i, --ignore-zeros       Read past zero blocks, including concatenated archives\n  -n, --seek               Accept seekable input; VFS reads remain sequential\n      --no-seek           Read sequentially\n      --force-local       Treat archive names as local VFS paths (always enabled)\n      --utc               Show UTC timestamps; implies verbose listing\n      --quoting-style=STYLE Display literal, escape (default), or c filenames\n      --totals            Report archive bytes read or written to stderr\n  -v, --verbose            List processed members\n  -C, --directory=DIR      Change directory for subsequent operands\n  -T, --files-from=FILE    Read filenames from FILE (- for standard input)\n      --null              Read NUL-delimited filenames; implies verbatim names\n      --no-null           Read newline-delimited filenames\n      --verbatim-files-from Treat file-list entries as literal filenames\n      --no-verbatim-files-from Enable supported file-list directory options\n      --exclude=PATTERN   Exclude paths from subsequent sources\n      --exclude-caches    Keep cache directories and tags, omit other contents\n      --no-recursion      Archive subsequent directories without their contents\n      --recursion         Recurse into subsequent directories (default)\n      --sort=ORDER        Order directory children by name or none (default)\n  -h, --dereference       Archive symbolic-link targets during creation\n  -X, --exclude-from=FILE Read newline-delimited exclusion patterns\n      --wildcards         Select archive members with anchored glob patterns\n      --no-wildcards      Select literal member names (default)\n      --occurrence[=NUM]  Select only occurrence NUM of each operand (default 1)\n      --strip-components=NUM Remove leading components when reading archives\n      --transform=EXPR    Substitute member names (s/old/new/[gix])\n      --show-transformed-names Display transformed names in archive listings\n      --format=FORMAT     Create pax (default), posix or ustar archives\n      --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)\n      --owner=ID          Override numeric creation owner\n      --group=ID          Override numeric creation group\n      --mode=OCTAL        Override creation permission bits\n      --numeric-owner     Use numeric ownership IDs\n      --full-time         Show full UTC timestamps in verbose listings\n  -m, --touch              Retain current extraction timestamps\n  -p, --same-permissions   Restore ordinary archive permission bits\n      --no-same-permissions Apply virtual 022 mask to ordinary permissions\n      --no-same-owner     Retain filesystem-assigned ownership\n      --atime-preserve[=replace] Restore source access times after creation\n      --delay-directory-restore Restore directory metadata at archive end\n      --no-delay-directory-restore Restore after leaving each directory subtree\n  -k, --keep-old-files     Keep existing files and report conflicts as errors\n      --skip-old-files    Skip existing files without reporting errors\n      --overwrite         Replace existing entries using safe extraction checks\n      --help              Display this help and exit\n      --                  End options; remaining arguments are filenames\n\nExactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.\nWhen reading, gzip, bzip2 and xz compression is detected from archive bytes.\nExamples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory\n";
     let mut create = false;
     let mut extract = false;
@@ -3505,8 +3500,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         let raw = if xf == "-" {
             stdin.to_string()
         } else {
-            let ex_path = resolve_posix_path(cwd, xf);
-            fs.read_file(&ex_path)
+            let ex_path = crate::vfs::path::absolute_operand(cwd, xf);
+            collect_operand(fs, budget, &ex_path)
                 .map(|b| String::from_utf8_lossy(&b).into_owned())
                 .unwrap_or_default()
         };
@@ -3528,8 +3523,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         let raw = if ff == "-" {
             stdin.to_string()
         } else {
-            let full = resolve_posix_path(cwd, ff);
-            fs.read_file(&full)
+            let full = crate::vfs::path::absolute_operand(cwd, ff);
+            collect_operand(fs, budget, &full)
                 .map(|b| String::from_utf8_lossy(&b).into_owned())
                 .unwrap_or_default()
         };
@@ -4461,14 +4456,20 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
     let dest = archive_file
         .as_deref()
         .filter(|p| writing && *p != "-")
-        .map(|p| resolve_posix_path(cwd, p));
-    let version = fs.generation();
+        .map(|p| crate::vfs::path::absolute_operand(cwd, p));
+    let publication = if let Some(path) = &dest {
+        let target = (|| {
+            let mut options = budget.fuse_path_options(path)?;
+            options.follow_final = false;
+            resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &options)
+        })();
+        match target {
+            Ok(target) => Some(target),
+            Err(error) => return err_out(&format!("tar: {error}\n"), 2),
+        }
+    } else { None };
     let existing = if let Some(path) = &dest {
-        let stat = match fs.lstat(path) {
-            Ok(stat) => Some(stat),
-            Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => None,
-            Err(e) => return err_out(&format!("tar: {e}\n"), 2),
-        };
+        let stat = publication.as_ref().unwrap().entry.as_ref().map(|entry| entry.stat.metadata.clone());
         if stat.as_ref().is_some_and(|s| {
             s.kind != crate::vfs::VfsEntryKind::File || s.mode & 0o170000 != 0o100000
         }) || (!create && stat.is_none())
@@ -4489,7 +4490,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             );
         }
         let parent = crate::vfs::dirname_posix_path(path);
-        if let Err(e) = fs.stat(&parent) {
+        if let Err(e) = operand_stat(fs, budget, &parent, true).map(|st| st.metadata) {
             if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
                 return err_out(
                     &format!("tar: ENOENT: no such file or directory, realpath '{parent}'\n"),
@@ -4530,7 +4531,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             dereference,
             sort_by_name,
             op.recursion,
-            fs,
+            fs, budget,
             &mut Vec::new(),
             &mut |stat: &crate::vfs::FileStat,
                   _: &crate::vfs::FileStat,
@@ -4603,15 +4604,28 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     names.insert(index, entry.name.clone());
                     bindings.insert(path, (id.clone(), index));
                 }
-                manifest.push((full, entry));
+                let input = if entry.typeflag == b'0' {
+                    let options = FuseReadOptions { resolution: budget.fuse_path_options(&full)?, max_bytes: Some(budget.limits.max_input_bytes), ..Default::default() };
+                    let mut stream = run_fuse_future(read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(&full), &options))?;
+                    if !stat.same_snapshot(&stream.stat().metadata) { return Err(format!("EAGAIN: source changed before reading: {full}")); }
+                    stream.limit_to_open_size();
+                    Some(stream)
+                } else { None };
+                manifest.push((input, entry));
                 Ok(true)
             },
         )
     };
 
-    let write_entry = |out: &mut Vec<u8>, path: &str, entry: &mut TarEntry| -> Result<(), String> {
+    let write_entry = |out: &mut Vec<u8>, input: &mut Option<FuseReadStream>, entry: &mut TarEntry| -> Result<(), String> {
         if entry.typeflag == b'0' {
-            entry.content = fs.read_file(path)?;
+            let input = input.as_mut().unwrap();
+            for bytes in input.by_ref() {
+                let bytes = bytes?;
+                budget.check_cancelled()?;
+                entry.content.extend_from_slice(&bytes);
+            }
+            input.close()?;
         }
         if let Some(mode) = override_mode {
             entry.mode = mode;
@@ -4629,15 +4643,15 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
     };
 
     let finish_archive = |bytes: &mut Vec<u8>| -> Result<(), String> {
-        let maximum = fs.shell_limits().max_memory_bytes;
+        let maximum = budget.limits.max_memory_bytes;
         let size = (bytes.len() as u64)
             .checked_add(1024)
             .and_then(|size| size.checked_next_multiple_of(record_size))
             .filter(|&size| size <= maximum as u64)
-            .ok_or_else(|| fs.limit_error("maxMemoryBytes", maximum))? as usize;
+            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", maximum)))? as usize;
         bytes
             .try_reserve_exact(size - bytes.len())
-            .map_err(|_| fs.limit_error("maxMemoryBytes", maximum))?;
+            .map_err(|_| budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", maximum)))?;
         bytes.resize(size, 0);
         Ok(())
     };
@@ -4651,8 +4665,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         }
         let mut verbose_out = String::new();
         let mut raw_tar = Vec::new();
-        for (path, mut entry) in manifest {
-            if let Err(e) = write_entry(&mut raw_tar, &path, &mut entry) {
+        for (mut input, mut entry) in manifest {
+            if let Err(e) = write_entry(&mut raw_tar, &mut input, &mut entry) {
                 return err_out(&format!("tar: {e}\n"), 2);
             }
             if verbose {
@@ -4706,7 +4720,16 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         };
 
         if let Some(path) = &dest {
-            if let Err(e) = fs.replace_file_entry_with_mode(path, &out_bytes, 0o600, version) {
+            if let Err(e) = (|| -> Result<(), String> {
+                let target = publication.as_ref().unwrap();
+                let expected = target.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: archive destination has no conditional revision")).transpose()?;
+                budget.add_output_bytes(out_bytes.len())?;
+                let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&out_bytes)), &FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
+                    expected, mode: Some(0o600), max_bytes: Some(out_bytes.len()), ..Default::default()
+                }))?;
+                fs.forget(published.entry.ino, 1)
+            })() {
                 return err_out(&format!("tar: {e}\n"), 2);
             }
             return BuiltinOutcome {
@@ -4789,7 +4812,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         let (Some(full), Some(prior)) = (&dest, &existing) else {
             return err_out("tar: archive mutation requires a named archive\n", 2);
         };
-        let existing_bytes = match fs.read_file(full) {
+        let existing_bytes = match collect_operand(fs, budget, full) {
             Ok(bytes) => bytes,
             Err(e) => return err_out(&format!("tar: {e}\n"), 2),
         };
@@ -4854,7 +4877,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     return err_out(&format!("{stderr}tar: {e}\n"), 2);
                 }
             }
-            for (path, mut ne) in manifest {
+            for (mut input, mut ne) in manifest {
                 if let Some(archived) = times.get(ne.name.trim_end_matches('/')) {
                     let Some(t) = archived else {
                         return err_out(
@@ -4866,7 +4889,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                         continue;
                     }
                 }
-                if let Err(e) = write_entry(&mut out_bytes, &path, &mut ne) {
+                if let Err(e) = write_entry(&mut out_bytes, &mut input, &mut ne) {
                     return err_out(&format!("{stderr}tar: {e}\n"), 2);
                 }
                 if verbose {
@@ -4877,7 +4900,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         } else if catenate_mode {
             for op in &operands {
                 let t_full = resolve_posix_path(&op.cwd, &op.name);
-                match fs.stat(&t_full) {
+                match operand_stat(fs, budget, &t_full, true).map(|st| st.metadata) {
                     Ok(st) if st.identity == prior.identity => {
                         return err_out(
                             &format!("{stderr}tar: cannot concatenate an archive to itself\n"),
@@ -4897,7 +4920,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     Err(e) => return err_out(&format!("{stderr}tar: {e}\n"), 2),
                     _ => {}
                 }
-                match fs.read_file(&t_full) {
+                match collect_operand(fs, budget, &t_full) {
                     Ok(tb) => {
                         match tar_format::copy_members(&tb, ignore_zeros, &mut out_bytes, |_, _| {
                             true
@@ -4920,7 +4943,16 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 return err_out(&format!("{stderr}tar: {e}\n"), 2);
             }
             if let Err(e) =
-                fs.replace_file_entry_with_mode(full, &out_bytes, prior.mode & 0o7777, version)
+                (|| -> Result<(), String> {
+                let target = publication.as_ref().unwrap();
+                let expected = target.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: archive destination has no conditional revision")).transpose()?;
+                budget.add_output_bytes(out_bytes.len())?;
+                let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&out_bytes)), &FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
+                    expected, mode: Some(prior.mode & 0o7777), max_bytes: Some(out_bytes.len()), ..Default::default()
+                }))?;
+                fs.forget(published.entry.ino, 1)
+            })()
             {
                 return err_out(&format!("{stderr}tar: {e}\n"), 2);
             }
@@ -4939,8 +4971,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         if af == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, af);
-            match fs.read_file(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, af);
+            match collect_operand(fs, budget, &full) {
                 Ok(b) => b,
                 Err(_) => return err_out(&format!("tar: {af}: Cannot open\n"), 2),
             }
@@ -4991,7 +5023,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             .collect();
         paths.sort_by_key(|path| std::cmp::Reverse(path.len()));
         for path in paths {
-            pending.remove(&path).unwrap().restore(fs, &path)?;
+            pending.remove(&path).unwrap().restore(fs, budget, &path)?;
         }
         Ok(())
     };
@@ -5000,22 +5032,26 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
         for root in
             std::iter::once(&mut current_dir).chain(operands.iter_mut().map(|op| &mut op.cwd))
         {
-            match fs.access_path(root, true) {
+            match (|| -> Result<String, String> {
+                let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(root), &budget.fuse_path_options(root)?)?;
+                entry.forget()?;
+                Ok(crate::vfs::bytes_to_stream_string(&entry.canonical_path))
+            })() {
                 Ok(path) => *root = path,
                 Err(e) => return err_out(&format!("tar: {e}\n"), 2),
             }
         }
-        if let Err(e) = check_extraction_root(fs, &current_dir) {
+        if let Err(e) = check_extraction_root(fs, budget, &current_dir) {
             return err_out(&format!("tar: {e}\n"), 2);
         }
     }
     let input_path = archive_file
         .as_deref()
         .filter(|p| extracting_files && *p != "-")
-        .map(|p| resolve_posix_path(cwd, p));
+        .map(|p| crate::vfs::path::absolute_operand(cwd, p));
     let input_identity = input_path
         .as_deref()
-        .and_then(|p| fs.stat(p).ok())
+        .and_then(|p| operand_stat(fs, budget, p, true).map(|st| st.metadata).ok())
         .and_then(|s| s.identity);
     let read = tar_format::read_members(data, ignore_zeros, false, |entry, raw| {
         let (sel, entry_root) = match_tar_operands(
@@ -5055,7 +5091,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 out.push_str(&format!("{}: {reason}\n", tar_format::display(entry.name)));
                 exit_code = 1;
             };
-            let lookup = |path: &str| match fs.lstat(path) {
+            let lookup = |path: &str| match operand_stat(fs, budget, path, false).map(|st| st.metadata) {
                 Ok(stat) => Ok(Some(stat)),
                 Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => Ok(None),
                 Err(e) => Err(e),
@@ -5098,7 +5134,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             }
             match entry.typeflag {
                 b'2' => {
-                    if fs.readlink(&dest)? != entry.linkname {
+                    if (|| -> Result<_, String> { let mut options = budget.fuse_path_options(&dest)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&dest), &options)?; let link = fs.readlink(entry.entry.ino, &options.operation)?; entry.forget()?; Ok(crate::vfs::bytes_to_stream_string(&link)) })()? != entry.linkname {
                         difference("Symlink differs");
                     }
                 }
@@ -5125,12 +5161,16 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     }
                     let mut offset = 0;
                     let mut equal = true;
-                    fs.read_chunks(&dest, &mut |chunk| {
+                    let mut next = super::coreutils::open_record_input(&dest, "/", fs, budget, false)?;
+                    let mut chunk = Vec::new();
+                    loop {
+                        next(&mut chunk)?;
+                        if chunk.is_empty() { break; }
                         let end = offset + chunk.len();
-                        equal = entry.content.get(offset..end) == Some(chunk);
+                        equal = entry.content.get(offset..end) == Some(chunk.as_slice());
                         offset = end;
-                        Ok(equal)
-                    })?;
+                        if !equal { break; }
+                    }
                     if !equal || offset != entry.content.len() {
                         difference("Contents differ");
                     }
@@ -5224,14 +5264,14 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
             if dest == entry_root && !is_dir_entry {
                 return Err("non-directory entry would replace extraction root".into());
             }
-            check_extraction_root(fs, &entry_root)?;
+            check_extraction_root(fs, budget, &entry_root)?;
             let mut parents = dest
                 .match_indices('/')
                 .map(|(i, _)| &dest[..i])
                 .filter(|p| p.len() > entry_root.len())
                 .peekable();
             while let Some(&parent) = parents.peek() {
-                match fs.lstat(parent) {
+                match operand_stat(fs, budget, parent, false).map(|st| st.metadata) {
                     Ok(st) if st.kind == Directory => {
                         parents.next();
                     }
@@ -5250,7 +5290,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 if link.is_empty() || link.contains('\0') {
                     return Err("invalid empty, NUL, or non-Unicode path".into());
                 }
-                check_archive_symlink(fs, &entry_root, &dest, link, false)?;
+                check_archive_symlink(fs, budget, &entry_root, &dest, link, false)?;
             }
             let hard_target = if entry.typeflag == b'1' {
                 if link.split('/').any(|s| s == "..") {
@@ -5266,15 +5306,15 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     return Err("self-referential hardlink entry is unsupported".into());
                 }
                 let expected = published.get(&target).ok_or_else(|| format!("hardlink target was not previously extracted (forward or unselected target): {}", tar_format::display(link)))?;
-                check_extraction_root(fs, &crate::vfs::dirname_posix_path(&target))?;
-                let stat = fs.lstat(&target)?;
+                check_extraction_root(fs, budget, &crate::vfs::dirname_posix_path(&target))?;
+                let mut options = budget.fuse_path_options(&target)?;
+                options.follow_final = false;
+                let authority = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&target), &options)?;
+                let stat = &authority.entry.stat.metadata;
                 if stat.kind != File || (expected.is_some() && expected != &stat.identity) {
                     return Err("hardlink target changed or is not a regular file".into());
                 }
-                if !fs.supports_hard_links(&target) {
-                    return Err("filesystem does not support hardlinks".into());
-                }
-                Some(target)
+                Some(authority)
             } else {
                 None
             };
@@ -5282,9 +5322,10 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 restore_directories(&mut directories, Some(&dest))?;
             }
             for parent in parents {
-                create_extraction_parent(fs, parent, 0o700, true)?;
+                create_extraction_parent(fs, budget, parent, 0o700, true)?;
             }
-            let (existing, mut stamp) = fs.inspect_extraction(&dest, true)?;
+            let mut stamp = extraction_target(fs, budget, &dest)?;
+            let existing = stamp.entry.as_ref().map(|entry| entry.stat.metadata.clone());
             if input_path.as_deref() == Some(&dest)
                 || input_identity.is_some()
                     && existing
@@ -5313,12 +5354,15 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                     return Err("cannot replace an existing file with unknown input-archive/destination backing identity".into());
                 }
                 if st.kind != File || entry.typeflag != b'0' {
-                    fs.remove_extraction_entry(&dest, st, stamp.version)?;
-                    let (after, next) = fs.inspect_extraction(&dest, true)?;
-                    if after.is_some() {
-                        return Err(format!("EAGAIN: extraction destination changed: {dest}"));
-                    }
-                    stamp = next;
+                    let entry = stamp.entry.as_ref().unwrap();
+                    let options = FuseRemoveOptions {
+                        mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
+                        expected: entry.stat.revision.clone(), ..Default::default()
+                    };
+                    if st.kind == Directory { run_fuse_future(fs.rmdir(stamp.parent, &stamp.name, &options))?; }
+                    else { run_fuse_future(fs.unlink(stamp.parent, &stamp.name, &options))?; }
+                    stamp.entry = None;
+                    stamp.ancestors.pop();
                 }
             }
             let times = if touch {
@@ -5334,47 +5378,49 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Buil
                 directories.remove(&dest);
             }
             if is_dir_entry {
-                let parent = fs.lstat(&crate::vfs::dirname_posix_path(&dest))?;
-                let identity = match existing {
-                    Some(st) if st.kind == Directory => st,
-                    _ => fs.prepare_extraction_directory(
-                        &dest,
-                        &parent,
-                        None,
-                        0o700,
-                        (None, None),
-                        stamp.version,
-                    )?,
-                };
+                let authority = extraction_directory(fs, budget, &dest, &stamp, 0o700)?;
                 directories.insert(
                     dest.clone(),
                     DirectoryMetadata {
-                        parent,
-                        identity,
-                        stamp,
+                        authority,
                         mode: entry.mode & permission_mask,
                         times,
                     },
                 );
             } else if entry.typeflag == b'2' {
-                fs.symlink(link, &dest)?;
+                let entry = run_fuse_future(fs.publish_symlink(stamp.parent, &stamp.name, &crate::vfs::stream_string_to_bytes(link), &FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
+                    expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()), ..Default::default()
+                }))?;
+                fs.forget(entry.ino, 1)?;
             } else if let Some(target) = hard_target {
-                fs.hard_link(&target, &dest)?;
+                let mut ancestors = stamp.ancestors.clone();
+                ancestors.extend_from_slice(&target.ancestors);
+                let entry = run_fuse_future(fs.link(target.entry.ino, stamp.parent, &stamp.name, &FuseLinkOptions {
+                    mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &ancestors, ..Default::default() },
+                    expected: FuseExpected::Absent,
+                }))?;
+                published.insert(dest.clone(), entry.stat.metadata.identity.clone());
+                fs.forget(entry.ino, 1)?;
             } else {
                 if (entry.content.len() as u64) < entry.size {
                     return Err("truncated archive body".into());
                 }
-                fs.replace_file_entry_with_metadata(
-                    &dest,
-                    entry.content,
-                    entry.mode & permission_mask,
-                    times,
-                    stamp.version,
-                )?;
-            }
-            if matches!(entry.typeflag, b'0' | b'1') {
-                let identity = fs.lstat(&dest)?.identity;
-                published.insert(dest, identity);
+                let identity = (|| -> Result<_, String> {
+                            let times = times;
+                            let options = FusePublicationOptions {
+                                mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
+                                expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                                mode: Some(entry.mode & permission_mask), atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
+                                max_bytes: Some(entry.content.len()), ..Default::default()
+                            };
+                            budget.add_output_bytes(entry.content.len())?;
+                            let published = run_fuse_future(fs.publish(stamp.parent, &stamp.name, Box::new(super::FuseBytesSource::new(entry.content)), &options))?;
+                            let identity = published.entry.stat.metadata.identity.clone();
+                            fs.forget(published.entry.ino, 1)?;
+                            Ok(identity)
+                        })()?;
+                published.insert(dest.clone(), identity);
             }
             if verbose && raw.is_some() {
                 out.push_str(&format!("{}\n", tar_quote_name(shown_name, &quoting_style)));
@@ -5512,10 +5558,10 @@ fn apply_tar_transforms(name: &str, transforms: &[TarTransform]) -> Result<Strin
     Ok(name)
 }
 
-fn tar_cache_directory(fs: &dyn SafeBashFs, directory: &str) -> Result<bool, String> {
+fn tar_cache_directory(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, directory: &str) -> Result<bool, String> {
     let path = resolve_posix_path(directory, "CACHEDIR.TAG");
-    let stat = match fs.lstat(&path) {
-        Ok(st) if st.kind == crate::vfs::VfsEntryKind::Symlink => fs.stat(&path)?,
+    let stat = match operand_stat(fs, budget, &path, false).map(|st| st.metadata) {
+        Ok(st) if st.kind == crate::vfs::VfsEntryKind::Symlink => operand_stat(fs, budget, &path, true).map(|st| st.metadata)?,
         Ok(st) => st,
         Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => return Ok(false),
         Err(e) => return Err(e),
@@ -5524,14 +5570,15 @@ fn tar_cache_directory(fs: &dyn SafeBashFs, directory: &str) -> Result<bool, Str
         return Ok(false);
     }
     let mut signature = b"Signature: 8a477f597d28d172789f06886806bc55".as_slice();
-    fs.read_chunks(&path, &mut |bytes| {
+    let mut next = super::coreutils::open_record_input(&path, "/", fs, budget, false)?;
+    let mut bytes = Vec::new();
+    while !signature.is_empty() {
+        next(&mut bytes)?;
+        if bytes.is_empty() { break; }
         let count = bytes.len().min(signature.len());
-        if bytes[..count] != signature[..count] {
-            return Ok(false);
-        }
+        if bytes[..count] != signature[..count] { return Ok(false); }
         signature = &signature[count..];
-        Ok(!signature.is_empty())
-    })?;
+    }
     Ok(signature.is_empty())
 }
 
@@ -5543,7 +5590,7 @@ fn visit_archive_sources(
     dereference: bool,
     sort_by_name: bool,
     recursion: bool,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     ancestors: &mut Vec<Option<crate::vfs::EntryIdentity>>,
     prepare: &mut impl FnMut(
         &crate::vfs::FileStat,
@@ -5556,8 +5603,7 @@ fn visit_archive_sources(
     if tar_matches_exclude(stored_rel, excludes) {
         return Ok(());
     }
-    let (full, named) = fs
-        .inspect_command_entry(path, false, "lstat")
+    let (full, named) = (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?; entry.forget()?; Ok((crate::vfs::bytes_to_stream_string(&entry.canonical_path), entry.entry.stat.metadata)) })()
         .map_err(|e| {
             if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
                 format!("ENOENT: no such file or directory, lstat '{path}'")
@@ -5567,7 +5613,7 @@ fn visit_archive_sources(
         })?;
     let target;
     let st = if dereference && named.kind == crate::vfs::VfsEntryKind::Symlink {
-        target = fs.stat(&full).map_err(|e| {
+        target = operand_stat(fs, budget, &full, true).map(|st| st.metadata).map_err(|e| {
             if e.starts_with("ENOENT:") {
                 format!("ENOENT: no such file or directory, realpath '{full}'")
             } else {
@@ -5597,7 +5643,7 @@ fn visit_archive_sources(
         uid: st.uid.unwrap_or(0),
         gid: st.gid.unwrap_or(0),
         linkname: if st.kind == Symlink {
-            fs.readlink(&full)?
+            (|| -> Result<_, String> { let mut options = budget.fuse_path_options(&full)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &options)?; let link = fs.readlink(entry.entry.ino, &options.operation)?; entry.forget()?; Ok(crate::vfs::bytes_to_stream_string(&link)) })()?
         } else {
             String::new()
         },
@@ -5619,8 +5665,8 @@ fn visit_archive_sources(
         if !recursion {
             return Ok(());
         }
-        let has_cache_tag = exclude_caches && tar_cache_directory(fs, &full)?;
-        let mut children = fs.read_dir(&full)?;
+        let has_cache_tag = exclude_caches && tar_cache_directory(fs, budget, &full)?;
+        let mut children = (|| -> Result<Vec<String>, String> { let options = FuseReadDirectoryOptions { resolution: budget.fuse_path_options(&full)?, ..Default::default() }; read_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(&full), &options).map(|entries| entries.into_iter().map(|entry| crate::vfs::bytes_to_stream_string(&entry.name)).collect()) })()?;
         ancestors.push(st.identity.clone());
         let mut first_error = None;
         if sort_by_name {
@@ -5643,7 +5689,7 @@ fn visit_archive_sources(
                 dereference,
                 sort_by_name,
                 recursion,
-                fs,
+                fs, budget,
                 ancestors,
                 prepare,
             ) {
@@ -5796,7 +5842,7 @@ pub(super) fn cmd_gzip(
     args: &[String],
     mut stdin: super::CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let is_zstd = matches!(invoked, "zstd" | "unzstd" | "zstdcat");
     let is_gzip = matches!(invoked, "gzip" | "gunzip" | "zcat");
@@ -6512,8 +6558,8 @@ pub(super) fn cmd_gzip(
     }
 
     // Admission is cumulative across operands, including named files and later stdin.
-    let mut remaining = fs.max_input_bytes();
-    let mut read = |path: Option<&str>| -> Result<Vec<u8>, BuiltinOutcome> {
+    let mut remaining = budget.limits.max_input_bytes;
+    let mut read = |path: Option<&str>, retained: Option<&OpenedFuseFile>| -> Result<Vec<u8>, BuiltinOutcome> {
         let mut data = Vec::new();
         let mut exceeded = false;
         let mut accept = |chunk: &[u8]| {
@@ -6525,8 +6571,23 @@ pub(super) fn cmd_gzip(
             data.extend_from_slice(chunk);
             true
         };
-        let read = if let Some(path) = path {
-            fs.open_chunks(path).and_then(|mut next| {
+        let read = if let Some(file) = retained {
+            (|| -> Result<(), String> {
+                let mut offset = 0u64;
+                let size = file.path.entry.stat.metadata.size as u64;
+                let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+                while offset < size {
+                    budget.check_cancelled()?;
+                    let bytes = fs.read(file.path.entry.ino, file.fh, offset, (size - offset).min(65536) as usize, &operation)?;
+                    if bytes.is_empty() { break; }
+                    if bytes.len() as u64 > size - offset { return Err("EIO: invalid input read count".into()); }
+                    offset += bytes.len() as u64;
+                    if !accept(&bytes) { break; }
+                }
+                Ok(())
+            })()
+        } else if let Some(path) = path {
+            super::coreutils::open_record_input(path, "/", fs, budget, false).and_then(|mut next| {
                 let mut chunk = Vec::new();
                 loop {
                     next(&mut chunk)?;
@@ -6540,7 +6601,7 @@ pub(super) fn cmd_gzip(
         };
         if exceeded {
             return Err(err_out(
-                &fs.limit_error("maxInputBytes", fs.max_input_bytes()),
+                &budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)),
                 1,
             ));
         }
@@ -6555,8 +6616,8 @@ pub(super) fn cmd_gzip(
             out.push_str("Strms  Blocks   Compressed Uncompressed  Ratio  Check   Filename\n");
         }
         for f in &files {
-            let full = resolve_posix_path(cwd, f);
-            let data = match read(Some(&full)) {
+            let full = crate::vfs::path::absolute_operand(cwd, f);
+            let data = match read(Some(&full), None) {
                 Ok(data) => data,
                 Err(e) => return e,
             };
@@ -6723,15 +6784,17 @@ pub(super) fn cmd_gzip(
         _ => ".gz",
     };
     let ext = custom_suffix.as_deref().unwrap_or(default_ext);
-    use crate::vfs::{FileStat, VfsEntryKind, dirname_posix_path, path::absolute_operand};
+    use crate::vfs::{FileStat, VfsEntryKind, path::absolute_operand};
     use std::collections::BTreeSet;
-    struct Source {
+    struct Source<'a> {
         name: String,
         operand: String,
         real: String,
         stat: FileStat,
-        parent: Option<FileStat>,
-        destination: Option<(String, Option<FileStat>)>,
+        input: OpenedFuseFile<'a>,
+        source: FusePublicationTarget<'a>,
+        remove_source: bool,
+        destination: Option<(String, Option<FileStat>, FusePublicationTarget<'a>)>,
     }
     let format = if is_gzip {
         "gzip"
@@ -6790,11 +6853,6 @@ pub(super) fn cmd_gzip(
         }
         Ok(target.to_owned())
     };
-    let existing = |path: &str| match fs.lstat(path) {
-        Ok(st) => Ok(Some(st)),
-        Err(e) if e.starts_with("ENOENT:") => Ok(None),
-        Err(e) => Err(e),
-    };
     let compressed_exts = [
         ".zst", ".tzst", ".gz", ".tgz", ".xz", ".txz", ".lzma", ".tlz", ".bz2", ".tbz2", ".lz4",
         ".zip", ".7z", ".rar", ".lz", ".br", ".cab",
@@ -6821,7 +6879,7 @@ pub(super) fn cmd_gzip(
             if f.is_empty() {
                 return Err("ENOENT: no such file or directory ''".into());
             }
-            let inspect = |path: &str| fs.inspect_command_entry(path, false, "lstat");
+            let inspect = |path: &str| (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; let mut entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options)?; entry.forget()?; Ok((crate::vfs::bytes_to_stream_string(&entry.canonical_path), entry.entry.stat.metadata)) })();
             let (real, stat) = match inspect(&operand) {
                 Err(e) if e.starts_with("ENOENT:") => {
                     let missing = if e.starts_with("ENOENT: no such file or directory, stat ") {
@@ -6844,7 +6902,7 @@ pub(super) fn cmd_gzip(
                 other => other?,
             };
             if recursive && stat.kind == VfsEntryKind::Directory {
-                let entries = fs.read_dir(&real)?;
+                let entries = (|| -> Result<Vec<String>, String> { let options = FuseReadDirectoryOptions { resolution: budget.fuse_path_options(&real)?, ..Default::default() }; read_fuse_directory(fs, &crate::vfs::stream_string_to_bytes(&real), &options).map(|entries| entries.into_iter().map(|entry| crate::vfs::bytes_to_stream_string(&entry.name)).collect()) })()?;
                 files.extend(
                     entries
                         .into_iter()
@@ -6861,7 +6919,7 @@ pub(super) fn cmd_gzip(
                     "EINVAL: input must be a regular, non-symlink file '{operand}'"
                 ));
             }
-            let mut parent = None;
+            let remove_source = !keep && !to_stdout && !test_mode;
             let dest = if to_stdout || test_mode {
                 None
             } else {
@@ -6877,9 +6935,12 @@ pub(super) fn cmd_gzip(
                             "ENOTSUP: atomic source removal unavailable (use -k or -c) '{operand}'"
                         ));
                     }
-                    parent = Some(fs.lstat(&dirname_posix_path(&real))?);
+
                 }
-                let dest = existing(&target)?;
+                let mut options = budget.fuse_path_options(&target)?;
+                options.follow_final = false;
+                let publication = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&target), &options)?;
+                let dest = publication.entry.as_ref().map(|e| e.stat.metadata.clone());
                 if let Some(st) = &dest {
                     if st.kind != VfsEntryKind::File
                         || st.mode & 0o170000 != 0o100000
@@ -6893,14 +6954,23 @@ pub(super) fn cmd_gzip(
                         return Err(format!("EEXIST: file already exists '{target}'"));
                     }
                 }
-                Some((target, dest))
+                Some((target, dest, publication))
             };
+            let mut options = budget.fuse_path_options(&operand)?;
+            options.follow_final = false;
+            let source = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&operand), &options)?;
+            let input = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&operand),
+                &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() }, &options))?;
+            if source.entry.as_ref().is_none_or(|e| e.ino != input.path.entry.ino || !stat.same_snapshot(&e.stat.metadata))
+                || !stat.same_snapshot(&input.path.entry.stat.metadata) {
+                return Err(format!("EBUSY: input identity or metadata changed; input retained '{operand}'"));
+            }
             plans.push(Some(Source {
                 name: f.clone(),
                 operand,
                 real,
                 stat,
-                parent,
+                input, source, remove_source,
                 destination: dest,
             }));
             Ok(())
@@ -6917,7 +6987,7 @@ pub(super) fn cmd_gzip(
         .filter_map(|p| p.stat.identity.as_ref())
         .collect();
     let mut destinations = BTreeSet::new();
-    for (path, stat) in plans
+    for (path, stat, _) in plans
         .iter()
         .flatten()
         .filter_map(|p| p.destination.as_ref())
@@ -6946,8 +7016,9 @@ pub(super) fn cmd_gzip(
         let run = (|| {
             let check_source = || {
                 if let Some(p) = &plan {
-                    let (entry, stat) = fs.inspect_command_entry(&p.operand, false, "lstat")?;
-                    if entry != p.real || !p.stat.same_snapshot(&stat) {
+                    let stat = fs.getattr(p.input.path.entry.ino, Some(p.input.fh),
+                        &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?;
+                    if !p.stat.same_snapshot(&stat.metadata) {
                         return Err(format!(
                             "EBUSY: input identity or metadata changed; input retained '{}'",
                             p.operand
@@ -6957,7 +7028,7 @@ pub(super) fn cmd_gzip(
                 Ok(())
             };
             check_source().map_err(failure)?;
-            let data = read(plan.as_ref().map(|p| p.real.as_str()))?;
+            let data = read(None, plan.as_ref().map(|p| &p.input))?;
             let output = if decompress || test_mode {
                 decode(
                     &data,
@@ -6976,7 +7047,6 @@ pub(super) fn cmd_gzip(
             } else {
                 compress_for_invoked(invoked, &data, level, &xz_format, xz_check, zstd_check)
             };
-            let version = fs.generation();
             check_source().map_err(failure)?;
             if is_zstd && test_mode {
                 tested_files += 1;
@@ -6990,24 +7060,28 @@ pub(super) fn cmd_gzip(
                 }
             }
             if let Some(p) = &plan
-                && let Some((target, expected)) = &p.destination
+                && let Some((target, _, publication)) = &p.destination
             {
-                let current = existing(target).map_err(failure)?;
-                if !match (expected, &current) {
-                    (Some(a), Some(b)) => a.same_snapshot(b),
-                    (None, None) => true,
-                    _ => false,
-                } {
-                    return Err(failure(format!(
-                        "EBUSY: destination changed during compression '{target}'"
-                    )));
-                }
-                fs.replace_staged_file(target, &output, version)
-                    .map_err(failure)?;
-                if let Some(parent) = &p.parent {
-                    fs.remove_unchanged_file(&p.real, parent, &p.stat)
-                        .map_err(failure)?;
-                }
+                let publish = (|| -> Result<(), String> {
+                    let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+                    let expected = publication.entry.as_ref().map(|entry| entry.stat.revision.clone()
+                        .ok_or("ENOTSUP: destination has no conditional revision")).transpose()?;
+                    let source_revision = p.source.entry.as_ref().and_then(|e| e.stat.revision.clone())
+                        .ok_or("ENOTSUP: source has no conditional revision")?;
+                    let source_guard = FuseEntryBinding { parent: p.source.parent, name: p.source.name.clone(), expected: Some(source_revision) };
+                    let mut ancestors = publication.ancestors.clone();
+                    ancestors.extend_from_slice(&p.source.ancestors);
+                    let remove = if p.remove_source { std::slice::from_ref(&source_guard) } else { &[] };
+                    budget.add_output_bytes(output.len())?;
+                    let published = run_fuse_future(fs.publish(publication.parent, &publication.name,
+                        Box::new(super::FuseBytesSource::new(&output)), &FusePublicationOptions {
+                            mutation: FuseMutationOptions { operation, ancestors: &ancestors, entries: std::slice::from_ref(&source_guard), ..Default::default() },
+                            expected, mode: Some(0o600), max_bytes: Some(output.len()), remove,
+                            ..Default::default()
+                        }))?;
+                    fs.forget(published.entry.ino, 1)
+                })();
+                publish.map_err(|e| failure(format!("{e}, publish '{target}'")))?;
             } else if !test_mode {
                 result
                     .stdout
@@ -7111,11 +7185,11 @@ struct ZipMove<'a> {
     path: String,
     source: String,
     directory: bool,
-    receipt: crate::vfs::RemovalReceipt<'a>,
+    receipt: FusePublicationTarget<'a>,
 }
 
 fn remove_zip_sources(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     mut moves: Vec<ZipMove>,
     quiet: bool,
     output: &mut String,
@@ -7127,7 +7201,7 @@ fn remove_zip_sources(
         )
     });
     // Only successful unlinks advance the source's parent and its remaining hard links.
-    let mut advances = BTreeMap::<_, u64>::new();
+    let mut advances = std::collections::HashMap::<_, u64>::new();
     for ZipMove {
         source,
         directory,
@@ -7135,21 +7209,34 @@ fn remove_zip_sources(
         ..
     } in moves
     {
-        let advance = advances.get(&receipt.entry).copied().unwrap_or(0);
-        match (receipt.remove)(advance) {
+        let entry = receipt.entry.as_ref().unwrap();
+        let advance = advances.get(&entry.ino).copied().unwrap_or(0);
+        let remove = (|| -> Result<(), String> {
+            let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+            let current = fs.getattr(entry.ino, None, &operation)?;
+            if current.metadata.revision != entry.stat.metadata.revision.and_then(|rev| rev.checked_add(advance)) {
+                return Err("EAGAIN: ZIP move source changed".into());
+            }
+            let expected = current.revision.ok_or("ENOTSUP: ZIP move source has no conditional revision")?;
+            let options = FuseRemoveOptions { mutation: FuseMutationOptions { operation, ancestors: &receipt.ancestors, ..Default::default() }, expected: Some(expected), ..Default::default() };
+            if directory { run_fuse_future(fs.rmdir(receipt.parent, &receipt.name, &options))?; }
+            else { run_fuse_future(fs.unlink(receipt.parent, &receipt.name, &options))?; }
+            Ok(())
+        })();
+        match remove {
             Ok(()) => {
                 *advances.entry(receipt.parent).or_default() += 1;
-                *advances.entry(receipt.entry).or_default() += 1;
+                *advances.entry(entry.ino).or_default() += 1;
             }
-            Err(e) if e.starts_with("Execution aborted:") => return Err(e),
+            Err(e) if e.starts_with("Execution aborted:") || e.starts_with("ECANCELED:") => return Err(e),
             Err(_) if !quiet && !directory => {
                 output.push_str(&format!(
                     "\tzip warning: error deleting {}\n",
                     zip_public_text(&source)
                 ));
-                if output.len() > fs.remaining_output_bytes() {
+                if output.len() > budget.remaining_output_bytes() {
                     return Err(
-                        fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes)
+                        budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes))
                     );
                 }
             }
@@ -7162,48 +7249,33 @@ fn remove_zip_sources(
 enum ZipInput<'a> {
     Bytes(Vec<u8>),
     Retained {
-        fs: &'a dyn SafeBashFs,
+        fs: &'a dyn FuseFileSystem,
+        budget: &'a ExecutionBudget,
         path: &'a str,
         expected: &'a crate::vfs::FileStat,
-        handle: Box<dyn crate::vfs::FileReadHandle>,
+        handle: OpenedFuseFile<'a>,
     },
 }
 
 impl<'a> ZipInput<'a> {
     fn open(
-        fs: &'a dyn SafeBashFs,
+        fs: &'a dyn FuseFileSystem, budget: &'a ExecutionBudget,
         path: &'a str,
         expected: &'a crate::vfs::FileStat,
     ) -> Result<Self, String> {
         if expected.mode & 0o170000 != 0o100000 {
-            return fs.read_file(path).map(Self::Bytes);
+            return collect_operand(fs, budget, path).map(Self::Bytes);
         }
-        let limit = fs.max_input_bytes();
-        if expected.size > limit as u64 {
-            return Err(fs.limit_error("maxInputBytes", limit));
+        let limit = budget.limits.max_input_bytes;
+        if expected.size > limit {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
         }
-        match fs.open_read_file(path, false) {
-            Ok(handle) => {
-                let input = Self::Retained {
-                    fs,
-                    path,
-                    expected,
-                    handle,
-                };
-                input.validate()?;
-                Ok(input)
-            }
-            Err(e) if e.starts_with("ENOTSUP:") => {
-                let data = fs.read_file(path)?;
-                let mut stat = fs.stat(path)?;
-                stat.atime_ms = expected.atime_ms;
-                if data.len() as u64 != expected.size || stat != *expected {
-                    return Err(format!("source changed while reading: {path}"));
-                }
-                Ok(Self::Bytes(data))
-            }
-            Err(e) => Err(e),
-        }
+        let handle = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(path),
+            &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() },
+            &budget.fuse_path_options(path)?))?;
+        let input = Self::Retained { fs, budget, path, expected, handle };
+        input.validate()?;
+        Ok(input)
     }
 
     fn len(&self) -> usize {
@@ -7217,13 +7289,15 @@ impl<'a> ZipInput<'a> {
     fn validate(&self) -> Result<(), String> {
         if let Self::Retained {
             fs,
+            budget,
             handle,
             expected,
             path,
         } = self
         {
-            fs.command_descriptor_op()?;
-            let mut stat = handle.stat()?;
+            budget.check_cancelled()?;
+            let mut stat = fs.getattr(handle.path.entry.ino, Some(handle.fh),
+                &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?.metadata;
             stat.atime_ms = expected.atime_ms;
             if stat != **expected {
                 return Err(format!("source changed while reading: {path}"));
@@ -7237,13 +7311,14 @@ impl<'a> ZipInput<'a> {
         match self {
             Self::Bytes(data) => Ok(Cow::Borrowed(&data[range])),
             Self::Retained {
-                fs, handle, path, ..
+                fs, budget, handle, path, ..
             } => {
                 let mut data = Vec::new();
                 while data.len() < range.len() {
                     let n = (range.len() - data.len()).min(65536);
-                    fs.command_descriptor_op()?;
-                    let chunk = handle.read((range.start + data.len()) as u64, n)?;
+                    budget.check_cancelled()?;
+                    let chunk = fs.read(handle.path.entry.ino, handle.fh, (range.start + data.len()) as u64, n,
+                        &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?;
                     if chunk.is_empty() || chunk.len() > n {
                         return Err(format!("source changed while reading: {path}"));
                     }
@@ -7261,48 +7336,17 @@ impl<'a> ZipInput<'a> {
 }
 
 fn zip_read_file(
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     path: &str,
     expected: &crate::vfs::FileStat,
 ) -> Result<Vec<u8>, String> {
-    let input = ZipInput::open(fs, path, expected)?;
+    let input = ZipInput::open(fs, budget, path, expected)?;
     if let ZipInput::Bytes(bytes) = input {
         return Ok(bytes);
     }
     let bytes = input.read(0..input.len())?;
     input.validate()?;
     Ok(bytes.into_owned())
-}
-
-// A checker may write a log or edit a move source. Pin every directory on
-// the paths used for publication, plus the archive files themselves. An
-// unobservable or symlinked path keeps the stricter whole-filesystem guard.
-fn zip_checker_paths<'a>(
-    fs: &dyn SafeBashFs,
-    files: [&'a str; 3],
-) -> Option<BTreeMap<&'a str, Option<crate::vfs::FileStat>>> {
-    use crate::vfs::VfsEntryKind::{Directory, File};
-    let mut observed = BTreeMap::new();
-    for path in files {
-        for end in path.match_indices('/').map(|(i, _)| i).chain([path.len()]) {
-            let name = if end == 0 { "/" } else { &path[..end] };
-            if observed.contains_key(name) {
-                continue;
-            }
-            let stat = match fs.lstat(name) {
-                Ok(s)
-                    if s.identity.is_some()
-                        && (s.kind == Directory || s.kind == File && s.revision.is_some()) =>
-                {
-                    Some(s)
-                }
-                Err(e) if end == path.len() && e.starts_with("ENOENT:") => None,
-                _ => return None,
-            };
-            observed.insert(name, stat);
-        }
-    }
-    Some(observed)
 }
 
 fn zip_option_value<'a>(args: &'a [String], attached: &'a str, i: &mut usize) -> &'a str {
@@ -7374,7 +7418,7 @@ pub(super) fn cmd_zip(
     args: &[String],
     stdin: super::CommandInput,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     seekable_stdout: bool,
     write: &mut super::CommandWriter,
     invoke: &mut dyn FnMut(&[String]) -> bool,
@@ -7894,54 +7938,32 @@ pub(super) fn cmd_zip(
         std::mem::swap(&mut error.stdout, &mut error.stderr);
         return error;
     }
-    let arch_full = resolve_posix_path(cwd, &arch_name);
+    let arch_full = crate::vfs::path::absolute_operand(cwd, &arch_name);
     let dest_full = output_archive
         .as_deref()
-        .map(|o| resolve_posix_path(cwd, &ensure_zip_suffix(o)))
+        .map(|o| crate::vfs::path::absolute_operand(cwd, &ensure_zip_suffix(o)))
         .unwrap_or_else(|| arch_full.clone());
     let temporary = if let Some(temp) = temp_path.filter(|_| !show_files && !stdout_archive) {
-        let name = resolve_posix_path(cwd, temp);
-        let (dir, stat) = match fs.inspect_command_entry(&name, true, "realpath") {
-            Ok((dir, st))
-                if st.kind == crate::vfs::VfsEntryKind::Directory && st.identity.is_some() =>
-            {
-                (dir, st)
+        let name = crate::vfs::path::absolute_operand(cwd, temp);
+        let resolved = (|| -> Result<_, String> {
+            let options = budget.fuse_path_options(&name)?;
+            let entry = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&name), &options)?;
+            if entry.entry.stat.metadata.kind != crate::vfs::VfsEntryKind::Directory {
+                return Err("ZIP temporary path requires a directory with known backing identity".into());
             }
-            Ok(_) => {
-                return err_out(
-                    "zip: ZIP temporary path requires a directory with known backing identity\n",
-                    2,
-                );
-            }
-            Err(e) if e.starts_with("ENOENT:") => {
-                return err_out(
-                    &format!("zip: ENOENT: no such file or directory, realpath '{name}'\n"),
-                    2,
-                );
-            }
-            Err(e) => return err_out(&format!("zip: {e}\n"), 2),
-        };
-        let receipt = match fs.observe_publication(
-            &name,
-            fs.generation(),
-            crate::vfs::PublicationMode::StagingDirectory,
-        ) {
-            Ok(receipt) => receipt,
-            Err(e) => return err_out(&format!("zip: {e}\n"), 2),
-        };
-        Some((name, dir, stat.identity, receipt))
-    } else {
-        None
-    };
+            Ok(entry)
+        })();
+        match resolved { Ok(entry) => Some(entry), Err(e) => return err_out(&format!("zip: {e}\n"), 2) }
+    } else { None };
     let mut take_stdin = || -> Result<Vec<u8>, BuiltinOutcome> {
-        let limit = fs.max_input_bytes();
+        let limit = budget.limits.max_input_bytes;
         if let Some(file) = stdin.file {
             let mut bytes = Vec::new();
             file.admit_bounded_read()
                 .and_then(|()| {
                     file.read(stdin.text, usize::MAX, |chunk, _| {
                         if chunk.len() > limit.saturating_sub(bytes.len()) {
-                            return Err(fs.limit_error("maxInputBytes", limit));
+                            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
                         }
                         bytes.extend_from_slice(chunk);
                         Ok((true, chunk.len()))
@@ -7950,7 +7972,7 @@ pub(super) fn cmd_zip(
                 .map_err(|e| err_out(&format!("zip: {e}\n"), 2))?;
             Ok(bytes)
         } else if crate::vfs::stream_byte_len(stdin.text) > limit {
-            Err(err_out(&fs.limit_error("maxInputBytes", limit), 2))
+            Err(err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)), 2))
         } else {
             Ok(crate::vfs::stream_string_to_bytes(&std::mem::take(
                 stdin.text,
@@ -7973,16 +7995,15 @@ pub(super) fn cmd_zip(
     if split_pause && split_size != 0 {
         return zip_err("split pause requires an explicit volume prompt capability");
     }
-    let version = fs.generation();
     let mut replacement = if !show_files && !stdout_archive {
-        match fs.observe_publication(&dest_full, version, crate::vfs::PublicationMode::Replace) {
-            Ok(stamp) => Some(stamp),
-            Err(e) => return err_out(&format!("zip: {e}\n"), 2),
-        }
-    } else {
-        None
-    };
-    let inspect = |path: &str| match fs.lstat(path) {
+        let target = (|| -> Result<_, String> {
+            let mut options = budget.fuse_path_options(&dest_full)?;
+            options.follow_final = false;
+            resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&dest_full), &options)
+        })();
+        match target { Ok(target) => Some(target), Err(e) => return err_out(&format!("zip: {e}\n"), 2) }
+    } else { None };
+    let inspect = |path: &str| match operand_stat(fs, budget, path, false).map(|st| st.metadata) {
         Ok(st) => Ok(Some(st)),
         Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => Ok(None),
         Err(e) => Err(err_out(&format!("zip: {e}\n"), 2)),
@@ -8044,7 +8065,7 @@ pub(super) fn cmd_zip(
     let original;
     let mut retained = crate::commands::codecs::ZipRecords::new();
     let mut entries = if let Some(st) = &input {
-        original = match zip_read_file(fs, &arch_full, st) {
+        original = match zip_read_file(fs, budget, &arch_full, st) {
             Ok(b) => b,
             Err(e) => return err_out(&format!("zip: {e}\n"), 2),
         };
@@ -8063,168 +8084,103 @@ pub(super) fn cmd_zip(
         }
         Vec::new()
     };
-    let mut publish = |mut bytes: Vec<u8>, sources: &[_]| {
-        let mut stamp = replacement.as_ref().map_or(version, |r| r.version);
+    let mut publish = |bytes: Vec<u8>, sources: &[_]| {
         let mut report = String::new();
-        let temp = temporary
-            .as_ref()
-            .map(|(_, dir, _, r)| (dir.as_str(), r.version));
-        let split = if split_size != 0 {
-            let data = if test_archive {
-                bytes.clone()
-            } else {
-                std::mem::take(&mut bytes)
-            };
-            match zip_volumes::prepare(
-                fs,
-                &dest_full,
-                data,
-                (split_size, split_verbose),
-                sources,
-                version,
-                replacement.take().unwrap(),
-            ) {
-                Ok(parts) => Some(parts),
-                Err(e) => return err_out(&format!("zip: {e}\n"), 2),
-            }
-        } else {
-            None
-        };
-        if (test_archive || temporary.is_some() && split.is_none()) && arch_name != "-" {
-            let mut checker_changes = 0;
-            let candidate;
-            if split.is_some() {
-                candidate = match fs.observe_publication(
-                    &dest_full,
-                    version,
-                    crate::vfs::PublicationMode::Replace,
-                ) {
-                    Ok(guard) => guard,
-                    Err(e) => return err_out(&format!("zip: {e}\n"), 2),
-                };
-                stamp = candidate.version;
-            }
-            let result = fs.validate_staged_file(
-                &dest_full,
-                if split.is_some() { None } else { temp },
-                &bytes,
-                stamp,
-                split.is_some(),
-                &mut |path| {
-                    if !test_archive {
-                        return true;
-                    }
-                    let mut remaining = fs.shell_limits().max_expansion_bytes;
+        let target = replacement.take().unwrap();
+        let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+        if test_archive || temporary.is_some() && split_size == 0 {
+            let stage = (|| -> Result<bool, String> {
+                let parent = temporary.as_ref().map_or(target.parent, |entry| entry.entry.ino);
+                let ancestors = temporary.as_ref().map_or(target.ancestors.as_slice(), |entry| entry.ancestors.as_slice());
+                let directory = temporary.as_ref().map_or_else(
+                    || crate::vfs::dirname_posix_path(&crate::vfs::bytes_to_stream_string(&target.canonical_path)),
+                    |entry| crate::vfs::bytes_to_stream_string(&entry.canonical_path));
+                let mut nonce = [0; 16];
+                crate::vfs::memory::fill_random(&mut nonce)?;
+                let name = format!(".zip-{}.zip", hex_encode(&nonce));
+                let path = format!("{}/{name}", directory.trim_end_matches('/'));
+                let stage = run_fuse_future(fs.publish(parent, name.as_bytes(), Box::new(super::FuseBytesSource::new(&bytes)), &FusePublicationOptions {
+                    mutation: FuseMutationOptions { operation: operation.clone(), ancestors, ..Default::default() },
+                    expected: None, mode: Some(0o600), max_bytes: Some(bytes.len()), own_cleanup: true, ..Default::default()
+                }))?;
+                let result = (|| {
+                    budget.check_cancelled()?;
+                    if !test_archive { return Ok(true); }
+                    let mut remaining = budget.limits.max_expansion_bytes;
                     let mut words = vec![checker[0].clone()];
                     let mut placeholder = false;
                     for arg in &checker[1..] {
                         let count = arg.matches("{}").count();
                         placeholder |= count != 0;
-                        let len = (arg.len() - 2 * count)
-                            .saturating_add(count.saturating_mul(path.len()))
-                            .saturating_add(1);
-                        let Some(left) = remaining.checked_sub(len) else {
-                            return false;
-                        };
+                        let len = (arg.len() - 2 * count).saturating_add(count.saturating_mul(path.len())).saturating_add(1);
+                        let Some(left) = remaining.checked_sub(len) else { return Ok(false); };
                         remaining = left;
-                        words.push(arg.replace("{}", path));
+                        words.push(arg.replace("{}", &path));
                     }
                     if !placeholder {
-                        if path.len() >= remaining {
-                            return false;
-                        }
-                        words.push(path.to_owned());
+                        if path.len() >= remaining { return Ok(false); }
+                        words.push(path);
                     }
-                    let files = [dest_full.as_str(), arch_full.as_str(), path];
-                    let observed = (split_size == 0 && fs.generation() != 0)
-                        .then(|| zip_checker_paths(fs, files))
-                        .flatten();
-                    let before = fs.generation();
                     let valid = invoke(&words);
-                    let after = fs.generation();
-                    if valid
-                        && after != before
-                        && let Some(old) = observed
-                        && let Some(current) = zip_checker_paths(fs, files)
-                        && old.iter().all(|(p, st)| match (st, &current[p]) {
-                            (None, None) => true,
-                            (Some(a), Some(b)) if a.kind == crate::vfs::VfsEntryKind::Directory => {
-                                a.kind == b.kind && a.identity == b.identity && a.mode == b.mode
-                            }
-                            (Some(a), Some(b)) => a.same_snapshot(b),
-                            _ => false,
-                        })
-                    {
-                        checker_changes = after.wrapping_sub(before);
-                    }
-                    valid
-                },
-            );
-            let valid = match result {
-                Ok((valid, next)) => {
-                    stamp = next.wrapping_add(checker_changes);
-                    valid
+                    budget.check_cancelled()?;
+                    Ok(valid)
+                })();
+                let cleanup = stage.cleanup.as_ref().ok_or("EIO: ZIP stage lacks owned cleanup")
+                    .and_then(|cleanup| run_fuse_future(cleanup.remove(&FuseCleanupOptions::default())));
+                let release = fs.forget(stage.entry.ino, 1);
+                match (result, cleanup.and(release)) {
+                    (Ok(valid), Ok(())) => Ok(valid),
+                    (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+                    (Err(error), Err(cleanup)) => Err(format!("{error}; ZIP stage cleanup failed: {cleanup}")),
                 }
-                Err(e) => return err_out(&format!("zip: {e}\n"), 2),
-            };
+            })();
+            let valid = match stage { Ok(valid) => valid, Err(e) => return err_out(&format!("zip: {e}\n"), 2) };
             if test_archive && !quiet {
-                report = format!(
-                    "test of {} {}\n",
-                    zip_public_text(&arch_name),
-                    if valid { "OK" } else { "FAILED" }
-                );
+                report = format!("test of {} {}\n", zip_public_text(&arch_name), if valid { "OK" } else { "FAILED" });
             }
             if !valid {
                 report.push_str("\nzip error: Zip file invalid, could not spawn unzip, or wrong unzip (virtual test command failed; original files unmodified)\n");
-                return BuiltinOutcome {
-                    stdout: report,
-                    stderr: String::new(),
-                    exit_code: 8,
-                };
+                return BuiltinOutcome { stdout: report, stderr: String::new(), exit_code: 8 };
             }
         }
-        if let Some((name, dir, id, _)) = &temporary
-            && !fs
-                .inspect_command_entry(name, true, "realpath")
-                .is_ok_and(|(p, st)| p == *dir && st.identity == *id)
-        {
-            return err_out(
-                if split.is_some() {
-                    "zip: ZIP split staging parent changed before publication\n"
-                } else {
-                    "zip: ZIP temporary path changed before publication\n"
-                },
-                2,
-            );
-        }
-        let result = if let Some(parts) = split {
-            fs.publish_zip_volumes(parts.files, &parts.guards, temp, stamp)
-                .map(|()| parts.report)
-        } else if let Some(st) = &dest
-            && st.nlink.is_some_and(|n| n > 1)
-        {
-            if st.mode & 0o200 == 0 {
-                return err_out(
-                    &format!("zip: EACCES: permission denied, access '{dest_full}'\n"),
-                    2,
-                );
+        let result = (|| -> Result<String, String> {
+            if split_size != 0 {
+                let parts = zip_volumes::prepare(fs, budget, &dest_full, bytes, (split_size, split_verbose), sources, target)?;
+                let mut requests = Vec::new();
+                let mut ancestors = Vec::new();
+                for guard in &parts.guards { ancestors.extend_from_slice(&guard.ancestors); }
+                if let Some(temp) = &temporary { ancestors.extend_from_slice(&temp.ancestors); }
+                for ((_, bytes, mode), guard) in parts.files.iter().zip(&parts.guards) {
+                    let expected = guard.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: ZIP volume has no conditional revision")).transpose()?;
+                    budget.add_output_bytes(bytes.len())?;
+                    requests.push(FusePublicationRequest {
+                        parent: guard.parent, name: &guard.name, source: Box::new(super::FuseBytesSource::new(bytes)),
+                        options: FusePublicationOptions {
+                            mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &ancestors, ..Default::default() },
+                            expected, mode: Some(*mode), max_bytes: Some(bytes.len()), ..Default::default()
+                        },
+                    });
+                }
+                let published = run_fuse_future(fs.publish_batch(requests))?;
+                let mut cleanup = Ok(());
+                for entry in published { let result = fs.forget(entry.entry.ino, 1); if cleanup.is_ok() { cleanup = result; } }
+                cleanup?;
+                return Ok(parts.report);
             }
-            fs.publish_file(&dest_full, &bytes, &[], stamp)
-                .map(|_| String::new())
-        } else {
-            fs.replace_file_entry_with_mode(
-                &dest_full,
-                &bytes,
-                dest.as_ref().map_or(0o644, |st| st.mode & 0o7777),
-                stamp,
-            )
-            .map(|()| String::new())
-        };
+            let expected = target.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: archive has no conditional revision")).transpose()?;
+            let mut ancestors = target.ancestors.clone();
+            if let Some(temp) = &temporary { ancestors.extend_from_slice(&temp.ancestors); }
+            budget.add_output_bytes(bytes.len())?;
+            let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &FusePublicationOptions {
+                mutation: FuseMutationOptions { operation, ancestors: &ancestors, ..Default::default() },
+                expected, mode: Some(dest.as_ref().map_or(0o644, |st| st.mode & 0o7777)), max_bytes: Some(bytes.len()),
+                preserve_identity: dest.as_ref().is_some_and(|st| st.nlink.is_some_and(|n| n > 1)), ..Default::default()
+            }))?;
+            fs.forget(published.entry.ino, 1)?;
+            Ok(String::new())
+        })();
         match result {
-            Ok(split_report) => {
-                report.push_str(&split_report);
-                ok_out(&report)
-            }
+            Ok(split_report) => { report.push_str(&split_report); ok_out(&report) }
             Err(e) => err_out(&format!("zip: {e}\n"), 2),
         }
     };
@@ -8356,13 +8312,13 @@ pub(super) fn cmd_zip(
         } else {
             visit_archive_sources(
                 t.trim_start_matches('/'),
-                &resolve_posix_path(cwd, &t),
+                &crate::vfs::path::absolute_operand(cwd, &t),
                 if junk_paths { &[] } else { &excludes },
                 false,
                 !store_symlinks,
                 false,
                 recursive || recursive_patterns,
-                fs,
+                fs, budget,
                 &mut Vec::new(),
                 &mut |stat, named, path, entry, root| {
                     if !stdout_archive && (path == arch_full || path == dest_full)
@@ -8378,7 +8334,7 @@ pub(super) fn cmd_zip(
                     }
                     let receipt = if move_mode {
                         Some((
-                            fs.lstat(&crate::vfs::dirname_posix_path(&path))?,
+                            operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&path), false).map(|st| st.metadata)?,
                             named.clone(),
                         ))
                     } else {
@@ -8484,7 +8440,13 @@ pub(super) fn cmd_zip(
                 && moving_paths.insert(path.clone())
             {
                 let directory = expected.kind == crate::vfs::VfsEntryKind::Directory;
-                let receipt = match fs.retain_removal(path, parent, expected) {
+                let receipt = match extraction_target(fs, budget, path).and_then(|target| {
+                    if target.entry.as_ref().is_none_or(|entry| !expected.same_snapshot(&entry.stat.metadata))
+                        || fs.getattr(target.parent, None, &FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() })?.metadata.identity != parent.identity {
+                        return Err("EAGAIN: ZIP move source changed".into());
+                    }
+                    Ok(target)
+                }) {
                     Ok(r) => r,
                     Err(e) => return err_out(&format!("zip: {e}\n"), 2),
                 };
@@ -8522,7 +8484,7 @@ pub(super) fn cmd_zip(
             }
             if e.typeflag == b'0' {
                 e.content = if let Some((path, stat)) = &file {
-                    match zip_read_file(fs, path, stat) {
+                    match zip_read_file(fs, budget, path, stat) {
                         Ok(bytes) => bytes,
                         Err(e) => return err_out(&format!("zip: {e}\n"), 2),
                     }
@@ -8598,7 +8560,7 @@ pub(super) fn cmd_zip(
         return err_out(&notices, 12);
     }
     if timed && unchanged && !read_comment {
-        if let Err(e) = remove_zip_sources(fs, moves, quiet, &mut notices) {
+        if let Err(e) = remove_zip_sources(fs, budget, moves, quiet, &mut notices) {
             return err_out(&e, 2);
         }
         return BuiltinOutcome {
@@ -8733,13 +8695,13 @@ pub(super) fn cmd_zip(
         progress.clear();
         notices.push_str(&prompt);
         let written = crate::vfs::stream_byte_len(&notices);
-        if written > fs.remaining_output_bytes()
+        if written > budget.remaining_output_bytes()
             || !comment_error
                 && split_size == 0
-                && out_bytes.len() > fs.remaining_output_bytes() - written
+                && out_bytes.len() > budget.remaining_output_bytes() - written
         {
             return err_out(
-                &fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes),
+                &budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)),
                 2,
             );
         }
@@ -8776,7 +8738,7 @@ pub(super) fn cmd_zip(
             }
             return result;
         }
-        if let Err(e) = remove_zip_sources(fs, moves, quiet, &mut result.stderr) {
+        if let Err(e) = remove_zip_sources(fs, budget, moves, quiet, &mut result.stderr) {
             return err_out(&e, 2);
         }
         return result;
@@ -8789,15 +8751,15 @@ pub(super) fn cmd_zip(
     result.stdout.insert_str(0, &notices);
     if result.exit_code == 0 {
         result.stdout.push_str(&progress);
-        if crate::vfs::stream_byte_len(&result.stdout) > fs.remaining_output_bytes() {
+        if crate::vfs::stream_byte_len(&result.stdout) > budget.remaining_output_bytes() {
             return err_out(
-                &fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes),
+                &budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)),
                 2,
             );
         }
     }
     if result.exit_code == 0
-        && let Err(e) = remove_zip_sources(fs, moves, quiet, &mut result.stdout)
+        && let Err(e) = remove_zip_sources(fs, budget, moves, quiet, &mut result.stdout)
     {
         return err_out(&e, 2);
     }
@@ -8817,7 +8779,7 @@ fn unzip_filtered(name: &str) -> String {
     out
 }
 
-fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut names_only = false;
     let mut list_table = false;
     let mut verbose_list = false;
@@ -8951,18 +8913,18 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
     let file = if arch == "-" {
         None
     } else {
-        let mut full = resolve_posix_path(cwd, &arch);
-        if !fs.exists(&full) {
+        let mut full = crate::vfs::path::absolute_operand(cwd, &arch);
+        if !operand_stat(fs, budget, &full, true).is_ok() {
             for cand in [format!("{arch}.zip"), format!("{arch}.ZIP")] {
-                let cand_full = resolve_posix_path(cwd, &cand);
-                if fs.exists(&cand_full) {
+                let cand_full = crate::vfs::path::absolute_operand(cwd, &cand);
+                if operand_stat(fs, budget, &cand_full, true).is_ok() {
                     arch = cand;
                     full = cand_full;
                     break;
                 }
             }
         }
-        let Ok(stat) = fs.stat(&full) else {
+        let Ok(stat) = operand_stat(fs, budget, &full, true).map(|st| st.metadata) else {
             return err_out(
                 &format!("unzip:  cannot find or open {arch}, {arch}.zip or {arch}.ZIP.\n"),
                 9,
@@ -8971,13 +8933,13 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         Some((full, stat))
     };
     let archive_input = if let Some((path, stat)) = &file {
-        match ZipInput::open(fs, path, stat) {
+        match ZipInput::open(fs, budget, path, stat) {
             Ok(input) => input,
             Err(e) => return err_out(&format!("unzip: {}\n", tar_format::display(&e)), 2),
         }
     } else {
-        if crate::vfs::stream_byte_len(stdin) > fs.max_input_bytes() {
-            return err_out(&fs.limit_error("maxInputBytes", fs.max_input_bytes()), 2);
+        if crate::vfs::stream_byte_len(stdin) > budget.limits.max_input_bytes {
+            return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)), 2);
         }
         ZipInput::Bytes(crate::vfs::stream_string_to_bytes(stdin))
     };
@@ -9278,7 +9240,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
             let mut path = String::from("/");
             for component in raw.split('/').filter(|c| !c.is_empty() && *c != ".") {
                 path = resolve_posix_path(&path, component);
-                match fs.lstat(&path) {
+                match operand_stat(fs, budget, &path, false).map(|st| st.metadata) {
                     Ok(stat) if stat.kind == Directory => (),
                     Ok(_) => {
                         return Err(format!(
@@ -9287,7 +9249,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                         ));
                     }
                     Err(e) if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") => {
-                        create_extraction_parent(fs, &path, 0o755, false)?
+                        create_extraction_parent(fs, budget, &path, 0o755, false)?
                     }
                     Err(e) => return Err(e),
                 }
@@ -9321,8 +9283,8 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         let mut prompt_bytes = crate::vfs::stream_byte_len(&out);
         let progress = |out: &mut String, used: &mut usize, line: &str| -> Result<(), String> {
             *used += crate::vfs::stream_byte_len(line);
-            if *used > fs.remaining_output_bytes() {
-                return Err(fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes));
+            if *used > budget.remaining_output_bytes() {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes)));
             }
             out.push_str(line);
             Ok(())
@@ -9348,14 +9310,15 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                         return Err("entry would replace extraction root".into());
                     }
                     let freshen = !renamed && update_mode == Some('f');
-                    if freshen && let Err(e) = fs.lstat(&dest) {
+                    if freshen && let Err(e) = operand_stat(fs, budget, &dest, false).map(|st| st.metadata) {
                         if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
                             continue 'member;
                         }
                         return Err(e);
                     }
                     directory(&crate::vfs::dirname_posix_path(&dest))?;
-                    let (existing, stamp) = fs.inspect_extraction(&dest, false)?;
+                    let stamp = extraction_target(fs, budget, &dest)?;
+                    let existing = stamp.entry.as_ref().map(|entry| entry.stat.metadata.clone());
                     if freshen && existing.is_none() {
                         continue 'member;
                     }
@@ -9366,21 +9329,11 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                         if decode(entry, &mut stderr)?.is_none() {
                             continue 'member;
                         }
-                        let parent = fs.lstat(&crate::vfs::dirname_posix_path(&dest))?;
-                        let identity = match existing {
-                            Some(st) if st.kind == Directory => st,
-                            Some(_) => {
-                                return Err("directory destination is not a directory".into());
-                            }
-                            None => {
-                                let st = fs.prepare_extraction_directory(
-                                    &dest,
-                                    &parent,
-                                    None,
-                                    0o755,
-                                    (None, None),
-                                    stamp.version,
-                                )?;
+                        if existing.as_ref().is_some_and(|st| st.kind != Directory) {
+                            return Err("directory destination is not a directory".into());
+                        }
+                        let authority = extraction_directory(fs, budget, &dest, &stamp, 0o755)?;
+                        if existing.is_none() {
                                 if !quiet {
                                     let shown = match &dest_dir {
                                         Some(d) => format!(
@@ -9392,16 +9345,12 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                                     let line = format!("   creating: {}\n", unzip_filtered(&shown));
                                     progress(&mut out, &mut prompt_bytes, &line)?;
                                 }
-                                st
-                            }
-                        };
+                        }
                         let time = Some(entry.mtime * 1000.);
                         directories.push((
                             dest,
                             DirectoryMetadata {
-                                parent,
-                                identity,
-                                stamp,
+                                authority,
                                 mode: entry.mode & 0o777,
                                 times: (Some(entry.atime.unwrap_or(entry.mtime) * 1000.), time),
                             },
@@ -9449,11 +9398,11 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                         }
                         let mut prompt = |text: &str| -> Result<(), String> {
                             prompt_bytes += crate::vfs::stream_byte_len(text);
-                            if prompt_bytes > fs.remaining_output_bytes() {
-                                return Err(fs.limit_error(
+                            if prompt_bytes > budget.remaining_output_bytes() {
+                                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
                                     "maxOutputBytes",
-                                    fs.shell_limits().max_output_bytes,
-                                ));
+                                    budget.limits.max_output_bytes,
+                                )));
                             }
                             stderr.push_str(text);
                             Ok(())
@@ -9515,9 +9464,9 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                             }
                         }
                     }
-                    if entry.size > fs.remaining_output_bytes().saturating_sub(prompt_bytes) {
+                    if entry.size > budget.remaining_output_bytes().saturating_sub(prompt_bytes) {
                         return Err(
-                            fs.limit_error("maxOutputBytes", fs.shell_limits().max_output_bytes)
+                            budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", budget.limits.max_output_bytes))
                         );
                     }
                     let Some(data) = decode(entry, &mut stderr)? else {
@@ -9526,15 +9475,12 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                     if entry.typeflag == b'2' {
                         let target = std::str::from_utf8(&data)
                             .map_err(|_| "invalid UTF-8 archive name or metadata")?;
-                        fs.charge_extraction_bytes(data.len())?;
+                        budget.add_output_bytes(data.len())?;
                         if target.is_empty() || target.contains('\0') {
                             return Err("invalid empty, NUL, or non-Unicode path".into());
                         }
-                        let parent = fs.lstat(&crate::vfs::dirname_posix_path(&dest))?;
-                        check_archive_symlink(fs, &out_dir, &dest, target, true)?;
-                        if !fs.supports_symbolic_links(&dest) {
-                            return Err("filesystem does not support symlinks".into());
-                        }
+                        let parent = operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dest), false).map(|st| st.metadata)?;
+                        check_archive_symlink(fs, budget, &out_dir, &dest, target, true)?;
                         if !quiet {
                             progress(
                                 &mut out,
@@ -9549,13 +9495,18 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                         links.push((dest, shown, target.to_owned(), parent, existing, stamp));
                     } else {
                         let time = Some(entry.mtime * 1000.);
-                        fs.replace_file_entry_with_metadata(
-                            &dest,
-                            &data,
-                            entry.mode & 0o777,
-                            (Some(entry.atime.unwrap_or(entry.mtime) * 1000.), time),
-                            stamp.version,
-                        )?;
+                        (|| -> Result<(), String> {
+                            let times = (Some(entry.atime.unwrap_or(entry.mtime) * 1000.), time);
+                            let options = FusePublicationOptions {
+                                mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
+                                expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                                mode: Some(entry.mode & 0o777), atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
+                                max_bytes: Some(data.len()), ..Default::default()
+                            };
+                            budget.add_output_bytes(data.len())?;
+                            let published = run_fuse_future(fs.publish(stamp.parent, &stamp.name, Box::new(super::FuseBytesSource::new(&data)), &options))?;
+                            fs.forget(published.entry.ino, 1)
+                        })()?;
                         if !quiet {
                             progress(
                                 &mut out,
@@ -9575,15 +9526,20 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 )?;
             }
             for (dest, shown, target, parent, existing, stamp) in links {
-                check_extraction_root(fs, &crate::vfs::dirname_posix_path(&dest))?;
-                check_archive_symlink(fs, &out_dir, &dest, &target, true)?;
-                fs.publish_extraction_symlink(
-                    &dest,
-                    &target,
-                    &parent,
-                    existing.as_ref(),
-                    stamp.version,
-                )?;
+                check_extraction_root(fs, budget, &crate::vfs::dirname_posix_path(&dest))?;
+                check_archive_symlink(fs, budget, &out_dir, &dest, &target, true)?;
+                (|| -> Result<(), String> {
+                            let times = (None::<f64>, None::<f64>);
+                            let options = FusePublicationOptions {
+                                mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
+                                expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                                mode: None, atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
+                                max_bytes: Some(target.len()), ..Default::default()
+                            };
+
+                            let published = run_fuse_future(fs.publish_symlink(stamp.parent, &stamp.name, &crate::vfs::stream_string_to_bytes(&target), &options))?;
+                            fs.forget(published.ino, 1)
+                        })()?;
                 if !quiet {
                     progress(
                         &mut out,
@@ -9593,7 +9549,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
                 }
             }
             for (path, meta) in directories.into_iter().rev() {
-                meta.restore(fs, &path)?;
+                meta.restore(fs, budget, &path)?;
             }
             Ok(())
         };
@@ -9618,7 +9574,7 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> Bu
         }
     }
 }
-fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> BuiltinOutcome {
+fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut min_len = 4usize;
     let mut radix_str: Option<String> = None;
     let mut print_file = false;
@@ -9851,15 +9807,15 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn SafeBashFs) -> 
         let data = if f == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
-            let full = resolve_posix_path(cwd, f);
-            if fs.is_dir(&full) {
+            let full = crate::vfs::path::absolute_operand(cwd, f);
+            if operand_stat(fs, budget, &full, true).is_ok_and(|st| st.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                 err_buf.push_str(&format!(
                     "strings: EISDIR: illegal operation on a directory '{full}'\n"
                 ));
                 exit_code = 1;
                 continue;
             }
-            match fs.read_file(&full) {
+            match collect_operand(fs, budget, &full) {
                 Ok(b) => b,
                 Err(_) => {
                     err_buf.push_str(&format!(
@@ -10117,19 +10073,19 @@ fn openssl_read_bytes(
     file: Option<&str>,
     stdin_buf: &mut Option<Vec<u8>>,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     if let Some(f) = file
         && !f.is_empty()
     {
-        let full = resolve_posix_path(cwd, f);
-        if fs.is_dir(&full) {
+        let full = crate::vfs::path::absolute_operand(cwd, f);
+        if operand_stat(fs, budget, &full, true).is_ok_and(|st| st.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return Err(format!(
                 "EISDIR: illegal operation on a directory, readFile '{full}'"
             ));
         }
-        fs.read_file(&full)
-            .map_err(|_| format!("ENOENT: no such file or directory, readFile '{full}'"))
+        collect_operand(fs, budget, &full)
+            .map_err(|e| if e.starts_with("ENOENT:") { format!("ENOENT: no such file or directory, readFile '{full}'") } else { e })
     } else {
         Ok(stdin_buf.take().unwrap_or_default())
     }
@@ -10139,13 +10095,13 @@ fn openssl_write_bytes(
     data: &[u8],
     out_file: Option<&str>,
     cwd: &str,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> Result<BuiltinOutcome, String> {
     if let Some(f) = out_file
         && !f.is_empty()
     {
-        let full = resolve_posix_path(cwd, f);
-        fs.write_file(&full, data).map_err(|e| format!("{e}"))?;
+        let full = crate::vfs::path::absolute_operand(cwd, f);
+        write_operand(fs, budget, &full, data, FuseCreateFlag::Write).map_err(|e| format!("{e}"))?;
         Ok(ok_out(""))
     } else {
         Ok(ok_out(&crate::vfs::bytes_to_stream_string(data)))
@@ -10216,7 +10172,7 @@ fn cmd_openssl(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let run = || -> Result<BuiltinOutcome, String> {
         let sub = args.first().map(|s| s.as_str()).unwrap_or("help");
@@ -10329,7 +10285,7 @@ fn cmd_openssl(
                     .or(verify_key.as_deref())
                     .or(prverify_key.as_deref())
                     .unwrap();
-                let key_bytes = openssl_read_bytes(Some(key_path), &mut stdin_buf, cwd, fs)?;
+                let key_bytes = openssl_read_bytes(Some(key_path), &mut stdin_buf, cwd, fs, budget)?;
                 let (meta, seed) = openssl_extract_key_seed(&key_bytes)?;
                 if meta.starts_with("ED25519:") {
                     return Err("Ed25519 does not support digest signing; use pkeyutl -rawin".into());
@@ -10342,22 +10298,22 @@ fn cmd_openssl(
                     positional.first().map(|s| s.as_str()),
                     &mut stdin_buf,
                     cwd,
-                    fs,
+                    fs, budget,
                 )?;
                 if sign_key.is_some() {
                     let expected_sig = openssl_compute_signature(&hash_name, &seed, &input)?;
                     if hex_flag {
                         let hx = openssl_hex_encode(&expected_sig);
                         let txt = format!("{hx}\n");
-                        return openssl_write_bytes(txt.as_bytes(), out_file.as_deref(), cwd, fs);
+                        return openssl_write_bytes(txt.as_bytes(), out_file.as_deref(), cwd, fs, budget);
                     }
-                    return openssl_write_bytes(&expected_sig, out_file.as_deref(), cwd, fs);
+                    return openssl_write_bytes(&expected_sig, out_file.as_deref(), cwd, fs, budget);
                 } else {
                     let sf = sig_file.as_deref().ok_or_else(|| {
                         "sign/verify requires a key and verification requires a signature"
                             .to_string()
                     })?;
-                    let actual_sig = openssl_read_bytes(Some(sf), &mut stdin_buf, cwd, fs)?;
+                    let actual_sig = openssl_read_bytes(Some(sf), &mut stdin_buf, cwd, fs, budget)?;
                     let valid = OpensslKey::parse(&seed, 16_384, 512..=4096)?.verify(&hash_name, &input, &actual_sig)?;
                     let msg = if valid {
                         "Verified OK\n"
@@ -10365,7 +10321,7 @@ fn cmd_openssl(
                         "Verification Failure\n"
                     };
                     let mut res =
-                        openssl_write_bytes(msg.as_bytes(), out_file.as_deref(), cwd, fs)?;
+                        openssl_write_bytes(msg.as_bytes(), out_file.as_deref(), cwd, fs, budget)?;
                     res.exit_code = if valid { 0 } else { 1 };
                     return Ok(res);
                 }
@@ -10380,7 +10336,7 @@ fn cmd_openssl(
             };
             let mut output = Vec::new();
             for file in files {
-                let input = openssl_read_bytes(file.as_deref(), &mut stdin_buf, cwd, fs)?;
+                let input = openssl_read_bytes(file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
                 let digest = if let Some(ref hk) = hmac_key {
                     openssl_hmac(&hash_name, hk.as_bytes(), &input)
                 } else {
@@ -10409,7 +10365,7 @@ fn cmd_openssl(
                     output.extend_from_slice(line.as_bytes());
                 }
             }
-            return openssl_write_bytes(&output, out_file.as_deref(), cwd, fs);
+            return openssl_write_bytes(&output, out_file.as_deref(), cwd, fs, budget);
         }
         if sub == "rand" {
             let mut hex_flag = false;
@@ -10452,14 +10408,14 @@ fn cmd_openssl(
             if hex_flag {
                 let hx = openssl_hex_encode(&bytes);
                 let s = format!("{hx}\n");
-                return openssl_write_bytes(s.as_bytes(), out_file.as_deref(), cwd, fs);
+                return openssl_write_bytes(s.as_bytes(), out_file.as_deref(), cwd, fs, budget);
             }
             if b64_flag {
                 let b64 = openssl_b64_encode(&bytes, true);
                 let s = format!("{b64}\n");
-                return openssl_write_bytes(s.as_bytes(), out_file.as_deref(), cwd, fs);
+                return openssl_write_bytes(s.as_bytes(), out_file.as_deref(), cwd, fs, budget);
             }
-            return openssl_write_bytes(&bytes, out_file.as_deref(), cwd, fs);
+            return openssl_write_bytes(&bytes, out_file.as_deref(), cwd, fs, budget);
         }
         if sub == "base64" {
             let mut decode = false;
@@ -10490,7 +10446,7 @@ fn cmd_openssl(
                 }
                 i += 1;
             }
-            let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
+            let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
             if decode {
                 let s = String::from_utf8_lossy(&input);
                 let clean: String = s
@@ -10503,13 +10459,13 @@ fn cmd_openssl(
                     })
                     .collect();
                 let decoded = base64_decode(&clean)?;
-                return openssl_write_bytes(&decoded, out_file.as_deref(), cwd, fs);
+                return openssl_write_bytes(&decoded, out_file.as_deref(), cwd, fs, budget);
             } else {
                 let mut encoded = openssl_b64_encode(&input, !no_nl);
                 if !no_nl && !input.is_empty() {
                     encoded.push('\n');
                 }
-                return openssl_write_bytes(encoded.as_bytes(), out_file.as_deref(), cwd, fs);
+                return openssl_write_bytes(encoded.as_bytes(), out_file.as_deref(), cwd, fs, budget);
             }
         }
         if sub == "passwd" {
@@ -10545,7 +10501,7 @@ fn cmd_openssl(
             }
             let mode = modes.first().copied().unwrap_or("1");
             let passwords: Vec<String> = if from_stdin {
-                let raw = openssl_read_bytes(None, &mut stdin_buf, cwd, fs)?;
+                let raw = openssl_read_bytes(None, &mut stdin_buf, cwd, fs, budget)?;
                 let txt = String::from_utf8_lossy(&raw);
                 let mut lines: Vec<String> = txt.split('\n').map(|s| s.to_string()).collect();
                 if lines.last().map(|s| s.is_empty()).unwrap_or(false) {
@@ -10579,7 +10535,7 @@ fn cmd_openssl(
                 out.extend_from_slice(&hashed);
                 out.push(b'\n');
             }
-            return openssl_write_bytes(&out, None, cwd, fs);
+            return openssl_write_bytes(&out, None, cwd, fs, budget);
         }
         if sub == "enc" {
             let mut ciphers = Vec::new();
@@ -10665,7 +10621,7 @@ fn cmd_openssl(
                         .ok_or_else(|| "password environment variable is not set".to_string())?;
                     Some(v.clone())
                 } else if let Some(fp) = spec.strip_prefix("file:") {
-                    let b = openssl_read_bytes(Some(fp), &mut stdin_buf, cwd, fs)?;
+                    let b = openssl_read_bytes(Some(fp), &mut stdin_buf, cwd, fs, budget)?;
                     let s = String::from_utf8_lossy(&b);
                     Some(
                         s.lines()
@@ -10696,7 +10652,7 @@ fn cmd_openssl(
                 k_opt
             };
 
-            let mut input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
+            let mut input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
             if decrypt && encoded {
                 let s = String::from_utf8_lossy(&input);
                 let clean: String = s
@@ -10794,9 +10750,9 @@ fn cmd_openssl(
                 if !no_nl {
                     b64.push('\n');
                 }
-                return openssl_write_bytes(b64.as_bytes(), out_file.as_deref(), cwd, fs);
+                return openssl_write_bytes(b64.as_bytes(), out_file.as_deref(), cwd, fs, budget);
             }
-            return openssl_write_bytes(&result, out_file.as_deref(), cwd, fs);
+            return openssl_write_bytes(&result, out_file.as_deref(), cwd, fs, budget);
         }
         if matches!(
             sub,
@@ -10887,14 +10843,14 @@ fn cmd_openssl(
                         if outform == "DER" {
                             let mut combined = out.into_bytes();
                             combined.extend_from_slice(&oid_bytes);
-                            return openssl_write_bytes(&combined, out_file.as_deref(), cwd, fs);
+                            return openssl_write_bytes(&combined, out_file.as_deref(), cwd, fs, budget);
                         }
                         let b64 = openssl_b64_encode(&oid_bytes, true);
                         out.push_str(&format!(
                             "-----BEGIN EC PARAMETERS-----\n{b64}\n-----END EC PARAMETERS-----\n"
                         ));
                     }
-                    return openssl_write_bytes(out.as_bytes(), out_file.as_deref(), cwd, fs);
+                    return openssl_write_bytes(out.as_bytes(), out_file.as_deref(), cwd, fs, budget);
                 }
                 let alg_str = algorithm
                     .unwrap_or_else(|| {
@@ -10952,7 +10908,7 @@ fn cmd_openssl(
                 if inform != "PEM" && inform != "DER" {
                     return Err("format must be PEM or DER".to_string());
                 }
-                let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
+                let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
                 if inform == "PEM" {
                     let txt = String::from_utf8_lossy(&raw);
                     let lines: Vec<&str> = txt.trim().lines().collect();
@@ -11045,7 +11001,7 @@ fn cmd_openssl(
                     return Err("format must be PEM or DER".to_string());
                 }
                 if outform == "DER" {
-                    return openssl_write_bytes(&payload, out_file.as_deref(), cwd, fs);
+                    return openssl_write_bytes(&payload, out_file.as_deref(), cwd, fs, budget);
                 }
                 let label = if is_pub { "PUBLIC KEY" } else { "PRIVATE KEY" };
                 let b64 = openssl_b64_encode(&payload, true);
@@ -11053,7 +11009,7 @@ fn cmd_openssl(
                     "-----BEGIN {label}-----\n{b64}\n-----END {label}-----\n"
                 ));
             }
-            return openssl_write_bytes(output.as_bytes(), out_file.as_deref(), cwd, fs);
+            return openssl_write_bytes(output.as_bytes(), out_file.as_deref(), cwd, fs, budget);
         }
         if sub == "pkeyutl" {
             let mut sign = false;
@@ -11103,7 +11059,7 @@ fn cmd_openssl(
                     "sign/verify requires a key and verification requires a signature".to_string(),
                 );
             }
-            let key_bytes = openssl_read_bytes(inkey.as_deref(), &mut stdin_buf, cwd, fs)?;
+            let key_bytes = openssl_read_bytes(inkey.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
             let (meta, seed) = openssl_extract_key_seed(&key_bytes)?;
             let ed25519 = meta.starts_with("ED25519:");
             let public = meta.split(':').nth(1) == Some("PUBLIC");
@@ -11113,19 +11069,19 @@ fn cmd_openssl(
             if public != pubin || sign && public {
                 return Err("incompatible key for operation".into());
             }
-            let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
+            let input = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
             if sign {
                 let signature = if ed25519 {
                     ed25519_sign(&input, seed.as_slice().try_into().unwrap()).to_vec()
                 } else {
                     openssl_compute_signature(digest.as_deref().unwrap_or("sha256"), &seed, &input)?
                 };
-                return openssl_write_bytes(&signature, out_file.as_deref(), cwd, fs);
+                return openssl_write_bytes(&signature, out_file.as_deref(), cwd, fs, budget);
             } else {
                 let sf = sig_file.as_deref().ok_or_else(|| {
                     "sign/verify requires a key and verification requires a signature".to_string()
                 })?;
-                let actual = openssl_read_bytes(Some(sf), &mut stdin_buf, cwd, fs)?;
+                let actual = openssl_read_bytes(Some(sf), &mut stdin_buf, cwd, fs, budget)?;
                 let valid = if ed25519 {
                     let key = if public {
                         seed.as_slice().try_into().unwrap()
@@ -11141,7 +11097,7 @@ fn cmd_openssl(
                         b"Signature Verified Successfully\n",
                         out_file.as_deref(),
                         cwd,
-                        fs,
+                        fs, budget,
                     );
                 } else {
                     return Ok(BuiltinOutcome {
@@ -11252,7 +11208,7 @@ fn cmd_openssl(
             let document = if generating {
                 let subject = subj_opt.as_deref().ok_or("-subj is required for noninteractive requests")?;
                 let private_key = if let Some(ref path) = key_file {
-                    let bytes = openssl_read_bytes(Some(path), &mut stdin_buf, cwd, fs)?;
+                    let bytes = openssl_read_bytes(Some(path), &mut stdin_buf, cwd, fs, budget)?;
                     let (meta, key) = openssl_extract_key_seed(&bytes)?;
                     if !meta.contains(":PRIVATE:") { return Err("private key required".into()); }
                     openssl_key_payload(meta.split(':').next().unwrap(), "PRIVATE", &key)
@@ -11277,7 +11233,7 @@ fn cmd_openssl(
                 if keyout_file.is_some() { generated_key = Some(private_key); }
                 document
             } else {
-                let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs)?;
+                let raw = openssl_read_bytes(in_file.as_deref(), &mut stdin_buf, cwd, fs, budget)?;
                 let decoded = if inform == "PEM" {
                     let (label, bytes) = safe_bash_byte_codec_engine::pem::decode(&raw)?;
                     if label != if is_x509 { "CERTIFICATE" } else { "CERTIFICATE REQUEST" } {
@@ -11303,7 +11259,7 @@ fn cmd_openssl(
             if let (Some(path), Some(bytes)) = (&keyout_file, generated_key) {
                 let base64 = openssl_b64_encode(&bytes, true);
                 let pem = format!("-----BEGIN PRIVATE KEY-----\n{base64}\n-----END PRIVATE KEY-----\n");
-                openssl_write_bytes(pem.as_bytes(), Some(path), cwd, fs)?;
+                openssl_write_bytes(pem.as_bytes(), Some(path), cwd, fs, budget)?;
             }
             let mut lines = Vec::new();
             if text_flag {
@@ -11396,7 +11352,7 @@ fn cmd_openssl(
             } else {
                 output.into_bytes()
             };
-            let mut out_res = openssl_write_bytes(&output, out_file.as_deref(), cwd, fs)?;
+            let mut out_res = openssl_write_bytes(&output, out_file.as_deref(), cwd, fs, budget)?;
             out_res.stderr = stderr_msg;
             out_res.exit_code = exit_code;
             return Ok(out_res);
@@ -11488,7 +11444,7 @@ fn cmd_gpg(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut version = false;
     let mut detach_sign = false;
@@ -11674,7 +11630,7 @@ fn cmd_gpg(
         ))
     };
     let load_keyring = || {
-        match fs.lstat(keyring_path) {
+        match operand_stat(fs, budget, keyring_path, false).map(|st| st.metadata) {
             Err(e) if e.starts_with("ENOENT") || e.contains("No such file or directory") => {
                 return Ok(Vec::new());
             }
@@ -11686,32 +11642,33 @@ fn cmd_gpg(
             }
             Ok(_) => {}
         }
-        parse_keyring_bytes(&fs.read_file(keyring_path)?)
+        parse_keyring_bytes(&collect_operand(fs, budget, keyring_path)?)
     };
     let save_keyring = |keys: &[GpgKey], previous: usize| {
         let dir = "/home/user/.gnupg";
-        fs.mkdir_all("/home/user")?;
-        match fs.create_temp(dir, true, 0o700) {
+        (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes("/home/user"), &FuseMkdirPathOptions { resolution: budget.fuse_path_options("/home/user")?, recursive: true, mode: 0o755 })).map(|_| ()) })()?;
+        match run_fuse_future(mkdir_fuse_path(fs, dir.as_bytes(), &FuseMkdirPathOptions {
+            resolution: budget.fuse_path_options(dir)?, recursive: false, mode: 0o700,
+        })) {
             Err(e) if e.starts_with("EEXIST") || e.ends_with("(os error 17)") => {}
-            other => other?,
+            other => { other?; }
         }
-        let receipt = fs.observe_publication(
-            keyring_path,
-            fs.generation(),
-            crate::vfs::PublicationMode::Replace,
-        )?;
-        if fs.lstat(dir)?.kind != crate::vfs::VfsEntryKind::Directory {
+        let target = extraction_target(fs, budget, keyring_path)?;
+        if operand_stat(fs, budget, dir, false).map(|st| st.metadata)?.kind != crate::vfs::VfsEntryKind::Directory {
             return Err("invalid keyring directory".into());
         }
         if load_keyring()? != keys[..previous] {
             return Err("keyring changed during update".into());
         }
-        fs.replace_file_entry_with_mode(
-            keyring_path,
-            serialize_keys(keys).as_bytes(),
-            0o600,
-            receipt.version,
-        )
+        let bytes = serialize_keys(keys);
+        budget.add_output_bytes(bytes.len())?;
+        let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes.as_bytes())), &FusePublicationOptions {
+            mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
+            expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()), mode: Some(0o600),
+            max_bytes: Some(bytes.len()), ..Default::default()
+        }))?;
+        fs.forget(published.entry.ino, 1)
+
     };
     let generate_key = |uid: &str| -> Result<GpgKey, String> {
         let mut keys = load_keyring()?;
@@ -11740,12 +11697,12 @@ fn cmd_gpg(
 
     let read_gpg_file = |p: &str| -> Result<Vec<u8>, String> {
         let full = resolve_ssh_path(cwd, p);
-        if fs.is_dir(&full) {
+        if operand_stat(fs, budget, &full, true).is_ok_and(|st| st.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return Err(format!(
                 "EISDIR: illegal operation on a directory, readFile '{full}'"
             ));
         }
-        fs.read_file(&full).map_err(|e| {
+        collect_operand(fs, budget, &full).map_err(|e| {
             if e.starts_with("ENOENT:") {
                 format!("ENOENT: no such file or directory, readFile '{full}'")
             } else {
@@ -11848,7 +11805,7 @@ fn cmd_gpg(
         if let Some(to) = target_out
             && to != "-"
         {
-            return match fs.write_file(&resolve_posix_path(cwd, &to), &out_bytes) {
+            return match write_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, &to), &out_bytes, FuseCreateFlag::Write) {
                 Ok(()) => ok_out(""),
                 Err(error) => err_out(&format!("gpg: {error}\n"), 2),
             };
@@ -11912,7 +11869,7 @@ fn cmd_gpg(
         if let Some(ref to) = out_file
             && to != "-"
         {
-            return match fs.write_file(&resolve_posix_path(cwd, to), &plain) {
+            return match write_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, to), &plain, FuseCreateFlag::Write) {
                 Ok(()) => ok_out(""),
                 Err(error) => err_out(&format!("gpg: {error}\n"), 2),
             };
@@ -12059,7 +12016,7 @@ fn cmd_gpg(
             let b64 = openssl_b64_encode(&bytes, true);
             bytes = format!("-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n{b64}\n{}\n-----END PGP PUBLIC KEY BLOCK-----\n", pgp_crc24(&bytes)).into_bytes();
         }
-        return openssl_write_bytes(&bytes, out_file.as_deref().filter(|p| *p != "-"), cwd, fs)
+        return openssl_write_bytes(&bytes, out_file.as_deref().filter(|p| *p != "-"), cwd, fs, budget)
             .unwrap_or_else(|e| err_out(&format!("gpg: {e}\n"), 2));
     }
 
@@ -12195,15 +12152,18 @@ fn cmd_gpg(
                     .get("\0umask")
                     .and_then(|s| u32::from_str_radix(s, 8).ok())
                     .unwrap_or(0o022);
-            let write = fs
-                .access_path(&path, false)
-                .and_then(|entry| fs.create_file(&entry, &bytes, mode));
+            let write = (|| -> Result<(), String> {
+                budget.add_output_bytes(bytes.len())?;
+                run_fuse_future(write_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&path), &bytes, &OpenFuseOutputOptions {
+                    resolution: budget.fuse_path_options(&path)?, flag: FuseCreateFlag::WriteExclusive, mode, ..Default::default()
+                }))
+            })();
             if let Err(e) = write {
                 if e.starts_with("EEXIST") || e.ends_with("(os error 17)") {
                     if !overwrite {
                         return err_out("gpg: signing failed: File exists\n", 2);
                     }
-                    if let Err(e) = fs.write_file(&path, &bytes) {
+                    if let Err(e) = write_operand(fs, budget, &path, &bytes, FuseCreateFlag::Write) {
                         return err_out(&format!("gpg: signing failed: {e}\n"), 2);
                     }
                 } else {
@@ -12663,9 +12623,9 @@ fn parse_allowed_signer_line(line: &str) -> Option<(String, Option<String>, [u8;
 
 fn resolve_ssh_path(cwd: &str, target: &str) -> String {
     if let Some(rest) = target.strip_prefix("~/") {
-        resolve_posix_path(cwd, &format!("/home/user/{rest}"))
+        crate::vfs::path::absolute_operand(cwd, &format!("/home/user/{rest}"))
     } else {
-        resolve_posix_path(cwd, target)
+        crate::vfs::path::absolute_operand(cwd, target)
     }
 }
 
@@ -12740,7 +12700,7 @@ fn ssh_config_port(option: &str) -> Option<Result<(String, bool), &'static str>>
     })
 }
 
-pub(super) fn cmd_ssh(args: &[String], fs: &dyn SafeBashFs) -> BuiltinOutcome {
+pub(super) fn cmd_ssh(args: &[String], fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     const USAGE: &str =
         "usage: ssh [-46AaCfGgKkMNnqsTtVvXxYy] [-B bind_interface] [-b bind_address]
            [-c cipher_spec] [-D [bind_address:]port] [-E log_file]
@@ -12798,7 +12758,7 @@ pub(super) fn cmd_ssh(args: &[String], fs: &dyn SafeBashFs) -> BuiltinOutcome {
                                 .ok()
                                 .filter(|&n| n > 0);
                             if parsed.is_none()
-                                && let Ok(data) = fs.read_file("/etc/services")
+                                && let Ok(data) = collect_operand(fs, budget, "/etc/services")
                             {
                                 parsed = String::from_utf8_lossy(&data).lines().find_map(|line| {
                                     let mut fields =
@@ -12952,7 +12912,7 @@ fn cmd_ssh_keygen(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut file_arg: Option<String> = None;
     let mut comment = "user@safe-bash".to_string();
@@ -13028,13 +12988,13 @@ fn cmd_ssh_keygen(
     }
 
     let read_ssh_file = |full: &str| -> Result<Vec<u8>, String> {
-        if fs.is_dir(full) {
+        if operand_stat(fs, budget, full, true).is_ok_and(|st| st.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return Err(format!(
                 "EISDIR: illegal operation on a directory, readFile '{full}'"
             ));
         }
-        fs.read_file(full)
-            .map_err(|_| format!("ENOENT: no such file or directory, readFile '{full}'"))
+        collect_operand(fs, budget, full)
+            .map_err(|e| if e.starts_with("ENOENT:") { format!("ENOENT: no such file or directory, readFile '{full}'") } else { e })
     };
 
     if removing && show_fp {
@@ -13052,7 +13012,13 @@ fn cmd_ssh_keygen(
             Some(rest) => format!("/home/user/{rest}"),
             None => crate::vfs::path::absolute_operand(cwd, file),
         };
-        let bytes = match fs.read_file(&path) {
+        let publication = (|| -> Result<_, String> {
+            let mut options = budget.fuse_path_options(&path)?;
+            options.follow_final = false;
+            resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &options)
+        })();
+        let publication = match publication { Ok(target) => target, Err(e) => return err_out(&format!("{e}\r\n"), 255) };
+        let bytes = match collect_operand(fs, budget, &path) {
             Err(e) if removing && e.starts_with("EISDIR:") => Vec::new(),
             Ok(bytes) => bytes,
             Err(e) if e.starts_with("EISDIR:") => return err_out("", 1),
@@ -13180,31 +13146,25 @@ fn cmd_ssh_keygen(
             return ok_out(&out);
         }
         let replace = || -> Result<(), String> {
-            let mode = fs.stat(&path)?.mode & 0o777;
-            let mut nonce = [0; 16];
-            crate::vfs::memory::fill_random(&mut nonce)?;
-            let temp = format!("{path}.{}", hex_encode(&nonce));
-            fs.create_file(&temp, &kept, 0o600)?;
-            let backup = format!("{path}.old");
-            let result = (|| {
-                fs.chmod(&temp, mode)?;
-                let staged = format!("{temp}.old");
-                fs.hard_link(&path, &staged)?;
-                let publish = fs.rename(&staged, &backup, false);
-                // A rename onto another link to the same inode leaves both names in place.
-                let _ = fs.remove_one(&staged, false);
-                publish.map_err(|e| {
-                    format!(
-                        "unlink {file}.old: {}",
-                        super::coreutils::file_error_reason(&e)
-                    )
-                })?;
-                fs.rename(&temp, &path, false)
-            })();
-            if result.is_err() {
-                let _ = fs.remove_one(&temp, false);
-            }
-            result
+            let original = publication.entry.as_ref().ok_or("ENOENT: known_hosts is missing")?;
+            let expected = original.stat.revision.clone().ok_or("ENOTSUP: known_hosts has no conditional revision")?;
+            let backup_path = format!("{path}.old");
+            let mut resolution = budget.fuse_path_options(&backup_path)?;
+            resolution.follow_final = false;
+            let backup = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&backup_path), &resolution)?;
+            let backup_expected = backup.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: known_hosts backup has no conditional revision")).transpose()?;
+            let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+            budget.add_output_bytes(kept.len())?;
+            let published = run_fuse_future(fs.publish(publication.parent, &publication.name, Box::new(super::FuseBytesSource::new(&kept)), &FusePublicationOptions {
+                mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &publication.ancestors, ..Default::default() },
+                expected: Some(expected), mode: Some(original.stat.metadata.mode & 0o777), max_bytes: Some(kept.len()),
+                backup: Some(FusePublicationBackup {
+                    mutation: FuseMutationOptions { operation, ancestors: &backup.ancestors, ..Default::default() },
+                    parent: backup.parent, name: &backup.name, expected: backup_expected,
+                }), ..Default::default()
+            }))?;
+            fs.forget(published.entry.ino, 1)
+
         };
         if let Err(e) = replace() {
             return err_out(&format!("{e}\r\n"), 255);
@@ -13260,7 +13220,7 @@ fn cmd_ssh_keygen(
             );
             if let Some(tf) = target_file {
                 let sig_out = format!("{}.sig", resolve_ssh_path(cwd, tf));
-                if let Err(error) = fs.write_file(&sig_out, armor.as_bytes()) {
+                if let Err(error) = write_operand(fs, budget, &sig_out, armor.as_bytes(), FuseCreateFlag::Write) {
                     return err_out(&format!("ssh-keygen: {error}\n"), 1);
                 }
                 return ok_out(&format!("Signing file {tf}\nWrite signature to {tf}.sig\n"));
@@ -13457,15 +13417,18 @@ fn cmd_ssh_keygen(
         if let Some((dir, _)) = out_path.rsplit_once('/')
             && !dir.is_empty()
         {
-            fs.mkdir_all(dir)?;
+            (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(dir), &FuseMkdirPathOptions { resolution: budget.fuse_path_options(dir)?, recursive: true, mode: 0o755 })).map(|_| ()) })()?;
         }
-        fs.create_file(
-            &fs.access_path(&out_path, false)?,
-            priv_pem.as_bytes(),
-            0o600,
-        )?;
-        let public = fs.access_path(&format!("{out_path}.pub"), false)?;
-        fs.create_file(&public, pub_line.as_bytes(), 0o644)
+        for (path, bytes, mode) in [
+            (out_path.clone(), priv_pem.as_bytes(), 0o600),
+            (format!("{out_path}.pub"), pub_line.as_bytes(), 0o644),
+        ] {
+            budget.add_output_bytes(bytes.len())?;
+            run_fuse_future(write_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&path), bytes, &OpenFuseOutputOptions {
+                resolution: budget.fuse_path_options(&path)?, flag: FuseCreateFlag::WriteExclusive, mode, ..Default::default()
+            }))?;
+        }
+        Ok(())
     };
     if let Err(e) = create() {
         return err_out(&format!("ssh-keygen: {e}\n"), 1);
@@ -13484,6 +13447,39 @@ mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
 
+    fn seed_file(fs: &dyn FuseFileSystem, path: &str, bytes: &[u8]) -> Result<(), String> {
+        run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(path)),
+            &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() }))?;
+        write_operand(fs, &ExecutionBudget::default(), path, bytes, FuseCreateFlag::Write)
+    }
+
+
+    #[test]
+    fn checksum_keeps_open_inode_after_name_replacement() {
+        let fs = MemoryVfs::new();
+        seed_file(&fs.fuse(), "/input", b"original").unwrap();
+        let budget = crate::ExecutionBudget::default();
+        let mut text = String::new();
+        let fuse = fs.fuse();
+        let mut inputs = ChecksumInputs {
+            stdin: super::super::CommandInput { text: &mut text, file: None },
+            cwd: "/",
+            fs: &fuse,
+            budget: &budget,
+            left: budget.limits.max_input_bytes,
+            stdin_used: false,
+        };
+        let mut source = inputs.open("input").unwrap();
+        run_fuse_future(rename_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/input"), &crate::vfs::stream_string_to_bytes("/moved"), false, &Default::default())).unwrap();
+        seed_file(&fs.fuse(), "/input", b"replacement").unwrap();
+        let mut bytes = Vec::new();
+        inputs.next(&mut source, &mut bytes).unwrap();
+        assert_eq!(bytes, b"original");
+        inputs.next(&mut source, &mut bytes).unwrap();
+        assert!(bytes.is_empty());
+    }
+
+
     #[test]
     fn ssh_signing_rejects_mismatched_public_keys_without_writing() {
         let fs = MemoryVfs::new();
@@ -13491,17 +13487,17 @@ mod tests {
         let mut public = ed25519_pubkey_from_seed(&seed);
         public[0] ^= 1;
         let key = format_openssh_ed25519_privkey(&seed, &public, "invalid", 1);
-        fs.write_file("/key", key.as_bytes()).unwrap();
-        fs.write_file("/message", b"message").unwrap();
-        fs.write_file("/message.sig", b"keep signature").unwrap();
+        seed_file(&fs.fuse(), "/key", key.as_bytes()).unwrap();
+        seed_file(&fs.fuse(), "/message", b"message").unwrap();
+        seed_file(&fs.fuse(), "/message.sig", b"keep signature").unwrap();
         for input in [None, Some("/message")] {
             let mut argv = args(&["-Y", "sign", "-f", "/key", "-n", "file"]);
             if let Some(path) = input { argv.push(path.to_string()); }
-            let result = try_run_archive_command("ssh-keygen", &argv, "message", "/", &BTreeMap::new(), &fs).unwrap();
+            let result = try_run_archive_command("ssh-keygen", &argv, "message", "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default()).unwrap();
             assert_eq!(result.exit_code, 1);
             assert_eq!(result.stdout, "");
             assert_eq!(result.stderr, "ssh-keygen: invalid OpenSSH Ed25519 key: /key\n");
-            assert_eq!(fs.read_file("/message.sig").unwrap(), b"keep signature");
+            assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/message.sig").unwrap(), b"keep signature");
         }
     }
 
@@ -13520,18 +13516,18 @@ mod tests {
             }
             der[1] = (der.len() - 2) as u8;
             let fs = MemoryVfs::new();
-            fs.write_file("/key", &der).unwrap();
+            seed_file(&fs.fuse(), "/key", &der).unwrap();
             let argv = args(&["pkey", "-inform", "DER", "-in", "/key", "-pubout", "-outform", "DER", "-out", "/public"]);
-            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &fs).unwrap();
+            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default()).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            assert_eq!(fs.read_file("/public").unwrap(), [ED25519_SPKI, &public].concat());
+            assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/public").unwrap(), [ED25519_SPKI, &public].concat());
             if include_public {
                 *der.last_mut().unwrap() ^= 1;
-                fs.write_file("/key", &der).unwrap();
-                fs.write_file("/public", b"keep output").unwrap();
-                let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &fs).unwrap();
+                seed_file(&fs.fuse(), "/key", &der).unwrap();
+                seed_file(&fs.fuse(), "/public", b"keep output").unwrap();
+                let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default()).unwrap();
                 assert_eq!(result.exit_code, 1);
-                assert_eq!(fs.read_file("/public").unwrap(), b"keep output");
+                assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/public").unwrap(), b"keep output");
             }
         }
     }
@@ -13542,11 +13538,11 @@ mod tests {
             let mut der = [ED25519_PKCS8, &[7; 32], attributes].concat();
             der[1] = (der.len() - 2) as u8;
             let fs = MemoryVfs::new();
-            fs.write_file("/key", &der).unwrap();
-            fs.write_file("/output", b"keep output").unwrap();
-            let result = try_run_archive_command("openssl", &args(&["pkey", "-inform", "DER", "-in", "/key", "-out", "/output"]), "", "/", &BTreeMap::new(), &fs).unwrap();
+            seed_file(&fs.fuse(), "/key", &der).unwrap();
+            seed_file(&fs.fuse(), "/output", b"keep output").unwrap();
+            let result = try_run_archive_command("openssl", &args(&["pkey", "-inform", "DER", "-in", "/key", "-out", "/output"]), "", "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default()).unwrap();
             assert_eq!(result.exit_code, 1);
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep output");
+            assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/output").unwrap(), b"keep output");
         }
     }
 
@@ -13560,12 +13556,12 @@ mod tests {
             ("-----BEGIN PRIVATE KEY-----", "-----END CERTIFICATE-----"),
         ] {
             let fs = MemoryVfs::new();
-            fs.write_file("/key", format!("{header}\n{body}\n{footer}\n").as_bytes()).unwrap();
-            fs.write_file("/output", b"keep output").unwrap();
-            let result = try_run_archive_command("openssl", &args(&["pkey", "-in", "/key", "-out", "/output"]), "", "/", &BTreeMap::new(), &fs).unwrap();
+            seed_file(&fs.fuse(), "/key", format!("{header}\n{body}\n{footer}\n").as_bytes()).unwrap();
+            seed_file(&fs.fuse(), "/output", b"keep output").unwrap();
+            let result = try_run_archive_command("openssl", &args(&["pkey", "-in", "/key", "-out", "/output"]), "", "/", &BTreeMap::new(), &fs.fuse(), &ExecutionBudget::default()).unwrap();
             assert_eq!(result.exit_code, 1);
             assert!(result.stderr.contains("invalid PEM"), "{}", result.stderr);
-            assert_eq!(fs.read_file("/output").unwrap(), b"keep output");
+            assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/output").unwrap(), b"keep output");
         }
     }
 
@@ -13577,7 +13573,7 @@ mod tests {
             let mut expected = openssl_hex_decode(fields[2]).unwrap();
             expected.push(b'\n');
             let argv = vec!["passwd".into(), format!("-{}", fields[0]), "-salt".into(), salt, "password".into()];
-            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &MemoryVfs::new()).unwrap();
+            let result = try_run_archive_command("openssl", &argv, "", "/", &BTreeMap::new(), &MemoryVfs::new(), &ExecutionBudget::default()).unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(crate::vfs::stream_string_to_bytes(&result.stdout), expected, "{line}");
         }
@@ -13627,14 +13623,14 @@ mod tests {
         let fs = MemoryVfs::new();
         let env = BTreeMap::new();
         let input: Vec<_> = (0..257).map(|i| (i * 197 + 11) as u8).collect();
-        fs.write_file("/plain", &input).unwrap();
+        seed_file(&fs.fuse(), "/plain", &input).unwrap();
         let openssl = try_run_archive_command("openssl", &args(&[
             "enc", "-aes-256-ctr", "-nosalt", "-K",
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             "-iv", "ffffffffffffffffffffffffffffffff", "-in", "/plain", "-out", "/openssl",
-        ]), "", "/", &env, &fs).unwrap();
+        ]), "", "/", &env, &fs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(openssl.exit_code, 0, "{}", openssl.stderr);
-        assert_eq!(openssl_hex_encode(&openssl_hash("sha256", &fs.read_file("/openssl").unwrap())),
+        assert_eq!(openssl_hex_encode(&openssl_hash("sha256", &collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/openssl").unwrap())),
             "dbdde9db96f7077de814eb2f6873f5e8d632360b9fe4f5325bc35a17656188ee");
 
     }
@@ -13655,18 +13651,18 @@ mod tests {
             let fs = MemoryVfs::new();
             let env = BTreeMap::new();
             for length in [0, 1, original.len() - 1] {
-                fs.write_file("/input.xz", &original[..length]).unwrap();
+                seed_file(&fs.fuse(), "/input.xz", &original[..length]).unwrap();
                 for format in ["auto", "xz"] {
                     let result = try_run_archive_command("xz", &args(&[
                         "-dc", "--ignore-check", "--format", format, "/input.xz"
-                    ]), "", "/", &env, &fs).unwrap();
+                    ]), "", "/", &env, &fs.fuse(), &ExecutionBudget::default()).unwrap();
                     assert_eq!(result.exit_code, 1, "length={length}, format={format}");
                 }
             }
             for damage in [None, Some(index - 1), Some(8), Some(20), Some(index + 4), Some(footer)] {
                 let mut bytes = original.clone();
                 if let Some(offset) = damage { bytes[offset] ^= 1; }
-                fs.write_file("/input.xz", &bytes).unwrap();
+                seed_file(&fs.fuse(), "/input.xz", &bytes).unwrap();
                 for ignore in [false, true] {
                     for format in ["auto", "xz"] {
                         for command in ["xz", "unxz", "xzcat"] {
@@ -13674,7 +13670,7 @@ mod tests {
                                 let mut options = args(&[mode, "--format", format]);
                                 if ignore { options.push("--ignore-check".into()); }
                                 options.push("/input.xz".into());
-                                let result = try_run_archive_command(command, &options, "", "/", &env, &fs).unwrap();
+                                let result = try_run_archive_command(command, &options, "", "/", &env, &fs.fuse(), &ExecutionBudget::default()).unwrap();
                                 let success = damage.is_none() || (ignore && damage == Some(index - 1));
                                 assert_eq!(result.exit_code, if success { 0 } else { 1 },
                                     "{command} {options:?}, damage={damage:?}: {}", result.stderr);
@@ -13691,31 +13687,31 @@ mod tests {
     fn compressing_lower_layer_files_preserves_links_and_removes_only_the_visible_source() {
         use std::sync::Arc;
         let lower = Arc::new(MemoryVfs::new());
-        lower.write_file("/dir/src", b"input").unwrap();
-        lower.write_file("/dir/src.gz", b"old").unwrap();
-        lower.hard_link("/dir/src.gz", "/old-link").unwrap();
-        let overlay = crate::vfs::OverlayVfs::new(lower.clone(), Arc::new(MemoryVfs::new()));
+        seed_file(&lower.fuse(), "/dir/src", b"input").unwrap();
+        seed_file(&lower.fuse(), "/dir/src.gz", b"old").unwrap();
+        run_fuse_future(link_fuse_path(&lower.fuse(), &crate::vfs::stream_string_to_bytes("/dir/src.gz"), &crate::vfs::stream_string_to_bytes("/old-link"), false, &Default::default())).unwrap();
+        let overlay = crate::vfs::overlay::OverlayFuse::new(Arc::new(lower.fuse()), Arc::new(MemoryVfs::new().fuse())).unwrap();
         let run = try_run_archive_command(
             "gzip",
             &args(&["-f", "/dir/src"]),
             "",
             "/",
             &BTreeMap::new(),
-            &overlay,
+            &overlay, &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(run.exit_code, 0, "{}", run.stderr);
-        assert!(!overlay.exists("/dir/src"));
-        assert_eq!(overlay.read_file("/old-link").unwrap(), b"old");
-        assert_eq!(lower.read_file("/dir/src").unwrap(), b"input");
-        assert_eq!(lower.read_file("/dir/src.gz").unwrap(), b"old");
+        assert!(!operand_stat(&overlay, &ExecutionBudget::default(), "/dir/src", true).is_ok());
+        assert_eq!(collect_operand(&overlay, &ExecutionBudget::default(), "/old-link").unwrap(), b"old");
+        assert_eq!(collect_operand(&lower.fuse(), &ExecutionBudget::default(), "/dir/src").unwrap(), b"input");
+        assert_eq!(collect_operand(&lower.fuse(), &ExecutionBudget::default(), "/dir/src.gz").unwrap(), b"old");
         let read = try_run_archive_command(
             "gunzip",
             &args(&["-c", "/dir/src.gz"]),
             "",
             "/",
             &BTreeMap::new(),
-            &overlay,
+            &overlay, &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((read.exit_code, read.stdout.as_str()), (0, "input"));
@@ -13724,8 +13720,8 @@ mod tests {
     #[test]
     fn tar_with_bzip2_xz_and_zstd_writes_genuine_compressed_archives() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/src").unwrap();
-        vfs.write_file("/src/hello.txt", b"archive parity payload\n")
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/src"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        seed_file(&vfs.fuse(), "/src/hello.txt", b"archive parity payload\n")
             .unwrap();
 
         for (flag, ext, magic) in [
@@ -13738,23 +13734,23 @@ mod tests {
                 &args(&[flag, "-cf", &archive_path, "-C", "/src", "hello.txt"]),
                 "",
                 "/",
-                &vfs,
+                &vfs.fuse(), &ExecutionBudget::default(),
             );
             assert_eq!(create.exit_code, 0, "stderr: {}", create.stderr);
-            let bytes = vfs.read_file(&archive_path).unwrap();
+            let bytes = collect_operand(&vfs.fuse(), &ExecutionBudget::default(), &archive_path).unwrap();
             assert!(bytes.starts_with(magic), "wrong magic for {ext}");
 
             let out_dir = format!("/out_{ext}");
-            vfs.mkdir_all(&out_dir).unwrap();
+            run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes(&out_dir), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
             let extract = cmd_tar(
                 &args(&[flag, "-xf", &archive_path, "-C", &out_dir]),
                 "",
                 "/",
-                &vfs,
+                &vfs.fuse(), &ExecutionBudget::default(),
             );
             assert_eq!(extract.exit_code, 0);
             assert_eq!(
-                vfs.read_file(&format!("{out_dir}/hello.txt")).unwrap(),
+                collect_operand(&vfs.fuse(), &ExecutionBudget::default(), &format!("{out_dir}/hello.txt")).unwrap(),
                 b"archive parity payload\n"
             );
         }
@@ -13763,14 +13759,14 @@ mod tests {
     #[test]
     fn graphviz_dot_and_neato_render_svg_and_dot_layouts() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
-        vfs.write_file("/work/g.dot", b"digraph G { a -> b; b -> c; }\n")
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        seed_file(&vfs.fuse(), "/work/g.dot", b"digraph G { a -> b; b -> c; }\n")
             .unwrap();
-        let dot_svg = cmd_graphviz("dot", &args(&["-Tsvg", "/work/g.dot"]), "", "/work", &vfs);
+        let dot_svg = cmd_graphviz("dot", &args(&["-Tsvg", "/work/g.dot"]), "", "/work", &vfs.fuse(), &ExecutionBudget::default());
         assert_eq!(dot_svg.exit_code, 0);
         assert!(dot_svg.stdout.contains("<svg"));
 
-        let neato_svg = cmd_graphviz("neato", &args(&["-Tsvg", "/work/g.dot"]), "", "/work", &vfs);
+        let neato_svg = cmd_graphviz("neato", &args(&["-Tsvg", "/work/g.dot"]), "", "/work", &vfs.fuse(), &ExecutionBudget::default());
         assert_eq!(neato_svg.exit_code, 0);
         assert!(neato_svg.stdout.contains("<svg"));
     }
@@ -13787,7 +13783,7 @@ mod tests {
             ("text.zip", vec!["-9"], 8, 1),
             ("text", vec!["-n", "text"], 0, 0),
         ] {
-            vfs.write_file(&format!("/{name}"), data).unwrap();
+            seed_file(&vfs.fuse(), &format!("/{name}"), data).unwrap();
             let mut argv = args(&flags);
             argv.extend(args(&["out.zip", name]));
             let result = cmd_zip(
@@ -13797,13 +13793,13 @@ mod tests {
                     file: None,
                 },
                 "/",
-                &vfs,
+                &vfs.fuse(), &ExecutionBudget::default(),
                 false,
                 &mut super::super::capture_write,
                 &mut |_| unreachable!(),
             );
             assert_eq!(result.exit_code, 0, "{flags:?} {}", result.stderr);
-            let bytes = vfs.read_file("/out.zip").unwrap();
+            let bytes = collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/out.zip").unwrap();
             assert_eq!(bytes[8], method, "{flags:?} {name}");
             let eocd = bytes.len() - 22;
             let central =
@@ -13821,47 +13817,43 @@ mod tests {
                 crate::commands::codecs::parse_zip_archive(&bytes).unwrap()[0].content,
                 data
             );
-            vfs.remove_path("/out.zip").unwrap();
+            run_fuse_future(remove_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/out.zip"), &FuseRemovePathOptions { recursive: true, ..Default::default() })).unwrap();
         }
     }
 
     #[test]
     fn zip_move_preserves_replaced_sources_and_refuses_to_unlink_in_a_replaced_parent() {
         let fs = MemoryVfs::new();
-        fs.mkdir_all("/dir").unwrap();
-        fs.write_file("/dir/entry", b"archive").unwrap();
-        fs.write_file("/file", b"before").unwrap();
-        fs.symlink("file", "/link").unwrap();
+        run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        seed_file(&fs.fuse(), "/dir/entry", b"archive").unwrap();
+        seed_file(&fs.fuse(), "/file", b"before").unwrap();
+        run_fuse_future(symlink_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("file"), &crate::vfs::stream_string_to_bytes("/link"), &Default::default())).unwrap();
+        let fuse = fs.fuse();
+        let budget = ExecutionBudget::default();
         let receipts = ["/dir/entry", "/file", "/link"]
             .into_iter()
             .map(|p| ZipMove {
                 path: p.into(),
                 source: p[1..].into(),
                 directory: false,
-                receipt: fs
-                    .retain_removal(
-                        p,
-                        fs.lstat(&crate::vfs::dirname_posix_path(p)).unwrap(),
-                        fs.lstat(p).unwrap(),
-                    )
-                    .unwrap(),
+                receipt: extraction_target(&fuse, &budget, p).unwrap(),
             })
             .collect();
-        fs.write_file("/file", b"edited").unwrap();
-        fs.rename("/dir", "/saved", false).unwrap();
-        fs.mkdir_all("/dir").unwrap();
-        fs.rename("/saved/entry", "/dir/entry", false).unwrap();
-        fs.remove_one("/link", false).unwrap();
-        fs.symlink("dir/entry", "/link").unwrap();
+        seed_file(&fs.fuse(), "/file", b"edited").unwrap();
+        run_fuse_future(rename_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &crate::vfs::stream_string_to_bytes("/saved"), false, &Default::default())).unwrap();
+        run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/dir"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        run_fuse_future(rename_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/saved/entry"), &crate::vfs::stream_string_to_bytes("/dir/entry"), false, &Default::default())).unwrap();
+        run_fuse_future(remove_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("/link"), &FuseRemovePathOptions { recursive: false, ..Default::default() })).unwrap();
+        run_fuse_future(symlink_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes("dir/entry"), &crate::vfs::stream_string_to_bytes("/link"), &Default::default())).unwrap();
         let mut warnings = String::new();
-        remove_zip_sources(&fs, receipts, false, &mut warnings).unwrap();
+        remove_zip_sources(&fuse, &budget, receipts, false, &mut warnings).unwrap();
         assert_eq!(
             warnings,
             "\tzip warning: error deleting dir/entry\n\tzip warning: error deleting file\n\tzip warning: error deleting link\n"
         );
-        assert_eq!(fs.read_file("/dir/entry").unwrap(), b"archive");
-        assert_eq!(fs.read_file("/file").unwrap(), b"edited");
-        assert_eq!(fs.readlink("/link").unwrap(), "dir/entry");
+        assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/dir/entry").unwrap(), b"archive");
+        assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/file").unwrap(), b"edited");
+        assert_eq!((|| -> Result<String, String> { let fuse = &fs.fuse(); let entry = resolve_fuse_path(fuse, &crate::vfs::stream_string_to_bytes("/link"), &ResolveFusePathOptions { follow_final: false, ..Default::default() })?; fuse.readlink(entry.entry.ino, &Default::default()).map(|bytes| crate::vfs::bytes_to_stream_string(&bytes)) })().unwrap(), "dir/entry");
     }
 
     #[test]
@@ -13875,10 +13867,10 @@ mod tests {
         ] {
             let fs = MemoryVfs::new();
             for (dir, bytes) in [("one", b"first".as_slice()), ("two", b"second")] {
-                fs.mkdir_all(&format!("/{dir}")).unwrap();
-                fs.write_file(&format!("/{dir}/x"), bytes).unwrap();
+                run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes(&format!("/{dir}")), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+                seed_file(&fs.fuse(), &format!("/{dir}/x"), bytes).unwrap();
             }
-            fs.write_file("/keep", b"old member").unwrap();
+            seed_file(&fs.fuse(), "/keep", b"old member").unwrap();
             assert_eq!(
                 cmd_zip(
                     &args(&["-q", "out.zip", "keep"]),
@@ -13887,7 +13879,7 @@ mod tests {
                         file: None
                     },
                     "/",
-                    &fs,
+                    &fs.fuse(), &ExecutionBudget::default(),
                     false,
                     &mut super::super::capture_write,
                     &mut |_| unreachable!()
@@ -13895,7 +13887,7 @@ mod tests {
                 .exit_code,
                 0
             );
-            let original = fs.read_file("/out.zip").unwrap();
+            let original = collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/out.zip").unwrap();
             let mut argv = args(&["-qrmj", "out.zip"]);
             argv.extend(args(&operands));
             let result = cmd_zip(
@@ -13905,7 +13897,7 @@ mod tests {
                     file: None,
                 },
                 "/",
-                &fs,
+                &fs.fuse(), &ExecutionBudget::default(),
                 false,
                 &mut super::super::capture_write,
                 &mut |_| unreachable!(),
@@ -13916,20 +13908,20 @@ mod tests {
                     result.stdout,
                     "\nzip error: Invalid command arguments (cannot repeat names in zip file)\n"
                 );
-                assert_eq!(fs.read_file("/out.zip").unwrap(), original);
-                assert_eq!(fs.read_file("/one/x").unwrap(), b"first");
+                assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/out.zip").unwrap(), original);
+                assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/one/x").unwrap(), b"first");
             } else {
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
-                assert!(!fs.exists("/one/x"));
+                assert!(!operand_stat(&fs.fuse(), &ExecutionBudget::default(), "/one/x", true).is_ok());
                 let entries =
-                    crate::commands::codecs::parse_zip_archive(&fs.read_file("/out.zip").unwrap())
+                    crate::commands::codecs::parse_zip_archive(&collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/out.zip").unwrap())
                         .unwrap();
                 assert_eq!(
                     entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
                     ["keep", "x"]
                 );
             }
-            assert_eq!(fs.read_file("/two/x").unwrap(), b"second");
+            assert_eq!(collect_operand(&fs.fuse(), &ExecutionBudget::default(), "/two/x").unwrap(), b"second");
         }
     }
 
@@ -13937,8 +13929,8 @@ mod tests {
     fn zip_collision_warnings_identify_the_sources_without_printing_credentials() {
         let fs = MemoryVfs::new();
         for p in ["one", "token=private"] {
-            fs.mkdir_all(&format!("/{p}")).unwrap();
-            fs.write_file(&format!("/{p}/name"), b"input").unwrap();
+            run_fuse_future(mkdir_fuse_path(&fs.fuse(), &crate::vfs::stream_string_to_bytes(&format!("/{p}")), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+            seed_file(&fs.fuse(), &format!("/{p}/name"), b"input").unwrap();
         }
         let r = cmd_zip(
             &args(&["-qvj", "out.zip", "one/name", "token=private/name"]),
@@ -13947,7 +13939,7 @@ mod tests {
                 file: None,
             },
             "/",
-            &fs,
+            &fs.fuse(), &ExecutionBudget::default(),
             false,
             &mut super::super::capture_write,
             &mut |_| unreachable!(),
@@ -13956,7 +13948,7 @@ mod tests {
             r.stdout,
             "\tzip warning:   first full name: one/name\n                      second full name: [redacted]\n                     name in zip file repeated: name\n\nzip error: Invalid command arguments (cannot repeat names in zip file)\n"
         );
-        assert!(!fs.exists("/out.zip"));
+        assert!(!operand_stat(&fs.fuse(), &ExecutionBudget::default(), "/out.zip", true).is_ok());
     }
 
     #[test]
@@ -13970,8 +13962,8 @@ mod tests {
             vec!["-sf"],
         ] {
             let vfs = MemoryVfs::new();
-            vfs.write_file("/broken.zip", b"broken").unwrap();
-            vfs.write_file("/input", b"contents").unwrap();
+            seed_file(&vfs.fuse(), "/broken.zip", b"broken").unwrap();
+            seed_file(&vfs.fuse(), "/input", b"contents").unwrap();
             let mut argv = args(&options);
             argv.extend(args(&["broken.zip", "input"]));
             let result = cmd_zip(
@@ -13981,7 +13973,7 @@ mod tests {
                     file: None,
                 },
                 "/",
-                &vfs,
+                &vfs.fuse(), &ExecutionBudget::default(),
                 false,
                 &mut super::super::capture_write,
                 &mut |_| unreachable!(),
@@ -13991,9 +13983,9 @@ mod tests {
                 (2, "zip: ZIP missing end record\n"),
                 "{options:?}"
             );
-            assert_eq!(vfs.read_file("/broken.zip").unwrap(), b"broken");
-            assert_eq!(vfs.read_file("/input").unwrap(), b"contents");
-            assert!(!vfs.exists("/copy.zip"));
+            assert_eq!(collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/broken.zip").unwrap(), b"broken");
+            assert_eq!(collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/input").unwrap(), b"contents");
+            assert!(!operand_stat(&vfs.fuse(), &ExecutionBudget::default(), "/copy.zip", true).is_ok());
         }
     }
 
@@ -14001,9 +13993,9 @@ mod tests {
     fn hashes_base64_xxd_zip_and_qrencode_media_commands() {
         let vfs = MemoryVfs::new();
         let env = BTreeMap::new();
-        vfs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
 
-        let sha = try_run_archive_command("sha256sum", &[], "abc", "/work", &env, &vfs).unwrap();
+        let sha = try_run_archive_command("sha256sum", &[], "abc", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(sha.exit_code, 0);
         assert!(
             sha.stdout
@@ -14011,7 +14003,7 @@ mod tests {
         );
 
         let b64_enc =
-            try_run_archive_command("base64", &[], "safe-bash", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("base64", &[], "safe-bash", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(b64_enc.stdout, "c2FmZS1iYXNo\n");
         let b64_dec = try_run_archive_command(
             "base64",
@@ -14019,7 +14011,7 @@ mod tests {
             &b64_enc.stdout,
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(b64_dec.stdout, "safe-bash");
@@ -14030,20 +14022,20 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(qr.exit_code, 0);
-        let qr_svg = String::from_utf8(vfs.read_file("/work/qr.svg").unwrap()).unwrap();
+        let qr_svg = String::from_utf8(collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/work/qr.svg").unwrap()).unwrap();
         assert!(qr_svg.contains("<svg"));
     }
 
     #[test]
     fn unit_tar_list_and_xxd_reverse_roundtrip() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/src").unwrap();
-        vfs.write_file("/work/src/one.txt", b"111\n").unwrap();
-        vfs.write_file("/work/src/two.txt", b"222\n").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work/src"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        seed_file(&vfs.fuse(), "/work/src/one.txt", b"111\n").unwrap();
+        seed_file(&vfs.fuse(), "/work/src/two.txt", b"222\n").unwrap();
         let env = BTreeMap::new();
 
         assert_eq!(
@@ -14060,7 +14052,7 @@ mod tests {
                 "",
                 "/work",
                 &env,
-                &vfs,
+                &vfs.fuse(), &ExecutionBudget::default(),
             )
             .unwrap()
             .exit_code,
@@ -14072,13 +14064,13 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(listed.exit_code, 0);
         assert!(listed.stdout.contains("one.txt") && listed.stdout.contains("two.txt"));
 
-        let hex = try_run_archive_command("xxd", &args(&["-p"]), "safe-bash", "/work", &env, &vfs)
+        let hex = try_run_archive_command("xxd", &args(&["-p"]), "safe-bash", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
             .unwrap();
         let rev = try_run_archive_command(
             "xxd",
@@ -14086,7 +14078,7 @@ mod tests {
             &hex.stdout,
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(rev.stdout, "safe-bash");
@@ -14095,7 +14087,7 @@ mod tests {
     #[test]
     fn unit_openssl_x509_ext_checkend_rsa2048_and_gpg_openpgp_ed25519_parity() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let gen_rsa = try_run_archive_command(
@@ -14112,11 +14104,11 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(gen_rsa.exit_code, 0, "stderr: {}", gen_rsa.stderr);
-        let rsa_priv = vfs.read_file("/work/rsa.pem").unwrap();
+        let rsa_priv = collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/work/rsa.pem").unwrap();
         assert!(
             rsa_priv.len() > 1200,
             "expected >1200 bytes, got {}",
@@ -14136,18 +14128,18 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pub_rsa.exit_code, 0);
-        let rsa_pub = vfs.read_file("/work/rsa.pub.pem").unwrap();
+        let rsa_pub = collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/work/rsa.pub.pem").unwrap();
         assert!(
             rsa_pub.len() > 400,
             "expected >400 bytes, got {}",
             rsa_pub.len()
         );
 
-        vfs.write_file("/work/msg.txt", b"signed payload\n")
+        seed_file(&vfs.fuse(), "/work/msg.txt", b"signed payload\n")
             .unwrap();
         assert_eq!(
             try_run_archive_command(
@@ -14164,13 +14156,13 @@ mod tests {
                 "",
                 "/work",
                 &env,
-                &vfs,
+                &vfs.fuse(), &ExecutionBudget::default(),
             )
             .unwrap()
             .exit_code,
             0
         );
-        assert_eq!(vfs.read_file("/work/msg.sig").unwrap().len(), 256);
+        assert_eq!(collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/work/msg.sig").unwrap().len(), 256);
         let ver_rsa = try_run_archive_command(
             "openssl",
             &args(&[
@@ -14185,7 +14177,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ver_rsa.exit_code, 0);
@@ -14216,7 +14208,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(cert.exit_code, 0, "stderr: {}", cert.stderr);
@@ -14233,7 +14225,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ext_out.exit_code, 0);
@@ -14254,7 +14246,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(exp_soon.exit_code, 1);
@@ -14266,7 +14258,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(generated.exit_code, 0, "{}", generated.stderr);
@@ -14284,7 +14276,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(gpg_sign.exit_code, 0);
@@ -14299,7 +14291,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(gpg_ver.exit_code, 0, "stderr: {}", gpg_ver.stderr);
@@ -14309,17 +14301,17 @@ mod tests {
     #[test]
     fn unit_codec_invalid_options_od_hexdump_base32_strings_and_ssh_keygen_sign() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let bad_zstd =
-            try_run_archive_command("zstd", &args(&["-o", "out.zst"]), "", "/work", &env, &vfs)
+            try_run_archive_command("zstd", &args(&["-o", "out.zst"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(bad_zstd.exit_code, 2);
         assert!(bad_zstd.stderr.contains("invalid option -- 'o'"));
 
         let bad_gz =
-            try_run_archive_command("gzip", &args(&["-z"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("gzip", &args(&["-z"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(bad_gz.exit_code, 2);
         assert!(bad_gz.stderr.contains("invalid option -- 'z'"));
 
@@ -14329,7 +14321,7 @@ mod tests {
             "hello_base32",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(b32_enc.exit_code, 0);
@@ -14340,7 +14332,7 @@ mod tests {
             &b32_enc.stdout,
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(b32_dec.stdout, "hello_base32");
@@ -14351,11 +14343,11 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(kg.exit_code, 0);
-        vfs.write_file("/work/msg.txt", b"payload\n").unwrap();
+        seed_file(&vfs.fuse(), "/work/msg.txt", b"payload\n").unwrap();
         let sg = try_run_archive_command(
             "ssh-keygen",
             &args(&[
@@ -14370,20 +14362,20 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sg.exit_code, 0);
-        assert!(vfs.exists("/work/msg.txt.sig"));
+        assert!(operand_stat(&vfs.fuse(), &ExecutionBudget::default(), "/work/msg.txt.sig", true).is_ok());
     }
 
     #[test]
     fn unit_wkhtmltopdf_qpdf_pdftk_svgo_rsvg_qrencode_magick_sips_exiftool_sox_ffmpeg_soffice() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
-        vfs.write_file("/work/doc.html", b"<h1>Title</h1><p>Body</p>")
+        seed_file(&vfs.fuse(), "/work/doc.html", b"<h1>Title</h1><p>Body</p>")
             .unwrap();
         let wk = try_run_archive_command(
             "wkhtmltopdf",
@@ -14391,7 +14383,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(wk.exit_code, 0);
@@ -14407,7 +14399,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(qp.exit_code, 0);
@@ -14418,7 +14410,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pi.exit_code, 0);
@@ -14430,7 +14422,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(qr.exit_code, 0);
@@ -14455,7 +14447,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sx.exit_code, 0);
@@ -14465,7 +14457,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sxi.stdout.trim(), "400");
@@ -14476,7 +14468,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pf_loc.exit_code, 0);
@@ -14488,7 +14480,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pf_err.exit_code, 99);
@@ -14514,7 +14506,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ff.exit_code, 0);
@@ -14532,7 +14524,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(fp.exit_code, 0);
@@ -14542,7 +14534,7 @@ mod tests {
     #[test]
     fn openssl_gpg_ssh_keygen_and_xxd_deep_workflows_succeed() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let p5 = try_run_archive_command(
@@ -14551,7 +14543,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(p5.exit_code, 0);
@@ -14572,7 +14564,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(kg.exit_code, 0);
@@ -14582,19 +14574,19 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(derived.exit_code, 0);
         assert_eq!(
             derived.stdout,
-            String::from_utf8_lossy(&vfs.read_file("/work/id_ed25519.pub").unwrap())
+            String::from_utf8_lossy(&collect_operand(&vfs.fuse(), &ExecutionBudget::default(), "/work/id_ed25519.pub").unwrap())
         );
 
         let certificate = try_run_archive_command(
             "openssl", &args(&["req", "-new", "-x509", "-newkey", "ec:prime256v1", "-subj", "/CN=extensions",
                 "-addext", "basicConstraints=critical,CA:FALSE", "-noout", "-text"]),
-            "", "/work", &env, &vfs,
+            "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default(),
         ).unwrap();
         assert_eq!(certificate.exit_code, 0, "{}", certificate.stderr);
         assert!(certificate.stdout.contains("Basic Constraints: critical"));
@@ -14603,21 +14595,21 @@ mod tests {
     #[test]
     fn archive_compression_tar_zip_unzip_xxd_hexdump_od_strings_diagnostics_and_help_succeed() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
         let env = BTreeMap::new();
 
         let gz_h =
-            try_run_archive_command("gzip", &args(&["-h"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("gzip", &args(&["-h"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(gz_h.exit_code, 0);
         assert!(gz_h.stdout.contains("Usage: gzip [OPTION]... [FILE]..."));
 
-        let bz_h = try_run_archive_command("bzip2", &args(&["-s", "-h"]), "", "/work", &env, &vfs)
+        let bz_h = try_run_archive_command("bzip2", &args(&["-s", "-h"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
             .unwrap();
         assert_eq!(bz_h.exit_code, 0);
         assert!(bz_h.stdout.contains("Default compression level: 2."));
 
         let zs_fast =
-            try_run_archive_command("zstd", &args(&["--fast=2"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("zstd", &args(&["--fast=2"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(zs_fast.exit_code, 2);
         assert_eq!(
             zs_fast.stderr,
@@ -14625,7 +14617,7 @@ mod tests {
         );
 
         let lz_chk =
-            try_run_archive_command("lzma", &args(&["--check=crc32"]), "", "/work", &env, &vfs)
+            try_run_archive_command("lzma", &args(&["--check=crc32"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(lz_chk.exit_code, 2);
         assert_eq!(
@@ -14634,7 +14626,7 @@ mod tests {
         );
 
         let tar_h =
-            try_run_archive_command("tar", &args(&["--help"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("tar", &args(&["--help"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(tar_h.exit_code, 0);
         assert!(tar_h.stdout.contains("Usage: tar [OPTION]... [FILE]..."));
 
@@ -14644,7 +14636,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(tar_dup.exit_code, 2);
@@ -14654,7 +14646,7 @@ mod tests {
         );
 
         let zip_v =
-            try_run_archive_command("zip", &args(&["-v"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("zip", &args(&["-v"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(zip_v.exit_code, 0);
         assert!(zip_v.stdout.starts_with("safe-bash zip (virtual-bash)\n"));
 
@@ -14664,7 +14656,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(zip_err.exit_code, 16);
@@ -14679,7 +14671,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(unzip_err.exit_code, 2);
@@ -14694,7 +14686,7 @@ mod tests {
             "abcd",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xxd_err.exit_code, 2);
@@ -14704,7 +14696,7 @@ mod tests {
         );
 
         let hd_err =
-            try_run_archive_command("hexdump", &args(&["-f", "fmt"]), "", "/work", &env, &vfs)
+            try_run_archive_command("hexdump", &args(&["-f", "fmt"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(hd_err.exit_code, 1);
         assert_eq!(
@@ -14713,7 +14705,7 @@ mod tests {
         );
 
         let od_err =
-            try_run_archive_command("od", &args(&["-ebig"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("od", &args(&["-ebig"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(od_err.exit_code, 2);
         assert_eq!(
             od_err.stderr,
@@ -14724,17 +14716,17 @@ mod tests {
     #[test]
     fn crypto_checksum_base_openssl_gpg_ssh_diagnostics_and_parity_succeed() {
         let vfs = MemoryVfs::new();
-        vfs.mkdir_all("/work/dir").unwrap();
-        vfs.write_file("/work/f.txt", b"hello\n").unwrap();
+        run_fuse_future(mkdir_fuse_path(&vfs.fuse(), &crate::vfs::stream_string_to_bytes("/work/dir"), &FuseMkdirPathOptions { recursive: true, mode: 0o755, ..Default::default() })).unwrap();
+        seed_file(&vfs.fuse(), "/work/f.txt", b"hello\n").unwrap();
         let env = BTreeMap::new();
 
         let sha_z =
-            try_run_archive_command("sha256sum", &args(&["-Z"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("sha256sum", &args(&["-Z"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(sha_z.exit_code, 2);
         assert_eq!(sha_z.stderr, "sha256sum: unrecognized option '-Z'\n");
 
         let sha_dir =
-            try_run_archive_command("sha256sum", &args(&["/work/dir"]), "", "/work", &env, &vfs)
+            try_run_archive_command("sha256sum", &args(&["/work/dir"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(sha_dir.exit_code, 1);
         assert_eq!(sha_dir.stderr, "sha256sum: /work/dir: Is a directory\n");
@@ -14745,7 +14737,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sha_miss.exit_code, 1);
@@ -14755,7 +14747,7 @@ mod tests {
         );
 
         let ck_alg =
-            try_run_archive_command("cksum", &args(&["-a", "SHA256"]), "", "/work", &env, &vfs)
+            try_run_archive_command("cksum", &args(&["-a", "SHA256"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(ck_alg.exit_code, 2);
         assert_eq!(
@@ -14764,7 +14756,7 @@ mod tests {
         );
 
         let ck_eq =
-            try_run_archive_command("cksum", &args(&["--tag=1"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("cksum", &args(&["--tag=1"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(ck_eq.exit_code, 2);
         assert_eq!(
             ck_eq.stderr,
@@ -14772,7 +14764,7 @@ mod tests {
         );
 
         let b64_wrap =
-            try_run_archive_command("base64", &args(&["--wrap"]), "", "/work", &env, &vfs).unwrap();
+            try_run_archive_command("base64", &args(&["--wrap"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
         assert_eq!(b64_wrap.exit_code, 2);
         assert_eq!(
             b64_wrap.stderr,
@@ -14780,7 +14772,7 @@ mod tests {
         );
 
         let b64_dir =
-            try_run_archive_command("base64", &args(&["/work/dir"]), "", "/work", &env, &vfs)
+            try_run_archive_command("base64", &args(&["/work/dir"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(b64_dir.exit_code, 1);
         assert_eq!(
@@ -14801,7 +14793,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ossl_utl.exit_code, 1);
@@ -14813,7 +14805,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ossl_ecp.exit_code, 0);
@@ -14825,7 +14817,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(gpg_ver.exit_code, 2);
@@ -14840,7 +14832,7 @@ mod tests {
             "",
             "/work",
             &env,
-            &vfs,
+            &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ssh_kg.exit_code, 1);

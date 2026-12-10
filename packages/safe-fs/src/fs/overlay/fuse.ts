@@ -798,9 +798,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, invalidated: false };
       try {
         if (entry.upper) held.upper = { side: entry.upper, dh: await upper.opendir(entry.upper.ino, options) };
-        if (entry.lower && !opaque.has(entry.path)
-          && (await lower.getattr(entry.lower.ino, undefined, options)).type === "directory")
-          held.lower = { side: entry.lower, dh: await lower.opendir(entry.lower.ino, options) };
+        if (entry.lower && !opaque.has(entry.path)) {
+          if ((await lower.getattr(entry.lower.ino, undefined, options)).type === "directory")
+            held.lower = { side: entry.lower, dh: await lower.opendir(entry.lower.ino, options) };
+          else if (!entry.upper) fail("ENOTDIR");
+        }
       } catch (error) { if (held.upper) await cleanupAfterFailure(() => upper.releasedir(held.upper!.side.ino, held.upper!.dh)); throw error; }
       const dh = {} as FuseDirectoryHandle; directories.set(dh, held); entry.handles++; return dh;
     },

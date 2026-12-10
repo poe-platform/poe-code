@@ -40,7 +40,6 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
   if (maxTransferBytes !== Infinity && (!Number.isSafeInteger(maxTransferBytes) || maxTransferBytes < 1)) throw new RangeError('Invalid native transfer limit');
   const descriptors = new Map<number, NativeDescriptor>();
   const closeOnExec = new Set<number>();
-  const closedStdio = new Set<number>();
   const standardDescriptors = new Map([[0, 0], [1, 1], [2, 2]]);
   let cwd = options.cwd;
   let closing: Promise<void> | undefined;
@@ -100,7 +99,6 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       seekable: entry.seekable, position: entry.position,
       node: { mode: entry.directory ? 0o40000 : 0o100000 }, stream_ops: { read: refuse, write: refuse, close: refuse } }, fd);
     descriptors.set(stream.fd, entry);
-    closedStdio.delete(stream.fd);
     return stream.fd;
   };
   const closeDescriptor = async (fd: number): Promise<number> => {
@@ -110,7 +108,6 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       standardDescriptors.delete(fd);
       closeOnExec.delete(fd);
       runtime.FS.closeStream(fd);
-      if (fd <= 2) closedStdio.add(fd);
       return 0;
     }
     const entry = descriptor(fd);
@@ -133,7 +130,6 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     } else {
       runtime.FS.createStream(runtime.FS.getStream(fd), target);
       standardDescriptors.set(target, standard!);
-      closedStdio.delete(target);
     }
     return target;
   };
@@ -159,7 +155,6 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
     if (position !== null && position < 0) fail('EINVAL');
     const standard = standardDescriptors.get(fd);
     const entry = standard === undefined ? descriptor(fd) : undefined;
-    if (closedStdio.has(fd)) fail('EBADF');
     if (entry?.directory) fail('EISDIR');
     if (!entry && (positioned || (writing ? standard === 0 : standard !== 0))) fail('EBADF');
     if (entry && (entry.flags & 3) === (writing ? 0 : 1)) fail('EBADF');
@@ -307,7 +302,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       case 'fd_close':
         return closeDescriptor(first);
       case 'fd_seek': {
-        if (first < 0 || closedStdio.has(first)) fail('EBADF');
+        if (first < 0) fail('EBADF');
         if (standardDescriptors.has(first)) fail('ESPIPE');
         const entry = descriptor(first);
         if (entry.directory) {
@@ -330,7 +325,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       case 'fd_sync': case '__syscall_fdatasync':
         await request('sync', descriptor(first).handle, name === '__syscall_fdatasync'); return 0;
       case '__syscall_fstat64':
-        if (first < 0 || closedStdio.has(first)) fail('EBADF');
+        if (first < 0) fail('EBADF');
         if (standardDescriptors.has(first) || privateDescriptor(first)) return original(name, args);
         return stat(second, await request('fstat', descriptor(first).handle));
       case '__syscall_stat64': case '__syscall_lstat64': {
@@ -360,11 +355,11 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         return 0;
       }
       case '__syscall_ioctl':
-        if (first < 0 || closedStdio.has(first)) fail('EBADF');
+        if (first < 0) fail('EBADF');
         if (!standardDescriptors.has(first) && !privateDescriptor(first)) descriptor(first);
         return fail('ENOTTY');
       case '__syscall_fcntl64': {
-        if (first < 0 || closedStdio.has(first)) fail('EBADF');
+        if (first < 0) fail('EBADF');
         if (privateDescriptor(first)) return original(name, args);
         const entry = standardDescriptors.has(first) ? undefined : descriptor(first);
         if (second === 0 || second === 1030) {
@@ -384,11 +379,12 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         return fail('ENOTSUP');
       }
       case '__syscall_dup': {
+        if (privateDescriptor(first)) return original(name, args);
         return duplicate(first, 0);
       }
       case '__syscall_dup3': {
         if (first === second || third & ~524288) fail('EINVAL');
-        if (second < 0 || second >= runtime.FS.MAX_OPEN_FDS || closedStdio.has(first)) fail('EBADF');
+        if (second < 0 || second >= runtime.FS.MAX_OPEN_FDS) fail('EBADF');
         if (privateDescriptor(first)) fail('ENOTSUP');
         const standard = standardDescriptors.get(first);
         const entry = standard === undefined ? descriptor(first) : undefined;
@@ -405,7 +401,6 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
         } else {
           runtime.FS.createStream(stream, second);
           standardDescriptors.set(second, standard!);
-          closedStdio.delete(second);
         }
         if (third & 524288) closeOnExec.add(second);
         else closeOnExec.delete(second);
@@ -516,7 +511,7 @@ export function createPythonNativeSyscalls(options: PythonNativeSyscallOptions):
       const operation = (async () => {
         signal.throwIfAborted();
         if (path === '') fail('ENOENT');
-        if (typeof path === 'number' && (path < 0 || closedStdio.has(path))) fail('EBADF');
+        if (typeof path === 'number' && path < 0) fail('EBADF');
         if (typeof path === 'number' && (standardDescriptors.has(path) || privateDescriptor(path)) || typeof path === 'string' && privatePath(path.startsWith('/') ? path : cwd + '/' + path)) {
           const value = typeof path === 'number' ? runtime.FS.fstat(path) : follow ? runtime.FS.stat(path) : runtime.FS.lstat(path);
           return {...value, atimeMs:value.atime.getTime(), mtimeMs:value.mtime.getTime(), ctimeMs:value.ctime.getTime()};

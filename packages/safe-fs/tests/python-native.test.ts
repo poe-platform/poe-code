@@ -263,6 +263,44 @@ test('dup3 refuses private or unowned streams without closing the destination', 
   await native.close();
 });
 
+for (const target of [0,4]) for (const operation of ['__syscall_dup','__syscall_fcntl64']) test(`${operation} delegates read-only runtime resources into descriptor ${target}`, async () => {
+  const source = {fd:3,path:'/.runtime/lib/schema.xsl'};
+  const streams = new Map([[0,{fd:0,path:'/dev/stdin'}], [3,source], [7,{fd:7,path:'/foreign'}]]);
+  const calls: string[] = [];
+  const native = createPythonNativeSyscalls({
+    runtime:{HEAPU8:new Uint8Array(64),FS:{
+      getStream:(fd:number)=>streams.get(fd),closeStream:(fd:number)=>streams.delete(fd),
+      fstat:(fd:number)=>{assert.equal(fd,target);return {size:5,atime:new Date(0),mtime:new Date(0),ctime:new Date(0)};},
+    }},
+    cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:64,
+    signal:new AbortController().signal,
+    async dispatch(){assert.fail('Private resources must stay with the runtime');},
+    original(name,args){
+      calls.push(name);
+      if(name===operation){
+        assert.equal(args[0],3);
+        streams.set(target,{...source,fd:target});return target;
+      }
+      assert.equal(args[0],target);
+      if(name==='fd_close')streams.delete(target);
+      return 0;
+    },
+  });
+  try {
+    if(target===0)assert.equal(await native.invoke('fd_close',[0]),0);
+    assert.equal(await native.invoke(operation,operation==='__syscall_dup'?[3]:[3,1030,0]),target);
+    assert.equal((await native.metadata(target,true)).size,5);
+    assert.equal(await native.invoke('__syscall_fstat64',[target,0]),0);
+    assert.equal(await native.invoke('fd_read',[target,0,0,0]),0);
+    assert.equal(await native.invoke('fd_write',[target,0,0,0]),69);
+    assert.equal(await native.invoke('fd_close',[target]),0);
+    assert.equal(await native.invoke('__syscall_dup',[target]),-8);
+    assert.equal(await native.invoke('__syscall_dup',[7]),-8);
+    assert.deepEqual(calls,[...(target===0?['fd_close']:[]),operation,'__syscall_fstat64','fd_read','fd_close']);
+    assert.equal(streams.get(3),source);
+  } finally {await native.close();}
+});
+
 test('cancellation during dup3 destination retirement does not acquire a new reference', async () => {
   const controller = new AbortController();
   const entered = Promise.withResolvers<void>();

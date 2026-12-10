@@ -4722,11 +4722,11 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         if let Some(path) = &dest {
             if let Err(e) = (|| -> Result<(), String> {
                 let target = publication.as_ref().unwrap();
-                let expected = target.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: archive destination has no conditional revision")).transpose()?;
+                let expected = target.expected_revision()?;
                 budget.add_output_bytes(out_bytes.len())?;
                 let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&out_bytes)), &FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
-                    expected, mode: Some(0o600), max_bytes: Some(out_bytes.len()), ..Default::default()
+                    expected, mode: Some(0o600), max_bytes: Some(out_bytes.len() as u64), ..Default::default()
                 }))?;
                 fs.forget(published.entry.ino, 1)
             })() {
@@ -4945,11 +4945,11 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             if let Err(e) =
                 (|| -> Result<(), String> {
                 let target = publication.as_ref().unwrap();
-                let expected = target.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: archive destination has no conditional revision")).transpose()?;
+                let expected = target.expected_revision()?;
                 budget.add_output_bytes(out_bytes.len())?;
                 let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&out_bytes)), &FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
-                    expected, mode: Some(prior.mode & 0o7777), max_bytes: Some(out_bytes.len()), ..Default::default()
+                    expected, mode: Some(prior.mode & 0o7777), max_bytes: Some(out_bytes.len() as u64), ..Default::default()
                 }))?;
                 fs.forget(published.entry.ino, 1)
             })()
@@ -5390,7 +5390,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             } else if entry.typeflag == b'2' {
                 let entry = run_fuse_future(fs.publish_symlink(stamp.parent, &stamp.name, &crate::vfs::stream_string_to_bytes(link), &FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
-                    expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()), ..Default::default()
+                    expected: stamp.expected_revision()?, ..Default::default()
                 }))?;
                 fs.forget(entry.ino, 1)?;
             } else if let Some(target) = hard_target {
@@ -5410,9 +5410,9 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                             let times = times;
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
-                                expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                                expected: stamp.expected_revision()?,
                                 mode: Some(entry.mode & permission_mask), atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
-                                max_bytes: Some(entry.content.len()), ..Default::default()
+                                max_bytes: Some(entry.content.len() as u64), ..Default::default()
                             };
                             budget.add_output_bytes(entry.content.len())?;
                             let published = run_fuse_future(fs.publish(stamp.parent, &stamp.name, Box::new(super::FuseBytesSource::new(entry.content)), &options))?;
@@ -6574,7 +6574,7 @@ pub(super) fn cmd_gzip(
         let read = if let Some(file) = retained {
             (|| -> Result<(), String> {
                 let mut offset = 0u64;
-                let size = file.path.entry.stat.metadata.size as u64;
+                let size = file.path.entry.stat.metadata.size;
                 let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
                 while offset < size {
                     budget.check_cancelled()?;
@@ -7066,9 +7066,7 @@ pub(super) fn cmd_gzip(
                     let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
                     let expected = publication.entry.as_ref().map(|entry| entry.stat.revision.clone()
                         .ok_or("ENOTSUP: destination has no conditional revision")).transpose()?;
-                    let source_revision = p.source.entry.as_ref().and_then(|e| e.stat.revision.clone())
-                        .ok_or("ENOTSUP: source has no conditional revision")?;
-                    let source_guard = FuseEntryBinding { parent: p.source.parent, name: p.source.name.clone(), expected: Some(source_revision) };
+                    let source_guard = p.source.entry_binding()?;
                     let mut ancestors = publication.ancestors.clone();
                     ancestors.extend_from_slice(&p.source.ancestors);
                     let remove = if p.remove_source { std::slice::from_ref(&source_guard) } else { &[] };
@@ -7076,7 +7074,7 @@ pub(super) fn cmd_gzip(
                     let published = run_fuse_future(fs.publish(publication.parent, &publication.name,
                         Box::new(super::FuseBytesSource::new(&output)), &FusePublicationOptions {
                             mutation: FuseMutationOptions { operation, ancestors: &ancestors, entries: std::slice::from_ref(&source_guard), ..Default::default() },
-                            expected, mode: Some(0o600), max_bytes: Some(output.len()), remove,
+                            expected, mode: Some(0o600), max_bytes: Some(output.len() as u64), remove,
                             ..Default::default()
                         }))?;
                     fs.forget(published.entry.ino, 1)
@@ -7267,21 +7265,37 @@ impl<'a> ZipInput<'a> {
             return collect_operand(fs, budget, path).map(Self::Bytes);
         }
         let limit = budget.limits.max_input_bytes;
-        if expected.size > limit {
+        if expected.size > limit as u64 {
             return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
         }
         let handle = run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(path),
             &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() },
             &budget.fuse_path_options(path)?))?;
-        let input = Self::Retained { fs, budget, path, expected, handle };
+        let mut input = Self::Retained { fs, budget, path, expected, handle };
         input.validate()?;
+        let Self::Retained { handle, .. } = &input else { unreachable!() };
+        let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
+        if !fs.file_info(handle.path.entry.ino, handle.fh, &operation)?.seekable {
+            let mut bytes = Vec::new();
+            while bytes.len() < input.len() {
+                budget.check_cancelled()?;
+                let count = (input.len() - bytes.len()).min(65536);
+                let chunk = fs.read(handle.path.entry.ino, handle.fh, bytes.len() as u64, count, &operation)?;
+                if chunk.is_empty() || chunk.len() > count { return Err(format!("source changed while reading: {path}")); }
+                bytes.try_reserve(chunk.len()).map_err(|_| "ENOMEM: insufficient memory for ZIP input")?;
+                bytes.extend_from_slice(&chunk);
+            }
+            input.validate()?;
+            if let Self::Retained { handle, .. } = &mut input { handle.release(&Default::default())?; }
+            return Ok(Self::Bytes(bytes));
+        }
         Ok(input)
     }
 
     fn len(&self) -> usize {
         match self {
             Self::Bytes(b) => b.len(),
-            // open bounds retained ZIP input to the addressable input budget.
+            // Opening already bounded this value by the addressable input budget.
             Self::Retained { expected, .. } => expected.size as usize,
         }
     }
@@ -7340,13 +7354,19 @@ fn zip_read_file(
     path: &str,
     expected: &crate::vfs::FileStat,
 ) -> Result<Vec<u8>, String> {
-    let input = ZipInput::open(fs, budget, path, expected)?;
-    if let ZipInput::Bytes(bytes) = input {
-        return Ok(bytes);
+    let mut input = ZipInput::open(fs, budget, path, expected)?;
+    if let ZipInput::Bytes(bytes) = input { return Ok(bytes); }
+    let result = (|| {
+        let bytes = input.read(0..input.len())?;
+        input.validate()?;
+        Ok(bytes.into_owned())
+    })();
+    let ZipInput::Retained { handle, .. } = &mut input else { unreachable!() };
+    match (result, handle.release(&Default::default())) {
+        (Ok(bytes), Ok(())) => Ok(bytes),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Err(error), Err(cleanup)) => Err(format!("{error}; ZIP input cleanup failed: {cleanup}")),
     }
-    let bytes = input.read(0..input.len())?;
-    input.validate()?;
-    Ok(bytes.into_owned())
 }
 
 fn zip_option_value<'a>(args: &'a [String], attached: &'a str, i: &mut usize) -> &'a str {
@@ -8101,7 +8121,7 @@ pub(super) fn cmd_zip(
                 let path = format!("{}/{name}", directory.trim_end_matches('/'));
                 let stage = run_fuse_future(fs.publish(parent, name.as_bytes(), Box::new(super::FuseBytesSource::new(&bytes)), &FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: operation.clone(), ancestors, ..Default::default() },
-                    expected: None, mode: Some(0o600), max_bytes: Some(bytes.len()), own_cleanup: true, ..Default::default()
+                    expected: None, mode: Some(0o600), max_bytes: Some(bytes.len() as u64), own_cleanup: true, ..Default::default()
                 }))?;
                 let result = (|| {
                     budget.check_cancelled()?;
@@ -8151,29 +8171,27 @@ pub(super) fn cmd_zip(
                 for guard in &parts.guards { ancestors.extend_from_slice(&guard.ancestors); }
                 if let Some(temp) = &temporary { ancestors.extend_from_slice(&temp.ancestors); }
                 for ((_, bytes, mode), guard) in parts.files.iter().zip(&parts.guards) {
-                    let expected = guard.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: ZIP volume has no conditional revision")).transpose()?;
+                    let expected = guard.expected_revision()?;
                     budget.add_output_bytes(bytes.len())?;
-                    requests.push(FusePublicationRequest {
-                        parent: guard.parent, name: &guard.name, source: Box::new(super::FuseBytesSource::new(bytes)),
-                        options: FusePublicationOptions {
-                            mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &ancestors, ..Default::default() },
-                            expected, mode: Some(*mode), max_bytes: Some(bytes.len()), ..Default::default()
-                        },
+                    requests.push(FuseBatchFile {
+                        parent: guard.parent, name: guard.name.clone(), source: Box::new(super::FuseBytesSource::new(bytes)),
+                        expected, mode: Some(*mode), max_bytes: Some(bytes.len() as u64), atime_ns: None, mtime_ns: None,
                     });
                 }
-                let published = run_fuse_future(fs.publish_batch(requests))?;
+                let mutation = FuseMutationOptions { operation: operation.clone(), ancestors: &ancestors, ..Default::default() };
+                let published = run_fuse_future(fs.publish_batch(requests, &mutation))?;
                 let mut cleanup = Ok(());
-                for entry in published { let result = fs.forget(entry.entry.ino, 1); if cleanup.is_ok() { cleanup = result; } }
+                for entry in published { let result = fs.forget(entry.ino, 1); if cleanup.is_ok() { cleanup = result; } }
                 cleanup?;
                 return Ok(parts.report);
             }
-            let expected = target.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: archive has no conditional revision")).transpose()?;
+            let expected = target.expected_revision()?;
             let mut ancestors = target.ancestors.clone();
             if let Some(temp) = &temporary { ancestors.extend_from_slice(&temp.ancestors); }
             budget.add_output_bytes(bytes.len())?;
             let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &FusePublicationOptions {
                 mutation: FuseMutationOptions { operation, ancestors: &ancestors, ..Default::default() },
-                expected, mode: Some(dest.as_ref().map_or(0o644, |st| st.mode & 0o7777)), max_bytes: Some(bytes.len()),
+                expected, mode: Some(dest.as_ref().map_or(0o644, |st| st.mode & 0o7777)), max_bytes: Some(bytes.len() as u64),
                 preserve_identity: dest.as_ref().is_some_and(|st| st.nlink.is_some_and(|n| n > 1)), ..Default::default()
             }))?;
             fs.forget(published.entry.ino, 1)?;
@@ -9499,9 +9517,9 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                             let times = (Some(entry.atime.unwrap_or(entry.mtime) * 1000.), time);
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
-                                expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                                expected: stamp.expected_revision()?,
                                 mode: Some(entry.mode & 0o777), atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
-                                max_bytes: Some(data.len()), ..Default::default()
+                                max_bytes: Some(data.len() as u64), ..Default::default()
                             };
                             budget.add_output_bytes(data.len())?;
                             let published = run_fuse_future(fs.publish(stamp.parent, &stamp.name, Box::new(super::FuseBytesSource::new(&data)), &options))?;
@@ -9532,9 +9550,9 @@ fn cmd_unzip(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                             let times = (None::<f64>, None::<f64>);
                             let options = FusePublicationOptions {
                                 mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
-                                expected: stamp.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+                                expected: stamp.expected_revision()?,
                                 mode: None, atime_ns: times.0.map(|ms| (ms * 1_000_000.) as i128), mtime_ns: times.1.map(|ms| (ms * 1_000_000.) as i128),
-                                max_bytes: Some(target.len()), ..Default::default()
+                                max_bytes: Some(target.len() as u64), ..Default::default()
                             };
 
                             let published = run_fuse_future(fs.publish_symlink(stamp.parent, &stamp.name, &crate::vfs::stream_string_to_bytes(&target), &options))?;
@@ -11664,8 +11682,8 @@ fn cmd_gpg(
         budget.add_output_bytes(bytes.len())?;
         let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes.as_bytes())), &FusePublicationOptions {
             mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
-            expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()), mode: Some(0o600),
-            max_bytes: Some(bytes.len()), ..Default::default()
+            expected: target.expected_revision()?, mode: Some(0o600),
+            max_bytes: Some(bytes.len() as u64), ..Default::default()
         }))?;
         fs.forget(published.entry.ino, 1)
 
@@ -13152,12 +13170,12 @@ fn cmd_ssh_keygen(
             let mut resolution = budget.fuse_path_options(&backup_path)?;
             resolution.follow_final = false;
             let backup = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&backup_path), &resolution)?;
-            let backup_expected = backup.entry.as_ref().map(|entry| entry.stat.revision.clone().ok_or("ENOTSUP: known_hosts backup has no conditional revision")).transpose()?;
+            let backup_expected = backup.expected_revision()?;
             let operation = FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() };
             budget.add_output_bytes(kept.len())?;
             let published = run_fuse_future(fs.publish(publication.parent, &publication.name, Box::new(super::FuseBytesSource::new(&kept)), &FusePublicationOptions {
                 mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &publication.ancestors, ..Default::default() },
-                expected: Some(expected), mode: Some(original.stat.metadata.mode & 0o777), max_bytes: Some(kept.len()),
+                expected: Some(expected), mode: Some(original.stat.metadata.mode & 0o777), max_bytes: Some(kept.len() as u64),
                 backup: Some(FusePublicationBackup {
                     mutation: FuseMutationOptions { operation, ancestors: &backup.ancestors, ..Default::default() },
                     parent: backup.parent, name: &backup.name, expected: backup_expected,
@@ -13453,6 +13471,32 @@ mod tests {
         write_operand(fs, &ExecutionBudget::default(), path, bytes, FuseCreateFlag::Write)
     }
 
+
+    #[test]
+    fn gzip_quota_failure_keeps_both_original_entries() {
+        let storage = MemoryVfs::with_limits(crate::vfs::MemoryVfsLimits {
+            max_total_bytes: 8,
+            ..Default::default()
+        })
+        .unwrap();
+        let fs = storage.fuse();
+        seed_file(&fs, "/input", b"data").unwrap();
+        seed_file(&fs, "/input.gz", b"old").unwrap();
+        let budget = ExecutionBudget::default();
+        let result = try_run_archive_command(
+            "gzip",
+            &args(&["-f", "/input"]),
+            "",
+            "/",
+            &BTreeMap::new(),
+            &fs,
+            &budget,
+        )
+        .unwrap();
+        assert_ne!(result.exit_code, 0);
+        assert_eq!(collect_operand(&fs, &budget, "/input").unwrap(), b"data");
+        assert_eq!(collect_operand(&fs, &budget, "/input.gz").unwrap(), b"old");
+    }
 
     #[test]
     fn checksum_keeps_open_inode_after_name_replacement() {

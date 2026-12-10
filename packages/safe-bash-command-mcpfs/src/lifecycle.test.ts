@@ -124,3 +124,22 @@ it("snapshots Headers and tool schemas without doing discovery during constructi
   await readFuseDirectory(fs, "/a/tools");
   await fs.destroy();
 });
+
+it("keeps directory cursors and lifetimes independent across overlapping opens", async () => {
+  const fs = createMcpFileSystem({ servers: [{ ...server, tools: ["z", "a"].map(name => ({ name, inputSchema: { type: "object" } })) }], limits: { maxOpenFiles: 2 } });
+  const entry = await resolveFusePath(fs, "/a/tools");
+  try {
+    const first = await fs.opendir(entry.ino), second = await fs.opendir(entry.ino);
+    await expect(fs.opendir(entry.ino)).rejects.toMatchObject({ code: "EMFILE" });
+    const page = await fs.readdir(entry.ino, first, 0n, 1);
+    expect(page.entries.map(item => decoder.decode(item.name))).toEqual(["a"]);
+    expect((await fs.readdir(entry.ino, second, 0n, 10)).entries.map(item => decoder.decode(item.name))).toEqual(["a", "z"]);
+    await fs.releasedir(entry.ino, first);
+    const third = await fs.opendir(entry.ino);
+    await entry.forget();
+    expect((await fs.readdir(entry.ino, second, page.entries[0].nextOffset, 10)).entries.map(item => decoder.decode(item.name))).toEqual(["z"]);
+    await fs.releasedir(entry.ino, second);
+    expect((await fs.readdir(entry.ino, third, 0n, 10)).entries.map(item => decoder.decode(item.name))).toEqual(["a", "z"]);
+    await fs.releasedir(entry.ino, third);
+  } finally { await fs.destroy(); }
+});

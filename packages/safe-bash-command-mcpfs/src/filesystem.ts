@@ -78,6 +78,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
   const pending = new Set<Promise<unknown>>();
   const handles = new Map<FuseFileHandle, Handle>();
   const directories = new Map<FuseDirectoryHandle, Directory>();
+  const directorySnapshots = new Map<Node, Directory["entries"]>();
   const cache = new Map<FileData, { bytes: Uint8Array; expires: number }>();
   const epochs = new Map<McpFsServer, number>();
   const loads = new Map<string, Loading>();
@@ -324,7 +325,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     destroy() {
       if (destruction) return destruction;
       closed = true; lifetime?.abort(new FsError("EBADF"));
-      destruction = Promise.allSettled([...pending]).then(() => { handles.clear(); directories.clear(); cache.clear(); root.children!.clear(); named.clear(); loads.clear(); loaded.clear(); metadata.clear(); epochs.clear(); });
+      destruction = Promise.allSettled([...pending]).then(() => { handles.clear(); directories.clear(); directorySnapshots.clear(); cache.clear(); root.children!.clear(); named.clear(); loads.clear(); loaded.clear(); metadata.clear(); epochs.clear(); });
       return destruction;
     },
     lookup: (ino, name, controls) => run(controls, async signal => {
@@ -365,8 +366,13 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     opendir: (ino, controls) => run(controls, async signal => {
       const node = inode(ino); if (!node.children) fail("ENOTDIR"); await node.load?.(signal); signal.throwIfAborted();
       if (directories.size + handles.size >= limits.maxOpenFiles) fail("EMFILE");
+      let entries = directorySnapshots.get(node);
+      if (!entries) {
+        entries = [...node.children].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+        directorySnapshots.set(node, entries);
+      }
       const dh = Object.freeze({}) as FuseDirectoryHandle;
-      directories.set(dh, { node, entries: [...node.children].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) }); node.opens++; return dh;
+      directories.set(dh, { node, entries }); node.opens++; return dh;
     }),
     readdir: (ino, dh, offset, maxEntries, controls) => run(controls, () => {
       const held = directories.get(dh); if (!held || held.node.ino !== ino) fail("EBADF");

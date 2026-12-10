@@ -1,8 +1,9 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createOverlayFileSystem } from "../../safe-fs/src/fs/overlay/index.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import type { ByteSink } from "safe-bash-contracts/io";
 import { shellValueFromBytes, type ShellValue } from "safe-bash-contracts/value";
@@ -11,9 +12,9 @@ import { fixture } from "../tests/fixtures.js";
 import { pngChunk } from "./png.js";
 
 test("short, grouped, XML, literal template and tabular extraction", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAC3RFWHRUaXRsZQBIZWxsb83PwM8AAAARdEVYdERlc2NyaXB0aW9uAFdvcmxkC2fZ1QAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAAABJRU5ErkJggg==", "base64");
-  await fs.writeFile("/input.png", bytes);
+  await writeFuseFile(fs, "/input.png", bytes);
   for (const [args, expected] of [
     [["-s2", "-Title"], "Title: Hello\n"],
     [["-G1", "-s", "-Title"], "[PNG]           Title                           : Hello\n"],
@@ -27,12 +28,12 @@ test("short, grouped, XML, literal template and tabular extraction", async () =>
   const xml = await invoke(["-X", "-Title", "input.png"], fs);
   assert.equal(xml.exitCode, 0, xml.stderr);
   assert.equal(xml.stdout, "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n\n<rdf:Description rdf:about='input.png'\n  xmlns:et='http://ns.exiftool.org/1.0/' et:toolkit='Image::ExifTool 13.59'\n  xmlns:PNG='http://ns.exiftool.org/PNG/PNG/1.0/'>\n <PNG:Title>Hello</PNG:Title>\n</rdf:Description>\n</rdf:RDF>\n");
-  assert.deepEqual(await fs.readFile("/input.png"), new Uint8Array(bytes));
+  assert.deepEqual(await readFuseFile(fs, "/input.png"), new Uint8Array(bytes));
 });
 
 test("presentation escapes XML and refuses executable templates before writes", async () => {
-  const fs = createMemoryFileSystem(); const bytes = fixture("<&'\"");
-  await fs.writeFile("/image.png", bytes);
+  const fs = createMemoryFuseFileSystem(); const bytes = fixture("<&'\"");
+  await writeFuseFile(fs, "/image.png", bytes);
   const xml = await invoke(["-X", "-Title", "image.png"], fs);
   assert.equal(xml.exitCode, 0, xml.stderr);
   assert.ok(xml.stdout.includes("<PNG:Title>&lt;&amp;&apos;&quot;</PNG:Title>"));
@@ -40,87 +41,87 @@ test("presentation escapes XML and refuses executable templates before writes", 
     const result = await invoke(["-p", template, "-Title=new", "image.png"], fs);
     assert.equal(result.exitCode, 1);
   }
-  assert.deepEqual(await fs.readFile("/image.png"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), bytes);
 });
 
 test("numeric ImageWidth reads the issue PNG without modifying virtual files", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAC3RFWHRUaXRsZQBIZWxsb83PwM8AAAARdEVYdERlc2NyaXB0aW9uAFdvcmxkC2fZ1QAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAAABJRU5ErkJggg==", "base64");
-  await fs.writeFile("/input.png", original);
+  await writeFuseFile(fs, "/input.png", original);
   const result = await invoke(["-n", "-s3", "-ImageWidth", "input.png"], fs);
   assert.deepEqual(result, { exitCode: 0, stdout: "1\n", stderr: "" });
-  assert.deepEqual(await fs.readFile("/input.png"), new Uint8Array(original));
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/input.png"), new Uint8Array(original));
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["input.png"]);
 });
 
 test("retained FUSE reads refuse bytes beyond the admitted stat extent", async () => {
   for (const argfile of [false, true]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/image.png", fixture("old"));
-    await fs.writeFile("/args", new TextEncoder().encode("-Title\nimage.png\n"));
-    const core = fs.fuse!, read = core.read.bind(core);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/image.png", fixture("old"));
+    await writeFuseFile(fs, "/args", new TextEncoder().encode("-Title\nimage.png\n"));
+    const core = fs, read = core.read.bind(core);
     let grown = false;
     core.read = async (...args) => {
-      if (!grown) { grown = true; await fs.appendFile(argfile ? "/args" : "/image.png", new Uint8Array([0])); }
+      if (!grown) { grown = true; await writeFuseFile(fs, argfile ? "/args" : "/image.png", new Uint8Array([0]), { flag: 'a' }); }
       return read(...args);
     };
     const result = await invoke(argfile ? ["-@", "args"] : ["-Title=new", "image.png"], fs);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /grew beyond admitted size/);
     assert.equal(result.stdout, "");
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["args", "image.png"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["args", "image.png"]);
   }
 });
 
 test("conditional publication refuses a concurrently replaced source and cleans staging", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old"));
   const replacement = fixture("concurrent");
-  const core = fs.fuse!, publish = core.publish!.bind(core);
+  const core = fs, publish = core.publish!.bind(core);
   core.publish = async (...args) => {
-    await fs.unlink("/image.png");
-    await fs.writeFile("/image.png", replacement);
+    await removeFusePath(fs, "/image.png");
+    await writeFuseFile(fs, "/image.png", replacement);
     return publish(...args);
   };
   const result = await invoke(["-overwrite_original", "-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(await fs.readFile("/image.png"), replacement);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), replacement);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("exclusive destinations refuse same-file, hardlink and symlink aliases", async () => {
-  const fs = createMemoryFileSystem(); const original = fixture("old");
-  await fs.writeFile("/image.png", original);
-  await fs.link("/image.png", "/hard.png");
-  await fs.symlink("/image.png", "/soft.png");
+  const fs = createMemoryFuseFileSystem(); const original = fixture("old");
+  await writeFuseFile(fs, "/image.png", original);
+  await linkFusePath(fs, "/image.png", "/hard.png");
+  await symlinkFusePath(fs, "/image.png", "/soft.png");
   for (const destination of ["./image.png", "hard.png", "soft.png"]) {
     const result = await invoke(["-o", destination, "-Title=new", "image.png"], fs);
     assert.equal(result.exitCode, 1);
-    assert.deepEqual(await fs.readFile("/image.png"), original);
+    assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
   }
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["hard.png", "image.png", "soft.png"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["hard.png", "image.png", "soft.png"]);
 });
 
 test("rebound directory symlink refuses publication without deleting either target", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/first"); await fs.mkdir("/second");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/first"); await mkdirFusePath(fs, "/second");
   const first = fixture("first"), second = fixture("second");
-  await fs.writeFile("/first/image.png", first); await fs.writeFile("/second/image.png", second);
-  await fs.symlink("/first", "/alias");
-  const core = fs.fuse!, publish = core.publish!.bind(core);
+  await writeFuseFile(fs, "/first/image.png", first); await writeFuseFile(fs, "/second/image.png", second);
+  await symlinkFusePath(fs, "/first", "/alias");
+  const core = fs, publish = core.publish!.bind(core);
   core.publish = async (...args) => {
-    await fs.unlink("/alias"); await fs.symlink("/second", "/alias");
+    await removeFusePath(fs, "/alias"); await symlinkFusePath(fs, "/second", "/alias");
     return publish(...args);
   };
   const result = await invoke(["-overwrite_original", "-Title=new", "/alias/image.png"], fs);
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(await fs.readFile("/first/image.png"), first);
-  assert.deepEqual(await fs.readFile("/second/image.png"), second);
-  assert.deepEqual((await fs.readdir("/first")).map(entry => entry.name), ["image.png"]);
-  assert.deepEqual((await fs.readdir("/second")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/first/image.png"), first);
+  assert.deepEqual(await readFuseFile(fs, "/second/image.png"), second);
+  assert.deepEqual((await readFuseDirectory(fs, "/first")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/second")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("streamed output is partial on later quota failure, JSON remains un-emitted", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("first", "second"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("first", "second"));
   for (const format of ["-s3", "-j"]) {
     const fragments: Uint8Array[] = [];
     await assert.rejects(invoke([format, "-a", "-Title", "image.png"], fs,
@@ -131,22 +132,22 @@ test("streamed output is partial on later quota failure, JSON remains un-emitted
 });
 
 test("failed retained publication cleanup escapes ordinary command success", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
-  const core = fs.fuse!, publish = core.publish!.bind(core), forget = core.forget.bind(core);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old"));
+  const core = fs, publish = core.publish!.bind(core), forget = core.forget.bind(core);
   let published = false;
   core.publish = async (...args) => { const result = await publish(...args); published = true; return result; };
   core.forget = async (...args) => { await forget(...args); if (published) throw new Error("cleanup failed"); };
   await assert.rejects(invoke(["-overwrite_original", "-Title=new", "image.png"], fs), /invocation and cleanup failed/);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
-async function invoke(args: readonly ShellValue[], fs: import("@poe-code/safe-fs/core").FileSystem = createMemoryFileSystem(), signal = new AbortController().signal, stdoutOverride?: ByteSink, options?: ExiftoolCommandOptions, stdin: CommandContext["stdin"] = (async function* () {})()) {
+async function invoke(args: readonly ShellValue[], fs: import("@poe-code/safe-fs/core").FuseFileSystem = createMemoryFuseFileSystem(), signal = new AbortController().signal, stdoutOverride?: ByteSink, options?: ExiftoolCommandOptions, stdin: CommandContext["stdin"] = (async function* () {})()) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
   const carrier = createCommandArguments(args);
   const context: CommandContext = {
     command: "exiftool", args: carrier.args, argumentValues: carrier,
-    fs: fs.fuse!, signal, cwd: "/", env: {}, stdin,
+    fs, signal, cwd: "/", env: {}, stdin,
     stdout: stdoutOverride ?? { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
@@ -157,9 +158,9 @@ async function invoke(args: readonly ShellValue[], fs: import("@poe-code/safe-fs
 }
 
 test("VFS argument files expand in place with BOM, CSTR, nesting and last assignment", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
-  await fs.writeFile("/nested.args", new TextEncoder().encode("-Title = first\n"));
-  await fs.writeFile("/write.args", new TextEncoder().encode("\uFEFF# comment\r\n-@\nnested.args\n#[CSTR]-Title=next\\nline\nimage.png\n"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old"));
+  await writeFuseFile(fs, "/nested.args", new TextEncoder().encode("-Title = first\n"));
+  await writeFuseFile(fs, "/write.args", new TextEncoder().encode("\uFEFF# comment\r\n-@\nnested.args\n#[CSTR]-Title=next\\nline\nimage.png\n"));
   const result = await invoke(["-@", "write.args", "-Title=last"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await invoke(["-s3", "-Title", "image.png"], fs)).stdout, "last\n");
@@ -168,24 +169,24 @@ test("VFS argument files expand in place with BOM, CSTR, nesting and last assign
 });
 
 test("argument files refuse cycles, stdin, config and symlinks before publication", async () => {
-  const fs = createMemoryFileSystem(); const original = fixture("old"); await fs.writeFile("/image.png", original);
-  await fs.writeFile("/cycle.args", new TextEncoder().encode("-@\ncycle.args\n"));
-  await fs.writeFile("/config.args", new TextEncoder().encode("-config\n\n-Title=x\nimage.png\n"));
-  await fs.symlink("/config.args", "/link.args");
+  const fs = createMemoryFuseFileSystem(); const original = fixture("old"); await writeFuseFile(fs, "/image.png", original);
+  await writeFuseFile(fs, "/cycle.args", new TextEncoder().encode("-@\ncycle.args\n"));
+  await writeFuseFile(fs, "/config.args", new TextEncoder().encode("-config\n\n-Title=x\nimage.png\n"));
+  await symlinkFusePath(fs, "/config.args", "/link.args");
   for (const file of ["cycle.args", "config.args", "link.args", "-"]) {
     const result = await invoke(["-@", file], fs);
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stdout, "");
   }
-  assert.deepEqual(await fs.readFile("/image.png"), original);
-  await assert.rejects(fs.lstat("/image.png_original"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+  await assert.rejects(statFusePath(fs, "/image.png_original", { followFinal: false }), { code: "ENOENT" });
 });
 
 test("argument-file resource exhaustion escapes and cancellation finalizes producers", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/args", new TextEncoder().encode("-s3\n-Title\nimage.png\n"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/args", new TextEncoder().encode("-s3\n-Title\nimage.png\n"));
   await assert.rejects(invoke(["-@", "args"], fs, new AbortController().signal, undefined, { limits: { maxInputBytes: 1 } }), /input budget/);
   const controller = new AbortController(); const reason = new Error("cancel args"); let finalized = false;
-  const core = fs.fuse!, release = core.release.bind(core);
+  const core = fs, release = core.release.bind(core);
   core.read = async () => { controller.abort(reason); return new TextEncoder().encode("-s3\n"); };
   core.release = async (...args) => { await release(...args); finalized = true; };
   await assert.rejects(invoke(["-@", "args"], fs, controller.signal), error => error === reason);
@@ -193,55 +194,55 @@ test("argument-file resource exhaustion escapes and cancellation finalizes produ
 });
 
 test("argument-file authority preserves option values and literal -- filenames", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old"));
   const created = await invoke(["-o", "-@", "-Title=new", "image.png"], fs);
   assert.equal(created.exitCode, 0, created.stderr);
   assert.equal((await invoke(["-b", "-Title", "--", "-@"], fs)).stdout, "new");
-  await fs.writeFile("/literal.args", new TextEncoder().encode("--\n-@\n"));
+  await writeFuseFile(fs, "/literal.args", new TextEncoder().encode("--\n-@\n"));
   assert.equal((await invoke(["-b", "-Title", "-@", "literal.args"], fs)).stdout, "new");
 });
 
 test("argument files reject malformed UTF-8 and excessive depth without image acquisition", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/invalid.args", new Uint8Array([255]));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/invalid.args", new Uint8Array([255]));
   const invalid = await invoke(["-@", "invalid.args"], fs);
   assert.equal(invalid.exitCode, 1); assert.match(invalid.stderr, /UTF-8 argument files/);
-  for (let index = 0; index < 17; index++) await fs.writeFile("/depth" + index, new TextEncoder().encode("-@\ndepth" + (index + 1) + "\n"));
+  for (let index = 0; index < 17; index++) await writeFuseFile(fs, "/depth" + index, new TextEncoder().encode("-@\ndepth" + (index + 1) + "\n"));
   const deep = await invoke(["-@", "depth0"], fs, new AbortController().signal, undefined, { limits: { maxArgfileDepth: 16 } });
   assert.equal(deep.exitCode, 1); assert.match(deep.stderr, /nesting limit/);
-  await fs.writeFile("/large.args", new TextEncoder().encode("-Title\n".repeat(4097)));
+  await writeFuseFile(fs, "/large.args", new TextEncoder().encode("-Title\n".repeat(4097)));
   const many = await invoke(["-@", "large.args"], fs, new AbortController().signal, undefined, { limits: { maxArguments: 4096 } });
   assert.equal(many.exitCode, 1); assert.match(many.stderr, /argument count/);
 });
 
 test("argument-file path normalization scratch is admitted before VFS acquisition", async () => {
-  const fs = createMemoryFileSystem(); let acquired = false;
-  fs.fuse!.lookup = async () => { acquired = true; throw new Error("unexpected acquisition"); };
+  const fs = createMemoryFuseFileSystem(); let acquired = false;
+  fs.lookup = async () => { acquired = true; throw new Error("unexpected acquisition"); };
   await assert.rejects(invoke(["-@", "/".repeat(1000)], fs, new AbortController().signal, undefined,
     { limits: { maxRetainedBytes: 6000 } }), /retained budget/);
   assert.equal(acquired, false);
 });
 
 test("operand path scratch is admitted before VFS acquisition", async () => {
-  const fs = createMemoryFileSystem(); let acquired = false;
-  fs.fuse!.lookup = async () => { acquired = true; throw new Error("unexpected acquisition"); };
+  const fs = createMemoryFuseFileSystem(); let acquired = false;
+  fs.lookup = async () => { acquired = true; throw new Error("unexpected acquisition"); };
   await assert.rejects(invoke(["/".repeat(1000)], fs, new AbortController().signal, undefined,
     { limits: { maxRetainedBytes: 6000 } }), /retained budget/);
   assert.equal(acquired, false);
 });
 
 test("destination path scratch is admitted before backup or staging acquisition", async () => {
-  const fs = createMemoryFileSystem(); const original = fixture("old");
-  await fs.writeFile("/image.png", original);
+  const fs = createMemoryFuseFileSystem(); const original = fixture("old");
+  await writeFuseFile(fs, "/image.png", original);
   await assert.rejects(invoke(["-Title=new", "-o", "/".repeat(5000), "image.png"], fs,
     new AbortController().signal, undefined, { limits: { maxRetainedBytes: 100000 } }), /retained budget/);
-  assert.deepEqual(await fs.readFile("/image.png"), original);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("argument-file streamed fragments are owned before producer reuse", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old"));
-  const contents = new TextEncoder().encode("-Title=new\nimage.png\n"); await fs.writeFile("/args", contents);
-  const core = fs.fuse!, target = await core.lookup(core.root, new TextEncoder().encode("args"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old"));
+  const contents = new TextEncoder().encode("-Title=new\nimage.png\n"); await writeFuseFile(fs, "/args", contents);
+  const core = fs, target = await core.lookup(core.root, new TextEncoder().encode("args"));
   const read = core.read.bind(core), release = core.release.bind(core), reused = new Uint8Array(3); let finalized = false;
   core.read = async (ino, fh, offset, maximum, options) => {
     if (ino !== target.ino) return read(ino, fh, offset, maximum, options);
@@ -255,7 +256,7 @@ test("argument-file streamed fragments are owned before producer reuse", async (
 });
 
 test("command uses native duplicate winner, -a, -s3, -b, JSON and JSONQ", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("first", "1e999"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("first", "1e999"));
   assert.equal((await invoke(["-s3", "-Title", "image.png"], fs)).stdout, "1e999\n");
   assert.equal((await invoke(["-a", "-s3", "-Title", "image.png"], fs)).stdout, "first\n1e999\n");
   assert.equal((await invoke(["-b", "-Title", "image.png"], fs)).stdout, "1e999");
@@ -263,124 +264,133 @@ test("command uses native duplicate winner, -a, -s3, -b, JSON and JSONQ", async 
   assert.equal((await invoke(["-j", "-api", "StructFormat=JSONQ", "-Title", "image.png"], fs)).stdout, '[{\n  "SourceFile": "image.png",\n  "Title": "1e999"\n}]\n');
 });
 
-test("default backup is byte exact and pre-existing backup stays intact", async () => {
-  const fs = createMemoryFileSystem(); const original = fixture("old"); await fs.writeFile("/image.png", original);
-  const before = await fs.stat("/image.png");
+test("default backup is byte exact and pre-existing backup stays intact", async (t) => {
+  const fs = createMemoryFuseFileSystem(); const original = fixture("old"); await writeFuseFile(fs, "/image.png", original);
+  const before = await resolveFusePath(fs, "/image.png");
+  t.after(() => before.forget());
   const result = await invoke(["-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "    1 image files updated\n");
-  assert.deepEqual(await fs.readFile("/image.png_original"), original);
-  assert.notEqual((await fs.stat("/image.png")).ino, before.ino);
-  const backup = await fs.readFile("/image.png_original");
+  assert.deepEqual(await readFuseFile(fs, "/image.png_original"), original);
+  const after = await resolveFusePath(fs, "/image.png");
+  t.after(() => after.forget());
+  assert.notEqual(after.ino, before.ino);
+  const backup = await readFuseFile(fs, "/image.png_original");
   assert.equal((await invoke(["-Title=again", "image.png"], fs)).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/image.png_original"), backup);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["image.png", "image.png_original"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png_original"), backup);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["image.png", "image.png_original"]);
 });
 
 test("UTF-8 and timestamp writes share CLI/SDK publication and converted binary output", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = fixture("old");
-  await fs.writeFile("/image.png", original);
+  await writeFuseFile(fs, "/image.png", original);
   const result = await invoke(["-Title=café 水😀", "-ModifyDate=2024-02-29T12:34:56.789+05:30", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/image.png_original"), original);
+  assert.deepEqual(await readFuseFile(fs, "/image.png_original"), original);
   assert.equal((await invoke(["-b", "-ModifyDate", "image.png"], fs)).stdout, "2024:02:29 12:34:56");
   assert.equal((await invoke(["-n", "-s3", "-ModifyDate#", "image.png"], fs)).stdout, "2024:02:29 12:34:56\n");
   assert.equal((await invoke(["-s3", "-Title", "image.png"], fs)).stdout, "café 水😀\n");
 });
 
 test("invalid timestamps preserve input and create no backup or staging", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = fixture("old");
-  await fs.writeFile("/image.png", original);
+  await writeFuseFile(fs, "/image.png", original);
   const result = await invoke(["-Title=new", "-ModifyDate=now", "image.png"], fs);
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(await fs.readFile("/image.png"), original);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("binary text output retains ValueConv UTF-8 while SDK raw bytes stay stored Latin-1", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const base = fixture();
   const data = new Uint8Array([84, 105, 116, 108, 101, 0, 99, 97, 102, 233]);
-  await fs.writeFile("/image.png", new Uint8Array(Buffer.concat([base.subarray(0, 33), pngChunk("tEXt", data), base.subarray(33)])));
+  await writeFuseFile(fs, "/image.png", new Uint8Array(Buffer.concat([base.subarray(0, 33), pngChunk("tEXt", data), base.subarray(33)])));
   assert.equal((await invoke(["-b", "-Title", "image.png"], fs)).stdout, "café");
 });
 
-test("overwrite in place preserves inode and hardlink alias, replacement has separate control", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("old")); await fs.link("/image.png", "/alias.png");
-  const before = await fs.stat("/image.png");
+test("overwrite in place preserves inode and hardlink alias, replacement has separate control", async (t) => {
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old")); await linkFusePath(fs, "/image.png", "/alias.png");
+  const before = await resolveFusePath(fs, "/image.png");
+  t.after(() => before.forget());
   const refused = await invoke(["-overwrite_original", "-Title=new", "image.png"], fs);
   assert.equal(refused.exitCode, 1);
   assert.match(refused.stderr, /hardlink replacement.*not yet supported/);
   const result = await invoke(["-overwrite_original_in_place", "-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.stat("/image.png")).ino, before.ino);
-  assert.deepEqual(await fs.readFile("/alias.png"), await fs.readFile("/image.png"));
+  const after = await resolveFusePath(fs, "/image.png");
+  t.after(() => after.forget());
+  assert.equal(after.ino, before.ino);
+  assert.deepEqual(await readFuseFile(fs, "/alias.png"), await readFuseFile(fs, "/image.png"));
   assert.equal((await invoke(["-s3", "-Title", "alias.png"], fs)).stdout, "new\n");
 });
 
 test("-o creates exclusively, preserves source, refuses collision without mutation", async () => {
-  const fs = createMemoryFileSystem(); const original = fixture("old"); await fs.writeFile("/image.png", original);
+  const fs = createMemoryFuseFileSystem(); const original = fixture("old"); await writeFuseFile(fs, "/image.png", original);
   const result = await invoke(["-o", "copy.png", "-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "    1 image files created\n");
-  assert.deepEqual(await fs.readFile("/image.png"), original);
-  const destination = await fs.readFile("/copy.png");
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+  const destination = await readFuseFile(fs, "/copy.png");
   assert.equal((await invoke(["-o", "copy.png", "-Title=other", "image.png"], fs)).exitCode, 1);
-  assert.deepEqual(await fs.readFile("/copy.png"), destination);
-  assert.deepEqual(await fs.readFile("/image.png"), original);
+  assert.deepEqual(await readFuseFile(fs, "/copy.png"), destination);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
 });
 
 test("unsupported eval/config, Office writers, PDF redaction and unknown flags are explicit errors", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/doc.docx", new Uint8Array([80,75,3,4]));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/doc.docx", new Uint8Array([80,75,3,4]));
   const doc = await invoke(["-Title=x", "doc.docx"], fs);
   assert.equal(doc.exitCode, 1); assert.match(doc.stderr, /Writing of DOCX files is not yet supported/);
   for (const args of [["-if", "1", "doc.docx"], ["-config", "evil.pm", "doc.docx"], ["-invented", "doc.docx"]]) {
     assert.equal((await invoke(args, fs)).exitCode, 1);
   }
-  await fs.writeFile("/doc.pdf", new TextEncoder().encode("%PDF-1.7"));
+  await writeFuseFile(fs, "/doc.pdf", new TextEncoder().encode("%PDF-1.7"));
   const pdf = await invoke(["-all=", "doc.pdf"], fs);
   assert.equal(pdf.exitCode, 1); assert.match(pdf.stderr, /historical revisions.*redaction/);
 });
 
-test("non-matching scalar removal does not create a backup or replace identity", async () => {
-  const fs = createMemoryFileSystem(); const bytes = fixture("old"); await fs.writeFile("/image.png", bytes);
-  const before = await fs.stat("/image.png");
+test("non-matching scalar removal does not create a backup or replace identity", async (t) => {
+  const fs = createMemoryFuseFileSystem(); const bytes = fixture("old"); await writeFuseFile(fs, "/image.png", bytes);
+  const before = await resolveFusePath(fs, "/image.png");
+  t.after(() => before.forget());
   const result = await invoke(["-Title-=absent", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "    0 image files updated\n    1 image files unchanged\n");
-  assert.equal((await fs.stat("/image.png")).ino, before.ino);
-  assert.deepEqual(await fs.readFile("/image.png"), bytes);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  const after = await resolveFusePath(fs, "/image.png");
+  t.after(() => after.forget());
+  assert.equal(after.ino, before.ino);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), bytes);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("unadmitted known readers report unsupported instead of empty successful extraction", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/doc.xmp", new TextEncoder().encode("<x:xmpmeta/>"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/doc.xmp", new TextEncoder().encode("<x:xmpmeta/>"));
   const result = await invoke(["-Title", "doc.xmp"], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /reader not yet supported/);
 });
 
 test("publication failure preserves input, cleans owned staging, and is not suppressed", async () => {
-  const fs = createMemoryFileSystem(); const input = fixture("old"); await fs.writeFile("/image.png", input);
-  fs.fuse!.publish = async () => { throw new Error("injected publication failure"); };
+  const fs = createMemoryFuseFileSystem(); const input = fixture("old"); await writeFuseFile(fs, "/image.png", input);
+  fs.publish = async () => { throw new Error("injected publication failure"); };
   const result = await invoke(["-overwrite_original", "-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /injected publication failure/);
-  assert.deepEqual(await fs.readFile("/image.png"), input);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("cancellation after staging cleans resources before invocation settles", async () => {
-  const fs = createMemoryFileSystem(); const input = fixture("old"); await fs.writeFile("/image.png", input);
+  const fs = createMemoryFuseFileSystem(); const input = fixture("old"); await writeFuseFile(fs, "/image.png", input);
   const controller = new AbortController(); const reason = new Error("cancel staging");
-  const core = fs.fuse!, publish = core.publish!.bind(core);
+  const core = fs, publish = core.publish!.bind(core);
   core.publish = async (...args) => { controller.abort(reason); return publish(...args); };
   await assert.rejects(invoke(["-overwrite_original", "-Title=new", "image.png"], fs, controller.signal), error => error === reason);
-  assert.deepEqual(await fs.readFile("/image.png"), input);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("invocation cancellation awaits enrolled cooperative stdout writes", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("value"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("value"));
   const controller = new AbortController(), consumer = new AbortController();
   let release!: () => void, entered!: () => void;
   const blocked = new Promise<void>(resolve => { release = resolve; });
@@ -400,16 +410,16 @@ test("invocation cancellation awaits enrolled cooperative stdout writes", async 
 });
 
 test("unqualified byte argv charset is explicitly refused before VFS acquisition", async () => {
-  const fs = createMemoryFileSystem(); let acquired = false;
-  fs.fuse!.lookup = async () => { acquired = true; throw new Error("must not acquire"); };
+  const fs = createMemoryFuseFileSystem(); let acquired = false;
+  fs.lookup = async () => { acquired = true; throw new Error("must not acquire"); };
   const result = await invoke(["-Title", shellValueFromBytes(new Uint8Array([255]))], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /UTF-8 argv/); assert.equal(acquired, false);
 });
 
 test("VFS byte streaming owns reused fragments before producer advance/finalization", async () => {
-  const fs = createMemoryFileSystem(); const source = fixture("value"); await fs.writeFile("/image.png", source);
+  const fs = createMemoryFuseFileSystem(); const source = fixture("value"); await writeFuseFile(fs, "/image.png", source);
   let finalized = false;
-  const core = fs.fuse!, read = core.read.bind(core), release = core.release.bind(core), fragment = new Uint8Array(7);
+  const core = fs, read = core.read.bind(core), release = core.release.bind(core), fragment = new Uint8Array(7);
   core.read = async (ino, fh, offset, maximum, options) => {
     const bytes = await read(ino, fh, offset, Math.min(7, maximum), options);
     fragment.set(bytes); return fragment.subarray(0, bytes.length);
@@ -420,54 +430,54 @@ test("VFS byte streaming owns reused fragments before producer advance/finalizat
 });
 
 test("invalid scalar Title shift uses pinned warning and Nothing to do without publication", async () => {
-  const fs = createMemoryFileSystem(); const bytes = fixture("old"); await fs.writeFile("/image.png", bytes);
+  const fs = createMemoryFuseFileSystem(); const bytes = fixture("old"); await writeFuseFile(fs, "/image.png", bytes);
   const result = await invoke(["-Title+=extra", "image.png"], fs);
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
   assert.equal(result.stderr, "Warning: Shift value for XMP-xmp:Title is not a number\nNothing to do.\n");
-  assert.deepEqual(await fs.readFile("/image.png"), bytes);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.png"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), bytes);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
 test("unknown tag names cannot acquire inherited registry policy", async () => {
-  const fs = createMemoryFileSystem(); const bytes = fixture("old"); await fs.writeFile("/image.png", bytes);
+  const fs = createMemoryFuseFileSystem(); const bytes = fixture("old"); await writeFuseFile(fs, "/image.png", bytes);
   const result = await invoke(["-toString+=extra", "image.png"], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /Tag write not yet supported: toString/);
-  assert.deepEqual(await fs.readFile("/image.png"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), bytes);
 });
 
 test("JSON suppresses identical output tokens for repeated case-normalized selectors", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("first", "second"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("first", "second"));
   const result = await invoke(["-j", "-a", "-Title", "-title", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '[{\n  "SourceFile": "image.png",\n  "Title": "second"\n}]\n');
 });
 
 test("selection algorithm work and matching-array retention are admitted before filtering", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture(...Array<string>(1000).fill("x")));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture(...Array<string>(1000).fill("x")));
   const args = ["-s3", ...Array<string>(4000).fill("-Title"), "image.png"];
   await assert.rejects(invoke(args, fs, new AbortController().signal, undefined, { limits: { maxWork: 600000 } }), /work budget/);
   await assert.rejects(invoke(args, fs, new AbortController().signal, undefined, { limits: { maxWork: 100_000_000, maxRetainedBytes: 2_000_000 } }), /retained budget/);
 });
 
 test("JSON SourceFile provenance cannot be shadowed by a same-token stored keyword", async () => {
-  const fs = createMemoryFileSystem(); const base = fixture("value");
+  const fs = createMemoryFuseFileSystem(); const base = fixture("value");
   const input = new Uint8Array(Buffer.concat([base.subarray(0,33), pngChunk("tEXt", new TextEncoder().encode("SourceFile\0untrusted")), base.subarray(33)]));
-  await fs.writeFile("/image.png", input);
+  await writeFuseFile(fs, "/image.png", input);
   const result = await invoke(["-j", "-ImageWidth", "-Title", "image.png"], fs);
   assert.equal(result.stdout, '[{\n  "SourceFile": "image.png",\n  "ImageWidth": 1,\n  "Title": "value"\n}]\n');
 });
 
 test("repeated text rendering shares cumulative algorithm work admission", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("x".repeat(256)));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("x".repeat(256)));
   const args = ["-s3", ...Array<string>(4000).fill("-Title"), "image.png"];
   await assert.rejects(invoke(args, fs, new AbortController().signal, undefined, { limits: { maxWork: 300000 } }), /work budget/);
 });
 
 test("CSV buffers union headers, preserves stored controls and quotes fields without Printable", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.png", fixture("first", "a\0b\x01\x7f\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.png", fixture("first", "a\0b\x01\x7f\n"));
   const base = fixture();
-  await fs.writeFile("/b.png", new Uint8Array(Buffer.concat([base.subarray(0,33), pngChunk("tEXt", new TextEncoder().encode('Author\0 A,"B" \r\n')), base.subarray(33)])));
+  await writeFuseFile(fs, "/b.png", new Uint8Array(Buffer.concat([base.subarray(0,33), pngChunk("tEXt", new TextEncoder().encode('Author\0 A,"B" \r\n')), base.subarray(33)])));
   const result = await invoke(["-csv", "-Title", "-Author", "a.png", "b.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, 'SourceFile,Title,Author\na.png,"a\0b\x01\x7f\n",\nb.png,," A,""B"" \r\n"\n');
@@ -477,7 +487,7 @@ test("CSV buffers union headers, preserves stored controls and quotes fields wit
 });
 
 test("CSV omits never-found headers, suppresses repeated tokens and preserves repeated files", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("first", "last"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("first", "last"));
   const result = await invoke(["-csv", "-a", "-Title", "-Title", "-Author", "a.png", "a.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "SourceFile,Title\na.png,last\na.png,last\n");
@@ -485,7 +495,7 @@ test("CSV omits never-found headers, suppresses repeated tokens and preserves re
 });
 
 test("CSV union retention is cumulative and emits no partial table when admission fails", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("x".repeat(256)));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("x".repeat(256)));
   const fragments: Uint8Array[] = [];
   const sink: ByteSink = { async write(bytes) { fragments.push(new Uint8Array(bytes)); } };
   await assert.rejects(invoke(["-csv", "-Title", ...Array<string>(32).fill("a.png")], fs,
@@ -494,27 +504,27 @@ test("CSV union retention is cumulative and emits no partial table when admissio
 });
 
 test("CSV accepts literal option-looking VFS filenames with trailing #", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/-image.png#", fixture("x"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/-image.png#", fixture("x"));
   const result = await invoke(["-csv", "-Title", "--", "-image.png#"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "SourceFile,Title\n-image.png#,x\n");
 });
 
 test("missing-placeholder rendering cannot bypass cumulative work admission", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("x"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("x"));
   const args = ["-f", "-s3", ...Array<string>(2000).fill("-Title"), ...Array<string>(2000).fill("-MissingTag"), "a.png"];
   await assert.rejects(invoke(args, fs, new AbortController().signal, undefined,
     { limits: { maxWork: 300_000 } }), /work budget/);
 });
 
 test("PNG write algorithm work accumulates across files within the invocation", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("x"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("x"));
   const args = [...Array<string>(32).fill("-Title-=" + "z".repeat(64)), ...Array<string>(20).fill("a.png")];
   await assert.rejects(invoke(args, fs, new AbortController().signal, undefined, { limits: { maxWork: 150_000 } }), /work budget/);
 });
 
 test("JSON -f includes explicit missing placeholders while default JSON omits them", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("x"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("x"));
   const absent = await invoke(["-j", "-MissingTag", "a.png"], fs);
   assert.equal(absent.stdout, '[{\n  "SourceFile": "a.png"\n}]\n');
   const forced = await invoke(["-j", "-f", "-MissingTag", "a.png"], fs);
@@ -522,7 +532,7 @@ test("JSON -f includes explicit missing placeholders while default JSON omits th
 });
 
 test("JSON -G4 exposes duplicate instances without colliding output tokens", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("first", "second", "1e999"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("first", "second", "1e999"));
   const result = await invoke(["-j", "-G4", "-Title", "-Title", "a.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '[{\n  "SourceFile": "a.png",\n  "Copy1:Title": "first",\n  "Copy2:Title": "second",\n  ":Title": "1e999"\n}]\n');
@@ -531,7 +541,7 @@ test("JSON -G4 exposes duplicate instances without colliding output tokens", asy
 });
 
 test("lowercase -g4 grouped JSON is independently refused rather than interpreted as -G4", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/a.png", fixture("first", "second"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a.png", fixture("first", "second"));
   const result = await invoke(["-j", "-g4", "-Title", "a.png"], fs);
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /not yet supported: -g4/);
@@ -539,18 +549,18 @@ test("lowercase -g4 grouped JSON is independently refused rather than interprete
 });
 
 test("shared cumulative output admission never changes per-file PNG extents", async () => {
-  const fs = createMemoryFileSystem(); const original = fixture("old");
-  await fs.writeFile("/a.png", original); await fs.writeFile("/b.png", original);
+  const fs = createMemoryFuseFileSystem(); const original = fixture("old");
+  await writeFuseFile(fs, "/a.png", original); await writeFuseFile(fs, "/b.png", original);
   const result = await invoke(["-overwrite_original", "-Title=new", "a.png", "b.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/a.png"), await fs.readFile("/b.png"));
+  assert.deepEqual(await readFuseFile(fs, "/a.png"), await readFuseFile(fs, "/b.png"));
   assert.equal((await invoke(["-s3", "-Title", "b.png"], fs)).stdout, "new\n");
 });
 
 
 test("stdin extraction owns reused byte fragments and never accesses the VFS", async () => {
-  const fs = createMemoryFileSystem();
-  fs.fuse!.lookup = async () => { throw new Error("unexpected VFS access"); };
+  const fs = createMemoryFuseFileSystem();
+  fs.lookup = async () => { throw new Error("unexpected VFS access"); };
   const bytes = fixture("1e999");
   let finalized = false;
   const stdin = (async function* () {
@@ -578,7 +588,7 @@ test("stdin admission and cancellation finalize producers without partial output
         yield fixture("old");
       } finally { finalized = true; }
     })();
-    await assert.rejects(invoke(["-b", "-Title", "-"], createMemoryFileSystem(), controller.signal,
+    await assert.rejects(invoke(["-b", "-Title", "-"], createMemoryFuseFileSystem(), controller.signal,
       undefined, { limits: { maxInputBytes: 1 } }, stdin), error => cancel ? error === reason : /input budget/.test(String(error)));
     assert.equal(finalized, true);
   }
@@ -588,7 +598,7 @@ test("stdin editing and repeated stdin operands fail before reading", async () =
   let read = false;
   const stdin = (async function* () { read = true; yield fixture("old"); })();
   for (const args of [["-Title=new", "-"], ["-Title", "-", "-"]]) {
-    const result = await invoke(args, createMemoryFileSystem(), new AbortController().signal, undefined, undefined, stdin);
+    const result = await invoke(args, createMemoryFuseFileSystem(), new AbortController().signal, undefined, undefined, stdin);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /stdin/);
   }
@@ -596,34 +606,37 @@ test("stdin editing and repeated stdin operands fail before reading", async () =
 });
 
 test("repeated template expansion remains bounded before output", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.png", fixture("x".repeat(1000)));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("x".repeat(1000)));
   await assert.rejects(invoke(["-p", "$Title".repeat(100), "image.png"], fs, new AbortController().signal, undefined,
     { limits: { maxRetainedBytes: 150000 } }), /retained budget/);
 });
 
-test("explicit UTF-8 filename charset reads the issue fixture and Unicode VFS paths unchanged", async () => {
-  const fs = createMemoryFileSystem();
+test("explicit UTF-8 filename charset reads the issue fixture and Unicode VFS paths unchanged", async (t) => {
+  const fs = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAC3RFWHRUaXRsZQBIZWxsb83PwM8AAAARdEVYdERlc2NyaXB0aW9uAFdvcmxkC2fZ1QAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAAABJRU5ErkJggg==", "base64"));
   for (const file of ["input.png", "café 水😀.png"]) {
-    await fs.writeFile("/" + file, bytes);
-    const before = await fs.stat("/" + file);
+    await writeFuseFile(fs, "/" + file, bytes);
+    const before = await resolveFusePath(fs, "/" + file);
+    t.after(() => before.forget());
     const result = await invoke(["-charset", "filename=UTF8", "-s3", "-Title", file], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "Hello\n");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/" + file), bytes);
-    assert.equal((await fs.stat("/" + file)).ino, before.ino);
+    assert.deepEqual(await readFuseFile(fs, "/" + file), bytes);
+    const after = await resolveFusePath(fs, "/" + file);
+    t.after(() => after.forget());
+    assert.equal(after.ino, before.ino);
   }
-  await fs.writeFile("/args.txt", new TextEncoder().encode("-CHARSET\nFileName=utf8\n-s3\n-Title\ncafé 水😀.png\n"));
+  await writeFuseFile(fs, "/args.txt", new TextEncoder().encode("-CHARSET\nFileName=utf8\n-s3\n-Title\ncafé 水😀.png\n"));
   const expanded = await invoke(["-@", "args.txt"], fs);
   assert.equal(expanded.exitCode, 0, expanded.stderr);
   assert.equal(expanded.stdout, "Hello\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["args.txt", "café 水😀.png", "input.png"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["args.txt", "café 水😀.png", "input.png"]);
 });
 
 test("unsupported or missing filename charset is refused without expanding its value or acquiring input", async () => {
-  const fs = createMemoryFileSystem();
-  fs.fuse!.lookup = async () => { throw new Error("unexpected VFS acquisition"); };
+  const fs = createMemoryFuseFileSystem();
+  fs.lookup = async () => { throw new Error("unexpected VFS acquisition"); };
   for (const charset of ["filename=Latin1", "exif=UTF8", "UTF8", "-@", ""]) {
     const result = await invoke(["-charset", charset, "-Title=new", "input.png"], fs);
     assert.equal(result.exitCode, 1);
@@ -636,20 +649,20 @@ test("unsupported or missing filename charset is refused without expanding its v
 });
 
 test("tagsFromFile copies selected PNG metadata through normal publication", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const target = fixture("old"); const source = fixture("first", "copied");
-  await fs.writeFile("/input.png", target); await fs.writeFile("/second.png", source);
+  await writeFuseFile(fs, "/input.png", target); await writeFuseFile(fs, "/second.png", source);
   const result = await invoke(["-tagsFromFile", "second.png", "-Title", "input.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "    1 image files updated\n");
   assert.equal((await invoke(["-s3", "-Title", "input.png"], fs)).stdout, "copied\n");
-  assert.deepEqual(await fs.readFile("/input.png_original"), target);
-  assert.deepEqual(await fs.readFile("/second.png"), source);
+  assert.deepEqual(await readFuseFile(fs, "/input.png_original"), target);
+  assert.deepEqual(await readFuseFile(fs, "/second.png"), source);
 });
 
 test("tagsFromFile copies all admitted tags and can create a destination", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.png", fixture("old")); await fs.writeFile("/second.png", fixture("new"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.png", fixture("old")); await writeFuseFile(fs, "/second.png", fixture("new"));
   const result = await invoke(["-tagsfromfile", "second.png", "-o", "copy.png", "input.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await invoke(["-s3", "-Title", "copy.png"], fs)).stdout, "new\n");
@@ -658,68 +671,68 @@ test("tagsFromFile copies all admitted tags and can create a destination", async
 
 test("tagsFromFile failures and input exhaustion leave the target untouched", async () => {
   for (const source of ["missing.png", "bad.png"]) {
-    const fs = createMemoryFileSystem(); const target = fixture("old");
-    await fs.writeFile("/input.png", target); await fs.writeFile("/bad.png", new Uint8Array([1, 2, 3]));
+    const fs = createMemoryFuseFileSystem(); const target = fixture("old");
+    await writeFuseFile(fs, "/input.png", target); await writeFuseFile(fs, "/bad.png", new Uint8Array([1, 2, 3]));
     const result = await invoke(["-tagsFromFile", source, "-Title", "input.png"], fs);
     assert.equal(result.exitCode, 1);
-    assert.deepEqual(await fs.readFile("/input.png"), target);
-    assert.equal((await fs.readdir("/")).length, 2);
+    assert.deepEqual(await readFuseFile(fs, "/input.png"), target);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 2);
   }
-  const fs = createMemoryFileSystem(); const target = fixture("old");
-  await fs.writeFile("/input.png", target); await fs.writeFile("/second.png", fixture("new"));
+  const fs = createMemoryFuseFileSystem(); const target = fixture("old");
+  await writeFuseFile(fs, "/input.png", target); await writeFuseFile(fs, "/second.png", fixture("new"));
   await assert.rejects(invoke(["-tagsFromFile", "second.png", "input.png"], fs, new AbortController().signal,
     undefined, { limits: { maxInputBytes: target.length } }), /input budget/);
-  assert.deepEqual(await fs.readFile("/input.png"), target);
+  assert.deepEqual(await readFuseFile(fs, "/input.png"), target);
 });
 
 test("reported tagsFromFile command updates identical title and preserves description", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAC3RFWHRUaXRsZQBIZWxsb83PwM8AAAARdEVYdERlc2NyaXB0aW9uAFdvcmxkC2fZ1QAAAAxJREFUeJxj+M/AAAADAQEAyf6S7wAAAABJRU5ErkJggg==", "base64"));
-  await fs.writeFile("/input.png", bytes); await fs.writeFile("/second.png", bytes);
+  await writeFuseFile(fs, "/input.png", bytes); await writeFuseFile(fs, "/second.png", bytes);
   const result = await invoke(["-tagsFromFile", "second.png", "-Title", "-overwrite_original", "input.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "    1 image files updated\n");
   assert.equal((await invoke(["-s3", "-Description", "input.png"], fs)).stdout, "World\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["input.png", "second.png"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.png", "second.png"]);
 });
 
 test("copy source option values stay literal during argument-file expansion", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/-@", fixture("copied")); await fs.writeFile("/input.png", fixture("old"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/-@", fixture("copied")); await writeFuseFile(fs, "/input.png", fixture("old"));
   const result = await invoke(["-tagsFromFile", "-@", "-Title", "-overwrite_original", "input.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await invoke(["-s3", "-Title", "input.png"], fs)).stdout, "copied\n");
 });
 
 test("omitted argument-file quotas admit deep nesting and many arguments", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/image.png", fixture("old"));
-  for (let index = 0; index < 20; index++) await fs.writeFile("/deep" + index, new TextEncoder().encode(index === 19 ? "-Title\nimage.png\n" : "-@\ndeep" + (index + 1) + "\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/image.png", fixture("old"));
+  for (let index = 0; index < 20; index++) await writeFuseFile(fs, "/deep" + index, new TextEncoder().encode(index === 19 ? "-Title\nimage.png\n" : "-@\ndeep" + (index + 1) + "\n"));
   const deep = await invoke(["-@", "deep0"], fs);
   assert.equal(deep.exitCode, 0, deep.stderr);
-  await fs.writeFile("/many.args", new TextEncoder().encode("-Title\n".repeat(4097) + "image.png\n"));
+  await writeFuseFile(fs, "/many.args", new TextEncoder().encode("-Title\n".repeat(4097) + "image.png\n"));
   const many = await invoke(["-@", "many.args"], fs);
   assert.equal(many.exitCode, 0, many.stderr);
 });
 
 test("PNG header metadata, Artist writes and all deletion", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/image.png", fixture());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/image.png", fixture());
   const read = await invoke(["-j", "image.png"], fs);
   assert.equal(read.exitCode, 0, read.stderr);
   assert.deepEqual(JSON.parse(read.stdout)[0], { SourceFile: "image.png", FileName: "image.png", Directory: ".", FileSize: "68 bytes", FileTypeExtension: "png", ImageWidth: 1, ImageHeight: 1, BitDepth: 8, ColorType: "Grayscale with Alpha", FileType: "PNG", MIMEType: "image/png", ImageSize: "1x1" });
   assert.equal((await invoke(["-Artist=Alice", "-Title=Test Title", "-overwrite_original", "image.png"], fs)).exitCode, 0);
   assert.equal((await invoke(["-s3", "-Artist", "image.png"], fs)).stdout, "Alice\n");
   assert.equal((await invoke(["-all=", "-overwrite_original", "image.png"], fs)).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/image.png"), fixture());
+  assert.deepEqual(await readFuseFile(fs, "/image.png"), fixture());
 });
 
 test("JPEG reports BitsPerSample while PNG retains BitDepth", async () => {
   const { createExiftoolArguments } = await import("./index.js");
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const jpeg = new Uint8Array([255,216,255,192,0,11,8,0,32,0,64,1,1,17,0,255,218,0,8,1,1,0,0,63,0,7,255,0,8,255,217]);
-  await fs.writeFile("/image.jpg", jpeg);
-  await fs.writeFile("/image.png", fixture());
+  await writeFuseFile(fs, "/image.jpg", jpeg);
+  await writeFuseFile(fs, "/image.png", fixture());
   for (const [file, tag] of [["image.jpg", "BitsPerSample"], ["image.png", "BitDepth"]] as const) {
     const selected = await invoke(["-j", "-s", "-BitDepth", "-BitsPerSample", file], fs);
     assert.equal(selected.exitCode, 0, selected.stderr);
@@ -735,9 +748,9 @@ test("JPEG reports BitsPerSample while PNG retains BitDepth", async () => {
 });
 
 test("JPEG reads, EXIF writes, replacement and deletion preserve image segments", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const jpeg = new Uint8Array([255,216,255,192,0,11,8,0,32,0,64,1,1,17,0,255,218,0,8,1,1,0,0,63,0,7,255,0,8,255,217]);
-  await fs.writeFile("/img.jpg", jpeg);
+  await writeFuseFile(fs, "/img.jpg", jpeg);
   for (const args of [["img.jpg"], ["-j", "img.jpg"]]) assert.equal((await invoke(args, fs)).exitCode, 0);
   const dimensions = await invoke(["-s3", "-ImageWidth", "-ImageHeight", "img.jpg"], fs);
   assert.equal(dimensions.stdout, "64\n32\n");
@@ -750,12 +763,12 @@ test("JPEG reads, EXIF writes, replacement and deletion preserve image segments"
   }
   const clear = await invoke(["-all=", "-overwrite_original", "img.jpg"], fs);
   assert.equal(clear.exitCode, 0, clear.stderr);
-  assert.deepEqual(await fs.readFile("/img.jpg"), jpeg);
+  assert.deepEqual(await readFuseFile(fs, "/img.jpg"), jpeg);
 });
 
 test("cumulative short flags produce compact and values-only output", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/image.png", fixture("Alice"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/image.png", fixture("Alice"));
   for (const [flags, expected] of [
     [["-s", "-s"], "Title: Alice\n"],
     [["-ss"], "Title: Alice\n"],
@@ -775,18 +788,18 @@ test("cumulative short flags produce compact and values-only output", async () =
 for (const directory of ["/", "/images/nested/"]) {
   for (const overwrite of [[], ["-overwrite_original"], ["-overwrite_original_in_place"]]) {
     test(`overlay metadata publication ${directory} ${overwrite.join(" ") || "backup"}`, async () => {
-      const lower = createMemoryFileSystem();
-      await lower.mkdir(directory, { recursive: true });
+      const lower = createMemoryFuseFileSystem();
+      await mkdirFusePath(lower, directory, { recursive: true });
       const path = directory + "image.png";
       const original = fixture("old");
-      await lower.writeFile(path, original);
-      const fs = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
+      await writeFuseFile(lower, path, original);
+      const fs = createOverlayFuseFileSystem({ lower, upper: createMemoryFuseFileSystem() });
       const result = await invoke([...overwrite, "-Title=new", path], fs);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal((await invoke(["-s3", "-Title", path], fs)).stdout, "new\n");
-      assert.deepEqual(await lower.readFile(path), original);
-      if (!overwrite.length) assert.deepEqual(await fs.readFile(path + "_original"), original);
-      assert.deepEqual((await fs.readdir(directory)).map(entry => entry.name).sort(),
+      assert.deepEqual(await readFuseFile(lower, path), original);
+      if (!overwrite.length) assert.deepEqual(await readFuseFile(fs, path + "_original"), original);
+      assert.deepEqual((await readFuseDirectory(fs, directory)).map(entry => new TextDecoder().decode(entry.name)).sort(),
         overwrite.length ? ["image.png"] : ["image.png", "image.png_original"]);
     });
   }
@@ -794,10 +807,10 @@ for (const directory of ["/", "/images/nested/"]) {
 
 
 test("system tags describe virtual paths, byte size and detected format", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = fixture("Alice");
-  await fs.mkdir("/images", { recursive: true });
-  await fs.writeFile("/images/photo.bin", bytes);
+  await mkdirFusePath(fs, "/images", { recursive: true });
+  await writeFuseFile(fs, "/images/photo.bin", bytes);
   const tags = ["-FileName", "-Directory", "-FileSize", "-FileTypeExtension"];
   const result = await invoke(["-s3", ...tags, "images/photo.bin"], fs);
   assert.deepEqual(result, { exitCode: 0, stdout: `photo.bin\nimages\n${bytes.length} bytes\npng\n`, stderr: "" });
@@ -809,10 +822,10 @@ test("system tags describe virtual paths, byte size and detected format", async 
 });
 
 test("FileSize matches native rounding for the checked-in sticker PNG", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = await readFile(new URL("../../safe-bash-command-imagemagick/src/fixtures/sticker.png", import.meta.url));
   assert.equal(bytes.length, 4023);
-  await fs.writeFile("/sticker.png", bytes);
+  await writeFuseFile(fs, "/sticker.png", bytes);
   for (const [args, expected] of [
     [["-FileSize"], "4.0 kB"],
     [["-n", "-FileSize"], 4023],
@@ -825,7 +838,7 @@ test("FileSize matches native rounding for the checked-in sticker PNG", async ()
 });
 
 test("FileSize preserves native byte and SI unit thresholds", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [size, expected] of [
     [1999, "1999 bytes"], [2000, "2.0 kB"], [9999, "10.0 kB"],
     [10000, "10 kB"], [12345, "12 kB"], [1999999, "2000 kB"],
@@ -833,7 +846,7 @@ test("FileSize preserves native byte and SI unit thresholds", async () => {
   ] as const) {
     const bytes = fixture("x".repeat(size - fixture("").length));
     assert.equal(bytes.length, size);
-    await fs.writeFile("/image.png", bytes);
+    await writeFuseFile(fs, "/image.png", bytes);
     const result = await invoke(["-s3", "-FileSize", "image.png"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, `${expected}\n`);
@@ -855,8 +868,8 @@ test("stdin exposes byte size and detected extension without virtual path tags",
 });
 
 test("system tag XML uses System and File namespaces", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/image.png", fixture());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/image.png", fixture());
   const result = await invoke(["-X", "-FileName", "-FileTypeExtension", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("<System:FileName>image.png</System:FileName>"));
@@ -865,9 +878,9 @@ test("system tag XML uses System and File namespaces", async () => {
 });
 
 test("JSON keeps numeric and boolean-looking PNG text as strings", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const value of ["1984", "true", "false", "null"]) {
-    await fs.writeFile("/text.png", fixture(value));
+    await writeFuseFile(fs, "/text.png", fixture(value));
     const result = await invoke(["-j", "text.png"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     const tags = JSON.parse(result.stdout)[0];
@@ -877,8 +890,8 @@ test("JSON keeps numeric and boolean-looking PNG text as strings", async () => {
 });
 
 test("CLI writes every admitted standard JPEG tag", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/tags.jpg", new Uint8Array([255,216,255,217]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/tags.jpg", new Uint8Array([255,216,255,217]));
   const values = { ImageDescription: "1984", Make: "true", Model: "123", Software: "false", ModifyDate: "2026:09:26 12:00:00", Orientation: "6", UserComment: "null", DateTimeOriginal: "2020:01:02 03:04:05", CreateDate: "2021:02:03 04:05:06" };
   const write = await invoke(["-n", ...Object.entries(values).map(([name,value]) => "-" + name + "=" + value), "-overwrite_original", "tags.jpg"], fs);
   assert.equal(write.exitCode, 0, write.stderr);
@@ -889,7 +902,7 @@ test("CLI writes every admitted standard JPEG tag", async () => {
 });
 
 test("exiftool reads WEBP, DOCX, PPTX, XLSX, ODT, and EPUB metadata and FileType/MIMEType", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   // Minimal valid VP8X WebP (320x200)
   const webp = new Uint8Array(30);
   webp.set(new TextEncoder().encode("RIFF"), 0);
@@ -899,7 +912,7 @@ test("exiftool reads WEBP, DOCX, PPTX, XLSX, ODT, and EPUB metadata and FileType
   webp[25] = ((320 - 1) >> 8) & 0xff;
   webp[27] = (200 - 1) & 0xff;
   webp[28] = ((200 - 1) >> 8) & 0xff;
-  await fs.writeFile("/sample.webp", webp);
+  await writeFuseFile(fs, "/sample.webp", webp);
   const webpRes = await invoke(["-j", "sample.webp"], fs);
   assert.equal(webpRes.exitCode, 0, webpRes.stderr);
   const webpJson = JSON.parse(webpRes.stdout)[0];
@@ -910,25 +923,25 @@ test("exiftool reads WEBP, DOCX, PPTX, XLSX, ODT, and EPUB metadata and FileType
 });
 
 test("JPEG selected JSON reads the checked-in JFIF image resolution", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/source.jpg", await readFile(new URL("../../pdf-ast/src/fixtures/jpeg-RGB-0-0-17.jpg", import.meta.url)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.jpg", await readFile(new URL("../../pdf-ast/src/fixtures/jpeg-RGB-0-0-17.jpg", import.meta.url)));
   const result = await invoke(["-j", "-s", "-XResolution", "-YResolution", "-ResolutionUnit", "source.jpg"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "source.jpg", XResolution: 1, YResolution: 1, ResolutionUnit: "None" }]);
 });
 
 test("JPEG selected JSON reads JFIF density and unit codes", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [unit, description] of [[0, "None"], [1, "inches"], [2, "cm"]] as const) {
     const bytes = new Uint8Array([255,216,255,224,0,16,74,70,73,70,0,1,1,unit,1,44,0,72,0,0,255,217]);
-    await fs.writeFile("/source.jpg", bytes);
+    await writeFuseFile(fs, "/source.jpg", bytes);
     for (const flags of [[], ["-n"], ["-ResolutionUnit#"]]) {
       const result = await invoke(["-j", "-s", "-XResolution", "-YResolution", "-ResolutionUnit", ...flags, "source.jpg"], fs);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "source.jpg", XResolution: 300, YResolution: 72, ResolutionUnit: flags.length ? unit : description }]);
     }
-    assert.deepEqual(await fs.readFile("/source.jpg"), bytes);
-    await fs.writeFile("/target.jpg", new Uint8Array([255,216,255,217]));
+    assert.deepEqual(await readFuseFile(fs, "/source.jpg"), bytes);
+    await writeFuseFile(fs, "/target.jpg", new Uint8Array([255,216,255,217]));
     const copied = await invoke(["-tagsFromFile", "source.jpg", "-overwrite_original", "target.jpg"], fs);
     assert.equal(copied.exitCode, 0, copied.stderr);
     const target = await invoke(["-j", "-n", "-XResolution", "-YResolution", "-ResolutionUnit", "target.jpg"], fs);
@@ -937,14 +950,14 @@ test("JPEG selected JSON reads JFIF density and unit codes", async () => {
 });
 
 test("JPEG EXIF resolution takes precedence over JFIF in either segment order", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/source.jpg", new Uint8Array([255,216,255,217]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.jpg", new Uint8Array([255,216,255,217]));
   const write = await invoke(["-n", "-XResolution=300", "-YResolution=150", "-ResolutionUnit=3", "-overwrite_original", "source.jpg"], fs);
   assert.equal(write.exitCode, 0, write.stderr);
-  const exif = (await fs.readFile("/source.jpg")).subarray(2, -2);
+  const exif = (await readFuseFile(fs, "/source.jpg")).subarray(2, -2);
   const jfif = [255,224,0,16,74,70,73,70,0,1,1,0,0,1,0,1,0,0];
   for (const segments of [[...jfif, ...exif], [...exif, ...jfif]]) {
-    await fs.writeFile("/source.jpg", new Uint8Array([255,216,...segments,255,217]));
+    await writeFuseFile(fs, "/source.jpg", new Uint8Array([255,216,...segments,255,217]));
     const result = await invoke(["-j", "-s", "-XResolution", "-YResolution", "-ResolutionUnit", "source.jpg"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "source.jpg", XResolution: 300, YResolution: 150, ResolutionUnit: "cm" }]);
@@ -952,9 +965,9 @@ test("JPEG EXIF resolution takes precedence over JFIF in either segment order", 
 });
 
 test("JPEG ignores truncated JFIF and unrelated APP0 payloads", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const payload of [[74,70,73,70,0,1,1,0,0,1], [74,70,88,88,0,1,1,0,0,1,0,1,0,0]]) {
-    await fs.writeFile("/source.jpg", new Uint8Array([255,216,255,224,0,payload.length + 2,...payload,255,217]));
+    await writeFuseFile(fs, "/source.jpg", new Uint8Array([255,216,255,224,0,payload.length + 2,...payload,255,217]));
     const result = await invoke(["-j", "-XResolution", "-YResolution", "-ResolutionUnit", "source.jpg"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "source.jpg" }]);
@@ -962,9 +975,9 @@ test("JPEG ignores truncated JFIF and unrelated APP0 payloads", async () => {
 });
 
 test("JPEG CLI admits aliases, resolution selectors, comments and metadata copying", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/source.jpg", new Uint8Array([255,216,255,217]));
-  await fs.writeFile("/target.jpg", new Uint8Array([255,216,255,217]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.jpg", new Uint8Array([255,216,255,217]));
+  await writeFuseFile(fs, "/target.jpg", new Uint8Array([255,216,255,217]));
   const write = await invoke(["-n", "-Author=Alice", "-DateTime=2026:01:02 03:04:05", "-XResolution=300", "-YResolution=145/2", "-ResolutionUnit=2", "-Comment=Camera note", "-overwrite_original", "source.jpg"], fs);
   assert.equal(write.exitCode,0,write.stderr);
   const read = await invoke(["-j","-n","source.jpg"], fs);
@@ -980,8 +993,8 @@ test("JPEG CLI admits aliases, resolution selectors, comments and metadata copyi
 
 
 test("standalone help aliases are useful without any VFS access", async () => {
-  const fs = new Proxy(createMemoryFileSystem(), {
-    get(target, key) { if (key === "fuse") return new Proxy(target.fuse!, {get() {throw new Error("Help must not access the VFS");}}); throw new Error("Help must not access the VFS"); },
+  const fs = new Proxy(createMemoryFuseFileSystem(), {
+    get() { throw new Error("Help must not access the VFS"); },
   });
   for (const flag of ["--help", "-help", "-?"]) {
     const result = await invoke([flag], fs);
@@ -996,9 +1009,9 @@ test("standalone help aliases are useful without any VFS access", async () => {
 });
 
 test("help names after the option terminator remain literal files", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const flag of ["--help", "-help", "-?"]) {
-    await fs.writeFile("/" + flag, fixture("literal"));
+    await writeFuseFile(fs, "/" + flag, fixture("literal"));
     const result = await invoke(["-s3", "-Title", "--", flag], fs);
     assert.deepEqual(result, { exitCode: 0, stdout: "literal\n", stderr: "" });
   }
@@ -1024,7 +1037,7 @@ test("JPEG print conversion respects numeric CLI and SDK selectors in both read 
         view.setUint16(entry!, tag!, little); view.setUint16(entry! + 2, 3, little);
         view.setUint32(entry! + 4, 1, little); view.setUint16(entry! + 8, value!, little);
       }
-      const fs = createMemoryFileSystem(); await fs.writeFile("/image.jpg", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.jpg", bytes);
       for (const [numeric, tags, expected] of [
         [false, ["Orientation", "ResolutionUnit"], `${orientations[orientation]}\n${units[unit]}\n`],
         [true, ["Orientation", "ResolutionUnit"], `${orientation}\n${unit}\n`],
@@ -1035,7 +1048,7 @@ test("JPEG print conversion respects numeric CLI and SDK selectors in both read 
         assert.deepEqual(await invoke(args, fs), { exitCode: 0, stdout: expected, stderr: "" });
         assert.equal(evalSyncExiftool(undefined, args, () => bytes), expected);
       }
-      assert.deepEqual(await fs.readFile("/image.jpg"), bytes);
+      assert.deepEqual(await readFuseFile(fs, "/image.jpg"), bytes);
     }
   }
 });
@@ -1044,26 +1057,26 @@ test("JPEG print conversion respects numeric CLI and SDK selectors in both read 
 test("JPEG enum writes convert labels and skip invalid PrintConv assignments", async () => {
   const original = new Uint8Array(await readFile(new URL("../../pdf-ast/src/fixtures/jpeg-rgb-direct.jpg", import.meta.url)));
   for (const [flags, orientation, unit] of [[[], "Rotate 180", "inches"], [[], "rotate 180", "INCHES"], [["-n"], "3", "2"]] as const) {
-    const fs = createMemoryFileSystem(); await fs.writeFile("/image.jpg", original);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.jpg", original);
     const args = [...flags, `-Orientation=${orientation}`, `-ResolutionUnit=${unit}`, "-overwrite_original", "image.jpg"];
     assert.deepEqual(await invoke(args, fs), { exitCode: 0, stdout: "    1 image files updated\n", stderr: "" });
     assert.equal((await invoke(["-n", "-s3", "-Orientation", "-ResolutionUnit", "image.jpg"], fs)).stdout, "3\n2\n");
     let written: Uint8Array | undefined;
     assert.equal(evalSyncExiftool(undefined, args, () => original, (_path, bytes) => { written = bytes; return true; }), "    1 image files updated\n");
-    assert.deepEqual(written, await fs.readFile("/image.jpg"));
+    assert.deepEqual(written, await readFuseFile(fs, "/image.jpg"));
   }
-  const fs = createMemoryFileSystem(); await fs.writeFile("/image.jpg", original);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.jpg", original);
   const qualified = await invoke(["-Orientation#=3", "-ResolutionUnit#=2", "-overwrite_original", "image.jpg"], fs);
   assert.equal(qualified.exitCode, 0, qualified.stderr);
   assert.equal((await invoke(["-n", "-s3", "-Orientation", "-ResolutionUnit", "image.jpg"], fs)).stdout, "3\n2\n");
   const deleted = await invoke(["-Orientation=", "-ResolutionUnit=", "-overwrite_original", "image.jpg"], fs);
   assert.equal(deleted.exitCode, 0, deleted.stderr);
   assert.equal((await invoke(["-s3", "-Orientation", "image.jpg"], fs)).stdout, "");
-  await fs.writeFile("/image.jpg", original);
+  await writeFuseFile(fs, "/image.jpg", original);
   const invalid = ["-Orientation=3", "-ResolutionUnit=2", "image.jpg"];
   assert.deepEqual(await invoke(invalid, fs), { exitCode: 1, stdout: "", stderr: "Warning: Can't convert IFD0:Orientation (not in PrintConv)\nWarning: Can't convert IFD0:ResolutionUnit (not in PrintConv)\nNothing to do.\n" });
-  assert.deepEqual(await fs.readFile("/image.jpg"), original);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["image.jpg"]);
+  assert.deepEqual(await readFuseFile(fs, "/image.jpg"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.jpg"]);
   assert.equal(evalSyncExiftool(undefined, invalid, () => original, () => { assert.fail("invalid assignments must not publish"); }), undefined);
   const mixed = await invoke(["-Orientation=3", "-ResolutionUnit=cm", "-overwrite_original", "image.jpg"], fs);
   assert.equal(mixed.exitCode, 0, mixed.stderr);

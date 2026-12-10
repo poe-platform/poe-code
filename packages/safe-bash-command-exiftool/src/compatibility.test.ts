@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createExiftoolCommand } from "./command.js";
 import { editPng, inspectPng } from "./png.js";
@@ -29,14 +30,14 @@ test("independent native scalar assignment updates both existing PNG text instan
 for (const cell of controls) {
   for (const format of ["-j", "-s3", "-b"] as const) {
     test(`independent 13.59 ${cell.name} ${format}: exact bytes/status/effects`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.from(header + cell.chunks + image, "hex");
-      await fs.writeFile(`/${cell.name}.png`, input);
+      await writeFuseFile(fs, `/${cell.name}.png`, input);
       const argv = createCommandArguments(["-config", "", format, "-Title", `${cell.name}.png`]);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const cleanups: (() => void | Promise<void>)[] = [];
       const result = await createExiftoolCommand().execute({
-        command: "exiftool", args: argv.args, argumentValues: argv, fs: fs.fuse!, cwd: "/", env: {}, signal,
+        command: "exiftool", args: argv.args, argumentValues: argv, fs: fs, cwd: "/", env: {}, signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
         stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -47,8 +48,8 @@ for (const cell of controls) {
       assert.equal(result.exitCode, 0);
       assert.deepEqual(Buffer.concat(stderr), Buffer.alloc(0));
       assert.deepEqual(Buffer.concat(stdout), Buffer.from(format === "-j" ? json : format === "-b" ? cell.binary : cell.text));
-      assert.deepEqual(await fs.readFile(`/${cell.name}.png`), new Uint8Array(input));
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), [`${cell.name}.png`]);
+      assert.deepEqual(await readFuseFile(fs, `/${cell.name}.png`), new Uint8Array(input));
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), [`${cell.name}.png`]);
     });
   }
 }

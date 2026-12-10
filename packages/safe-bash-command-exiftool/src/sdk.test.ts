@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { getCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createExiftoolCommand } from "./command.js";
 import { createExiftoolArguments } from "./sdk.js";
@@ -17,11 +18,11 @@ test("typed SDK options create canonical argv and preserve literal operand autho
   const carrier = createExiftoolArguments({ files: ["-Title=hostile", "-@"], tags: ["Title"], format: "json", quoteScalars: true, groupFamily: 4 }, { signal });
   assert.deepEqual(carrier.args, ["-j", "-api", "StructFormat=JSONQ", "-G4", "-Title", "--", "-Title=hostile", "-@"]);
   assert.equal(getCommandArguments({ args: carrier.args, argumentValues: carrier }), carrier);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/-Title=hostile", fixture("1e999"));
-  await fs.writeFile("/-@", fixture("FALSE"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/-Title=hostile", fixture("1e999"));
+  await writeFuseFile(fs, "/-@", fixture("FALSE"));
   let stdout = "", stderr = "";
-  const context: CommandContext = { command: "exiftool", args: carrier.args, argumentValues: carrier, signal, fs: fs.fuse!, cwd: "/", env: {},
+  const context: CommandContext = { command: "exiftool", args: carrier.args, argumentValues: carrier, signal, fs: fs, cwd: "/", env: {},
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } };

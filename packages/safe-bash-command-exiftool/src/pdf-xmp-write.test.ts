@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createExiftoolArguments, createExiftoolCommand, evalSyncExiftool } from "./index.js";
 import { editPdf } from "./pdf.js";
 import { Resources } from "./resources.js";
@@ -50,8 +51,8 @@ for (const name of ["Title", "Author", "Producer"]) {
         const typed = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name, operation: "set", value }],
           ...(destination ? { destination } : {}) }, { signal: new AbortController().signal });
         for (const route of ["command", "typed", "sync"]) {
-          const fs = createMemoryFileSystem();
-          await fs.writeFile("/input.pdf", original);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, "/input.pdf", original);
           const args = [`-${name}=${value}`, ...(destination ? ["-o", destination] : []), "input.pdf"];
           if (route === "sync") {
             let writes = 0;
@@ -61,14 +62,14 @@ for (const name of ["Title", "Author", "Producer"]) {
           } else {
             let stderr = "";
             const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
-              ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+              ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
               stdin: (async function* () {})(), stdout: { async write() {} },
               stderr: { async write(bytes) { stderr += decoder.decode(bytes); } } });
             assert.equal(result.exitCode, 1, stderr);
             assert.ok(stderr.includes("PDF Title/Author/Producer edits with XMP or compressed objects are not supported"), stderr);
           }
-          assert.deepEqual(await fs.readFile("/input.pdf"), original);
-          assert.deepEqual(await fs.readdir("/"), [{ name: "input.pdf", type: "file" }]);
+          assert.deepEqual(await readFuseFile(fs, "/input.pdf"), original);
+          assert.deepEqual((await readFuseDirectory(fs, "/")).map(({name, type}) => ({name: new TextDecoder().decode(name), type})), [{ name: "input.pdf", type: "file" }]);
         }
       }
     });
@@ -78,25 +79,25 @@ for (const name of ["Title", "Author", "Producer"]) {
 test("PDF Title/Author/Producer writes without XMP still roundtrip through every route", async () => {
   const original = encoder.encode("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 0 /Kids [] >>\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
   for (const route of ["command", "typed", "sync"]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", original);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", original);
     for (const value of ["Café — Title & Author", ""]) {
       const assignments = ["Title", "Author", "Producer"].map(name => ({ name, operation: "set" as const, value }));
       const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, overwrite: "replace" }, { signal: new AbortController().signal });
       const args = ["-overwrite_original", ...assignments.map(a => `-${a.name}=${value}`), "input.pdf"];
       if (route === "sync") {
-        const input = await fs.readFile("/input.pdf");
+        const input = await readFuseFile(fs, "/input.pdf");
         let edited: Uint8Array | undefined;
         assert.ok(evalSyncExiftool(undefined, args, () => input, (_path, bytes) => { edited = bytes; return true; }));
         assert.ok(edited);
-        await fs.writeFile("/input.pdf", edited);
+        await writeFuseFile(fs, "/input.pdf", edited);
       } else {
         const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
-          ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+          ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         assert.equal(result.exitCode, 0);
       }
-      const edited = await fs.readFile("/input.pdf");
+      const edited = await readFuseFile(fs, "/input.pdf");
       const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "-Title", "-Author", "-Producer", "input.pdf"], () => edited)!)[0];
       assert.equal(metadata.Title, value || undefined);
       assert.equal(metadata.Author, value || undefined);

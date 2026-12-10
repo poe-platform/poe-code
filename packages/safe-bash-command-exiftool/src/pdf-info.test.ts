@@ -1,16 +1,17 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { appendIncrementalRevision, cosDict, cosString, parseCosDocument } from "@poe-code/pdf-ast";
 import { deflateSync } from "node:zlib";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import type { CommandArguments } from "safe-bash-contracts/command";
 import { createExiftoolCommand, createExiftoolArguments, evalSyncExiftool } from "./index.js";
 import { inspectPdf } from "./pdf.js";
 import { Resources, ResourceLimitError } from "./resources.js";
 const decoder = new TextDecoder();
 
-async function invoke(args: readonly string[], fs = createMemoryFileSystem(), argumentValues?: CommandArguments) {
+async function invoke(args: readonly string[], fs = createMemoryFuseFileSystem(), argumentValues?: CommandArguments) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const res = await createExiftoolCommand().execute({ command: "exiftool",
@@ -18,7 +19,7 @@ async function invoke(args: readonly string[], fs = createMemoryFileSystem(), ar
     ...(argumentValues ? { argumentValues } : {}),
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(b: Uint8Array) { stdout.push(new Uint8Array(b)); } },
@@ -73,8 +74,8 @@ test("PDF bookmark titles never become document metadata across public routes", 
   const typedRead = createExiftoolArguments({ files: ["input.pdf"], tags: ["Title"], format: "json" }, { signal });
   const typedWrite = createExiftoolArguments({ files: ["input.pdf"], assignments: [{ name: "Subject", operation: "set", value: "QA subject" }], destination: "edited.pdf" }, { signal });
   for (const typed of [false, true]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", original);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", original);
     const readArgs = typed ? typedRead.args : ["-j", "-Title", "input.pdf"];
     const result = await invoke(readArgs, fs, typed ? typedRead : undefined);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -84,10 +85,10 @@ test("PDF bookmark titles never become document metadata across public routes", 
     const args = typed ? typedWrite.args : ["-Subject=QA subject", "-o", "edited.pdf", "input.pdf"];
     const written = await invoke(args, fs, typed ? typedWrite : undefined);
     assert.equal(written.exitCode, 0, written.stderr);
-    const edited = await fs.readFile("/edited.pdf");
+    const edited = await readFuseFile(fs, "/edited.pdf");
     // Incremental editing preserves every original byte, including XMP, ICC and outlines.
     assert.deepEqual(edited.subarray(0, original.length), original);
-    assert.deepEqual(await fs.readFile("/input.pdf"), snapshot);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), snapshot);
     let syncEdited: Uint8Array | undefined;
     assert.ok(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined, (_path, bytes) => { syncEdited = bytes; return true; }));
     assert.deepEqual(syncEdited, edited);
@@ -100,11 +101,11 @@ test("PDF bookmark titles never become document metadata across public routes", 
 
 for (const [infoRef, title] of [["", undefined], ["/Info 6 0 R", undefined], ["/Info 5 0 R", "Original Financial Report"], ["/Info 99 0 R", undefined]] as const) {
   test(`PDF only reads referenced Info fields: ${infoRef || "absent"}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const pdf = decoder.decode(createTwoPagePdfBytes())
       .replace("/Info 5 0 R", infoRef)
       .replace("xref\n", "6 0 obj\n<< >>\nendobj\nxref\n");
-    await fs.writeFile("/input.pdf", new TextEncoder().encode(pdf));
+    await writeFuseFile(fs, "/input.pdf", new TextEncoder().encode(pdf));
     assert.equal(JSON.parse((await invoke(["-j", "input.pdf"], fs)).stdout)[0].Title, title);
     const result = await invoke(["-Author=QA author", "-o", "edited.pdf", "input.pdf"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -127,19 +128,19 @@ for (const source of ["no-info", "no-producer", "producer", "xmp"] as const) {
       const expectedProducer = name === "Producer" ? value : source === "producer" ? "Known producer" : undefined;
       let commandBytes: Uint8Array | undefined;
       for (const route of ["command", "typed", "sync"]) {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input.pdf", original);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.pdf", original);
         let edited: Uint8Array | undefined;
         if (route === "sync") {
           assert.ok(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined, (_path, bytes) => { edited = bytes; return true; }));
         } else {
           const result = await invoke(route === "typed" ? typed.args : args, fs, route === "typed" ? typed : undefined);
           assert.equal(result.exitCode, 0, result.stderr);
-          edited = await fs.readFile("/edited.pdf");
+          edited = await readFuseFile(fs, "/edited.pdf");
         }
         assert.ok(edited);
         assert.deepEqual(edited.subarray(0, original.length), snapshot);
-        assert.deepEqual(await fs.readFile("/input.pdf"), snapshot);
+        assert.deepEqual(await readFuseFile(fs, "/input.pdf"), snapshot);
         if (route === "command") commandBytes = edited;
         else assert.deepEqual(edited, commandBytes);
         // Inspect the appended Info dictionary: XMP Producer can mask it in readback.
@@ -156,12 +157,12 @@ for (const source of ["no-info", "no-producer", "producer", "xmp"] as const) {
 }
 
 test("PDF decompressed streams supply XMP fallback but never Info fields", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const compressed = deflateSync('<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:title><rdf:Alt><rdf:li>XMP title</rdf:li></rdf:Alt></dc:title><!-- /Title (Stream title) --></rdf:Description></rdf:RDF>');
   for (const info of [true, false]) {
     const base = decoder.decode(createTwoPagePdfBytes()).replace("/Type /Catalog", "/Type /Catalog /Metadata 6 0 R").replace("/Info 5 0 R", info ? "/Info 5 0 R" : "");
     const bytes = Buffer.concat([Buffer.from(base + `\n6 0 obj\n<< /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n`), compressed, Buffer.from("\nendstream\nendobj\n")]);
-    await fs.writeFile("/input.pdf", bytes);
+    await writeFuseFile(fs, "/input.pdf", bytes);
     const result = await invoke(["-j", "input.pdf"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout)[0].Title, "XMP title");
@@ -193,19 +194,19 @@ endobj` : ""));
       const storedDate = xmp ? "" : date;
       const expectedCreate = encodedAssignment ?? storedDate;
       for (const route of ["command", "typed", "sync"]) {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input.pdf", original);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.pdf", original);
         let edited: Uint8Array | undefined;
         if (route === "sync") {
           assert.ok(evalSyncExiftool(undefined, args, path => path.endsWith("input.pdf") ? original : undefined, (_path, bytes) => { edited = bytes; return true; }));
         } else {
           const result = await invoke(route === "typed" ? typed.args : args, fs, route === "typed" ? typed : undefined);
           assert.equal(result.exitCode, 0, result.stderr);
-          edited = await fs.readFile("/edited.pdf");
+          edited = await readFuseFile(fs, "/edited.pdf");
         }
         assert.ok(edited);
         assert.deepEqual(edited.subarray(0, original.length), original);
-        assert.deepEqual(await fs.readFile("/input.pdf"), original);
+        assert.deepEqual(await readFuseFile(fs, "/input.pdf"), original);
         const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "-ModifyDate", "edited.pdf"], () => edited)!)[0];
         if (xmp) assert.equal(metadata.ModifyDate, "2016:02:01 13:19:21.125-06:30");
         const appended = decoder.decode(edited.subarray(original.length));
@@ -226,8 +227,8 @@ for (const [fixture, author] of [
   test(`PDF compressed Info preserves Author identity across public reads: ${fixture}`, async () => {
     const bytes = new Uint8Array(await readFile(new URL(`./fixtures/compressed-info-${fixture}.pdf`, import.meta.url)));
     const snapshot = bytes.slice();
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", bytes);
     const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author", "Creator", "CreatorTool", "Producer", "CreateDate", "ModifyDate"] }, { signal: new AbortController().signal });
     for (const args of [["-j", "-Author", "-Creator", "-CreatorTool", "-Producer", "-CreateDate", "-ModifyDate", "input.pdf"], typed.args]) {
       const result = await invoke(args, fs, args === typed.args ? typed : undefined);
@@ -241,7 +242,7 @@ for (const [fixture, author] of [
       assert.equal(metadata.ModifyDate, "2017:10:04 15:15:09+03:00");
       assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
     }
-    assert.deepEqual(await fs.readFile("/input.pdf"), snapshot);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), snapshot);
     assert.deepEqual(bytes, snapshot);
   });
 }
@@ -254,8 +255,8 @@ test("PDF newer Info revisions supersede compressed Info", async () => {
     objectNumber: reference.objectNumber, generationNumber: reference.generationNumber,
     value: cosDict({ Author: cosString("Current author") }),
   }]);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", bytes);
   const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author"] }, { signal: new AbortController().signal });
   for (const args of [["-j", "-Author", "input.pdf"], typed.args]) {
     const result = await invoke(args, fs, args === typed.args ? typed : undefined);
@@ -263,14 +264,14 @@ test("PDF newer Info revisions supersede compressed Info", async () => {
     assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "input.pdf", Author: "Current author" }]);
     assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
   }
-  assert.deepEqual(await fs.readFile("/input.pdf"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), bytes);
 });
 
 for (const fixture of ["catalog-noinfo", "catalog-uncompressed", "catalog-incremental", "unicode-info"]) {
   test(`PDF compressed catalog resolves active XMP across public reads: ${fixture}`, async () => {
     const bytes = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.pdf`, import.meta.url)));
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", bytes);
     const typed = createExiftoolArguments({ files: ["input.pdf"], format: "json", tags: ["Author", "Creator", "CreatorTool", "Producer"] }, { signal: new AbortController().signal });
     for (const args of [["-j", "-Author", "-Creator", "-CreatorTool", "-Producer", "input.pdf"], typed.args]) {
       const result = await invoke(args, fs, args === typed.args ? typed : undefined);
@@ -282,7 +283,7 @@ for (const fixture of ["catalog-noinfo", "catalog-uncompressed", "catalog-increm
       }]);
       assert.equal(evalSyncExiftool(undefined, args, () => bytes), result.stdout);
     }
-    assert.deepEqual(await fs.readFile("/input.pdf"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), bytes);
   });
 }
 

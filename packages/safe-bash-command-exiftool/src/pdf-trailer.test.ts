@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { appendIncrementalRevision, cosDict, cosName, dictGet, parseCosDocument, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { createExiftoolArguments, createExiftoolCommand, evalSyncExiftool } from "./index.js";
 
@@ -20,8 +21,8 @@ for (const prefix of ["Erase", "QAKey"]) {
       test(`PDF trailer graphs and identity survive ${prefix} ${assignments[0].value} via ${route}`, async () => {
         const original = new Uint8Array(Buffer.from(fixture.toString("latin1").split("/Erase").join("/" + prefix), "latin1"));
         const before = parseCosDocument(original);
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input.pdf", original);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.pdf", original);
         const typed = createExiftoolArguments({ files: ["input.pdf"], assignments, destination: "edited.pdf" }, { signal: new AbortController().signal });
         const args = [...assignments.map(a => `-${a.name}=${a.value}`), "-o", "edited.pdf", "input.pdf"];
         let output: Uint8Array | undefined;
@@ -32,11 +33,11 @@ for (const prefix of ["Erase", "QAKey"]) {
         } else {
           let stderr = "";
           const result = await createExiftoolCommand().execute({ command: "exiftool", args: route === "typed" ? typed.args : args,
-            ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+            ...(route === "typed" ? { argumentValues: typed } : {}), fs: fs, cwd: "/", env: {}, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           assert.equal(result.exitCode, 0, stderr);
-          output = await fs.readFile("/edited.pdf");
+          output = await readFuseFile(fs, "/edited.pdf");
         }
         assert.ok(output);
         const after = parseCosDocument(output, { recovery: "strict" });
@@ -50,7 +51,7 @@ for (const prefix of ["Erase", "QAKey"]) {
           assert.deepEqual(serializeCosNodeBytes(value), serializeCosNodeBytes(dictGet(before.trailer!, key)!));
         }
         assert.deepEqual(output.subarray(0, original.length), original);
-        assert.deepEqual(await fs.readFile("/input.pdf"), original);
+        assert.deepEqual(await readFuseFile(fs, "/input.pdf"), original);
         const metadata = JSON.parse(evalSyncExiftool(undefined, ["-j", "edited.pdf"], () => output)!)[0];
         for (const assignment of assignments) assert.equal(metadata[assignment.name], assignment.value);
       });

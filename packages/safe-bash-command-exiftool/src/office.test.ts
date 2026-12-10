@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createExiftoolCommand } from "./command.js";
 import { createExiftoolArguments } from "./sdk.js";
@@ -8,23 +9,23 @@ import fixtures from "../tests/office-fixtures.json" with { type: "json" };
 
 // Independently generated with Python zipfile (DEFLATE); no product writer.
 async function invoke(args: string[], fixture: keyof typeof fixtures = "complete", sdk = false) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from(fixtures[fixture], "base64");
   const file = args.at(-1)!;
-  await fs.writeFile("/" + file, bytes);
+  await writeFuseFile(fs, "/" + file, bytes);
   const signal = new AbortController().signal;
   const argv = sdk ? createExiftoolArguments({ files: [file], tags: args.slice(1, -1).map(tag => tag.slice(1)), format: "json" }, { signal }) : createCommandArguments(args);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createExiftoolCommand().execute({
-    command: "exiftool", args: argv.args, argumentValues: argv, fs: fs.fuse!, cwd: "/", env: {}, signal,
+    command: "exiftool", args: argv.args, argumentValues: argv, fs: fs, cwd: "/", env: {}, signal,
     stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
   });
   assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
   assert.equal(Buffer.concat(stderr).toString(), "");
-  assert.deepEqual(await fs.readFile("/" + file), new Uint8Array(bytes));
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), [file]);
+  assert.deepEqual(await readFuseFile(fs, "/" + file), new Uint8Array(bytes));
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), [file]);
   return Buffer.concat(stdout).toString();
 }
 

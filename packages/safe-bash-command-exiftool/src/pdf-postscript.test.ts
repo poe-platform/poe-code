@@ -1,19 +1,20 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createExiftoolCommand } from "./index.js";
 
 const decoder = new TextDecoder();
 
-async function invoke(args: string[], fs = createMemoryFileSystem()) {
+async function invoke(args: string[], fs = createMemoryFuseFileSystem()) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const res = await createExiftoolCommand().execute({ command: "exiftool",
     args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs: fs,
     signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(b: Uint8Array) { stdout.push(new Uint8Array(b)); } },
@@ -31,8 +32,8 @@ async function invoke(args: string[], fs = createMemoryFileSystem()) {
 
 test("PDF Creator prefers embedded PostScript metadata", async () => {
   const fixture = await readFile(new URL("../../pdf-ast/src/fixtures/pdfjs-cmykjpeg.pdf", import.meta.url));
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/illustrator.pdf", fixture);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/illustrator.pdf", fixture);
   const result = await invoke(["-j", "-s", "-n", "-Creator", "illustrator.pdf"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), [
@@ -54,7 +55,7 @@ test("PDF Creator prefers embedded PostScript metadata", async () => {
 
 for (const stream of ["", "%%Creator: Unrelated text\n", "%!PS-Adobe-3.0\n%%Title: No creator\n"]) {
   test(`PDF Creator remains unchanged without PostScript Creator: ${stream}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const pdf = `%PDF-1.7
 1 0 obj
 << /Creator (PDF creator) >>
@@ -67,7 +68,7 @@ endobj
 trailer
 << /Info 1 0 R >>
 %%EOF`;
-    await fs.writeFile("/plain.pdf", new TextEncoder().encode(pdf));
+    await writeFuseFile(fs, "/plain.pdf", new TextEncoder().encode(pdf));
     const result = await invoke(["-j", "-s", "-n", "-Creator", "plain.pdf"], fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), [{ SourceFile: "plain.pdf", Creator: "PDF creator" }]);

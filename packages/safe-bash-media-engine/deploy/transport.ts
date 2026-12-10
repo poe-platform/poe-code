@@ -1,5 +1,5 @@
 import { hostingOperation, type RemoteExecutionDriver } from '@poe-code/remote-execution';
-import { boundedTransfer } from '../../remote-execution/src/hosting-stream.js';
+import { boundedTransfer } from '@poe-code/remote-execution';
 
 /** Command-scoped canonical transport. Raw ranges need bounds independently of
  * the client's JSON/frame limits. No redirects or ambient fetch are permitted. */

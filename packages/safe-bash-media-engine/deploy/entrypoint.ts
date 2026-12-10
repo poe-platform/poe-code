@@ -1,7 +1,7 @@
 import { createClient, createContainerExecutionDriver, createRemoteExecutionRoute, hostingOperation } from '@poe-code/remote-execution';
 import { createWorkerShell, type WorkerRuntime } from './composition.js';
 import { createWorkerTransport } from './transport.js';
-import { boundedTransfer } from '../../remote-execution/src/hosting-stream.js';
+import { boundedTransfer } from '@poe-code/remote-execution';
 
 // Shared across factories: the deployment constructs a factory per request.
 // Credits include admission and retirement, not just response construction.

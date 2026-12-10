@@ -6,8 +6,8 @@ import { expect, it } from 'vitest';
 // together with compatibility evidence. These source pins do not admit an image
 // or qualify installed provider enforcement. Executable and SDK pins are separate.
 it.each([
-  ['Dockerfile.dockerignore', '4d7999da43f610455d5d2bd8fd955e822083bec8c7d1be2d9b2c99c1642f8625'],
-  ['Dockerfile', '48e5e36494ae41df5a8ea883c0f35e3487a2c64a10e36c6e27a23c717a8ac2cd'],
+  ['Dockerfile.dockerignore', '1320bb7f7966e866f8988fb24deafc7c2ea08734e707b2af0a7f25bc1ccade27'],
+  ['Dockerfile', '51a756614d1625dfd3d298a201a077ea8e2574f1b53b5100884cd2ee3c65f61d'],
   ['container-lock.json', '180816e2c9c99e0416a247db61ec3ee173c862faca8b3d673b27a147685c11ad'],
   ['container.mjs', '82cad7d23dedd6a8af6e4e7ebe0288e23b31ae7ee6723254df77c8068d940396'],
   ['inventory.mjs', '5687c988ded1b59034240960e72f57df5f241172999e196ce41e85620c1d8370'],

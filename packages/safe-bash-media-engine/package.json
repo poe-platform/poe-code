@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "saxes": "^6.0.0",
-    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.1",
+    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2",
     "@noble/hashes": "2.4.0",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
@@ -59,6 +59,7 @@
     "NOTICE.ImageMagick"
   ],
   "devDependencies": {
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
+    "miniflare": "4.20260708.1"
   }
 }

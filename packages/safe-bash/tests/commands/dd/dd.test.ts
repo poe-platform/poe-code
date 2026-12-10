@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, createDeviceFileSystem, FsError } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createDeviceFuseFileSystem, FsError } from "@poe-code/safe-fs";
 import { createDdCommand, createDdCommands, ddCommands } from "../../../src/commands/dd/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { streamCommands } from "../../../src/commands/streams.js";
@@ -14,16 +15,16 @@ for (const [script, stdout, output, size] of [
   ["dd if=/dev/zero of=y bs=100k count=3 2>&1 | head -2", "3+0 records in\n3+0 records out\n", "/work/y", 307200],
 ] as const) {
   test(`dd fills large device blocks: ${script}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);
       if (output !== undefined) {
-        const data = await fs.readFile(output);
+        const data = await readFuseFile(fs, output);
         assert.equal(data.byteLength, size);
         assert.ok(data.every(byte => byte === 0));
       }
@@ -34,15 +35,15 @@ for (const [script, stdout, output, size] of [
 test("dd remains opt-in and executes through a real Shell", async () => {
   assert.equal(createDdCommand().name, "dd");
   assert.deepEqual(createDdCommands().map(command => command.name), ["dd"]);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes("abcdef"));
-  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes("abcdef"));
+  const shell = new Shell({ fs: fs }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=2 count=2 status=none");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/output"), bytes("abcd"));
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes("abcd"));
   } finally { await shell.dispose(); }
 });
 
@@ -106,41 +107,41 @@ test("input skip aliases, byte flags and too-short input warnings", async () => 
 });
 
 test("count=0 still opens and truncates output, without acquiring stdin", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/target", bytes("old"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/target", bytes("old"));
   const result = await run(["of=/target", "count=0", "status=none"], undefined, {
     fs, stdin: { [Symbol.asyncIterator]() { throw new Error("unexpected input acquisition"); } },
   });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/target"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, "/target"), new Uint8Array());
   assert.equal((await run(["if=/absent", "count=0", "status=none"], undefined, { fs })).exitCode, 1);
 });
 
 test("virtual script copies binary files, appends, exclusively creates and discards to devices", async () => {
-  const fs = createDeviceFileSystem(createMemoryFileSystem());
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
   const input = new Uint8Array([0, 255, 65, 10, 0, 128]);
-  await fs.writeFile("/input", input);
-  await fs.writeFile("/copy.sh", bytes("dd if=/input of=/output bs=2 count=2 conv=excl status=none\ndd if=/input skip=4B of=/output oflag=append conv=notrunc status=none\ndd if=/output of=/dev/null status=none\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
+  await writeFuseFile(fs, "/input", input);
+  await writeFuseFile(fs, "/copy.sh", bytes("dd if=/input of=/output bs=2 count=2 conv=excl status=none\ndd if=/input skip=4B of=/output oflag=append conv=notrunc status=none\ndd if=/output of=/dev/null status=none\n"));
+  const shell = new Shell({ fs: fs }).use(ddCommands());
   try {
     const result = await shell.exec("sh /copy.sh");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/output"), input);
+    assert.deepEqual(await readFuseFile(fs, "/output"), input);
     const duplicate = await shell.exec("dd of=/output count=0 conv=excl status=none");
     assert.equal(duplicate.exitCode, 1);
     assert.equal(duplicate.stderr, "dd: failed to open '/output': File exists\n");
-    assert.deepEqual(await fs.readFile("/output"), input);
+    assert.deepEqual(await readFuseFile(fs, "/output"), input);
   } finally { await shell.dispose(); }
 });
 
 test("empty, missing, directory and symlink-relative input paths retain namespace semantics", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/actual/nested", { recursive: true });
-  await fs.symlink("/actual/nested", "/alias");
-  await fs.writeFile("/actual/value", bytes("correct"));
-  await fs.writeFile("/value", bytes("wrong"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/actual/nested", { recursive: true });
+  await symlinkFusePath(fs, "/actual/nested", "/alias");
+  await writeFuseFile(fs, "/actual/value", bytes("correct"));
+  await writeFuseFile(fs, "/value", bytes("wrong"));
   assert.deepEqual((await run(["if=alias/../value", "status=none"], undefined, { fs })).stdout, bytes("correct"));
   for (const [operand, expected] of [
     ["if=", "failed to open '': No such file or directory"],
@@ -156,13 +157,13 @@ test("empty, missing, directory and symlink-relative input paths retain namespac
 });
 
 test("device streams honor count and default safety budgets", async () => {
-  const fs = createDeviceFileSystem(createMemoryFileSystem());
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
   const zero = await run(["if=/dev/zero", "bs=7", "count=3", "status=none"], undefined, { fs });
   assert.equal(zero.exitCode, 0, zero.stderr);
   assert.deepEqual(zero.stdout, new Uint8Array(21));
   const random = await run(["if=/dev/urandom", "of=/random", "bs=256", "count=2", "status=none"], undefined, { fs });
   assert.equal(random.exitCode, 0, random.stderr);
-  assert.equal((await fs.readFile("/random")).length, 512);
+  assert.equal((await readFuseFile(fs, "/random")).length, 512);
   const bounded = await run(["if=/dev/zero", "bs=8", "status=none"], undefined, { fs }, { maxTransferBytes: 16 });
   assert.equal(bounded.exitCode, 1);
   assert.ok(bounded.stderr.includes("limit"));
@@ -189,11 +190,11 @@ test("argument limits measure UTF-8 bytes, not UTF-16 string length", async () =
 });
 
 test("same input/output follows open-then-truncate order", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/same", bytes("original"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/same", bytes("original"));
   const result = await run(["if=/same", "of=/same", "status=noxfer"], undefined, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/same"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, "/same"), new Uint8Array());
   assert.equal(result.stderr, "0+0 records in\n0+0 records out\n");
 });
 
@@ -216,7 +217,7 @@ test("cancellation interrupts stalled reads and preserves falsey reasons while c
 });
 
 test("endless device cancellation closes both stream directions", async () => {
-  const fs = createDeviceFileSystem(createMemoryFileSystem());
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
   const controller = new AbortController();
   const reason = new Error("cancel device transfer");
   const timer = setTimeout(() => controller.abort(reason), 5);
@@ -239,20 +240,20 @@ test("oversized input fragments reject before retention and close their producer
 
 test("file output participates in the shell's shared byte budget, including exclusive creation", async () => {
   for (const conversion of ["", "conv=excl"]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes("abcdefghijklmnop"));
-    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes("abcdefghijklmnop"));
+    const shell = new Shell({ fs: fs }).use(ddCommands());
     try {
       await assert.rejects(shell.exec(`dd if=/input of=/out bs=8 status=none ${conversion}`, { limits: { maxOutputBytes: 8 } }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-      assert.ok((await fs.readFile("/out")).length <= 8);
+      assert.ok((await readFuseFile(fs, "/out")).length <= 8);
     } finally { await shell.dispose(); }
   }
 });
 
 test("downstream closure cancels named-file reads, without waiting for a stalled next block", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes("A"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes("A"));
+  const core = fs;
   const originalRead = core.read.bind(core);
   const originalRelease = core.release.bind(core);
   const entry = await core.lookup(core.root, bytes("input"));
@@ -272,7 +273,7 @@ test("downstream closure cancels named-file reads, without waiting for a stalled
     if (args[0] === entry.ino) returned++;
     return originalRelease(...args);
   };
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 100 } }).use(ddCommands());
+  const shell = new Shell({ fs: fs, limits: { maxWallClockMs: 100 } }).use(ddCommands());
   for (const command of streamCommands()) shell.register(command);
   try {
     const result = await shell.exec("dd if=/input bs=4 status=none | head -c 1");
@@ -288,9 +289,9 @@ for (const [script, expected] of [
   ["(dd bs=5 count=1 status=none; dd bs=2 skip=1 count=1 status=none; dd bs=2 count=1 status=none) < /input", "01234789a"],
 ] as const) {
   test(`dd preserves shared redirected input: ${script}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes("0123456789abcdef\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes("0123456789abcdef\n"));
+    const shell = new Shell({ fs: fs }).use(ddCommands());
     shell.register(printfCommand);
     try {
       const result = await shell.exec(script);
@@ -301,15 +302,15 @@ for (const [script, expected] of [
 }
 
 test("dd seeks redirected stdout and leaves it usable by the next command", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes("0123456789abcdef\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes("0123456789abcdef\n"));
+  const shell = new Shell({ fs: fs }).use(ddCommands());
   shell.register(printfCommand);
   try {
     const result = await shell.exec("(dd bs=5 seek=1 count=1 status=none; printf tail) < /input > /output");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/output"), bytes("\0".repeat(5) + "01234tail"));
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes("\0".repeat(5) + "01234tail"));
   } finally { await shell.dispose(); }
 });
 
@@ -320,13 +321,13 @@ test("dd reports Illegal seek on stdout without a file descriptor", async () => 
 });
 
 test("dd rejects seeking a pipeline and charges redirected padding to the output budget", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(ddCommands());
   for (const command of streamCommands()) shell.register(command);
   try {
     const piped = await shell.exec("dd seek=1 count=0 status=none | cat");
     assert.match(piped.stderr, /Illegal seek/);
-    const bounded = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 8 } }).use(ddCommands());
+    const bounded = new Shell({ fs: fs, limits: { maxOutputBytes: 8 } }).use(ddCommands());
     try {
       await assert.rejects(bounded.exec("dd bs=1 seek=9 count=0 status=none > /output"), ShellLimitError);
     } finally { await bounded.dispose(); }

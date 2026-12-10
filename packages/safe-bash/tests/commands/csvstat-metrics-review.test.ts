@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
@@ -5,12 +6,12 @@ import original from "../../../../docs/csvkit/csvstat-user-reference.json" with 
 import reference from "../../../../docs/csvkit/csvstat-reference.json" with { type: "json" };
 import review from "../../../../docs/csvkit/csvstat-metrics-review-reference.json" with { type: "json" };
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 async function observe(stdin: string, argv: readonly string[]) {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({
     codecs: [utf8Codec],
     locale: { profile: "C", timezone: "UTC", formatNumber(value, locale, format, grouping) {
       assert.equal(locale, "C");
@@ -24,7 +25,7 @@ async function observe(stdin: string, argv: readonly string[]) {
   try {
     const command = ["csvstat", ...argv].map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(" ");
     const result = await shell.exec(command, { stdin });
-    assert.deepEqual(await fs.readdir("/"), [], "metrics must not create filesystem effects");
+    assert.deepEqual(await readFuseDirectory(fs, "/"), [], "metrics must not create filesystem effects");
     return { stdout: result.stdout, stderr: result.stderr, status: result.exitCode };
   } finally { await shell.dispose(); }
 }

@@ -1,7 +1,8 @@
+import { dirname, mkdirFusePath, type FuseFileHandle, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { CommandRegistry, toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../../src/contracts/index.js";
-import { dirname, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+
 import { createEncodingCommands } from "../../../../src/commands/bytes/encoding/index.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 
 export const allBytes = Uint8Array.from({ length: 256 }, (_, index) => index);
 export const registry = new CommandRegistry(createEncodingCommands());
@@ -21,7 +22,7 @@ export async function run(name: string, args: readonly string[] = [], input: str
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: name, args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: name, args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
@@ -32,21 +33,22 @@ export async function run(name: string, args: readonly string[] = [], input: str
 }
 
 export async function withStream(source: ByteSource, observed?: (path: string, signal: AbortSignal | undefined) => void, path = "/input"): Promise<FuseFileSystem> {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir(dirname(path), { recursive: true });
-  await memory.writeFile(path, new Uint8Array());
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, dirname(path), { recursive: true });
+  await writeFuseFile(memory, path, new Uint8Array());
+  const core = memory;
   const streams = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array }>();
   return new Proxy(core, {
     get(target, property) {
       if (property === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
         const handle = await target.open(...args);
-        observed?.(path, args[1]?.signal);
         streams.set(handle, { iterator: source[Symbol.asyncIterator](), pending: new Uint8Array() });
         return handle;
       };
       if (property === "fileInfo") return async () => ({ seekable: false });
-      if (property === "read") return async (_ino: unknown, handle: FuseFileHandle, _offset: bigint, size: number) => {
+      if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+        const [, handle, , size, options] = args;
+        observed?.(path, options?.signal);
         const stream = streams.get(handle)!;
         while (stream.pending.length === 0) {
           const next = await stream.iterator.next();

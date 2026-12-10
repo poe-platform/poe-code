@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CsvkitBlocked, createMemorySqliteFileSystem, createSqliteDatabaseProvider, utf8Codec } from "safe-bash-command-csvkit";
@@ -5,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { Volume } from "memfs";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import reference from "../../../../docs/csvkit/io-reference.json" with { type: "json" };
 
@@ -20,9 +21,9 @@ const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 for (const [index, observation] of reference.cases.entries()) {
   test(`csvkit execution user edge ${index}: ${observation.command} ${observation.argv.join(" ")}`, async () => {
-    const fs = new MemoryFileSystem();
-    for (const [path, text] of Object.entries(observation.files)) await fs.writeFile(`/${path}`, encoder.encode(text));
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, text] of Object.entries(observation.files)) await writeFuseFile(fs, `/${path}`, encoder.encode(text));
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     let inputClosed = 0;
     let inputStarted = false;
     const input = encoder.encode(observation.stdin);
@@ -40,8 +41,8 @@ for (const [index, observation] of reference.cases.entries()) {
         status: observation.status, stdout: encoder.encode(observation.stdout), stderr: encoder.encode(observation.stderr)
       });
       assert.equal(inputClosed, inputStarted ? 1 : 0, "admitted borrowed input must close exactly once");
-      for (const [path, text] of Object.entries(observation.files)) assert.deepEqual(await fs.readFile(`/${path}`), encoder.encode(text));
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), Object.keys(observation.files).sort());
+      for (const [path, text] of Object.entries(observation.files)) assert.deepEqual(await readFuseFile(fs, `/${path}`), encoder.encode(text));
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), Object.keys(observation.files).sort());
     } finally { await shell.dispose(); }
   });
 }
@@ -77,7 +78,7 @@ test("bound SQLite shell reports revoked read authority and releases files befor
   await seed.commit(signal);
   await seed.close();
   const snapshot = volume.readFileSync("/authorized/test.db");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     denied = true;
     const result = await shell.exec("sql2csv --db sqlite:////authorized/test.db --query 'SELECT x FROM t'");

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec, type DatabaseProvider } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -44,7 +44,7 @@ test("SQL caller cancellation waits for cooperative pending row return before re
       };
     }
   };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   const execution = shell.exec("sql2csv --db review://owned --query 'SELECT value'", { signal: controller.signal });
   const rejected = assert.rejects(execution, caught => caught === reason).then(() => { settled = true; });
@@ -74,7 +74,7 @@ test("SQL successful output followed by result cleanup failure still rolls back 
       };
     }
   };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     // A trusted host cleanup failure escapes Shell.exec; it must never become
     // a successful command status just because all rows were already written.

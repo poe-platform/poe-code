@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test, { describe } from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { native, run } from "./helpers.js";
 
 describe("GNU 3.12 cmp oracle", { skip: process.env.CMP_ORACLE ? false : "GNU prerequisite unavailable: set CMP_ORACLE explicitly" }, () => {
@@ -33,13 +34,14 @@ const pairs = [
 ];
 test("native pipe differential: all modes, binary, EOF, skip and count", async () => {
   for (const options of flags) for (const [left, right] of pairs) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/dev/fd", { recursive: true });
-    await fs.writeFile("/dev/fd/3", left!);
-    const stat = fs.stat.bind(fs);
-    fs.stat = async (path, options) => ({ ...await stat(path, options), size: -1 });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+    await writeFuseFile(fs, "/dev/fd/3", left!);
+    const getattr = fs.getattr.bind(fs);
+    fs.getattr = async (...args) => ({ ...await getattr(...args), type: "fifo" });
+    fs.fileInfo = async () => ({ seekable: false });
     const args = [...options, "/dev/fd/3", "-"];
-    assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right), JSON.stringify(args));
+    assert.deepEqual(await run(args, left, right, { fs: fs }), await native(args, left, right), JSON.stringify(args));
   }
 });
 
@@ -69,49 +71,49 @@ test("native positional shell-special pathname quoting", async () => {
 });
 
 test("native overflow diagnostics and an already-saturated initial skip", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
-  await fs.writeFile("/dev/fd/3", Buffer.from("abc"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+  await writeFuseFile(fs, "/dev/fd/3", Buffer.from("abc"));
   for (const options of [["-i1Y"], ["-si1Y"], ["-i9223372036854775807", "-i1Y"]]) {
     const args = [...options, "-", "/dev/fd/3"];
-    assert.deepEqual(await run(args, undefined, Buffer.from("abc"), { fs: fs.fuse! }), await native(args, Buffer.from("abc")), JSON.stringify(args));
+    assert.deepEqual(await run(args, undefined, Buffer.from("abc"), { fs: fs }), await native(args, Buffer.from("abc")), JSON.stringify(args));
   }
 });
 
 test("native all 256 byte displays", async () => {
   const left = Uint8Array.from({ length: 256 }, (_, index) => index);
   const right = Uint8Array.from(left, byte => 255 - byte);
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
-  await fs.writeFile("/dev/fd/3", left);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+  await writeFuseFile(fs, "/dev/fd/3", left);
   for (const flag of ["-l", "-bl", "--print-chars"]) {
     const args = [flag, "-n256", "/dev/fd/3", "-"];
-    assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right));
+    assert.deepEqual(await run(args, left, right, { fs: fs }), await native(args, left, right));
   }
 });
 
 test("native GNU option permutation and POSIXLY_CORRECT", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
-  await fs.writeFile("/dev/fd/3", Buffer.from("a"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+  await writeFuseFile(fs, "/dev/fd/3", Buffer.from("a"));
   for (const env of [{ LC_ALL: "C" }, { LC_ALL: "C", POSIXLY_CORRECT: "" }]) {
     for (const args of [["/dev/fd/3", "-", "-n0"], ["-n0", "/dev/fd/3", "-"], ["--", "/dev/fd/3", "-", "0", "0"]]) {
-      assert.deepEqual(await run(args, Buffer.from("a"), Buffer.from("b"), { fs: fs.fuse!, env }), await native(args, Buffer.from("a"), Buffer.from("b"), env));
+      assert.deepEqual(await run(args, Buffer.from("a"), Buffer.from("b"), { fs: fs, env }), await native(args, Buffer.from("a"), Buffer.from("b"), env));
     }
   }
 });
 
 test("native first-difference chunk boundaries and skipped newlines", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
   for (const position of [16383, 16384, 65535, 65536]) {
     const left = Buffer.alloc(65538, 97), right = Buffer.from(left);
     left[0] = right[0] = 10;
     left[65534] = right[65534] = 10;
     right[position] = 98;
-    await fs.writeFile("/dev/fd/3", left);
+    await writeFuseFile(fs, "/dev/fd/3", left);
     const args = ["-bi1", "/dev/fd/3", "-"];
-    assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right), String(position));
+    assert.deepEqual(await run(args, left, right, { fs: fs }), await native(args, left, right), String(position));
   }
 });
 });

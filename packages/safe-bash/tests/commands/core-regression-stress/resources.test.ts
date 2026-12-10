@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { SortRecordBudget } from "../../../src/commands/sort-admission.js";
 import { chunks, execute } from "./helpers.js";
 
@@ -43,13 +44,13 @@ test("sort: configured record admission failure must not publish partial replace
   const budget = new SortRecordBudget(Infinity, 3);
   context.mock.method(SortRecordBudget.prototype, "admit", budget.admit.bind(budget));
   const original = Buffer.from("b\na\n");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", original);
-  const result = await execute("sort", ["-o", "input", "input"], { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", original);
+  const result = await execute("sort", ["-o", "input", "input"], { fs: fs });
   assert.notEqual(result.exitCode, 0);
   assert.equal(result.stderr.toString(), "sort: EFBIG: sort buffer limit exceeded\n");
-  const actual = await fs.readFile("/work/input");
+  const actual = await readFuseFile(fs, "/work/input");
   assert.equal(actual.length, original.length);
   assert.equal(createHash("sha256").update(actual).digest("hex"), createHash("sha256").update(original).digest("hex"));
   assert.equal(result.stdout.length, 0);
@@ -65,15 +66,15 @@ for (const args of [["-a", "not-an-algorithm"], ["--check", "--raw"], ["--check"
 });
 
 test("cksum: --check consumes one tagged manifest and verifies VFS data", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/data", Buffer.from("abc"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/data", Buffer.from("abc"));
   let pulls = 0;
   const input = (async function* () {
     pulls++;
     yield Buffer.from(`SHA256 (data) = ${createHash("sha256").update("abc").digest("hex")}\n`);
   })();
-  const result = await execute("cksum", ["--check"], { fs: fs.fuse!, stdin: input });
+  const result = await execute("cksum", ["--check"], { fs: fs, stdin: input });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.equal(pulls, 1);
   assert.equal(result.stdout.toString(), "data: OK\n");

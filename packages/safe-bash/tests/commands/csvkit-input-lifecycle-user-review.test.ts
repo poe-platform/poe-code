@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { FsError } from "../../src/contracts/index.js";
 
@@ -32,9 +33,9 @@ for (const named of [false, true]) test(`csvcut cancellation preserves ${named ?
       }
     };
   } };
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/owned.csv", new Uint8Array());
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/owned.csv", new Uint8Array());
+  const core = fs;
   const native = named ? {
     ...core,
     async open(...args: Parameters<typeof core.open>) { effects.push("iterator"); return core.open(...args); },
@@ -75,11 +76,11 @@ for (const named of [false, true]) test(`csvcut cancellation preserves ${named ?
 });
 
 test("csvcut named source EOF cleanup failure cannot become successful output", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const failure = new Error("named source return failed");
   let returned = 0;
-  await fs.writeFile("/owned.csv", new TextEncoder().encode("a\nx\n"));
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/owned.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs;
   const native = { ...core, async release(...args: Parameters<typeof core.release>) {
     returned++;
     await core.release(...args);
@@ -97,11 +98,11 @@ test("csvcut named source EOF cleanup failure cannot become successful output", 
 });
 
 for (const synchronous of [false, true]) test(`csvcut ${synchronous ? "synchronous" : "asynchronous"} named read failure wins over failing cleanup`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const readFailure = new FsError("EACCES", { path: "/private.csv" });
   let returned = 0;
-  await fs.writeFile("/private.csv", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/private.csv", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     read(): Promise<Uint8Array> {
@@ -128,11 +129,11 @@ for (const synchronous of [false, true]) test(`csvcut ${synchronous ? "synchrono
 });
 
 test("csvcut synchronous named native open failure does not acquire borrowed stdin", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let acquired = 0;
-  await fs.mkdir("/file");
-  await fs.writeFile("/file/child.csv", new Uint8Array());
-  const native = { ...fs.fuse!, open() {
+  await mkdirFusePath(fs, "/file");
+  await writeFuseFile(fs, "/file/child.csv", new Uint8Array());
+  const native = { ...fs, open() {
     acquired++;
     throw new FsError("ENOTDIR", { path: "/file/child.csv" });
   } };

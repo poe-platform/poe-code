@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
 
@@ -12,14 +13,14 @@ const options: CsvkitCommandsOptions = {
 };
 
 async function check(command: string, files: Readonly<Record<string, string>>, stdin: string, stdout: string, stderr = "", status = 0): Promise<void> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  for (const [path, content] of Object.entries(files)) await fs.writeFile(`/work/${path}`, new TextEncoder().encode(content));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, `/work/${path}`, new TextEncoder().encode(content));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr, status });
-    for (const [path, content] of Object.entries(files)) assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${path}`)), content);
+    for (const [path, content] of Object.entries(files)) assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${path}`)), content);
   } finally { await shell.dispose(); }
 }
 
@@ -88,13 +89,13 @@ test("csvstack stress: extra dictionary fields retain already-written rows and u
 });
 
 test("csvstack stress: reopen failure happens after union header and preceding file rows", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const events: string[] = [];
   const opens = new Map<string, number>();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/one.csv", new TextEncoder().encode("a\nfirst\n"));
-  await fs.writeFile("/work/two.csv", new TextEncoder().encode("b\nsecond\n"));
-  const core = fs.fuse!;
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/one.csv", new TextEncoder().encode("a\nfirst\n"));
+  await writeFuseFile(fs, "/work/two.csv", new TextEncoder().encode("b\nsecond\n"));
+  const core = fs;
   const names = new Map<Parameters<typeof core.open>[0], string>();
   const readers = new Map<Awaited<ReturnType<typeof core.open>>, { path: string; attempt: number }>();
   const native = {
@@ -134,11 +135,11 @@ test("csvstack stress: reopen failure happens after union header and preceding f
 });
 
 test("csvstack stress: first-pass close failure prevents union output and later acquisitions", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let returned = 0;
-  await fs.writeFile("/one.csv", new TextEncoder().encode("a\nx\n"));
-  await fs.writeFile("/two.csv", new TextEncoder().encode("b\ny\n"));
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/one.csv", new TextEncoder().encode("a\nx\n"));
+  await writeFuseFile(fs, "/two.csv", new TextEncoder().encode("b\ny\n"));
+  const core = fs;
   const native = { ...core,
     async read() { return new TextEncoder().encode("a\nx\n"); },
     async release(...args: Parameters<typeof core.release>) {
@@ -156,7 +157,7 @@ test("csvstack stress: first-pass close failure prevents union output and later 
 });
 
 test("csvstack stress: mutable stdin byte views survive cached row replay and producer cleanup", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let returned = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const storage = new Uint8Array(64);
@@ -179,7 +180,7 @@ test("csvstack stress: mutable stdin byte views survive cached row replay and pr
 });
 
 test("csvstack stress: cancellation during header acquisition returns cooperative named input", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -188,8 +189,8 @@ test("csvstack stress: cancellation during header acquisition returns cooperativ
     release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  await fs.writeFile("/pending.csv", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending.csv", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {
@@ -228,7 +229,7 @@ test("csvstack stress: accepted but unqualified numeric and nullable quoting mod
 });
 
 test("csvstack stress: cancellation also closes a pending second-pass reopen", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -238,8 +239,8 @@ test("csvstack stress: cancellation also closes a pending second-pass reopen", a
   });
   let opens = 0;
   let returned = 0;
-  await fs.writeFile("/pending.csv", new TextEncoder().encode("a\nx\n"));
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs;
   const native = { ...core,
     async open(...args: Parameters<typeof core.open>) { opens++; return core.open(...args); },
     async read(...args: Parameters<typeof core.read>) {

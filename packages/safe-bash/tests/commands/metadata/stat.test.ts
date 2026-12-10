@@ -1,26 +1,27 @@
+import { mkdirFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import type { FuseStat, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+
 import { runMetadata } from "./helpers.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { createStatCommand } from "../../../src/commands/metadata/stat.js";
 
 async function fixture() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/file", Uint8Array.of(0, 255, 13, 10), { mode: 0o751 });
-  await fs.utimes("/work/file", -1, 946684800123);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/file", Uint8Array.of(0, 255, 13, 10), { mode: 0o751 });
+  await setattrFusePath(fs, "/work/file", {atimeNs:BigInt(-1)*1000000n,mtimeNs:BigInt(946684800123)*1000000n});
   return fs;
 }
 
 test("stat terse options print GNU field order and truthfully mark unavailable metadata", async () => {
   const backing = await fixture();
-  await backing.writeFile("/work/second file", new Uint8Array());
+  await writeFuseFile(backing, "/work/second file", new Uint8Array());
   const metadata: FuseStat = { type: "file", size: 3n, allocatedBytes: 4096n, mode: 0o100644,
     uid: 12, gid: 34, dev: 0x10301n, ino: 567n, nlink: 1n, rdevMajor: 0n, rdevMinor: 0n,
     atimeNs: 1000000000n, mtimeNs: 2000000000n, ctimeNs: 3000000000n, birthtimeNs: 4000000000n, ioBlockSize: 4096n };
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return entry.attr.type === "file" ? { ...entry, attr: metadata } : entry; };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -51,8 +52,8 @@ test("stat custom formats override terse regardless of option order", async () =
 
 test("stat terse through Shell preserves link following, later operands, limits and missing fields", async context => {
   const fs = await fixture();
-  await fs.symlink("file", "/work/link");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  await symlinkFusePath(fs, "file", "/work/link");
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   context.after(() => shell.dispose());
   shell.register(createStatCommand());
   for (const [options, size] of [["-t", 4], ["-Lt", 4]] as const) {
@@ -66,7 +67,7 @@ test("stat terse through Shell preserves link following, later operands, limits 
     assert.equal(lines[0]!.split(" ")[3], options === "-t" ? "a1ff" : "81e9");
   }
   assert.equal((await runMetadata("stat", ["-t", "file"], fs, { limits: { maxOutputBytes: 1 } })).exitCode, 1);
-  const unknown: FuseFileSystem = new Proxy(fs.fuse!, { get(target, property) {
+  const unknown: FuseFileSystem = new Proxy(fs, { get(target, property) {
     if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry = await target.lookup(...args); return entry.attr.type === "file" ? { ...entry, attr: { type: "file", size: 4n, mode: 0o100644, atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n } satisfies FuseStat } : entry; };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -88,8 +89,8 @@ test("stat prints common mode, type, size, name and UTC millisecond timestamps",
 
 test("stat lstat/default and -L distinguish links, including dangling links", async () => {
   const fs = await fixture();
-  await fs.symlink("file", "/work/link");
-  await fs.symlink("missing", "/work/dangling");
+  await symlinkFusePath(fs, "file", "/work/link");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
   assert.equal((await runMetadata("stat", ["-c", "%N:%F", "link"], fs)).stdout, "'link' -> 'file':symbolic link\n");
   assert.equal((await runMetadata("stat", ["-Lc", "%N:%s", "link"], fs)).stdout, "'link':4\n");
   assert.equal((await runMetadata("stat", ["-c%F", "dangling"], fs)).stdout, "symbolic link\n");
@@ -98,7 +99,7 @@ test("stat lstat/default and -L distinguish links, including dangling links", as
 
 test("stat printf escapes, padding, option precedence and literal paths", async () => {
   const fs = await fixture();
-  await fs.rename("/work/file", "/work/-x a\n");
+  await renameFusePath(fs, "/work/file", "/work/-x a\n");
   const result = await runMetadata("stat", ["--printf=[%#05a]\\t[%-5s]\\n", "--", "-x a\n"], fs);
   assert.equal(result.stdout, "[00751]\t[4    ]\n");
   assert.equal((await runMetadata("stat", ["--printf=%s", "-c%n", "--", "-x a\n"], fs)).stdout, "-x a\n\n");
@@ -160,7 +161,7 @@ test("stat scans repeated escapes without slicing format suffixes", async contex
 
 test("stat missing fields fail rather than becoming zero; mutation capability does not erase provided modes", async () => {
   const backing = await fixture();
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
       const entry = await target.lookup(...args);
       const { ino: ignoredIno, uid: ignoredUid, birthtimeNs: ignoredBirthtimeNs, ...stat } = entry.attr;
@@ -218,11 +219,11 @@ test("stat rejects long invalid format directives without regexp backtracking", 
 });
 
 test("stat formats supplied numeric metadata on memory VFS", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/file", Uint8Array.of(0, 1, 255));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/file", Uint8Array.of(0, 1, 255));
   assert.equal((await runMetadata("stat", ["-c", "%s:%n", "file"], fs)).stdout, "3:file\n");
-  const stat = await fs.stat("/work/file");
+  const stat = await statFusePath(fs, "/work/file");
   const result = await runMetadata("stat", ["-c", "%i:%h:%u:%g:%d", "file"], fs);
   assert.equal(result.stdout, `${stat.ino}:${stat.nlink}:${stat.uid}:${stat.gid}:${stat.dev}\n`);
 });
@@ -241,8 +242,8 @@ test("stat filesystem mode reports the backend type with format and printf seman
 
 test("stat filesystem mode follows links, validates operands and refuses unavailable fields", async () => {
   const fs = await fixture();
-  await fs.symlink("file", "/work/link");
-  await fs.symlink("missing", "/work/dangling");
+  await symlinkFusePath(fs, "file", "/work/link");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
   const result = await runMetadata("stat", ["-f", "-c%T", "missing", "link", "dangling"], fs);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "memory\n");
@@ -252,7 +253,7 @@ test("stat filesystem mode follows links, validates operands and refuses unavail
     assert.equal(unsupported.stdout, "", code);
     assert.match(unsupported.stderr, /ENOTSUP/u);
   }
-  const unknown: FuseFileSystem = new Proxy(fs.fuse!, { get(target, property) {
+  const unknown: FuseFileSystem = new Proxy(fs, { get(target, property) {
     if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
       const entry = await target.lookup(...args);
       const { filesystemType: ignoredType, ...stat } = entry.attr;
@@ -275,7 +276,7 @@ test("stat supports %B block size and escaped double quotes in --printf", async 
 
 test("stat supports nine-digit and implicit epoch precision for every timestamp", async () => {
   const backing = await fixture();
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => {
       const entry = await target.lookup(...args);
       return entry.attr.type === "file" ? { ...entry, attr: { type: "file", size: 0n, mode: 0o644, atimeNs: -1000000n, mtimeNs: 1700000000123456000n, ctimeNs: 1234000000n, birthtimeNs: 0n } satisfies FuseStat } : entry;

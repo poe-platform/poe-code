@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -15,7 +15,7 @@ const options: CsvkitCommandsOptions = {
 const usage = "usage: csvpy [-h] [-d DELIMITER] [-t] [-q QUOTECHAR] [-u {0,1,2,3,4,5}] [-b]\n             [-p ESCAPECHAR] [-z FIELD_SIZE_LIMIT] [-e ENCODING] [-L LOCALE]\n             [-S] [--blanks] [--null-value NULL_VALUES [NULL_VALUES ...]]\n             [--date-format DATE_FORMAT] [--datetime-format DATETIME_FORMAT]\n             [--no-leading-zeroes] [-H] [-K SKIP_LINES] [-v] [-V] [--dict]\n             [--agate] [--no-number-ellipsis] [-y SNIFF_LIMIT] [-I]\n             [FILE]\n";
 
 test("csvpy stress omitted shared options stay rejected before interpreter or file acquisition", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, interpreter: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, interpreter: {
     modes: ["reader", "dict", "agate"],
     async load() { assert.fail("invalid argv must not acquire an interpreter"); }
   } }));

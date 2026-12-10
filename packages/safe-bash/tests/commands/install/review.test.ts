@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
@@ -15,7 +16,7 @@ const nativeOptions = {
 
 test("review: install cancellation drains its admitted native creation", async () => {
   const fs = await seed();
-  const original = await fs.readFile("/source");
+  const original = await readFuseFile(fs, "/source");
   const controller = new AbortController();
   let entered!: () => void, release!: () => void, finished!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -28,7 +29,7 @@ test("review: install cancellation drains its admitted native creation", async (
       assert.equal(options.flag, "wx");
       active = true;
       entered();
-      try { await gate; return await fs.fuse!.create!(parent, name, options); }
+      try { await gate; return await fs.create!(parent, name, options); }
       finally { active = false; finished(); }
     },
   });
@@ -49,8 +50,8 @@ test("review: install cancellation drains its admitted native creation", async (
     await shell.dispose();
   }
   assert.equal(active, false);
-  assert.deepEqual(await fs.readFile("/source"), original);
-  await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/source"), original);
+  await assert.rejects(statFusePath(fs, "/target"), { code: "ENOENT" });
 });
 
 let authenticated: Promise<string> | undefined;
@@ -115,7 +116,7 @@ test("review: cancellation reaches a pending cooperative native read", async () 
         entered();
       }); } finally { active = false; }
     },
-    async release(...args) { assert.equal(active, false); releases++; await fs.fuse!.release(...args); },
+    async release(...args) { assert.equal(active, false); releases++; await fs.release(...args); },
   });
   const operation = run(["source", "target"], host, {}, {
     signal: controller.signal, registerCleanup(callback) { cleanups.push(callback); },
@@ -147,8 +148,8 @@ test("review: source handle cleanup cannot replace the primary write diagnostic"
   const fs = await seed();
   let opened = 0, released = 0;
   const host = wrapped(fs, {
-    async open(...args) { opened++; return fs.fuse!.open(...args); },
-    async release(...args) { released++; await fs.fuse!.release(...args); throw new FsError("EIO"); },
+    async open(...args) { opened++; return fs.open(...args); },
+    async release(...args) { released++; await fs.release(...args); throw new FsError("EIO"); },
     async create() { throw new FsError("ENOSPC"); },
   });
   const actual = await run(["source", "target"], host);
@@ -161,7 +162,7 @@ test("review: source and destination cleanup cannot replace the primary write di
   const fs = await seed();
   let released = 0;
   const host = wrapped(fs, {
-    async release(...args) { released++; await fs.fuse!.release(...args); throw new FsError("EIO"); },
+    async release(...args) { released++; await fs.release(...args); throw new FsError("EIO"); },
     async write() { throw new FsError("ENOSPC"); },
   });
   const actual = await run(["source", "target"], host);
@@ -172,15 +173,15 @@ test("review: source and destination cleanup cannot replace the primary write di
 for (const existing of [false, true]) {
   test(`review: dropped ordinary directory mode bits cannot report success; existing=${existing}`, async () => {
     const fs = await seed();
-    if (existing) await fs.mkdir("/directory", { mode: 0o575 });
+    if (existing) await mkdirFusePath(fs, "/directory", { mode: 0o575 });
     const host = wrapped(fs, {
-      async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o200, options); },
-      async setattr(ino, attributes, handle, options) { return fs.fuse!.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode & ~0o200 }) }, handle, options); },
+      async mkdir(parent, name, mode, options) { return fs.mkdir!(parent, name, mode! & ~0o200, options); },
+      async setattr(ino, attributes, handle, options) { return fs.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode! & ~0o200 }) }, handle, options); },
     });
     const actual = await run(["-d", "-m775", "directory"], host);
     assert.equal(actual.exitCode, 1);
     assert.match(actual.stderr, /Operation not supported.*did not retain requested mode/u);
-    assert.equal((await fs.stat("/directory")).mode & 0o7777, 0o575);
+    assert.equal((await statFusePath(fs, "/directory")).mode! & 0o7777, 0o575);
   });
 }
 
@@ -194,14 +195,14 @@ for (const profile of [
 ]) {
   test(`review: captured GNU directory success permits setgid clearing: ${JSON.stringify(profile)}`, async () => {
     const fs = await seed();
-    if (profile.existing) await fs.mkdir("/target", { mode: 0o755 });
+    if (profile.existing) await mkdirFusePath(fs, "/target", { mode: 0o755 });
     const host = wrapped(fs, {
-      async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o2000, options); },
-      async setattr(ino, attributes, handle, options) { return fs.fuse!.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode & ~0o2000 }) }, handle, options); },
+      async mkdir(parent, name, mode, options) { return fs.mkdir!(parent, name, mode! & ~0o2000, options); },
+      async setattr(ino, attributes, handle, options) { return fs.setattr!(ino, { ...attributes, ...(attributes.mode === undefined ? {} : { mode: attributes.mode! & ~0o2000 }) }, handle, options); },
     });
     const actual = await run(["-d", "-m", profile.mode, "target"], host);
     assert.deepEqual(actual, { exitCode: 0, stdout: "", stderr: "" });
-    assert.equal((await fs.stat("/target")).mode & 0o7777, profile.finalMode);
+    assert.equal((await statFusePath(fs, "/target")).mode! & 0o7777, profile.finalMode);
   });
 }
 
@@ -216,29 +217,29 @@ for (const profile of [
   test(`review: strict backend permission failure preserves captured GNU partial mode: ${JSON.stringify(profile)}`, async () => {
     const fs = await seed();
     const host = wrapped(fs, {
-      async mkdir(parent, name, mode, options) { return fs.fuse!.mkdir!(parent, name, mode & ~0o6000, options); },
+      async mkdir(parent, name, mode, options) { return fs.mkdir!(parent, name, mode! & ~0o6000, options); },
       async setattr() { throw new FsError("EPERM"); },
     });
     const args = profile.directory ? ["-d", "-m", profile.mode, "target"] : ["-m", profile.mode, "source", "target"];
     assert.deepEqual(await run(args, host), {
       exitCode: 1, stdout: "", stderr: "install: cannot change permissions of 'target': Operation not permitted\n",
     });
-    assert.equal((await fs.stat("/target")).mode & 0o7777, profile.finalMode);
-    if (!profile.directory) assert.deepEqual(await fs.readFile("/target"), await fs.readFile("/source"));
+    assert.equal((await statFusePath(fs, "/target")).mode! & 0o7777, profile.finalMode);
+    if (!profile.directory) assert.deepEqual(await readFuseFile(fs, "/target"), await readFuseFile(fs, "/source"));
   });
 }
 
 for (const control of ["existing", "numbered"]) {
   test(`review: ${control} backups ignore zero-prefixed version names`, async () => {
     const fs = await seed();
-    await fs.writeFile("/target", Uint8Array.of(9));
-    await fs.writeFile("/target.~01~", Uint8Array.of(7));
+    await writeFuseFile(fs, "/target", Uint8Array.of(9));
+    await writeFuseFile(fs, "/target.~01~", Uint8Array.of(7));
     const suffix = control === "existing" ? "~" : ".~1~";
     const actual = await run([`--backup=${control}`, "-v", "source", "target"], fs);
     assert.deepEqual(actual, { exitCode: 0, stdout: `'source' -> 'target' (backup: 'target${suffix}')\n`, stderr: "" });
-    assert.deepEqual(await fs.readFile(`/target${suffix}`), Uint8Array.of(9));
-    assert.deepEqual(await fs.readFile("/target.~01~"), Uint8Array.of(7));
-    assert.deepEqual(await fs.readFile("/target"), await fs.readFile("/source"));
+    assert.deepEqual(await readFuseFile(fs, `/target${suffix}`), Uint8Array.of(9));
+    assert.deepEqual(await readFuseFile(fs, "/target.~01~"), Uint8Array.of(7));
+    assert.deepEqual(await readFuseFile(fs, "/target"), await readFuseFile(fs, "/source"));
   });
 }
 
@@ -248,19 +249,19 @@ test("review: invalid mode diagnostics retain owned raw argument bytes", async (
     const carrier = createCommandArguments(["-m", shellValueFromBytes(Uint8Array.of(byte)), "source", "target"]);
     const actual = await run(carrier.args, fs, {}, { argumentValues: carrier });
     assert.deepEqual(actual, { exitCode: 1, stdout: "", stderr: `install: invalid mode '\\${byte.toString(8)}'\n` });
-    await assert.rejects(fs.stat("/target"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/target"), { code: "ENOENT" });
   }
 });
 
 test("review: symlink backup, symbolic mode, explicit ownership and bytes compose", async () => {
   const fs = await seed();
-  await fs.writeFile("/referent", Uint8Array.of(7));
-  await fs.symlink!("source", "/input-link");
-  await fs.symlink!("referent", "/output-link");
+  await writeFuseFile(fs, "/referent", Uint8Array.of(7));
+  await symlinkFusePath(fs, "source", "/input-link");
+  await symlinkFusePath(fs, "referent", "/output-link");
   const events: string[] = [];
   let ownership = { uid: 0, gid: 0 };
   const host = wrapped(fs, {
-    async setattr(ino, attributes, handle, options) { if (attributes.mode !== undefined) events.push("chmod"); return fs.fuse!.setattr!(ino, attributes, handle, options); },
+    async setattr(ino, attributes, handle, options) { if (attributes.mode !== undefined) events.push("chmod"); return fs.setattr!(ino, attributes, handle, options); },
   });
   const actual = await run(["-bp", "-m", "u=rw,g=u,o-rwx", "-o0x2a", "-g010", "input-link", "output-link"], host, {
     async chown(path, uid, gid) {
@@ -272,9 +273,9 @@ test("review: symlink backup, symbolic mode, explicit ownership and bytes compos
   assert.deepEqual(actual, { exitCode: 0, stdout: "", stderr: "" });
   assert.deepEqual(events, ["chown", "chmod"]);
   assert.deepEqual(ownership, { uid: 42, gid: 8 });
-  assert.equal((await fs.stat("/output-link")).mode & 0o7777, 0o660);
-  assert.equal((await fs.lstat("/output-link~")).type, "symlink");
-  assert.equal(await fs.readlink!("/output-link~"), "referent");
-  assert.deepEqual(await fs.readFile("/referent"), Uint8Array.of(7));
-  assert.deepEqual(await fs.readFile("/output-link"), await fs.readFile("/source"));
+  assert.equal((await statFusePath(fs, "/output-link")).mode! & 0o7777, 0o660);
+  assert.equal((await statFusePath(fs, "/output-link~", {followFinal:false})).type, "symlink");
+  assert.equal(await readlinkFusePath(fs, "/output-link~"), "referent");
+  assert.deepEqual(await readFuseFile(fs, "/referent"), Uint8Array.of(7));
+  assert.deepEqual(await readFuseFile(fs, "/output-link"), await readFuseFile(fs, "/source"));
 });

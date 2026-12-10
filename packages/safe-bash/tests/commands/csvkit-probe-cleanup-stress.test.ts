@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { FsError } from "../../src/contracts/index.js";
-import { MockS3Client, S3FileSystem } from "../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../src/fs/webdav/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "../../src/fs/s3/index.js";
+import { createWebDavFuseFileSystem } from "../../src/fs/webdav/index.js";
 import { MockDav } from "../fs/webdav/mock.js";
 
 const bindings = {
@@ -21,10 +22,10 @@ for (const backend of ["s3", "webdav"] as const) test(`csvlook zero-row named pr
   const client = new MockS3Client({ buckets: ["bucket"] });
   const dav = new MockDav();
   const fs = backend === "s3"
-    ? new S3FileSystem({ bucket: "bucket", transport: client })
-    : new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: dav.fetch });
-  await fs.writeFile("/changed table.csv", new TextEncoder().encode("ChangedGamma,12\r\nChangedDelta,14\r\n"));
-  const core = fs.fuse!;
+    ? createS3FuseFileSystem({ bucket: "bucket", transport: client })
+    : createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: dav.fetch });
+  await writeFuseFile(fs, "/changed table.csv", new TextEncoder().encode("ChangedGamma,12\r\nChangedDelta,14\r\n"));
+  const core = fs;
   let probes = 0, releases = 0;
   const native = {
     ...core,
@@ -52,9 +53,9 @@ for (const backend of ["s3", "webdav"] as const) test(`csvlook zero-row named pr
 });
 
 for (const synchronous of [false, true]) test(`csvlook probe ${synchronous ? "synchronous" : "asynchronous"} close failure is reported once without rejecting shell.exec`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs;
   let closes = 0;
   const native = {
     ...core,
@@ -81,11 +82,11 @@ for (const synchronous of [false, true]) test(`csvlook probe ${synchronous ? "sy
 });
 
 test("csvlook reports denied native reader admission without content reads or unmatched releases", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a\nx\n"));
   let closes = 0;
   const native = {
-    ...fs.fuse!,
+    ...fs,
     async open() { throw new FsError("EACCES", { path: "/input.csv" }); },
     async read() { assert.fail("failed admission must not read contents"); },
     async release() { closes++; }
@@ -102,13 +103,13 @@ test("csvlook reports denied native reader admission without content reads or un
 });
 
 test("csvlook cancellation drains a pending native open and releases its handle once", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a\nx\n"));
   let announce!: () => void, release!: () => void;
   const started = new Promise<void>(resolve => { announce = resolve; });
   const pending = new Promise<void>(resolve => { release = resolve; });
   let closes = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const native = {
     ...core,
     async open(...args: Parameters<typeof core.open>) {
@@ -135,10 +136,10 @@ test("csvlook cancellation drains a pending native open and releases its handle 
 });
 
 test("csvlook refuses an unsupported native open without falling back to access or reads", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new Uint8Array());
   let probes = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const native = {
     ...core,
     async open() { probes++; throw new FsError("ENOTSUP"); },
@@ -159,9 +160,9 @@ test("csvlook refuses an unsupported native open without falling back to access 
 });
 
 test("csvlook cancellation drains an admitted probe and its failed close before public settlement", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a\nx\n"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs;
   let announceOpen!: () => void, releaseOpen!: () => void;
   const opening = new Promise<void>(resolve => { releaseOpen = resolve; });
   const opened = new Promise<void>(resolve => { announceOpen = resolve; });

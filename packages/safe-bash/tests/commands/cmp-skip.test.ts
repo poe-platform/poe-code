@@ -1,9 +1,10 @@
+import { renameFusePath, resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { cmpCommand } from "../../src/commands/cmp.js";
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import {
   FsError,
   type ByteSource,
@@ -14,7 +15,7 @@ import { fixture } from "./helpers.js";
 
 test("cmp unequal shared regular-file skips preserve the admitted cursor", async () => {
   const fs = await fixture({ left: new Uint8Array(100).fill(1) });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } });
   const comparator = cmpCommand();
   let position = -1;
   shell.register({ ...comparator, name: "compare", async execute(context) {
@@ -25,8 +26,8 @@ test("cmp unequal shared regular-file skips preserve the admitted cursor", async
     return result;
   } });
   shell.register({ name: "replace", async execute() {
-    await fs.rename("/work/left", "/work/old");
-    await fs.writeFile("/work/left", Uint8Array.of(9));
+    await renameFusePath(fs, "/work/left", "/work/old");
+    await writeFuseFile(fs, "/work/left", Uint8Array.of(9));
     return { exitCode: 0 };
   } });
   try {
@@ -44,7 +45,7 @@ for (const [name, script, expected] of [
 ] as const)
   test(`cmp GNU zero-limit prefix consumption: ${name}`, async () => {
     const shell = new Shell({
-      fs: (await fixture({ left: Uint8Array.of(1, 2, 128, 255), right: Uint8Array.of(1) })).fuse!,
+      fs: (await fixture({ left: Uint8Array.of(1, 2, 128, 255), right: Uint8Array.of(1) })),
       cwd: "/work",
       env: { LC_ALL: "C" }
     }).use(standardCommands());
@@ -74,7 +75,7 @@ for (const skip of [0, 1, 4095, 4096, 4097, 8192, 8193])
         ],
         cwd: "/work",
         env: { LC_ALL: "C" },
-        fs: fs.fuse!,
+        fs: fs,
         signal: new AbortController().signal,
         stdin: {
           [Symbol.asyncIterator]() {
@@ -120,7 +121,7 @@ for (const script of [
   "cat left | { cmp -n0 -n8 -i2:0 - right; cat; }"
 ])
   test(`cmp zero-limit skip preserves EOF and repeated minimum: ${script}`, async () => {
-    const shell = new Shell({ fs: (await fixture({ left: "abcd", right: "a" })).fuse!, cwd: "/work" }).use(
+    const shell = new Shell({ fs: (await fixture({ left: "abcd", right: "a" })), cwd: "/work" }).use(
       standardCommands()
     );
     try {
@@ -136,7 +137,7 @@ for (const script of [
 
 for (const silent of [false, true])
   test(`cmp opens both operands before zero-limit discard: silent=${silent}`, async () => {
-    const shell = new Shell({ fs: (await fixture({ left: "abcd" })).fuse!, cwd: "/work" }).use(
+    const shell = new Shell({ fs: (await fixture({ left: "abcd" })), cwd: "/work" }).use(
       standardCommands()
     );
     try {
@@ -155,7 +156,7 @@ for (const silent of [false, true])
   });
 
 test("cmp same-identity stdin shortcuts precede prefix reads", async () => {
-  const shell = new Shell({ fs: (await fixture({ left: "abcd" })).fuse!, cwd: "/work" }).use(
+  const shell = new Shell({ fs: (await fixture({ left: "abcd" })), cwd: "/work" }).use(
     standardCommands()
   );
   try {
@@ -184,7 +185,7 @@ for (const silent of [false, true])
         };
       }
     };
-    const shell = new Shell({ fs: (await fixture({ right: "a" })).fuse!, cwd: "/work" }).use(
+    const shell = new Shell({ fs: (await fixture({ right: "a" })), cwd: "/work" }).use(
       standardCommands()
     );
     try {
@@ -239,7 +240,7 @@ for (const reason of [false, 0, null])
         args: ["-n0", "-i9223372036854775807:0", "-", "right"],
         cwd: "/work",
         env: {},
-        fs: fs.fuse!,
+        fs: fs,
         stdin: source,
         signal: controller.signal,
         registerCleanup(close) {
@@ -294,7 +295,7 @@ for (const limit of [0, 1])
       const chunks: number[] = [];
       let pulls = 0;
       let closed = 0;
-      const core = memory.fuse!;
+      const core = memory;
       const entry = await resolveFusePath(core, "/work/stream");
       const stream = entry.ino;
       t.after(entry.forget);

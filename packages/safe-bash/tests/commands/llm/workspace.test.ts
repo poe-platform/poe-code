@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 
 test("private LLM command applies explicit byte limits without querying an oversized input", async () => {
@@ -11,7 +11,7 @@ test("private LLM command applies explicit byte limits without querying an overs
     name: "fixture", models: [{ id: "echo" }], async *complete() { requests++; yield "answer"; },
   }] });
   const context: CommandContext = {
-    command: "llm", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
+    command: "llm", args: [], fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
     signal: new AbortController().signal, stdin: toByteSource("abc"),
     stdout: { async write(bytes) { output.push(bytes.slice()); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -25,7 +25,7 @@ test("private LLM command applies explicit byte limits without querying an overs
 test("LLM configuration persists through the shell's scoped overlay filesystem", async () => {
   const { Shell } = await import("../../../src/index.js");
   const { llmCommands } = await import("safe-bash-command-llm");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LLM_USER_PATH: "/settings" } }).use(llmCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LLM_USER_PATH: "/settings" } }).use(llmCommands({
     providers: [{ name: "fixture", models: [{ id: "echo" }], async *complete() { yield "unused"; } }],
   }));
   try {

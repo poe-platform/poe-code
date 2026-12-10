@@ -1,16 +1,17 @@
+import { linkFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { seed, shellRun } from "./helpers.js";
 
 interface NativeCase { name: string; args: string[]; env: Record<string, string>; status: number; stdout: string; stderr: string }
 const profile = JSON.parse(await readFile(new URL("native-profile.json", import.meta.url), "utf8")) as {
   binarySha256: string; sizes: number[]; results: NativeCase[];
 };
-const fs = createMemoryFileSystem(); await seed(fs);
-await fs.link!("/tree/a", "/alias"); await fs.symlink!("tree", "/link"); await fs.symlink!("absent", "/broken");
-for (const size of profile.sizes) await fs.writeFile(`/size-${size}`, new Uint8Array(size));
+const fs = createMemoryFuseFileSystem(); await seed(fs);
+await linkFusePath(fs, "/tree/a", "/alias"); await symlinkFusePath(fs, "tree", "/link"); await symlinkFusePath(fs, "absent", "/broken");
+for (const size of profile.sizes) await writeFuseFile(fs, `/size-${size}`, new Uint8Array(size));
 const diagnosticProfile: Readonly<Record<string, string>> = {
   "tree:-as": "du: cannot combine --all and --summarize\n",
   "tree:-s -d1": "du: --summarize conflicts with --max-depth\n",

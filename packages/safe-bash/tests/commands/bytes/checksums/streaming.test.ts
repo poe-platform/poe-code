@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -103,7 +104,7 @@ test("generation and verification await sink backpressure before opening next in
     const observed = overrideFs(fs, { async lookup(...args) {
       const name = Buffer.from(args[1]).toString();
       if (name === "first" || name === "second") opened.push(`/work/${name}`);
-      return fs.fuse!.lookup(...args);
+      return fs.lookup(...args);
     } });
     const running = run("sha256sum", args, {
       fs: observed, stdin: `${abcSha}  first\n${abcSha}  second\n`,
@@ -162,7 +163,7 @@ test("read errors after matching records still fail and do not mutate VFS", asyn
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "good: OK\n");
   assert.match(result.stderr, /EIO/u);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/good")), "abc");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/good")), "abc");
 });
 
 test("pre-aborted commands do not access sources or sinks", async () => {
@@ -204,12 +205,12 @@ test("ignore-missing does not hide ENOENT after data has already been read", asy
   let vanished: import("@poe-code/safe-fs/runtime-core").FuseInode | undefined;
   const observed = overrideFs(fs, {
     async lookup(...args) {
-      const entry = await fs.fuse!.lookup(...args);
+      const entry = await fs.lookup(...args);
       if (Buffer.from(args[1]).toString() === "vanished") vanished = entry.ino;
       return entry;
     },
     async read(...args) {
-      if (args[0] !== vanished) return fs.fuse!.read(...args);
+      if (args[0] !== vanished) return fs.read(...args);
       if (args[2] === 0n) return Uint8Array.of(1);
       throw new FsError("ENOENT");
     },

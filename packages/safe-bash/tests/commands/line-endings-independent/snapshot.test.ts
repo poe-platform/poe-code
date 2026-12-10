@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCommandArguments, type ByteSink, type CommandContext, type InvocationCleanup } from '../../../src/contracts/index.js';
-import { MemoryFileSystem } from '../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../src/fs/memory/index.js';
 import { Shell } from '../../../src/shell/shell.js';
 import { ShellLimitError } from '../../../src/shell/types.js';
 import { createDos2unixCommand, createUnix2dosCommand, lineEndingCommands, type LineEndingCommandsOptions } from '../../../src/commands/line-endings/index.js';
@@ -10,9 +11,9 @@ function fixture() {
   const caller = new AbortController(), cleanups: InvocationCleanup[] = [];
   const chunks: Uint8Array[] = [];
   let pulls = 0;
-  const memory = new MemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   const context: CommandContext = {
-    command: 'dos2unix', args: [], cwd: '/', env: { LC_ALL: 'C' }, fs: memory.fuse!, signal: caller.signal,
+    command: 'dos2unix', args: [], cwd: '/', env: { LC_ALL: 'C' }, fs: memory, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65, 13, 10); } },
     stdout: { async write(bytes) { chunks.push(Uint8Array.from(bytes)); } }, stderr: { async write() {} },
     registerCleanup(cleanup) { assert.equal(this, context); cleanups.push(cleanup); },
@@ -28,12 +29,12 @@ function fixture() {
 test('one argument snapshot prevents a later operand bypassing the count cap', async () => {
   const setup = fixture();
   let reads = 0;
-  await setup.memory.writeFile('/extra', Uint8Array.of(66, 13, 10));
+  await writeFuseFile(setup.memory, '/extra', Uint8Array.of(66, 13, 10));
   Object.defineProperty(setup.context, 'args', { get() { return ++reads === 1 ? ['-q'] : ['-q', '/extra']; } });
   assert.equal((await setup.run({ limits: { maxArguments: 1, maxArgumentBytes: 64 } })).exitCode, 0);
   assert.equal(reads, 1);
   assert.deepEqual(Buffer.concat(setup.chunks), Buffer.from('A\n'));
-  assert.deepEqual(await setup.memory.readFile('/extra'), Uint8Array.of(66, 13, 10));
+  assert.deepEqual(await readFuseFile(setup.memory, '/extra'), Uint8Array.of(66, 13, 10));
 });
 
 test('an owned argument carrier remains bound to the captured array identity', async () => {
@@ -131,7 +132,7 @@ for (const command of [createDos2unixCommand, createUnix2dosCommand]) {
   test(`actual Shell CPU checkpoint during ${command().name} stops before next input pull`, async context => {
     let now = 0, pulls = 0, closed = false;
     context.mock.method(performance, 'now', () => now);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(lineEndingCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(lineEndingCommands());
     const stdin = { async *[Symbol.asyncIterator]() {
       try { now = 10; yield new Uint8Array(10000).fill(65); pulls++; yield Uint8Array.of(66); }
       finally { closed = true; }

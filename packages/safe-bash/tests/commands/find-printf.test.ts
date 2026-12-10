@@ -1,7 +1,8 @@
+import { statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands, toByteSource } from "../../src/index.js";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import { findCommands } from "../../src/commands/find.js";
 import { compileFindFormat, FindFormatBudget } from "../../src/commands/find-format.js";
 import { fixture, run } from "./helpers.js";
@@ -15,8 +16,8 @@ test("find printf lists basename and byte size without implicit print", async ()
 
 test("find printf y follows the same physical and logical type selection as type predicates", async () => {
   const fs = await fixture({ target: "x" });
-  await fs.symlink("target", "/work/link");
-  await fs.symlink("missing", "/work/dangling");
+  await symlinkFusePath(fs, "target", "/work/link");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
   for (const [option, expected] of [["-P", "l:l:"], ["-L", "f:l:"]]) {
     const result = await run("find", [option!, "link", "dangling", "-printf", "%y:"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -26,7 +27,7 @@ test("find printf y follows the same physical and logical type selection as type
 
 test("find printf preserves byte-valued format arguments through the real shell", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("find . -maxdepth 0 -printf $'\\377%f\\n'");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -74,7 +75,7 @@ test("find printf awaits a blocked output sink and makes no later writes after c
   const command = findCommands(async () => ({ exitCode: 0 }))[0]!;
   const pending = Promise.resolve(command.execute({
     command: "find", args: [".", "-maxdepth", "0", "-printf", "x".repeat(8192)],
-    fs: fs.fuse!, cwd: "/work", env: {}, signal: controller.signal, stdin: toByteSource(""),
+    fs: fs, cwd: "/work", env: {}, signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() { writes++; entered(); await held; } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   }));

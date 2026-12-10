@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -14,7 +14,7 @@ const options: CsvkitCommandsOptions = {
 
 // Source contract: csvkit 2.2.0 utilities/csvcut.py and cli.py helpers.
 test("csvcut stress empty headers bypass selectors but header cells validate them", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [command, stdin, stdout, stderr, status] of [
       ["csvcut -c missing -C invalid-range", "", "\n", "", 0],
@@ -32,7 +32,7 @@ test("csvcut stress empty headers bypass selectors but header cells validate the
 });
 
 test("csvcut stress selected empty values drive deletion and line numbers count emitted rows", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [command, stdout] of [
       ["csvcut -l -c b,b -x", 'line_number,b,b\n1,001,001\n2,false,false\n3,null,null\n4, , \n'],
@@ -47,7 +47,7 @@ test("csvcut stress selected empty values drive deletion and line numbers count 
 });
 
 test("csvcut stress names return before selector errors and oversized later records", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const command of ["csvcut -n -c missing -C invalid-range -z 1", "csvcut -n -l -x -z 1"]) {
       const result = await shell.exec(command, { stdin: "a,b\n\"long\nmultiline\",too-long\n" });
@@ -64,7 +64,7 @@ test("csvcut stress names return before selector errors and oversized later reco
 });
 
 test("csvcut stress skip-lines counts physical lines before multiline parsing", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -K 2 -H -c b,a,b -x", { stdin: 'ignored\nignored\n001,"false\nnull",\n,,source\n' });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -74,7 +74,7 @@ test("csvcut stress skip-lines counts physical lines before multiline parsing", 
 });
 
 test("csvcut stress names close admitted input once without reading beyond the decode window", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let reads = 0;
   let returns = 0;
   // CPython TextIO read-ahead is frozen at 8192 bytes. A smaller fragment

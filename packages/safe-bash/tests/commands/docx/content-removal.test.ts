@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -5,16 +6,16 @@ import { encodeLocation, inspectDocument, parseDocumentXml, readDocumentArchive 
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { paragraph, run, table, textContext, textFixture } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 async function fixture(body: string) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/input.docx": Buffer.from(await textFixture(body)), "/work/existing.docx": "retained destination" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume };
 }
@@ -23,7 +24,7 @@ test("docx selected content removal preserves exact surviving text through binar
   const body = `<w:p>${run("First harbor")}${run(" discard")}${run(" remains")}</w:p>` + paragraph("Middle meadow") + table([paragraph("Cell orchard")]) + paragraph("Last ridge");
   const { shell, volume } = await fixture(body);
   try {
-    await volume.writeFile("/work/remove.sh", Buffer.from("docx tables remove input.docx --table 1 --output - | docx runs remove - --paragraph 1 --run 2 --output - | docx text -\n"));
+    await writeFuseFile(volume, "/work/remove.sh", Buffer.from("docx tables remove input.docx --table 1 --output - | docx runs remove - --paragraph 1 --run 2 --output - | docx text -\n"));
     const before = (await snapshotFiles(volume));
     for (const [operation, selection, expected] of [
       ["paragraphs", "--paragraph 2", "First harbor discard remains\nCell orchard\nLast ridge"],
@@ -77,7 +78,7 @@ test("docx scalar range removal requires marker intent and retains exact formatt
   const { shell, volume } = await fixture(`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>North🌊</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>meadow</w:t></w:r>${run("South")}</w:p>`);
   try {
     const before = (await snapshotFiles(volume));
-    const inspection = await inspectDocument(await volume.readFile("/work/input.docx"), textContext);
+    const inspection = await inspectDocument(await readFuseFile(volume, "/work/input.docx"), textContext);
     const story = inspection.stories.find(item => item.kind === "body")!.location.value;
     const token = encodeLocation({ ...story, path: [0, 0], range: { start: 5, end: 12 } });
     for (const resource of ["paragraphs", "runs"]) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createColumnCommand } from "../../../src/commands/column/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 
 function deferred() {
@@ -15,7 +15,7 @@ function deferred() {
 function context(output: Uint8Array[]): CommandContext {
   return {
     command: "column", args: ["-t"], cwd: "/", env: { KEPT: "caller" },
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: toByteSource("a b\n"),
     stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } },

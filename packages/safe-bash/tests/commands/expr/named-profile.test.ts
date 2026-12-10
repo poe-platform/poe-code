@@ -8,7 +8,7 @@ import { exprCommands, type ExprCommandsOptions } from "../../../src/commands/ex
 import { RegexSession } from "../../../src/commands/regex-execution/client.js";
 import { type ExprMatchDescriptor } from "../../../src/commands/regex-execution/protocol.js";
 import type { InvocationCleanup } from "../../../src/contracts/command.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { run } from "./helpers.js";
 
@@ -56,7 +56,7 @@ async function both(args: readonly string[], env: Readonly<Record<string, string
   const originalEnv = { ...env };
   const direct = await run(args, options, { env });
   assert.deepEqual([direct.exitCode, direct.stdout, direct.stderr], expected, "direct command");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env,
     limits: { maxSourceBytes: 2_000_000, maxExpansionBytes: 2_000_000 } }).use(exprCommands({ regexExecutor: createNodeRegexProvider(), ...options }));
   try {
     const source = ["expr", ...args].map(argument => `'${argument.replaceAll("'", "'\\''")}'`).join(" ");
@@ -321,7 +321,7 @@ for (const reason of [false, 0, "", null]) {
     });
     await assert.rejects(run(["a", ":", pattern], {}, { env: named, signal: controller.signal }), error => error === reason);
     controller = new AbortController();
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: named }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: named }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
     try {
       await assert.rejects(shell.exec(`expr a : '${pattern}'`, { signal: controller.signal }), error => error === reason);
     } finally { await shell.dispose(); }
@@ -337,7 +337,7 @@ for (const reason of [false, 0, "", null]) {
       controller.abort(reason);
       return pending;
     });
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: named }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: named }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
     try {
       await assert.rejects(shell.exec("expr é : .", { signal: controller.signal }), error => error === reason);
       assert(workers.length > from);

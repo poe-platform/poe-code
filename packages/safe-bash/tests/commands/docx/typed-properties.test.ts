@@ -1,10 +1,11 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textContext, w, r } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -26,20 +27,20 @@ async function input(kind: "docx" | "dotx" = "docx", duplicateId = false) {
     "meta/app.xml": appXml,
     "meta/custom.xml": customXml
   };
-  const volume = new MemoryFileSystem();
+  const volume = createMemoryFuseFileSystem();
   for (const [path, content] of Object.entries({ "/archive": "" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  await writeArchive({ comment: new Uint8Array(), members: Object.entries(files).map(([name, xml]) => ({ name, bytes: new TextEncoder().encode(xml), directory: false, modified: new Date("2024-01-01T00:00:00Z") })) }, { async write(bytes) { await volume.appendFile("/archive", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, textContext);
-  return await volume.readFile("/archive");
+  await writeArchive({ comment: new Uint8Array(), members: Object.entries(files).map(([name, xml]) => ({ name, bytes: new TextEncoder().encode(xml), directory: false, modified: new Date("2024-01-01T00:00:00Z") })) }, { async write(bytes) { await writeFuseFile(volume, "/archive", Buffer.from(bytes), {flag:'a'}); } }, { order: "input", compression: "store" }, textContext);
+  return await readFuseFile(volume, "/archive");
 }
 async function setup(bytes: Uint8Array, script = "") {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/survey notes.docx": Buffer.from(bytes), "/work/survey.sh": script })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   return { volume, shell: new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })) };
 }
 test("docx properties list runs a quoted VFS script with JSON redirection", async () => {
@@ -49,7 +50,7 @@ test("docx properties list runs a quoted VFS script with JSON redirection", asyn
     assert.equal(report.affected, 0); assert.equal(report.data.items.length, 10);
     const item = report.data.items.find((value: { name: string }) => value.name === "custom:Opaque");
     assert.deepEqual(item.properties, []); assert.equal(item.kind, "property"); assert.equal(item.support, "preserve"); assert.equal(item.text, undefined); assert.equal(item.location.kind, "part"); assert.deepEqual(item.details, { kind: "property", group: "custom", storedType: { namespace: vt, localName: "vector" }, id: "8" });
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/survey notes.docx")), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/survey notes.docx")), Buffer.from(bytes));
   } finally { await shell.dispose(); }
 });
 for (const kind of ["docx", "dotx"] as const) test(`docx properties get reports typed stored metadata from ${kind}`, async () => {
@@ -81,30 +82,30 @@ test("docx properties remove deletes only explicitly selected supported metadata
 });
 for (const [name, action, code] of [["custom:Opaque", "set --value X --type string", "unsupported-edit"], ["custom:Opaque", "remove", "unsupported-edit"], ["extended:pages", "remove", "unsupported-edit"], ["extended:pages", "set --value 20", "usage"]] as const) test(`docx properties refuses unsupported ${name} ${action}`, async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes);
-  try { const words = action.split(" "), result = await shell.exec(`docx properties ${words[0]} 'survey notes.docx' --name ${name} ${words.slice(1).join(" ")} --output refused.docx --json`); assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.data, null); assert.equal(report.errors[0].code, code); assert.equal((await volume.readdir("/work")).some(entry => entry.name === "/work/refused.docx".slice("/work/".length)), false); assert.deepEqual(Buffer.from(await volume.readFile("/work/survey notes.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
+  try { const words = action.split(" "), result = await shell.exec(`docx properties ${words[0]} 'survey notes.docx' --name ${name} ${words.slice(1).join(" ")} --output refused.docx --json`); assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.data, null); assert.equal(report.errors[0].code, code); assert.equal((await readFuseDirectory(volume, "/work")).some(entry => Buffer.from(entry.name).toString() === "/work/refused.docx".slice("/work/".length)), false); assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/survey notes.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
 });
 test("docx properties refuses custom ID collisions without renumbering data", async () => {
   const bytes = await input("docx", true), { shell, volume } = await setup(bytes);
-  try { const result = await shell.exec("docx properties set 'survey notes.docx' --name custom:New --type string --value Added --output refused.docx --json"); assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.errors[0].code, "unsupported-edit"); assert.equal((await volume.readdir("/work")).some(entry => entry.name === "/work/refused.docx".slice("/work/".length)), false); assert.deepEqual(Buffer.from(await volume.readFile("/work/survey notes.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
+  try { const result = await shell.exec("docx properties set 'survey notes.docx' --name custom:New --type string --value Added --output refused.docx --json"); assert.notEqual(result.exitCode, 0); const report = JSON.parse(result.stdout); assert.equal(report.affected, 0); assert.equal(report.errors[0].code, "unsupported-edit"); assert.equal((await readFuseDirectory(volume, "/work")).some(entry => Buffer.from(entry.name).toString() === "/work/refused.docx".slice("/work/".length)), false); assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/survey notes.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
 });
 test("docx property named-file publication exposes the changed metadata through VFS", async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes);
   try {
-    const result = await shell.exec("docx properties set 'survey notes.docx' --name core:title --value Published --output saved.docx --json"); assert.equal(result.exitCode, 0, result.stderr); assert.equal(JSON.parse(result.stdout).affected, 1); assert.equal((await volume.readdir("/work")).some(entry => entry.name === "/work/saved.docx".slice("/work/".length)), true);
-    const read = await shell.exec("docx properties get saved.docx --name core:title --json"); assert.equal(read.exitCode, 0, read.stderr); assert.equal(JSON.parse(read.stdout).data.item.properties[0].value, "Published"); assert.deepEqual(Buffer.from(await volume.readFile("/work/survey notes.docx")), Buffer.from(bytes));
-    assert.equal((await volume.readdir("/work")).map(entry => entry.name).some(name => String(name).startsWith(".docx-stage-")), false);
+    const result = await shell.exec("docx properties set 'survey notes.docx' --name core:title --value Published --output saved.docx --json"); assert.equal(result.exitCode, 0, result.stderr); assert.equal(JSON.parse(result.stdout).affected, 1); assert.equal((await readFuseDirectory(volume, "/work")).some(entry => Buffer.from(entry.name).toString() === "/work/saved.docx".slice("/work/".length)), true);
+    const read = await shell.exec("docx properties get saved.docx --name core:title --json"); assert.equal(read.exitCode, 0, read.stderr); assert.equal(JSON.parse(read.stdout).data.item.properties[0].value, "Published"); assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/survey notes.docx")), Buffer.from(bytes));
+    assert.equal((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString()).some(name => String(name).startsWith(".docx-stage-")), false);
   } finally { await shell.dispose(); }
 });
 test("docx property publication rejects aliases and supports explicit in-place changes", async () => {
-  const bytes = await input(), { shell, volume } = await setup(bytes); await volume.link("/work/survey notes.docx", "/work/alias.docx");
+  const bytes = await input(), { shell, volume } = await setup(bytes); await linkFusePath(volume, "/work/survey notes.docx", "/work/alias.docx");
   try {
-    const alias = await shell.exec("docx properties set 'survey notes.docx' --name core:title --value Changed --output alias.docx --force --json"); assert.equal(alias.exitCode, 1, alias.stderr); assert.equal(JSON.parse(alias.stdout).errors[0].code, "conflict"); assert.deepEqual(Buffer.from(await volume.readFile("/work/survey notes.docx")), Buffer.from(bytes));
+    const alias = await shell.exec("docx properties set 'survey notes.docx' --name core:title --value Changed --output alias.docx --force --json"); assert.equal(alias.exitCode, 1, alias.stderr); assert.equal(JSON.parse(alias.stdout).errors[0].code, "conflict"); assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/survey notes.docx")), Buffer.from(bytes));
     const changed = await shell.exec("docx properties set 'survey notes.docx' --name core:title --value Changed --in-place --json"); assert.equal(changed.exitCode, 0, changed.stderr);
     const read = await shell.exec("docx properties get 'survey notes.docx' --name core:title --json"); assert.equal(read.exitCode, 0, read.stderr); assert.equal(JSON.parse(read.stdout).data.item.properties[0].value, "Changed");
-    assert.equal((await volume.readdir("/work")).map(entry => entry.name).some(name => String(name).startsWith(".docx-stage-")), false);
+    assert.equal((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString()).some(name => String(name).startsWith(".docx-stage-")), false);
   } finally { await shell.dispose(); }
 });
 test("docx properties rejects story selectors with zero-effect usage envelopes", async () => {
   const bytes = await input(), { shell, volume } = await setup(bytes);
-  try { const result = await shell.exec("docx properties get 'survey notes.docx' --name title --paragraph 1 --json"); assert.equal(result.exitCode, 2); assert.equal(JSON.parse(result.stdout).errors[0].code, "usage"); assert.equal(JSON.parse(result.stdout).affected, 0); assert.deepEqual(Buffer.from(await volume.readFile("/work/survey notes.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
+  try { const result = await shell.exec("docx properties get 'survey notes.docx' --name title --paragraph 1 --json"); assert.equal(result.exitCode, 2); assert.equal(JSON.parse(result.stdout).errors[0].code, "usage"); assert.equal(JSON.parse(result.stdout).affected, 0); assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/survey notes.docx")), Buffer.from(bytes)); } finally { await shell.dispose(); }
 });

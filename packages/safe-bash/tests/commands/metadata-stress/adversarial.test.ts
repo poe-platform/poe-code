@@ -1,23 +1,24 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { run, snapshot } from "./helpers.js";
 
 async function fixture() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work/sub", { recursive: true, mode: 0o755 });
-  await fs.writeFile("/work/file", Uint8Array.of(0, 128, 255), { mode: 0o640 });
-  await fs.link("/work/file", "/work/alias");
-  await fs.symlink("file", "/work/link");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/sub", { recursive: true, mode: 0o755 });
+  await writeFuseFile(fs, "/work/file", Uint8Array.of(0, 128, 255), { mode: 0o640 });
+  await linkFusePath(fs, "/work/file", "/work/alias");
+  await symlinkFusePath(fs, "file", "/work/link");
   return fs;
 }
 
 test("mktemp injected collision preserves every competing byte and bounds retries", async () => {
   const backing = await fixture();
   const attempts: string[] = [];
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
       const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
       const options = args[2];
@@ -25,7 +26,7 @@ test("mktemp injected collision preserves every competing byte and bounds retrie
       assert.equal(options.mode, 0o600);
       assert.ok(options.signal);
       attempts.push(path);
-      await backing.writeFile(path, Uint8Array.of(71, attempts.length), { flag: "wx" });
+      await writeFuseFile(backing, path, Uint8Array.of(71, attempts.length), { flag: "wx" });
       throw new FsError("EEXIST", { path });
     };
     const member: unknown = Reflect.get(target, property, target);
@@ -37,8 +38,8 @@ test("mktemp injected collision preserves every competing byte and bounds retrie
   assert.match(result.stderr, /collision/u);
   assert.equal(result.stdout.length, 0);
   assert.equal(attempts.length, 4);
-  for (const [index, path] of attempts.entries()) assert.deepEqual(await backing.readFile(path), Uint8Array.of(71, index + 1));
-  for (const path of attempts) await backing.rm(path);
+  for (const [index, path] of attempts.entries()) assert.deepEqual(await readFuseFile(backing, path), Uint8Array.of(71, index + 1));
+  for (const path of attempts) await removeFusePath(backing, path);
   assert.deepEqual(await snapshot(backing), before);
 });
 
@@ -46,7 +47,7 @@ test("mktemp noncollision faults do not retry or create host files", async () =>
   const backing = await fixture();
   const before = await snapshot(backing);
   let calls = 0;
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "create") return async () => { calls++; throw new FsError("EACCES", { path: "/work" }); };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -74,10 +75,10 @@ for (const command of ["chmod", "stat", "mktemp"]) test(`${command} blocked stdo
   await rejected;
   rejectWrite(new Error("late sink failure"));
   await new Promise<void>(resolve => setImmediate(resolve));
-  assert.deepEqual(await fs.readFile("/work/file"), Uint8Array.of(0, 128, 255));
-  assert.equal((await fs.stat("/work/sub")).mode & 0o777, 0o755);
-  assert.equal((await fs.readdir("/work")).length, command === "mktemp" ? 5 : 4);
-  if (command === "chmod") assert.equal((await fs.stat("/work/alias")).mode & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(fs, "/work/file"), Uint8Array.of(0, 128, 255));
+  assert.equal((await statFusePath(fs, "/work/sub")).mode! & 0o777, 0o755);
+  assert.equal((await readFuseDirectory(fs, "/work")).length, command === "mktemp" ? 5 : 4);
+  if (command === "chmod") assert.equal((await statFusePath(fs, "/work/alias")).mode! & 0o777, 0o600);
 });
 
 for (const command of ["chmod", "stat", "mktemp"]) test(`${command} pre-abort performs no effects`, async () => {
@@ -95,9 +96,9 @@ test("chmod recursive budgets stop effects; hardlink aliases retain shared mode 
   const result = await run("chmod", ["-R", "700", "/work"], fs, { limits: { maxEntries: 2 } });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /limit/u);
-  assert.deepEqual(await fs.readFile("/work/alias"), Uint8Array.of(0, 128, 255));
-  assert.equal((await fs.stat("/work/alias")).mode, (await fs.stat("/work/file")).mode);
-  assert.equal(await fs.readlink("/work/link"), "file");
+  assert.deepEqual(await readFuseFile(fs, "/work/alias"), Uint8Array.of(0, 128, 255));
+  assert.equal((await statFusePath(fs, "/work/alias")).mode, (await statFusePath(fs, "/work/file")).mode);
+  assert.equal(await readlinkFusePath(fs, "/work/link"), "file");
   const depth = await run("chmod", ["-R", "755", "/work"], fs, { limits: { maxDepth: 0 } });
   assert.equal(depth.exitCode, 1);
   assert.match(depth.stderr, /limit/u);
@@ -118,19 +119,19 @@ test("stat and mktemp output limits fail before output/creation; argument budget
 
 test("chmod retains inode authority through pathname substitution", async () => {
   const backing = await fixture();
-  const core = backing.fuse!;
+  const core = backing;
   let changed = false;
   const fs: FuseFileSystem = { ...core, async setattr(...args) {
     changed = true;
-    await backing.rename("/work/file", "/work/original");
-    await backing.writeFile("/work/file", Uint8Array.of(19), { mode: 0o600 });
+    await renameFusePath(backing, "/work/file", "/work/original");
+    await writeFuseFile(backing, "/work/file", Uint8Array.of(19), { mode: 0o600 });
     return core.setattr!(...args);
   } };
   const result = await run("chmod", ["777", "file"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(changed, true);
-  assert.equal((await backing.stat("/work/original")).mode & 0o777, 0o777);
-  assert.equal((await backing.stat("/work/file")).mode & 0o777, 0o600);
-  assert.deepEqual(await backing.readFile("/work/original"), Uint8Array.of(0, 128, 255));
-  assert.deepEqual(await backing.readFile("/work/file"), Uint8Array.of(19));
+  assert.equal((await statFusePath(backing, "/work/original")).mode! & 0o777, 0o777);
+  assert.equal((await statFusePath(backing, "/work/file")).mode! & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(backing, "/work/original"), Uint8Array.of(0, 128, 255));
+  assert.deepEqual(await readFuseFile(backing, "/work/file"), Uint8Array.of(19));
 });

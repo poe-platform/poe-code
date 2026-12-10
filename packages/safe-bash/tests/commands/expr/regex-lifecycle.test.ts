@@ -8,7 +8,7 @@ import type { Worker, WorkerOptions, Transferable } from "node:worker_threads";
 import { RegexExecutor, RegexExecutionError } from "../../../src/commands/regex-execution/client.js";
 import { ExprMatchError, exprMatchCeilings, type ExprMatchDescriptor, type ExprMatchRequest } from "../../../src/commands/regex-execution/protocol.js";
 import { Shell } from "../../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createExprCommand, exprCommands } from "../../../src/commands/expr/index.js";
 import type { InvocationCleanup } from "../../../src/contracts/command.js";
 import { run } from "./helpers.js";
@@ -249,7 +249,7 @@ test("idle retirement and executor dispose keep expr sessions bounded", async ()
 
 test("actual Shell abort settles after regex retirement and leaves siblings usable", async () => {
   const from = workers.length;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(exprCommands({ regexExecutor: createNodeRegexProvider() }));
   const controller = new AbortController();
   let held = false;
   intercept = () => { held = true; return true; };

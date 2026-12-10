@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCsvkitCommands, csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -14,13 +15,13 @@ const options: CsvkitCommandsOptions = {
 };
 
 async function check(command: string, stdin: string, stdout: string, stderr = "", status = 0): Promise<void> {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/untouched.csv", new TextEncoder().encode("sentinel\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/untouched.csv", new TextEncoder().encode("sentinel\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status, stdout, stderr });
-    assert.equal(new TextDecoder().decode(await fs.readFile("/untouched.csv")), "sentinel\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/untouched.csv")), "sentinel\n");
   } finally { await shell.dispose(); }
 }
 
@@ -85,7 +86,7 @@ test("csvjson stress: GeoJSON streaming retains earlier features when a later ro
 });
 
 test("csvjson stress: reusable stdin views are owned before advancing the producer", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let returned = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const storage = new Uint8Array(64);
@@ -108,7 +109,7 @@ test("csvjson stress: reusable stdin views are owned before advancing the produc
 });
 
 test("csvjson stress: raw row output awaits sink backpressure", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });
   let release!: () => void;
@@ -134,7 +135,7 @@ test("csvjson stress: raw row output awaits sink backpressure", async () => {
 
 test("csvjson stress: raw streaming refuses a bulk-only injected codec", async () => {
   let decoded = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({
     ...options,
     codecs: [{
       names: utf8Codec.names,
@@ -152,7 +153,7 @@ test("csvjson stress: raw streaming refuses a bulk-only injected codec", async (
 });
 
 test("csvjson stress: cancellation during raw row backpressure closes stdin once", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });
@@ -246,7 +247,7 @@ test("csvjson stress: consumer-owned stdout closure drains a cooperative pending
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
   const execution = Promise.resolve(definition.execute({
     command: "csvjson", args: ["--stream", "-I", "-y0"], cwd: "/", env: {},
-    fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must be registered before input acquisition");

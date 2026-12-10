@@ -1,3 +1,4 @@
+import { mkdirFusePath, removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -5,17 +6,17 @@ import { readDocumentArchive } from "../../../../safe-bash-docx-engine/src/index
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 async function fixture(body = `<w:p>${run("Morning tide")}</w:p>`) {
   const bytes = await textFixture(body);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/input.docx": Buffer.from(bytes), "/work/existing.docx": "destination retained" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume };
 }
@@ -24,7 +25,7 @@ const tracked = "docx text replace input.docx --find Morning --with Evening --fi
 
 test("docx revision decisions run through VFS scripts and binary stdin with exact final and original text", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/decide.sh", Buffer.from(`${tracked} | docx revisions accept - --all --output - | docx text -\n`));
+  await writeFuseFile(volume, "/work/decide.sh", Buffer.from(`${tracked} | docx revisions accept - --all --output - | docx text -\n`));
   const before = (await snapshotFiles(volume));
   try {
     const script = await shell.exec("sh ./decide.sh");
@@ -36,7 +37,7 @@ test("docx revision decisions run through VFS scripts and binary stdin with exac
       assert.equal(binary.stderr, "");
       assert.deepEqual([...binary.stdoutBytes.slice(0, 4)], [80, 75, 3, 4]);
       await readDocumentArchive(binary.stdoutBytes, textContext);
-      await volume.writeFile("/work/decided.docx", Buffer.from(binary.stdoutBytes));
+      await writeFuseFile(volume, "/work/decided.docx", Buffer.from(binary.stdoutBytes));
       for (const view of ["original", "final", "all"]) {
         const text = await shell.exec(`docx text decided.docx --view ${view}`);
         assert.equal(text.exitCode, 0, text.stderr);
@@ -52,7 +53,7 @@ test("docx revision decisions run through VFS scripts and binary stdin with exac
       assert.equal(empty.exitCode, 0, empty.stderr);
       assert.equal(JSON.parse(empty.stdout).affected, 0);
     }
-    await volume.unlink("/work/decided.docx");
+    await removeFusePath(volume, "/work/decided.docx");
     assert.deepEqual((await snapshotFiles(volume)), before);
   } finally { await shell.dispose(); }
 });

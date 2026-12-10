@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -15,10 +16,10 @@ const options: CsvkitCommandsOptions = {
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 test("csvjoin user regression: equal-valued empty columns follow Agate value-based selected-column omission", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", encode("v,k\n"));
-  await fs.writeFile("/b", encode("w,j\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", encode("v,k\n"));
+  await writeFuseFile(fs, "/b", encode("w,j\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjoin -I -y0 -c 2,2 a b");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "v,k,j\n", ""]);
@@ -26,8 +27,8 @@ test("csvjoin user regression: equal-valued empty columns follow Agate value-bas
 });
 
 test("csvjoin user regression: a repeated stdin input reports the original closed-file error", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   let opened = 0;
   let closed = 0;
   try {
@@ -41,22 +42,22 @@ test("csvjoin user regression: a repeated stdin input reports the original close
 });
 
 test("csvjoin user: quoted filenames and option terminator survive literal command dispatch and redirection", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const files = { "/left space.csv": "k,a\nx,A\n", "/--right": "k,b\nx,B\n" };
-  for (const [path, data] of Object.entries(files)) await fs.writeFile(path, encode(data));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  for (const [path, data] of Object.entries(files)) await writeFuseFile(fs, path, encode(data));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjoin -Iy0 -ck -- 'left space.csv' --right > 'joined table.csv'");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", ""]);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/joined table.csv")), "k,a,b\nx,A,B\n");
-    for (const [path, data] of Object.entries(files)) assert.deepEqual(await fs.readFile(path), encode(data));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/joined table.csv")), "k,a,b\nx,A,B\n");
+    for (const [path, data] of Object.entries(files)) assert.deepEqual(await readFuseFile(fs, path), encode(data));
   } finally { await shell.dispose(); }
 });
 
 test("csvjoin user: stdin may be joined to an explicitly named file", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/b", encode("other,b\nx,B\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/b", encode("other,b\nx,B\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   let closed = 0;
   try {
     const result = await shell.exec("csvjoin -I -y0 -c k,other - b", {
@@ -68,8 +69,8 @@ test("csvjoin user: stdin may be joined to an explicitly named file", async () =
 });
 
 test("csvjoin user: version and argument rejection do not acquire input streams", async () => {
-  const fs = new MemoryFileSystem();
-  const native = { ...fs.fuse!, open() { assert.fail("early argv result must not open files"); } };
+  const fs = createMemoryFuseFileSystem();
+  const native = { ...fs, open() { assert.fail("early argv result must not open files"); } };
   const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   const stdin = { async *[Symbol.asyncIterator]() { assert.fail("early argv result must not open stdin"); yield encode(""); } };
   try {
@@ -81,22 +82,22 @@ test("csvjoin user: version and argument rejection do not acquire input streams"
 });
 
 test("csvjoin user: input materialization budget accumulates across named files before output", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", encode("k,a\nx,A\n"));
-  await fs.writeFile("/b", encode("k,b\nx,B\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxInputBytes: 10 } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", encode("k,a\nx,A\n"));
+  await writeFuseFile(fs, "/b", encode("k,b\nx,B\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, limits: { maxInputBytes: 10 } }));
   try {
     const result = await shell.exec("csvjoin -I -y0 -c k a b");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [78, "", "csvkit: unsupported or unqualified: input byte budget exceeded\n"]);
-    assert.deepEqual(await fs.readFile("/a"), encode("k,a\nx,A\n"));
-    assert.deepEqual(await fs.readFile("/b"), encode("k,b\nx,B\n"));
+    assert.deepEqual(await readFuseFile(fs, "/a"), encode("k,a\nx,A\n"));
+    assert.deepEqual(await readFuseFile(fs, "/b"), encode("k,b\nx,B\n"));
   } finally { await shell.dispose(); }
 });
 
 test("csvjoin user: each awaited output write applies backpressure before the next row", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", encode("n\n2\n3\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", encode("n\n2\n3\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   let enter!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   let release!: () => void;
@@ -117,8 +118,8 @@ test("csvjoin user: each awaited output write applies backpressure before the ne
 });
 
 test("csvjoin user: cancellation between output rows preserves falsey reason and closes input once", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   const controller = new AbortController();
   let closed = 0;
   const writes: string[] = [];
@@ -134,14 +135,14 @@ test("csvjoin user: cancellation between output rows preserves falsey reason and
 });
 
 test("csvjoin user: dispose drains the registered cooperative named source before settling", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let enter!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   let release!: () => void;
   const pending = new Promise<Uint8Array>(resolve => { release = () => { resolve(new Uint8Array()); }; });
   let returned = 0;
-  await fs.writeFile("/pending", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {

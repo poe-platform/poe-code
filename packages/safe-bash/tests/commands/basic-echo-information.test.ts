@@ -12,7 +12,7 @@ for (const external of [false, true]) for (const posix of [undefined, "", "1"]) 
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
       const context: CommandContext & { externalInvocation: boolean } = {
         command: "echo", args: [flag], cwd: "/work", env: posix === undefined ? {} : { POSIXLY_CORRECT: posix },
-        externalInvocation: external, fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
+        externalInvocation: external, fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       };
@@ -28,7 +28,7 @@ for (const external of [false, true]) for (const posix of [undefined, "", "1"]) 
 
 for (const middleware of [false, true]) for (const posix of ["", "1"]) for (const flag of ["--help", "--version"]) {
   test(`Shell external echo ${flag} POSIXLY_CORRECT=${JSON.stringify(posix)} middleware=${middleware}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
     const intercepted: string[] = [];
     if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
     try {

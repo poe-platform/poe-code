@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { textCommands } from "../../src/commands/text.js";
@@ -31,7 +32,7 @@ for (const failure of ["output", "abort"] as const) {
     const command = textCommands().find(command => command.name === "cut")!;
     try {
       await command.execute({ command: "cut", args: ["-f", "1"], cwd: "/work", env: {},
-        fs: (await fixture()).fuse!, signal: controller.signal, stdin,
+        fs: (await fixture()), signal: controller.signal, stdin,
         stdout: { async write() { throw new FsError("EIO"); } },
         stderr: { async write() {} },
       });
@@ -47,7 +48,7 @@ test("cut owns large output before producer reuse", async () => {
   const retained: Uint8Array[] = [];
   const command = textCommands().find(command => command.name === "cut")!;
   const result = await command.execute({ command: "cut", args: ["-f", "1"], cwd: "/work", env: {},
-    fs: (await fixture()).fuse!, signal: new AbortController().signal,
+    fs: (await fixture()), signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield bytes; bytes.fill(0); } },
     stdout: { async write(chunk) { retained.push(chunk); } }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
   });
@@ -91,5 +92,5 @@ test("tee defaults allow more than 64 targets", async () => {
     commands: streamCommands(), stdin: "content\n", fs,
   });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/target-64")), "content\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target-64")), "content\n");
 });

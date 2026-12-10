@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { type ByteSource } from "../../../../src/contracts/index.js";
 import { run, shell } from "../helpers.js";
 
@@ -53,11 +54,11 @@ for (const fixture of fixtures) test(`new profile pinned util-linux exact: ${fix
 });
 
 test("Memory VFS operands share padding widths without sorting or inventing cells", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from(" z\t9  \n"));
-  await fs.writeFile("/middle", Buffer.from("alpha  1 tail\n"));
-  await fs.writeFile("/last", Buffer.from(" b\t22\n"));
-  const result = await run(["-t", "/first", "/middle", "/last"], "", { limits: { maxRows: 3, maxCells: 7, maxFields: 3 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from(" z\t9  \n"));
+  await writeFuseFile(fs, "/middle", Buffer.from("alpha  1 tail\n"));
+  await writeFuseFile(fs, "/last", Buffer.from(" b\t22\n"));
+  const result = await run(["-t", "/first", "/middle", "/last"], "", { limits: { maxRows: 3, maxCells: 7, maxFields: 3 } }, { fs: fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "z      9   \nalpha  1   tail\nb      22  \n");
 });

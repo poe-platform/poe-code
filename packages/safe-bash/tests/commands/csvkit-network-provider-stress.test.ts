@@ -1,8 +1,9 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec, createSqlTransportProvider, type DatabaseProvider } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -49,7 +50,7 @@ test("csvsql returns its streamed iterator before closing the result or committi
       };
     }
   };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("csvsql -y 0 --db postgresql://owned --query 'SELECT value'");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -91,14 +92,14 @@ test("csvsql iterator cleanup failure preserves streamed file bytes and rolls ba
       };
     }
   };
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const commandResult = await shell.exec("csvsql -y 0 --db postgresql://owned --query 'SELECT value' > /partial.csv");
     assert.deepEqual({ stdout: commandResult.stdout, stderr: commandResult.stderr, status: commandResult.exitCode }, {
       stdout: "", stderr: "shell: line 1: internal error\n", status: 1
     });
-    assert.equal(new TextDecoder().decode(await fs.readFile("/partial.csv")), "value\nowned\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/partial.csv")), "value\nowned\n");
     assert.deepEqual(effects, ["begin", "iterator-return", "result-close", "rollback", "session-close"]);
     await shell.dispose();
     assert.equal(effects.length, 5);
@@ -134,7 +135,7 @@ for (const commitFails of [false, true]) {
         };
       }
     };
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
     let settled = false;
     const execution = shell.exec("csvsql -y 0 --db postgresql://owned --query 'SELECT value'", { signal: controller.signal });
     const rejected = assert.rejects(execution, error => error === reason).then(() => { settled = true; });
@@ -155,7 +156,7 @@ test("native PostgreSQL Shell refuses absent streaming capability before client 
   const effects: string[] = [];
   const provider = createSqlTransportProvider({ profile: "postgresql-pg-cursor-v1", authorize: async () => { effects.push("authorize"); return true; },
     driver: { acquire: async () => { effects.push("acquire"); return {}; }, release: async () => { effects.push("release"); } } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("sql2csv --db postgresql://owned --query 'SELECT value'");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -172,7 +173,7 @@ test("native mysql2 Shell refuses streaming without buffering a substitute and c
     driver: { acquire: async () => ({ execute: async () => { assert.fail("missing streaming cannot silently buffer rows"); },
       beginTransaction: async () => {}, commit: async () => {}, rollback: async () => { effects.push("rollback"); } }),
       release: async () => { effects.push("release"); } } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("sql2csv --db mysql://owned --query 'SELECT value'");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -197,7 +198,7 @@ test("native Oracle Shell cancellation drains late client acquisition and preser
       }; },
       release: async () => { effects.push("release"); }
     } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   const execution = shell.exec("sql2csv --db oracle://owned --query 'SELECT value'", { signal: controller.signal });
   const rejected = assert.rejects(execution, error => error === 0).then(() => { settled = true; });
@@ -219,7 +220,7 @@ test("native mysql2 Shell scalar refusal preserves the header before cleanup", a
     driver: { acquire: async () => ({ execute: async () => [[[new Date(0)]], [{ name: "stamp" }]],
       beginTransaction: async () => {}, commit: async () => {}, rollback: async () => { effects.push("rollback"); } }),
       release: async () => { effects.push("release"); } } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("sql2csv --db mysql://owned --query 'SELECT stamp' --execution-option stream_results False");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -235,7 +236,7 @@ test("native Oracle Shell exact temporal insert refuses absent scalar codec befo
     driver: { acquire: async () => ({ execute: async () => { assert.fail("missing temporal codec cannot reach native execution"); },
       commit: async () => { effects.push("commit"); }, rollback: async () => { effects.push("rollback"); } }),
       release: async () => { effects.push("release"); } } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("csvsql -y 0 --db oracle://owned --insert --no-create", { stdin: "stamp\n2026-09-18\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

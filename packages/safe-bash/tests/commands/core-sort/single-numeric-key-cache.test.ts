@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { createStandardCommands, standardCommands } from "../../../src/commands/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { fixture, run } from "../helpers.js";
 
@@ -52,10 +53,10 @@ test("single numeric key does not confuse large record backing with selected num
 });
 
 for (const delimiter of [10, 0]) test(`single numeric key owns reused Buffer views, delimiter=${delimiter}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from([255, 58, 50, delimiter, 128, 58, 49, delimiter]);
-  await fs.writeFile("/input", bytes);
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/input", bytes);
+  const core = fs;
   const entry = await core.lookup(core.root, Buffer.from("input"));
   const original = core.read;
   const allocation = Buffer.alloc(19, 255);
@@ -69,12 +70,12 @@ for (const delimiter of [10, 0]) test(`single numeric key owns reused Buffer vie
     view.set(chunk);
     return view.subarray(0, chunk.length);
   };
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-z" : ""} -t: -k2,2n -o /output /input`);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
-    assert.deepEqual(Buffer.from(await fs.readFile("/output")), Buffer.from([128, 58, 49, delimiter, 255, 58, 50, delimiter]));
-    assert.deepEqual(Buffer.from(await fs.readFile("/input")), bytes);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output")), Buffer.from([128, 58, 49, delimiter, 255, 58, 50, delimiter]));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), bytes);
     assert.ok(reads >= 3);
     assert.ok(allocation.every(byte => byte === 0));
   } finally { await core.forget(entry.ino, 1); await shell.dispose(); }
@@ -94,7 +95,7 @@ test("single numeric key source errors preserve destination and status", async (
     yield Buffer.from("a 2\nb 1\n"); throw new FsError("EIO", { message: "key source failed" });
   })() });
   assert.equal(failed.exitCode, 2); assert.equal(failed.stdout, ""); assert.equal(failed.stderr, "sort: EIO: key source failed\n");
-  assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
 });
 
 test("single numeric key respects cancellation during backpressured output", async () => {
@@ -103,7 +104,7 @@ test("single numeric key respects cancellation during backpressured output", asy
   let first!: () => void;
   const started = new Promise<void>(resolve => { first = resolve; });
   const context: CommandContext = {
-    command: "sort", args: ["-k2,2n"], cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: controller.signal,
+    command: "sort", args: ["-k2,2n"], cwd: "/work", env: {}, fs: (await fixture()), signal: controller.signal,
     stdin: toByteSource("a 2\nb 1\n"), stderr: { async write() {} },
     stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
   };
@@ -115,7 +116,7 @@ test("single numeric key respects cancellation during backpressured output", asy
 });
 
 test("single numeric key descriptors never cross invocations", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     for (const stdin of ["a 2\nb 1\n", "a 4\nb 3\n", "a 2\nb 1\n"]) {
       const result = await shell.exec("sort -k2,2n", { stdin });

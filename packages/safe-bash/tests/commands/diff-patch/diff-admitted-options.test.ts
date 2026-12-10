@@ -18,7 +18,7 @@ for (const fixture of fixtures) test(`GNU admitted options ${JSON.stringify(fixt
 
 for (const args of [["-r"], ["--recursive"], ["-r", "-N"], ["-r", "-x", "skip"], []]) test(`normal directory sections ${args.join(" ")}`, async () => {
   const fs = await filesystem({ "left/a.txt": "old\n", "right/a.txt": "new\n", "left/sub/b.txt": "left\n", "right/sub/b.txt": "right\n", "left/same": "same\n", "right/same": "same\n" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(diffPatchCommands());
   const actual = await shell.exec(["diff", ...args, "left", "right"].join(" "));
   const prefix = ["diff", ...args].join(" ");
   assert.equal(actual.exitCode, 1, actual.stderr);
@@ -58,7 +58,7 @@ test("pagination replaces an owned original argument carrier", async () => {
   const argumentValues = createCommandArguments(["-l", "old", "new"]);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const diff = createDiffPatchCommands().find(command => command.name === "diff")!;
-  const actual = await diff.execute({ command: "diff", args: argumentValues.args, argumentValues, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(chunk) { stdout.push(chunk.slice()); } }, stderr: { async write(chunk) { stderr.push(chunk.slice()); } } });
+  const actual = await diff.execute({ command: "diff", args: argumentValues.args, argumentValues, fs: fs, cwd: "/work", env: {}, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(chunk) { stdout.push(chunk.slice()); } }, stderr: { async write(chunk) { stderr.push(chunk.slice()); } } });
   assert.equal(actual.exitCode, 1, Buffer.concat(stderr).toString());
   assert.match(Buffer.concat(stdout).toString(), /diff -l old new/);
 });
@@ -86,7 +86,7 @@ test("initial-tab context output preserves the unchanged-line marker", async () 
 
 test("Shell invokes comparison, side-by-side, and pagination modes with owned arguments", async () => {
   const fs = await filesystem({ old: "A\n", new: "a\n" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(diffPatchCommands());
   const same = await shell.exec("diff -i old new");
   assert.equal(same.exitCode, 0, same.stderr);
   const side = await shell.exec("diff -y old new");

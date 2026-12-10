@@ -1,19 +1,20 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { paragraph, textContext, textFixture } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 async function fixture(body: string) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/input.docx": Buffer.from(await textFixture(body)), "/work/existing.docx": "retained destination" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume };
 }
@@ -21,7 +22,7 @@ async function fixture(body: string) {
 test("docx seeded visible text replacement repeats binary output through pipes and script files", async () => {
   const { shell, volume } = await fixture(paragraph("海岸 עברית é") + paragraph("Northern meadow") + "<w:p/>");
   try {
-    await volume.writeFile("/work/replace.sh", Buffer.from("docx lorem set input.docx --seed 1 --paragraph 1 --output - | docx text -\n"));
+    await writeFuseFile(volume, "/work/replace.sh", Buffer.from("docx lorem set input.docx --seed 1 --paragraph 1 --output - | docx text -\n"));
     const before = (await snapshotFiles(volume));
     for (const [selection, affected, expected] of [
       ["--paragraph 1", 1, "birch cedar delta\nNorthern meadow\n"],

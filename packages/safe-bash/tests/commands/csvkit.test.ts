@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import parserReference from "../../../../docs/csvkit/oracle-3.14.2.json" with { type: "json" };
@@ -16,8 +17,8 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("actual Shell forwards host row, column and nesting admission to the shared engine", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxRows: 1, maxColumns: 1, maxFieldCharacters: 2, maxNestingDepth: 1 } }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, limits: { maxRows: 1, maxColumns: 1, maxFieldCharacters: 2, maxNestingDepth: 1 } }));
   try {
     const columns = await shell.exec("csvcut", { stdin: "a,too-long\n" });
     assert.deepEqual({ stdout: columns.stdout, stderr: columns.stderr, status: columns.exitCode }, {
@@ -38,7 +39,7 @@ for (const item of [...scalarReference.cases, ...scalarStressReference.cases].fi
   test(`actual Shell forwards frozen SQL scalar ${item.raw} to injected database`, async () => {
     const effects: unknown[] = [];
     const expected = item.kind === 'int' ? BigInt(item.value as string) : item.negativeZero ? -0 : item.value;
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [{
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [{
       schemes: ['bound'], profile: 'test-only',
       connect: async (url, settings) => {
         effects.push(['connect', url]);
@@ -67,7 +68,7 @@ for (const item of [...scalarReference.cases, ...scalarStressReference.cases].fi
 }
 
 test("all fourteen shell executables preserve frozen help/version/error channels and statuses", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const reference of parserReference) {
       const result = await shell.exec(`${reference.command} ${reference.argv.join(" ")}`);
@@ -79,23 +80,23 @@ test("all fourteen shell executables preserve frozen help/version/error channels
 });
 test("csvkit native I/O differentials use the actual shell engine and preserve input files", async () => {
   for (const item of ioReference.cases) {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    for (const [name, text] of Object.entries(item.files)) await fs.writeFile(`/work/${name}`, new TextEncoder().encode(text));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    for (const [name, text] of Object.entries(item.files)) await writeFuseFile(fs, `/work/${name}`, new TextEncoder().encode(text));
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(csvkitCommands(options));
     try {
       const result = await shell.exec([item.command, ...item.argv].join(" "), { stdin: item.stdin });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
         stdout: item.stdout, stderr: item.stderr, status: item.status
       }, `${item.command} ${item.argv.join(" ")}`);
-      for (const [name, text] of Object.entries(item.files)) assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${name}`)), text);
+      for (const [name, text] of Object.entries(item.files)) assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${name}`)), text);
     } finally { await shell.dispose(); }
   }
 });
 test("csvkit preserves all fourteen executable names and collision preflight", async () => {
   const expected = ["csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv"];
   assert.deepEqual(createCsvkitCommands(options).map(command => command.name), expected);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   try {
     shell.commands.register({ name: "csvstat", execute: async () => ({ exitCode: 12 }) });
     assert.throws(() => csvkitCommands(options).setup(shell), /already registered/);
@@ -105,20 +106,20 @@ test("csvkit preserves all fourteen executable names and collision preflight", a
   } finally { await shell.dispose(); }
 });
 test("csvkit executes SDK operations through shell pipes, cwd and redirection", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/a b.csv", new TextEncoder().encode("a,b\nx,y\nz,w\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/a b.csv", new TextEncoder().encode("a,b\nx,y\nz,w\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -c b 'a b.csv' | csvgrep -c 1 -m y | csvformat -T > result.csv");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/result.csv")), "b\ny\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/result.csv")), "b\ny\n");
     const count = await shell.exec("csvcut 'a b.csv' | csvstat --count");
     assert.equal(count.stdout, "2\n");
   } finally { await shell.dispose(); }
 });
 test("help and blocked operations do not acquire stdin", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [] }));
   try {
     const stdin = { async *[Symbol.asyncIterator]() { assert.fail("unexpected stdin acquisition"); yield new Uint8Array(); } };
     assert.equal((await shell.exec("csvcut --help", { stdin })).exitCode, 0);
@@ -130,11 +131,11 @@ test("help and blocked operations do not acquire stdin", async () => {
 });
 
 test("csvkit uses injected named byte streams and retains stdout before a late read error", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let returned = 0;
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.csv", new TextEncoder().encode("a\nx\n"));
-  const core = fs.fuse!;
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.csv", new TextEncoder().encode("a\nx\n"));
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {
@@ -162,12 +163,12 @@ test("csvkit actual shell frozen I/O cases tolerate empty chunks and every byte 
     }
   } });
   for (const item of ioReference.cases) {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const files = new Map(Object.entries(item.files).map(([name, text]) => [`/work/${name}`, text]));
     const before = [...files];
-    await fs.mkdir("/work");
-    for (const [path, text] of files) await fs.writeFile(path, new TextEncoder().encode(text));
-    const core = fs.fuse!;
+    await mkdirFusePath(fs, "/work");
+    for (const [path, text] of files) await writeFuseFile(fs, path, new TextEncoder().encode(text));
+    const core = fs;
     const native = { ...core, async read(...args: Parameters<typeof core.read>) {
       return core.read(args[0], args[1], args[2], 1, args[4]);
     } };
@@ -178,17 +179,17 @@ test("csvkit actual shell frozen I/O cases tolerate empty chunks and every byte 
         stdout: item.stdout, stderr: item.stderr, status: item.status
       }, `${item.command} ${item.argv.join(" ")}`);
       assert.deepEqual([...files], before);
-      for (const [path, text] of files) assert.deepEqual(await fs.readFile(path), new TextEncoder().encode(text));
+      for (const [path, text] of files) assert.deepEqual(await readFuseFile(fs, path), new TextEncoder().encode(text));
     } finally { await shell.dispose(); }
   }
 });
 
 test("csvkit actual shell keeps an admitted CSV parser diagnostic when named producer cleanup fails", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let returned = 0;
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.csv", new TextEncoder().encode("a\nxxx\n"));
-  const core = fs.fuse!;
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.csv", new TextEncoder().encode("a\nxxx\n"));
+  const core = fs;
   const native = { ...core, async release(...args: Parameters<typeof core.release>) {
     returned++; await core.release(...args);
     throw new Error("producer cleanup failed");

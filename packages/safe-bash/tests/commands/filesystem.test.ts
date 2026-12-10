@@ -1,15 +1,16 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
-import { resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { fixture, run } from "./helpers.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
 test("ls supports escape, shell, C and literal quoting in shell scripts", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch 'a b' c; ls -b; ls --quoting-style=shell; ls --quoting-style=c; ls --quoting-style=literal; ls -N");
   assert.equal(result.stderr, "");
@@ -32,8 +33,8 @@ test("ls supports escape, shell, C and literal quoting in shell scripts", async 
 
 test("ls applies quoting to recursive headings, indicators and link targets", async context => {
   const fs = await fixture({ "a b/child name": "" });
-  await fs.symlink("child name", "/work/a b/link name");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  await symlinkFusePath(fs, "child name", "/work/a b/link name");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const recursive = await shell.exec("ls -RF --quoting-style=shell 'a b'");
   assert.equal(recursive.exitCode, 0);
@@ -49,14 +50,14 @@ test("ls applies quoting to recursive headings, indicators and link targets", as
 
 test("ls and find preserve literal filenames in captured output", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch é 'a\\b'; ls; find . -name 'é'");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "a\\b\né\n./é\n");
   for (const name of ["é", "文", "😀", "a\\b", "tab\there", "line\nbreak"]) {
-    await fs.writeFile(`/work/${name}`, new Uint8Array());
+    await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
     const listed = await run("ls", ["-d", name], { fs });
     assert.equal(listed.exitCode, 0);
     assert.equal(listed.stdout, `${name}\n`);
@@ -70,14 +71,14 @@ test("ls and find preserve literal filenames in captured output", async context 
 
 test("ls groups directories before files", async context => {
   const fs = await fixture({});
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('touch a z; mkdir d; ls --group-directories-first; echo "st=$?"');
   assert.equal(result.stdout, "d\na\nz\nst=0\n");
   assert.equal(result.stderr, "");
   assert.equal(result.exitCode, 0);
 
-  await fs.mkdir("/work/b");
+  await mkdirFusePath(fs, "/work/b");
   for (const [args, expected] of [
     [["--group-directories-first"], "b\nd\na\nz\n"],
     [["--group-directories-first", "-r"], "d\nb\nz\na\n"],
@@ -89,7 +90,7 @@ test("ls groups directories before files", async context => {
     assert.equal(listed.stderr, "");
     assert.equal(listed.exitCode, 0);
   }
-  await fs.writeFile("/work/--group-directories-first", new Uint8Array());
+  await writeFuseFile(fs, "/work/--group-directories-first", new Uint8Array());
   const literal = await run("ls", ["--", "--group-directories-first"], { fs });
   assert.equal(literal.stdout, "--group-directories-first\n");
   assert.equal(literal.exitCode, 0);
@@ -97,7 +98,7 @@ test("ls groups directories before files", async context => {
 
 test("ls accepts color options in captured output", async context => {
   const fs = await fixture({});
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls --color=never; echo $?; ls --color=auto; ls --color");
   assert.equal(result.stdout, "a\n0\na\na\n");
@@ -115,7 +116,7 @@ test("ls accepts color options in captured output", async context => {
     assert.equal(invalid.stdout, "");
     assert.ok(invalid.stderr.includes("invalid argument"));
   }
-  await fs.writeFile("/work/--color=never", new Uint8Array());
+  await writeFuseFile(fs, "/work/--color=never", new Uint8Array());
   const literal = await run("ls", ["--", "--color=never"], { fs });
   assert.equal(literal.exitCode, 0, literal.stderr);
   assert.equal(literal.stdout, "--color=never\n");
@@ -123,7 +124,7 @@ test("ls accepts color options in captured output", async context => {
 
 test("ls long directory listings include totals before pipeline consumers", async context => {
   const fs = await fixture({});
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mkdir d; echo hi > d/f; ls -l d | head -1; ls -la d | wc -l");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -133,8 +134,8 @@ test("ls long directory listings include totals before pipeline consumers", asyn
 
 test("ls totals cover empty, filtered, recursive and human-readable directory listings", async context => {
   const fs = await fixture({ "d/f": "hi\n", "d/.hidden": "hidden", "d/empty": "" });
-  await fs.mkdir("/work/d/sub");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  await mkdirFusePath(fs, "/work/d/sub");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [script, expected] of [
     ["ls -l d/sub", "total 0\n"],
@@ -155,7 +156,7 @@ test("ls totals cover empty, filtered, recursive and human-readable directory li
 
 test("ls totals use reported allocation, including zero and partial KiB blocks", async () => {
   const fs = await fixture({ sparse: "content", small: "x", other: "y" });
-  const native = fs.fuse!;
+  const native = fs;
   const sparse = await resolveFusePath(native, "/work/sparse");
   const lookup = native.lookup.bind(native);
   native.lookup = async (...args) => {
@@ -170,14 +171,14 @@ test("ls totals use reported allocation, including zero and partial KiB blocks",
 
 test("cp, mv and implicit ln accept the current directory as destination", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mkdir d; touch d/a d/b d/c; cp d/a .; echo $?; mv d/b .; echo $?; ln -s d/c; echo $?; ls");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0\n0\n0\na\nb\nc\nd\n");
-  assert.equal(await fs.readlink("/work/c"), "d/c");
-  await assert.rejects(fs.stat("/work/d/b"), { code: "ENOENT" });
+  assert.equal(await readlinkFusePath(fs, "/work/c"), "d/c");
+  await assert.rejects(statFusePath(fs, "/work/d/b"), { code: "ENOENT" });
 });
 
 for (const command of ["cp", "mv", "ln", "ln -s", "install"]) {
@@ -188,17 +189,17 @@ for (const command of ["cp", "mv", "ln", "ln -s", "install"]) {
   ]) {
     test(`${command} recognizes directory destination ${destination}`, async context => {
       const fs = await fixture({ "source/file": "contents" });
-      await fs.mkdir("/work/target");
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+      await mkdirFusePath(fs, "/work/target");
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`${command} /work/source/file ${destination}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile(`${directory}/file`)), "contents");
-      if (command === "mv") await assert.rejects(fs.stat("/work/source/file"), { code: "ENOENT" });
-      if (command === "ln") assert.equal((await fs.stat(`${directory}/file`)).ino, (await fs.stat("/work/source/file")).ino);
-      if (command === "ln -s") assert.equal(await fs.readlink(`${directory}/file`), "/work/source/file");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, `${directory}/file`)), "contents");
+      if (command === "mv") await assert.rejects(statFusePath(fs, "/work/source/file"), { code: "ENOENT" });
+      if (command === "ln") assert.equal((await statFusePath(fs, `${directory}/file`)).ino, (await statFusePath(fs, "/work/source/file")).ino);
+      if (command === "ln -s") assert.equal(await readlinkFusePath(fs, `${directory}/file`), "/work/source/file");
     });
   }
 }
@@ -206,12 +207,12 @@ for (const command of ["cp", "mv", "ln", "ln -s", "install"]) {
 for (const script of ["cp -t . source/file", "cp -r source/. .", "ln source/file", "cd source; mv * .."]) {
   test(`directory destination works with ${script}`, async context => {
     const fs = await fixture({ "source/file": "contents" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "contents");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "contents");
   });
 }
 
@@ -219,14 +220,14 @@ for (const command of ["cp", "mv", "ln", "install"]) {
   for (const destination of ["missing/.", "missing/..", "file/.", "file/.."]) {
     test(`${command} rejects invalid directory prefix in ${destination}`, async context => {
       const fs = await fixture({ "source/input": "contents", file: "keep" });
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`${command} source/input ${destination}`);
       assert.equal(result.exitCode, 1);
       assert.notEqual(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/source/input")), "contents");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "keep");
-      await assert.rejects(fs.stat("/work/input"), { code: "ENOENT" });
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/source/input")), "contents");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "keep");
+      await assert.rejects(statFusePath(fs, "/work/input"), { code: "ENOENT" });
     });
   }
 }
@@ -237,9 +238,9 @@ for (const command of ["cp", "mv", "ln"]) {
     const result = await run(command, ["-B", "simple", "source", "target"], { fs });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
-    assert.equal(Buffer.from(await fs.readFile("/work/source")).toString(), "new");
-    assert.equal(Buffer.from(await fs.readFile("/work/target")).toString(), "old");
-    await assert.rejects(fs.stat("/work/target~"), { code: "ENOENT" });
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/source")).toString(), "new");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/target")).toString(), "old");
+    await assert.rejects(statFusePath(fs, "/work/target~"), { code: "ENOENT" });
   });
 }
 
@@ -247,13 +248,13 @@ for (const flags of ["-v", "--verbose", ""]) {
   for (const operand of ["empty", "./empty", "empty/", "/work/empty"]) {
     test(`rmdir ${flags} preserves operand spelling ${operand}`, async context => {
       const fs = await fixture({});
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`mkdir empty; rmdir ${flags} ${operand}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, flags ? `rmdir: removing directory, '${operand}'\n` : "");
-      await assert.rejects(fs.stat("/work/empty"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/work/empty"), { code: "ENOENT" });
     });
   }
 }
@@ -261,31 +262,31 @@ for (const flags of ["-v", "--verbose", ""]) {
 for (const flags of ["-pv", "--parents --verbose"]) {
   test(`rmdir ${flags} preserves parent operand spelling`, async context => {
     const fs = await fixture({});
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`mkdir -p outer/inner; rmdir ${flags} outer/inner`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "rmdir: removing directory, 'outer/inner'\nrmdir: removing directory, 'outer'\n");
-    await assert.rejects(fs.stat("/work/outer"), { code: "ENOENT" });
-    assert.equal((await fs.stat("/work")).type, "directory");
+    await assert.rejects(statFusePath(fs, "/work/outer"), { code: "ENOENT" });
+    assert.equal((await statFusePath(fs, "/work")).type, "directory");
   });
 }
 
 for (const option of ["-l", "--link", "-s", "--symbolic-link"]) {
   test(`cp ${option} creates a filesystem link through Shell`, async () => {
     const fs = await fixture({ input: "original" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`cp ${option} ./input output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     if (option === "-s" || option === "--symbolic-link") {
-      assert.equal(await fs.readlink("/work/output"), "./input");
+      assert.equal(await readlinkFusePath(fs, "/work/output"), "./input");
     } else {
-      assert.equal((await fs.stat("/work/input")).ino, (await fs.stat("/work/output")).ino);
+      assert.equal((await statFusePath(fs, "/work/input")).ino, (await statFusePath(fs, "/work/output")).ino);
     }
-    await fs.writeFile("/work/input", new TextEncoder().encode("changed"));
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "changed");
+    await writeFuseFile(fs, "/work/input", new TextEncoder().encode("changed"));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "changed");
   });
 }
 
@@ -293,14 +294,14 @@ test("cp link modes replace destinations, honor no-clobber and back up entries",
   for (const option of ["-l", "-s"]) {
     const fs = await fixture({ input: "new", output: "old" });
     assert.equal((await run("cp", [option, "-n", "input", "output"], { fs })).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "old");
     assert.equal((await run("cp", [option, "-b", "input", "output"], { fs })).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output~")), "old");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "new");
-    await fs.rm("/work/output", { recursive: false });
-    await fs.writeFile("/work/output", new TextEncoder().encode("replacement"));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output~")), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "new");
+    await removeFusePath(fs, "/work/output", { recursive: false });
+    await writeFuseFile(fs, "/work/output", new TextEncoder().encode("replacement"));
     assert.equal((await run("cp", [option, "input", "output"], { fs })).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "new");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "new");
     assert.equal((await run("cp", [option, "input", "input"], { fs })).exitCode, 1);
   }
 });
@@ -308,22 +309,22 @@ test("cp link modes replace destinations, honor no-clobber and back up entries",
 test("cp refuses unsupported link modes before replacing a destination", async () => {
   for (const [option, method] of [["-l", "link"], ["-s", "symlink"]]) {
     const backing = await fixture({ input: "new", output: "old" });
-    const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+    const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
       if (property === method) return undefined;
       const member: unknown = Reflect.get(target, property, target);
       return typeof member === "function" ? member.bind(target) : member;
     } });
     assert.equal((await run("cp", [option!, "input", "output"], { fs })).exitCode, 1);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/output")), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/output")), "old");
   }
 });
 
 test("cp recursively links files and rejects relative symbolic targets outside cwd", async () => {
   const fs = await fixture({ "tree/child": "data" });
   assert.equal((await run("cp", ["-Rl", "tree", "output"], { fs })).exitCode, 0);
-  assert.equal((await fs.stat("/work/tree/child")).ino, (await fs.stat("/work/output/child")).ino);
+  assert.equal((await statFusePath(fs, "/work/tree/child")).ino, (await statFusePath(fs, "/work/output/child")).ino);
   assert.equal((await run("cp", ["-Rs", "/work/tree", "symbolic"], { fs })).exitCode, 0);
-  assert.equal(await fs.readlink("/work/symbolic/child"), "/work/tree/child");
+  assert.equal(await readlinkFusePath(fs, "/work/symbolic/child"), "/work/tree/child");
   assert.equal((await run("cp", ["-s", "tree/child", "output/link"], { fs })).exitCode, 1);
   assert.equal((await run("cp", ["-ls", "tree/child", "link"], { fs })).exitCode, 2);
 });
@@ -332,20 +333,20 @@ for (const option of ["-u", "--update"]) {
   for (const targetTime of [undefined, 1000, 2000, 3000]) {
     test(`mv ${option} updates destination with mtime ${targetTime}`, async () => {
       const fs = await fixture({ input: "new", ...(targetTime === undefined ? {} : { output: "old" }) });
-      await fs.utimes("/work/input", 2000, 2000);
-      if (targetTime !== undefined) await fs.utimes("/work/output", targetTime, targetTime);
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+      await setattrFusePath(fs, "/work/input", {atimeNs:BigInt(2000)*1000000n,mtimeNs:BigInt(2000)*1000000n});
+      if (targetTime !== undefined) await setattrFusePath(fs, "/work/output", {atimeNs:BigInt(targetTime)*1000000n,mtimeNs:BigInt(targetTime)*1000000n});
+      const shell = new Shell({ fs: fs, cwd: "/work" });
       shell.use(agentCommands());
       const result = await shell.exec(`mv ${option} -bv input output`);
       const skipped = targetTime !== undefined && targetTime >= 2000;
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, skipped ? "" : `renamed 'input' -> 'output'${targetTime === 1000 ? " (backup: 'output~')" : ""}\n`);
-      assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), skipped ? "old" : "new");
-      if (skipped) assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "new");
-      else await assert.rejects(fs.lstat("/work/input"), { code: "ENOENT" });
-      if (targetTime === 1000) assert.equal(Buffer.from(await fs.readFile("/work/output~")).toString(), "old");
-      else await assert.rejects(fs.lstat("/work/output~"), { code: "ENOENT" });
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/output")).toString(), skipped ? "old" : "new");
+      if (skipped) assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), "new");
+      else await assert.rejects(statFusePath(fs, "/work/input", {followFinal:false}), { code: "ENOENT" });
+      if (targetTime === 1000) assert.equal(Buffer.from(await readFuseFile(fs, "/work/output~")).toString(), "old");
+      else await assert.rejects(statFusePath(fs, "/work/output~", {followFinal:false}), { code: "ENOENT" });
     });
   }
 }
@@ -353,13 +354,13 @@ for (const option of ["-u", "--update"]) {
 for (const option of ["--preserve=mode", "-p"]) {
   test(`cp ${option} preserves mode and copies contents`, async () => {
     const fs = await fixture({ input: "new", output: "old" });
-    await fs.chmod("/work/input", 0o600);
-    await fs.utimes("/work/input", 1000, 2000);
+    await setattrFusePath(fs, "/work/input", {mode:0o600});
+    await setattrFusePath(fs, "/work/input", {atimeNs:BigInt(1000)*1000000n,mtimeNs:BigInt(2000)*1000000n});
     const result = await run("cp", [option, "input", "output"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "new");
-    assert.equal((await fs.stat("/work/output")).mode & 0o7777, 0o600);
-    if (option === "-p") assert.equal((await fs.stat("/work/output")).mtimeMs, 2000);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "new");
+    assert.equal((await statFusePath(fs, "/work/output")).mode! & 0o7777, 0o600);
+    if (option === "-p") assert.equal((await statFusePath(fs, "/work/output")).mtimeNs, 2000000000n);
   });
 }
 
@@ -368,42 +369,42 @@ test("cp --attributes-only retains existing contents and creates empty missing f
   for (const target of ["output", "missing"]) {
     const result = await run("cp", ["--attributes-only", "input", target], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile(`/work/${target}`)), target === "output" ? "old" : "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/${target}`)), target === "output" ? "old" : "");
   }
 });
 
 test("cp -d copies a symbolic link without dereferencing it", async () => {
   const fs = await fixture({ input: "new" });
-  await fs.symlink("input", "/work/source");
+  await symlinkFusePath(fs, "input", "/work/source");
   const result = await run("cp", ["-d", "source", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(await fs.readlink("/work/output"), "input");
+  assert.equal(await readlinkFusePath(fs, "/work/output"), "input");
 });
 
 test("cp -d preserves hard links across source operands", async () => {
   const fs = await fixture({ input: "new" });
-  await fs.link("/work/input", "/work/alias");
-  await fs.mkdir("/work/output");
+  await linkFusePath(fs, "/work/input", "/work/alias");
+  await mkdirFusePath(fs, "/work/output");
   const result = await run("cp", ["-d", "input", "alias", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  await fs.writeFile("/work/output/input", new TextEncoder().encode("changed"));
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output/alias")), "changed");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "new");
+  await writeFuseFile(fs, "/work/output/input", new TextEncoder().encode("changed"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output/alias")), "changed");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "new");
 });
 
 test("cp recursively preserves directory modes and timestamps after copying children", async () => {
   const fs = await fixture({ "input/file": "new" });
-  await fs.chmod("/work/input", 0o700);
-  await fs.utimes("/work/input", 1000, 2000);
+  await setattrFusePath(fs, "/work/input", {mode:0o700});
+  await setattrFusePath(fs, "/work/input", {atimeNs:BigInt(1000)*1000000n,mtimeNs:BigInt(2000)*1000000n});
   const result = await run("cp", ["-Rp", "input", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.stat("/work/output")).mode & 0o7777, 0o700);
-  assert.equal((await fs.stat("/work/output")).mtimeMs, 2000);
+  assert.equal((await statFusePath(fs, "/work/output")).mode! & 0o7777, 0o700);
+  assert.equal((await statFusePath(fs, "/work/output")).mtimeNs, 2000000000n);
 });
 
 test("cp refuses unsupported preservation before changing destination bytes", async () => {
   const backing = await fixture({ input: "new", output: "old" });
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "setattr") return undefined;
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
@@ -411,18 +412,18 @@ test("cp refuses unsupported preservation before changing destination bytes", as
   for (const option of ["--preserve=mode", "--preserve=xattr", "--preserve=invalid"]) {
     const result = await run("cp", [option, "input", "output"], { fs });
     assert.notEqual(result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/work/output")), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/output")), "old");
   }
 });
 
 async function prefixFixture(readOnly = false) {
-  const { MockS3Client, S3FileSystem } = await import("@poe-code/safe-fs");
+  const { MockS3Client, createS3FuseFileSystem } = await import("@poe-code/safe-fs");
   const transport = new MockS3Client({ buckets: ["bucket"] });
   for (const key of ["work/reports/drafts/note", "work/other/note", "work/explicit/note", "work/explicit/"]) {
     await transport.putObject({ Bucket: "bucket", Key: key, Body: new TextEncoder().encode(key.endsWith("/") ? "" : "kept") });
   }
-  const backing = new S3FileSystem({ transport, bucket: "bucket", readOnly });
-  return { backing, fs: backing.fuse!, transport };
+  const backing = createS3FuseFileSystem({ transport, bucket: "bucket", readOnly });
+  return { backing, fs: backing, transport };
 }
 
 test("mkdir -p persists a native S3 implicit prefix after its last descendant is removed", async () => {
@@ -448,7 +449,7 @@ for (const operand of ["reports/drafts", "explicit"]) {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      assert.equal((await current.backing.stat(`/work/${operand}`)).mode & 0o777, 0o755);
+      assert.equal((await statFusePath(current.backing, `/work/${operand}`)).mode! & 0o777, 0o755);
       assert.equal((await run("rm", [`${operand}/note`], { fs: current.fs })).exitCode, 0);
       assert.equal((await run("test", ["-d", operand], { fs: current.fs })).exitCode, 0);
     } finally { await current.fs.destroy(); }
@@ -462,7 +463,7 @@ test("mkdir -p leaves an explicit native readonly directory untouched", async ()
     const result = await run("mkdir", ["-pv", "-m", "700", "explicit"], { fs: current.fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal((await current.backing.stat("/work/explicit")).mode & 0o777, 0o755);
+    assert.equal((await statFusePath(current.backing, "/work/explicit")).mode! & 0o777, 0o755);
     assert.ok(current.transport.requests.slice(before).every(request => request.operation !== "putObject"));
   } finally { await current.fs.destroy(); }
 });
@@ -473,23 +474,23 @@ test("mkdir -p refuses native S3 implicit materialization on a readonly backend"
     const result = await run("mkdir", ["-p", "reports/drafts"], { fs: current.fs });
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EROFS/u);
-    assert.equal((await current.backing.stat("/work/reports/drafts/note")).type, "file");
+    assert.equal((await statFusePath(current.backing, "/work/reports/drafts/note")).type, "file");
   } finally { await current.fs.destroy(); }
 });
 
 test("mkdir -p admits the native mkdir operation before any operand mutation", async () => {
   const backing = await fixture();
-  const fs = new Proxy(backing.fuse!, { get(target, key) { return key === "mkdir" ? undefined : Reflect.get(target, key); } });
+  const fs = new Proxy(backing, { get(target, key) { return key === "mkdir" ? undefined : Reflect.get(target, key); } });
   const result = await run("mkdir", ["-p", "first", "second"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTSUP/u);
-  await assert.rejects(backing.stat("/work/first"), { code: "ENOENT" });
-  await assert.rejects(backing.stat("/work/second"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(backing, "/work/first"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(backing, "/work/second"), { code: "ENOENT" });
 });
 
 for (const args of [["existing"], ["collision"], ["-p", "collision"]]) {
   test(`mkdir ${args.join(" ")} preserves existing-directory/file EEXIST errors`, async () => {
-    const backing = await fixture({ "existing/file": "kept", collision: "file" }), fs = backing.fuse!;
+    const backing = await fixture({ "existing/file": "kept", collision: "file" }), fs = backing;
     fs.mkdir = async () => { assert.fail("existing operands must not be recreated"); };
     const result = await run("mkdir", args, { fs });
     assert.equal(result.exitCode, 1);
@@ -501,13 +502,13 @@ for (const args of [["existing"], ["collision"], ["-p", "collision"]]) {
 for (const flags of ["-pv", "--parents --verbose"]) {
   test(`mkdir ${flags} reports each new parent through Shell`, async context => {
     const fs = await fixture({});
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`mkdir ${flags} outer/inner outer/second`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "mkdir: created directory 'outer'\nmkdir: created directory 'outer/inner'\nmkdir: created directory 'outer/second'\n");
-    assert.equal((await fs.stat("/work/outer/inner")).type, "directory");
+    assert.equal((await statFusePath(fs, "/work/outer/inner")).type, "directory");
     assert.equal((await shell.exec(`mkdir ${flags} outer/inner`)).stdout, "");
     const trailing = await shell.exec(`mkdir ${flags} ./relative/deep/`);
     assert.equal(trailing.exitCode, 0, trailing.stderr);
@@ -516,21 +517,21 @@ for (const flags of ["-pv", "--parents --verbose"]) {
 }
 
 test("mkdir passes native creation modes only for absent directories", async () => {
-  const backing = await fixture({ "existing/file": "kept" }), fs = backing.fuse!, mkdir = fs.mkdir!;
-  await backing.chmod("/work/existing", 0o755);
-  const modes: number[] = [];
+  const backing = await fixture({ "existing/file": "kept" }), fs = backing, mkdir = fs.mkdir!;
+  await setattrFusePath(backing, "/work/existing", {mode:0o755});
+  const modes: (number | undefined)[] = [];
   fs.mkdir = async (...args) => { modes.push(args[2]); return mkdir(...args); };
   const result = await run("mkdir", ["-pv", "-m", "700", "existing", "new/deep"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "mkdir: created directory 'new'\nmkdir: created directory 'new/deep'\n");
-  assert.equal((await backing.stat("/work/new")).mode & 0o777, 0o755);
-  assert.equal((await backing.stat("/work/new/deep")).mode & 0o777, 0o700);
-  assert.equal((await backing.stat("/work/existing")).mode & 0o777, 0o755);
+  assert.equal((await statFusePath(backing, "/work/new")).mode! & 0o777, 0o755);
+  assert.equal((await statFusePath(backing, "/work/new/deep")).mode! & 0o777, 0o700);
+  assert.equal((await statFusePath(backing, "/work/existing")).mode! & 0o777, 0o755);
   assert.deepEqual(modes, [0o755, 0o700]);
 });
 
 test("mkdir preserves ordinary native errors and continues with other operands", async () => {
-  const backing = await fixture(), fs = backing.fuse!, mkdir = fs.mkdir!;
+  const backing = await fixture(), fs = backing, mkdir = fs.mkdir!;
   const calls: string[] = [];
   fs.mkdir = async (...args) => {
     const name = new TextDecoder().decode(args[1]); calls.push(name);
@@ -546,7 +547,7 @@ test("mkdir preserves ordinary native errors and continues with other operands",
 
 for (const phase of ["preflight", "execution", "mkdir"]) for (const reason of [false, 0, "", null]) {
   test(`mkdir -p preserves ${JSON.stringify(reason)} cancellation during native ${phase}`, async () => {
-    const backing = await fixture(), fs = backing.fuse!, lookup = fs.lookup, mkdir = fs.mkdir!;
+    const backing = await fixture(), fs = backing, lookup = fs.lookup, mkdir = fs.mkdir!;
     const controller = new AbortController();
     let observations = 0, mutations = 0;
     fs.lookup = async (...args) => {
@@ -563,18 +564,18 @@ for (const phase of ["preflight", "execution", "mkdir"]) for (const reason of [f
     };
     await assert.rejects(run("mkdir", ["-p", "new"], { fs, signal: controller.signal }), error => Object.is(error, reason));
     assert.equal(mutations, phase === "mkdir" ? 1 : 0);
-    await assert.rejects(backing.stat("/work/new"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(backing, "/work/new"), { code: "ENOENT" });
   });
 }
 
 test("mkdir creates parents and octal modes, reports errors without abandoning other operands", async () => {
   const fs = await fixture({ collision: "data" });
   assert.equal((await run("mkdir", ["-p", "-m", "700", "nested/child"], { fs })).exitCode, 0);
-  assert.equal((await fs.stat("/work/nested/child")).mode & 0o777, 0o700);
+  assert.equal((await statFusePath(fs, "/work/nested/child")).mode! & 0o777, 0o700);
   const result = await run("mkdir", ["collision", "other"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EEXIST/u);
-  assert.equal((await fs.stat("/work/other")).type, "directory");
+  assert.equal((await statFusePath(fs, "/work/other")).type, "directory");
   assert.equal((await run("mkdir", ["-m", "invalid", "bad"], { fs })).exitCode, 2);
 });
 
@@ -593,16 +594,16 @@ for (const [args, expected] of [
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
     for (const name of ["new", "existing"]) {
-      const stat = await fs.stat(`/work/${name}`);
-      assert.equal(stat.atimeMs, expected);
-      assert.equal(stat.mtimeMs, expected);
+      const stat = await statFusePath(fs, `/work/${name}`);
+      assert.equal(stat.atimeNs, BigInt(Math.round((expected) * 1_000_000)));
+      assert.equal(stat.mtimeNs, BigInt(Math.round((expected) * 1_000_000)));
     }
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/existing")), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/existing")), "keep");
   });
 }
 
 test("touch explicit timestamps work through Shell and stat", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work", env: { TZ: "UTC" } }).use(agentCommands());
   try {
     const result = await shell.exec("touch -d @0 output; stat -c %Y output");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -613,28 +614,28 @@ test("touch explicit timestamps work through Shell and stat", async () => {
 
 test("touch explicit timestamps refuse unsupported timestamp creation before writing", async () => {
   const backing = await fixture();
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "setattr") return undefined;
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
   const result = await run("touch", ["-d", "@0", "new"], { fs });
   assert.equal(result.exitCode, 1);
-  await assert.rejects(backing.stat("/work/new"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(backing, "/work/new"), { code: "ENOENT" });
   assert.equal((await run("touch", ["-c", "-d", "@0", "new"], { fs })).exitCode, 0);
 });
 
 test("touch explicit timestamps honor TZ, selected times, no-create, and reference-relative dates", async () => {
   const fs = await fixture({ existing: "keep", reference: "" });
-  await fs.utimes("/work/existing", 1000, 2000);
-  await fs.utimes("/work/reference", 3000, 4000);
+  await setattrFusePath(fs, "/work/existing", {atimeNs:BigInt(1000)*1000000n,mtimeNs:BigInt(2000)*1000000n});
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(3000)*1000000n,mtimeNs:BigInt(4000)*1000000n});
   assert.equal((await run("touch", ["-a", "-t", "202401020304.05", "existing"], { fs, env: { TZ: "UTC-2" } })).exitCode, 0);
-  assert.equal((await fs.stat("/work/existing")).atimeMs, Date.UTC(2024, 0, 2, 1, 4, 5));
-  assert.equal((await fs.stat("/work/existing")).mtimeMs, 2000);
+  assert.equal((await statFusePath(fs, "/work/existing")).atimeNs, BigInt(Math.round((Date.UTC(2024, 0, 2, 1, 4, 5)) * 1_000_000)));
+  assert.equal((await statFusePath(fs, "/work/existing")).mtimeNs, 2000000000n);
   assert.equal((await run("touch", ["-mr", "reference", "-d", "1 second", "existing"], { fs })).exitCode, 0);
-  assert.equal((await fs.stat("/work/existing")).mtimeMs, 5000);
+  assert.equal((await statFusePath(fs, "/work/existing")).mtimeNs, 5000000000n);
   assert.equal((await run("touch", ["-c", "-d", "@0", "absent"], { fs })).exitCode, 0);
-  await assert.rejects(fs.stat("/work/absent"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/absent"), { code: "ENOENT" });
 });
 
 for (const args of [["-d", "invalid"], ["-t", "202402300304"], ["-t", "202401020304.99"], ["-t", "123"], ["-d", "@0", "-t", "202401020304"]]) {
@@ -643,15 +644,15 @@ for (const args of [["-d", "invalid"], ["-t", "202402300304"], ["-t", "202401020
     const result = await run("touch", [...args, "new"], { fs });
     assert.equal(result.exitCode, 1, result.stderr);
     assert.match(result.stderr, /^touch: /);
-    await assert.rejects(fs.stat("/work/new"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/new"), { code: "ENOENT" });
   });
 }
 
 test("touch ignores historical -f through Shell, including combined options", async () => {
   const fs = await fixture({ source: "keep", reference: "reference" });
-  await fs.utimes("/work/source", 100, 200);
-  await fs.utimes("/work/reference", 123, 456);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  await setattrFusePath(fs, "/work/source", {atimeNs:BigInt(100)*1000000n,mtimeNs:BigInt(200)*1000000n});
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(123)*1000000n,mtimeNs:BigInt(456)*1000000n});
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     for (const command of ["touch -f source created", "touch -fc missing", "touch -famr reference source created"]) {
       const result = await shell.exec(command);
@@ -659,14 +660,14 @@ test("touch ignores historical -f through Shell, including combined options", as
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
     }
-    await assert.rejects(fs.stat("/work/missing"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/missing"), { code: "ENOENT" });
     for (const path of ["source", "created"]) {
-      const stat = await fs.stat(`/work/${path}`);
-      assert.equal(stat.atimeMs, 123);
-      assert.equal(stat.mtimeMs, 456);
+      const stat = await statFusePath(fs, `/work/${path}`);
+      assert.equal(stat.atimeNs, 123000000n);
+      assert.equal(stat.mtimeNs, 456000000n);
     }
-    assert.equal(Buffer.from(await fs.readFile("/work/source")).toString(), "keep");
-    assert.deepEqual(await fs.readFile("/work/created"), new Uint8Array());
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/source")).toString(), "keep");
+    assert.deepEqual(await readFuseFile(fs, "/work/created"), new Uint8Array());
   } finally {
     await shell.dispose();
   }
@@ -674,17 +675,17 @@ test("touch ignores historical -f through Shell, including combined options", as
 
 test("touch creates without truncation, honors no-create and reference access/modify times", async () => {
   const fs = await fixture({ source: "keep", reference: "ref" });
-  await fs.utimes("/work/reference", 123, 456);
-  await fs.utimes("/work/source", 11, 22);
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(123)*1000000n,mtimeNs:BigInt(456)*1000000n});
+  await setattrFusePath(fs, "/work/source", {atimeNs:BigInt(11)*1000000n,mtimeNs:BigInt(22)*1000000n});
   assert.equal((await run("touch", ["-ar", "reference", "source"], { fs })).exitCode, 0);
-  const stat = await fs.stat("/work/source");
-  assert.equal(stat.atimeMs, 123);
-  assert.equal(stat.mtimeMs, 22);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/source")), "keep");
+  const stat = await statFusePath(fs, "/work/source");
+  assert.equal(stat.atimeNs, 123000000n);
+  assert.equal(stat.mtimeNs, 22000000n);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/source")), "keep");
   await run("touch", ["-c", "absent"], { fs });
-  await assert.rejects(fs.stat("/work/absent"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/absent"), { code: "ENOENT" });
   await run("touch", ["new"], { fs });
-  assert.equal((await fs.stat("/work/new")).size, 0);
+  assert.equal((await statFusePath(fs, "/work/new")).size, 0n);
 });
 
 for (const [source, target] of [
@@ -695,12 +696,12 @@ for (const [source, target] of [
 ]) {
   test(`cp -v preserves operand spelling for ${source} -> ${target}`, async () => {
     const fs = await fixture({ input: "a", "nested/keep": "kept" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
     const result = await shell.exec(`cp -v ${source} ${target}`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, `'${source}' -> '${target}'\n`);
-    assert.deepEqual(await fs.readFile("/work/output"), new TextEncoder().encode("a"));
+    assert.deepEqual(await readFuseFile(fs, "/work/output"), new TextEncoder().encode("a"));
   });
 }
 
@@ -709,13 +710,13 @@ test("cp -v preserves destination directory spelling for multiple operands", asy
   const result = await run("cp", ["-v", "./first", "second", "./out//"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "'./first' -> './out/first'\n'second' -> './out/second'\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/out/first")), "one");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/out/second")), "two");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out/first")), "one");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out/second")), "two");
 });
 
 test("cp -Rv preserves operand spelling for nested files and symlinks", async () => {
   const fs = await fixture({ "source/deep/file": "payload" });
-  await fs.symlink("deep/file", "/work/source/link");
+  await symlinkFusePath(fs, "deep/file", "/work/source/link");
   const result = await run("cp", ["-Rv", "./source/", "./destination"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n").sort(), [
@@ -724,8 +725,8 @@ test("cp -Rv preserves operand spelling for nested files and symlinks", async ()
     "'./source/deep/file' -> './destination/deep/file'",
     "'./source/link' -> './destination/link'",
   ].sort());
-  assert.equal(await fs.readlink("/work/destination/link"), "deep/file");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/destination/deep/file")), "payload");
+  assert.equal(await readlinkFusePath(fs, "/work/destination/link"), "deep/file");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/destination/deep/file")), "payload");
 });
 
 test("cp -nv stays silent when skipping an existing destination", async () => {
@@ -733,32 +734,32 @@ test("cp -nv stays silent when skipping an existing destination", async () => {
   const result = await run("cp", ["-nv", "input", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "kept");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "kept");
 });
 
 test("cp handles multiple files, no-clobber and same-inode protection", async () => {
   const fs = await fixture({ first: "one", second: "two", target: "keep" });
   await run("mkdir", ["out"], { fs });
   assert.equal((await run("cp", ["first", "second", "out"], { fs })).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/out/second")), "two");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out/second")), "two");
   await run("cp", ["-n", "first", "target"], { fs });
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/target")), "keep");
-  await fs.link("/work/first", "/work/alias");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), "keep");
+  await linkFusePath(fs, "/work/first", "/work/alias");
   assert.match((await run("cp", ["first", "alias"], { fs })).stderr, /same file/u);
   assert.equal((await run("cp", ["first", "second", "missing-dir"], { fs })).exitCode, 1);
 });
 
 test("cp recursively copies trees, preserves nested symlinks and rejects self-descendants", async () => {
   const fs = await fixture({ "source/deep/file": "payload" });
-  await fs.symlink("deep/file", "/work/source/link");
+  await symlinkFusePath(fs, "deep/file", "/work/source/link");
   assert.equal((await run("cp", ["-R", "source", "destination"], { fs })).exitCode, 0);
-  assert.equal(await fs.readlink("/work/destination/link"), "deep/file");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/destination/deep/file")), "payload");
+  assert.equal(await readlinkFusePath(fs, "/work/destination/link"), "deep/file");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/destination/deep/file")), "payload");
   assert.equal((await run("cp", ["source", "other"], { fs })).exitCode, 1);
   assert.match((await run("cp", ["-R", "source", "source/inside"], { fs })).stderr, /into itself/u);
-  await fs.symlink("source", "/work/alias");
+  await symlinkFusePath(fs, "source", "/work/alias");
   assert.match((await run("cp", ["-R", "source", "alias/inside"], { fs })).stderr, /into itself/u);
-  await fs.symlink(".", "/work/source/loop");
+  await symlinkFusePath(fs, ".", "/work/source/loop");
   assert.match((await run("cp", ["-RL", "source", "followed"], { fs })).stderr, /ELOOP/u);
 });
 
@@ -770,15 +771,15 @@ for (const [command, expected, target] of [
 ] as const) {
   test(`mv verbose preserves operand spelling: ${command}`, async () => {
     const fs = await fixture({ input: "a" });
-    await fs.mkdir("/work/destination");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    await mkdirFusePath(fs, "/work/destination");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(result.stdoutBytes, new TextEncoder().encode(expected));
       assert.equal(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile(target)), "a");
-      await assert.rejects(fs.stat("/work/input"), { code: "ENOENT" });
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, target)), "a");
+      await assert.rejects(statFusePath(fs, "/work/input"), { code: "ENOENT" });
     } finally { await shell.dispose(); }
   });
 }
@@ -786,14 +787,14 @@ for (const [command, expected, target] of [
 for (const option of ["-t target", "-ttarget", "--target-directory target", "--target-directory=target"]) {
   test(`mv accepts ${option} with multiple sources and verbose output`, async () => {
     const fs = await fixture({ input: "abc\n", second: "def\n" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mkdir target; mv -v ${option} input second`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "renamed 'input' -> 'target/input'\nrenamed 'second' -> 'target/second'\n");
     for (const [name, bytes] of [["input", "abc\n"], ["second", "def\n"]]) {
-      assert.equal(new TextDecoder().decode(await fs.readFile(`/work/target/${name}`)), bytes);
-      await assert.rejects(fs.stat(`/work/${name}`), { code: "ENOENT" });
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/target/${name}`)), bytes);
+      await assert.rejects(statFusePath(fs, `/work/${name}`), { code: "ENOENT" });
     }
   });
 }
@@ -801,38 +802,38 @@ for (const option of ["-t target", "-ttarget", "--target-directory target", "--t
 for (const option of ["-T", "--no-target-directory"]) {
   test(`mv ${option} treats the destination as an exact path`, async () => {
     const fs = await fixture({ input: "abc\n" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`mv ${option} input output`);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "abc\n");
-    await assert.rejects(fs.stat("/work/input"), { code: "ENOENT" });
-    await fs.mkdir("/work/target");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "abc\n");
+    await assert.rejects(statFusePath(fs, "/work/input"), { code: "ENOENT" });
+    await mkdirFusePath(fs, "/work/target");
     const rejected = await shell.exec(`mv ${option} output target`);
     assert.equal(rejected.exitCode, 1, rejected.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "abc\n");
-    await assert.rejects(fs.stat("/work/target/output"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "abc\n");
+    await assert.rejects(statFusePath(fs, "/work/target/output"), { code: "ENOENT" });
   });
 }
 
 test("mv -T replaces an empty directory instead of nesting the source", async () => {
   const fs = await fixture({ "source/note": "kept" });
-  await fs.mkdir("/work/target");
+  await mkdirFusePath(fs, "/work/target");
   const result = await run("mv", ["-T", "source", "target"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/target/note")), "kept");
-  await assert.rejects(fs.stat("/work/source"), { code: "ENOENT" });
-  await assert.rejects(fs.stat("/work/target/source"), { code: "ENOENT" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target/note")), "kept");
+  await assert.rejects(statFusePath(fs, "/work/source"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/target/source"), { code: "ENOENT" });
 });
 
 test("mv -t follows a directory symlink and preserves no-clobber behavior", async () => {
   const fs = await fixture({ input: "new", "target/input": "old", second: "moved" });
-  await fs.symlink("target", "/work/link");
+  await symlinkFusePath(fs, "target", "/work/link");
   const result = await run("mv", ["input", "second", "-nv", "-t", "link"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "renamed 'second' -> 'link/second'\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "new");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/target/input")), "old");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/target/second")), "moved");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "new");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target/input")), "old");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target/second")), "moved");
 });
 
 for (const args of [
@@ -842,11 +843,11 @@ for (const args of [
 ]) {
   test(`mv rejects invalid target-directory arguments: ${args.join(" ")}`, async () => {
     const fs = await fixture({ input: "abc\n", second: "def\n" });
-    await fs.mkdir("/work/target");
+    await mkdirFusePath(fs, "/work/target");
     const result = await run("mv", args, { fs });
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "abc\n");
-    assert.deepEqual(await fs.readdir("/work/target"), []);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "abc\n");
+    assert.deepEqual(await readFuseDirectory(fs, "/work/target"), []);
   });
 }
 
@@ -855,7 +856,7 @@ for (const target of ["missing", "second"]) {
     const fs = await fixture({ input: "abc\n", second: "def\n" });
     const result = await run("mv", ["-t", target, "input"], { fs });
     assert.equal(result.exitCode, 1, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "abc\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "abc\n");
   });
 }
 
@@ -864,28 +865,28 @@ test("mv -nv stays silent when skipping an existing destination", async () => {
   const result = await run("mv", ["-nv", "input", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "new");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "kept");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "new");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "kept");
 });
 
 test("mv renames and honors no-clobber without host filesystem operations", async () => {
   const fs = await fixture({ first: "one", second: "two" });
   await run("mv", ["-n", "first", "second"], { fs });
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/second")), "two");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/second")), "two");
   assert.equal((await run("mv", ["first", "renamed"], { fs })).exitCode, 0);
-  await assert.rejects(fs.stat("/work/first"), { code: "ENOENT" });
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/renamed")), "one");
+  await assert.rejects(statFusePath(fs, "/work/first"), { code: "ENOENT" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/renamed")), "one");
 });
 
 for (const option of ["--interactive=always", "--interactive", "-i"]) {
   for (const answer of ["y\n", "n\n", ""]) test(`rm ${option} respects answer ${JSON.stringify(answer)}`, async () => {
     const fs = await fixture({ input: "abc" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`rm ${option} input`, { stdin: answer });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "rm: remove regular file 'input'? ");
-    if (answer.startsWith("y")) await assert.rejects(fs.stat("/work/input"), { code: "ENOENT" });
-    else assert.equal(new TextDecoder().decode(await fs.readFile("/work/input")), "abc");
+    if (answer.startsWith("y")) await assert.rejects(statFusePath(fs, "/work/input"), { code: "ENOENT" });
+    else assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/input")), "abc");
   });
 }
 
@@ -896,7 +897,7 @@ for (const args of [["--interactive=never"], ["-I"], ["--interactive=once"], ["-
     const result = await run("rm", [...args, "input"], { fs, stdin });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    await assert.rejects(fs.stat("/work/input"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/input"), { code: "ENOENT" });
   });
 }
 
@@ -906,8 +907,8 @@ test("rm interactive option ordering, multiple answers, and once threshold", asy
     const result = await run("rm", [...args, "a", "b"], { fs, stdin: "n\ny\n" });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "rm: remove regular file 'a'? rm: remove regular file 'b'? ");
-    assert.equal((await fs.stat("/work/a")).type, "file");
-    await assert.rejects(fs.stat("/work/b"), { code: "ENOENT" });
+    assert.equal((await statFusePath(fs, "/work/a")).type, "file");
+    await assert.rejects(statFusePath(fs, "/work/b"), { code: "ENOENT" });
   }
   for (const answer of ["y\n", "n\n"]) {
     const fs = await fixture({ a: "a", b: "b", c: "c", d: "d" });
@@ -915,8 +916,8 @@ test("rm interactive option ordering, multiple answers, and once threshold", asy
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "rm: remove 4 arguments? ");
     for (const name of ["a", "b", "c", "d"]) {
-      if (answer === "y\n") await assert.rejects(fs.stat(`/work/${name}`), { code: "ENOENT" });
-      else assert.equal((await fs.stat(`/work/${name}`)).type, "file");
+      if (answer === "y\n") await assert.rejects(statFusePath(fs, `/work/${name}`), { code: "ENOENT" });
+      else assert.equal((await statFusePath(fs, `/work/${name}`)).type, "file");
     }
   }
 });
@@ -926,14 +927,14 @@ test("rm interactive recursive removal preserves declined descendants", async ()
   const result = await run("rm", ["-ri", "dir"], { fs, stdin: "y\nn\ny\ny\n" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "rm: descend into directory 'dir'? rm: remove regular file 'dir/a'? rm: remove regular file 'dir/b'? ");
-  assert.equal((await fs.stat("/work/dir/a")).type, "file");
-  await assert.rejects(fs.stat("/work/dir/b"), { code: "ENOENT" });
+  assert.equal((await statFusePath(fs, "/work/dir/a")).type, "file");
+  await assert.rejects(statFusePath(fs, "/work/dir/b"), { code: "ENOENT" });
 });
 
 test("rm invalid interactive policy leaves files intact", async () => {
   const fs = await fixture({ input: "abc" });
   assert.equal((await run("rm", ["--interactive=invalid", "input"], { fs })).exitCode, 2);
-  assert.equal((await fs.stat("/work/input")).type, "file");
+  assert.equal((await statFusePath(fs, "/work/input")).type, "file");
 });
 
 test("rm once recursive confirmation uses singular and preserves a declined tree", async () => {
@@ -941,67 +942,67 @@ test("rm once recursive confirmation uses singular and preserves a declined tree
   const result = await run("rm", ["--interactive=once", "-r", "dir"], { fs, stdin: "n\n" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "rm: remove 1 argument recursively? ");
-  assert.equal((await fs.stat("/work/dir/input")).type, "file");
+  assert.equal((await statFusePath(fs, "/work/dir/input")).type, "file");
 });
 
 test("rm refuses directories by default, protects root, removes links not targets, and supports force", async () => {
   const fs = await fixture({ "directory/file": "keep" });
-  await fs.symlink("directory", "/work/link");
+  await symlinkFusePath(fs, "directory", "/work/link");
   assert.equal((await run("rm", ["directory"], { fs })).exitCode, 1);
   assert.equal((await run("rm", ["link"], { fs })).exitCode, 0);
-  assert.equal((await fs.stat("/work/directory/file")).type, "file");
+  assert.equal((await statFusePath(fs, "/work/directory/file")).type, "file");
   assert.equal((await run("rm", ["-rf", "/"], { fs })).exitCode, 1);
   assert.equal((await run("rm", ["-rf", "."], { fs })).exitCode, 1);
   assert.equal((await run("rm", ["-f", "missing"], { fs })).exitCode, 0);
   assert.equal((await run("rm", ["-r", "directory"], { fs })).exitCode, 0);
-  await assert.rejects(fs.stat("/work/directory"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/directory"), { code: "ENOENT" });
 });
 
 test("rmdir checks directory type and emptiness and supports parent removal", async () => {
   const fs = await fixture({ file: "x", "nonempty/file": "x" });
   assert.match((await run("rmdir", ["file"], { fs })).stderr, /ENOTDIR/u);
   assert.match((await run("rmdir", ["nonempty"], { fs })).stderr, /ENOTEMPTY/u);
-  await fs.mkdir("/work/parents/child", { recursive: true });
+  await mkdirFusePath(fs, "/work/parents/child", { recursive: true });
   assert.equal((await run("rmdir", ["-p", "parents/child"], { fs })).exitCode, 0);
-  await assert.rejects(fs.stat("/work/parents"), { code: "ENOENT" });
-  assert.equal((await fs.stat("/work")).type, "directory");
+  await assert.rejects(statFusePath(fs, "/work/parents"), { code: "ENOENT" });
+  assert.equal((await statFusePath(fs, "/work")).type, "directory");
 });
 
 test("rmdir --ignore-fail-on-non-empty preserves contents and removes other empty operands", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   await shell.use(agentCommands());
   const result = await shell.exec("mkdir sub empty; touch sub/input; rmdir --ignore-fail-on-non-empty sub empty");
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stdoutBytes, new Uint8Array());
   assert.deepEqual(result.stderrBytes, new Uint8Array());
-  assert.equal((await fs.stat("/work/sub/input")).type, "file");
-  await assert.rejects(fs.stat("/work/empty"), { code: "ENOENT" });
+  assert.equal((await statFusePath(fs, "/work/sub/input")).type, "file");
+  await assert.rejects(statFusePath(fs, "/work/empty"), { code: "ENOENT" });
 });
 
 test("rmdir --ignore-fail-on-non-empty -p stops at a nonempty parent", async () => {
   const fs = await fixture({ "parents/kept": "data" });
-  await fs.mkdir("/work/parents/child/leaf", { recursive: true });
+  await mkdirFusePath(fs, "/work/parents/child/leaf", { recursive: true });
   const result = await run("rmdir", ["--ignore-fail-on-non-empty", "-p", "parents/child/leaf"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  await assert.rejects(fs.stat("/work/parents/child"), { code: "ENOENT" });
-  assert.deepEqual(await fs.readFile("/work/parents/kept"), new TextEncoder().encode("data"));
+  await assert.rejects(statFusePath(fs, "/work/parents/child"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/work/parents/kept"), new TextEncoder().encode("data"));
 });
 
 for (const [operand, code] of [["missing", "ENOENT"], ["file", "ENOTDIR"], ["link", "ENOTDIR"]] as const) {
   test(`rmdir --ignore-fail-on-non-empty preserves ${code} for ${operand}`, async () => {
     const fs = await fixture({ file: "data", "nonempty/file": "kept" });
-    await fs.symlink("nonempty", "/work/link");
-    await fs.mkdir("/work/empty");
+    await symlinkFusePath(fs, "nonempty", "/work/link");
+    await mkdirFusePath(fs, "/work/empty");
     const result = await run("rmdir", ["--ignore-fail-on-non-empty", "nonempty", operand, "empty"], { fs });
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.includes(code));
     assert.ok(!result.stderr.includes("ENOTEMPTY"));
     assert.equal(result.stdout, "");
-    await assert.rejects(fs.stat("/work/empty"), { code: "ENOENT" });
-    assert.equal((await fs.stat("/work/nonempty/file")).type, "file");
+    await assert.rejects(statFusePath(fs, "/work/empty"), { code: "ENOENT" });
+    assert.equal((await statFusePath(fs, "/work/nonempty/file")).type, "file");
   });
 }
 
@@ -1010,25 +1011,25 @@ for (const code of ["EACCES", "ENOTSUP", "EROFS", "ENOTEMPTY"] as const) {
     const fs = await fixture({ "sub/input": "kept" });
     const controller = new AbortController();
     const reason = new FsError(code, { path: "/work/sub" });
-    const native = fs.fuse!;
+    const native = fs;
     native.rmdir = async () => { throw reason; };
     const result = await run("rmdir", ["--ignore-fail-on-non-empty", "sub"], { fs: native });
     assert.equal(result.exitCode, code === "ENOTEMPTY" ? 0 : 1);
     assert.equal(result.stderr === "", code === "ENOTEMPTY");
     native.rmdir = async () => { controller.abort(reason); throw reason; };
     await assert.rejects(run("rmdir", ["--ignore-fail-on-non-empty", "sub"], { fs: native, signal: controller.signal }), error => error === reason);
-    assert.equal((await fs.stat("/work/sub/input")).type, "file");
+    assert.equal((await statFusePath(fs, "/work/sub/input")).type, "file");
   });
 }
 
 for (const flags of ["-sr", "--symbolic --relative"]) {
   test(`ln ${flags} creates relative targets through Shell`, async () => {
     const fs = await fixture({ source: "data", "nested/input": "nested" });
-    await fs.mkdir("/work/out");
-    await fs.symlink("out", "/work/alias");
-    await fs.symlink("source", "/work/source-alias");
-    await fs.symlink("missing/child", "/work/missing-alias");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    await mkdirFusePath(fs, "/work/out");
+    await symlinkFusePath(fs, "out", "/work/alias");
+    await symlinkFusePath(fs, "source", "/work/source-alias");
+    await symlinkFusePath(fs, "missing/child", "/work/missing-alias");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     for (const [source, destination, expected] of [
       ["source", "output", "source"],
       ["/work/source", "out/absolute", "../source"],
@@ -1042,17 +1043,17 @@ for (const flags of ["-sr", "--symbolic --relative"]) {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      assert.equal(await fs.readlink(`/work/${destination}`), expected);
+      assert.equal(await readlinkFusePath(fs, `/work/${destination}`), expected);
     }
     const result = await shell.exec(`ln ${flags} -v -t alias nested/input`);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(await fs.readlink("/work/out/input"), "../nested/input");
+    assert.equal(await readlinkFusePath(fs, "/work/out/input"), "../nested/input");
     assert.equal(result.stdout, "'alias/input' -> '../nested/input'\n");
-    assert.deepEqual(await fs.readFile("/work/out/input"), await fs.readFile("/work/nested/input"));
+    assert.deepEqual(await readFuseFile(fs, "/work/out/input"), await readFuseFile(fs, "/work/nested/input"));
     const replaced = await shell.exec(`ln ${flags} -f -b source out/input`);
     assert.equal(replaced.exitCode, 0, replaced.stderr);
-    assert.equal(await fs.readlink("/work/out/input"), "../source");
-    assert.equal(await fs.readlink("/work/out/input~"), "../nested/input");
+    assert.equal(await readlinkFusePath(fs, "/work/out/input"), "../source");
+    assert.equal(await readlinkFusePath(fs, "/work/out/input~"), "../nested/input");
   });
 }
 
@@ -1060,13 +1061,13 @@ for (const option of ["-i", "--interactive", "-fi", "--force --interactive"]) {
   for (const answer of ["y\n", " Y es\n", "n\n", "", "\n"]) {
     test(`ln ${option} respects answer ${JSON.stringify(answer)} through Shell`, async () => {
       const fs = await fixture({ source: "SOURCE\n", dest: "DEST\n" });
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(`ln ${option} source dest`, { stdin: answer });
       const accepted = answer.trimStart().startsWith("y") || answer.trimStart().startsWith("Y");
       assert.equal(result.exitCode, accepted ? 0 : 1, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "ln: replace 'dest'? ");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/dest")), accepted ? "SOURCE\n" : "DEST\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/dest")), accepted ? "SOURCE\n" : "DEST\n");
     });
   }
 }
@@ -1078,7 +1079,7 @@ test("ln force after interactive and absent destinations do not read stdin", asy
     const result = await run("ln", [...args, "source", "dest"], { fs, stdin });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/dest")), "new");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/dest")), "new");
   }
   const fs = await fixture({ source: "new" });
   const result = await run("ln", ["-i", "source", "dest"], { fs });
@@ -1088,14 +1089,14 @@ test("ln force after interactive and absent destinations do not read stdin", asy
 
 test("ln interactive directory links consume one answer per replacement and back up accepted entries", async () => {
   const fs = await fixture({ a: "new a", b: "new b", "out/a": "old a", "out/b": "old b" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("ln -sibv a b out", { stdin: "n\ny\n" });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(result.stderr, "ln: replace 'out/a'? ln: replace 'out/b'? ");
-  assert.equal(await fs.readlink("/work/out/b"), "b");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/out/a")), "old a");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/out/b~")), "old b");
-  await assert.rejects(fs.stat("/work/out/a~"), { code: "ENOENT" });
+  assert.equal(await readlinkFusePath(fs, "/work/out/b"), "b");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out/a")), "old a");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out/b~")), "old b");
+  await assert.rejects(statFusePath(fs, "/work/out/a~"), { code: "ENOENT" });
   assert.equal(result.stdout, "'out/b' -> 'b'\n");
 });
 
@@ -1104,18 +1105,18 @@ test("ln relative requires symbolic mode before replacing files", async () => {
   const result = await run("ln", ["-rf", "source", "output"], { fs });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stderr, "ln: cannot do --relative without --symbolic\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "keep");
 });
 
 for (const option of ["-L", "--logical", "-P", "--physical"]) {
   test(`ln ${option} accepts regular sources through Shell`, async () => {
     const fs = await fixture({ source: "data" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln ${option} source output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.equal((await fs.stat("/work/output")).ino, (await fs.stat("/work/source")).ino);
+    assert.equal((await statFusePath(fs, "/work/output")).ino, (await statFusePath(fs, "/work/source")).ino);
   });
 }
 
@@ -1127,66 +1128,66 @@ for (const [flags, logical] of [
 ] as const) {
   test(`ln ${flags} selects the source symlink mode`, async () => {
     const fs = await fixture({ source: "data" });
-    await fs.symlink("source", "/work/link");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    await symlinkFusePath(fs, "source", "/work/link");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln ${flags} link output`);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.lstat("/work/output")).type, logical ? "file" : "symlink");
-    assert.equal((await fs.lstat("/work/output")).ino,
-      (await fs.lstat(logical ? "/work/source" : "/work/link")).ino);
+    assert.equal((await statFusePath(fs, "/work/output", {followFinal:false})).type, logical ? "file" : "symlink");
+    assert.equal((await statFusePath(fs, "/work/output", {followFinal:false})).ino,
+      (await statFusePath(fs, logical ? "/work/source" : "/work/link", {followFinal:false})).ino);
   });
 }
 
 test("ln physical links dangling sources, logical replacement preserves destinations on failure", async () => {
   const fs = await fixture({ output: "old" });
-  await fs.symlink("missing", "/work/link");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  await symlinkFusePath(fs, "missing", "/work/link");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   assert.equal((await shell.exec("ln -Pf link output")).exitCode, 0);
-  assert.equal(await fs.readlink("/work/output"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/output"), "missing");
   assert.equal((await shell.exec("ln -Lf link output")).exitCode, 1);
-  assert.equal(await fs.readlink("/work/output"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/output"), "missing");
   assert.equal((await shell.exec("ln -Ls missing symbolic")).exitCode, 0);
-  assert.equal(await fs.readlink("/work/symbolic"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/symbolic"), "missing");
   assert.equal((await shell.exec("ln -Ps missing other")).exitCode, 0);
-  assert.equal(await fs.readlink("/work/other"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/other"), "missing");
 });
 
 test("ln supports hardlinks and literal relative symbolic targets, replacement and target directories", async () => {
   const fs = await fixture({ source: "data" });
-  await fs.mkdir("/work/out");
+  await mkdirFusePath(fs, "/work/out");
   assert.equal((await run("ln", ["source", "hard"], { fs })).exitCode, 0);
-  assert.equal((await fs.stat("/work/hard")).ino, (await fs.stat("/work/source")).ino);
+  assert.equal((await statFusePath(fs, "/work/hard")).ino, (await statFusePath(fs, "/work/source")).ino);
   assert.equal((await run("ln", ["-s", "../source", "out/symbolic"], { fs })).exitCode, 0);
-  assert.equal(await fs.readlink("/work/out/symbolic"), "../source");
+  assert.equal(await readlinkFusePath(fs, "/work/out/symbolic"), "../source");
   assert.equal((await run("ln", ["-sf", "missing", "out/symbolic"], { fs })).exitCode, 0);
-  assert.equal(await fs.readlink("/work/out/symbolic"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/out/symbolic"), "missing");
   assert.equal((await run("ln", ["source", "out"], { fs })).exitCode, 0);
   assert.equal((await run("ln", ["-f", "missing", "source"], { fs })).exitCode, 1);
-  assert.equal((await fs.stat("/work/source")).size, 4);
+  assert.equal((await statFusePath(fs, "/work/source")).size, 4n);
 });
 
 for (const option of [["-t", "target"], ["-ttarget"], ["--target-directory", "target"], ["--target-directory=target"]]) {
   test(`ln ${option.join(" ")} links every source into the selected directory`, async () => {
     const fs = await fixture({ input: "abc\n", "nested/other": "other" });
-    await fs.mkdir("/work/target");
+    await mkdirFusePath(fs, "/work/target");
     const result = await run("ln", [...option, "input", "nested/other"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
     for (const [source, destination] of [["input", "input"], ["nested/other", "other"]]) {
-      assert.deepEqual(await fs.readFile(`/work/target/${destination}`), await fs.readFile(`/work/${source}`));
-      assert.equal((await fs.stat(`/work/target/${destination}`)).ino, (await fs.stat(`/work/${source}`)).ino);
+      assert.deepEqual(await readFuseFile(fs, `/work/target/${destination}`), await readFuseFile(fs, `/work/${source}`));
+      assert.equal((await statFusePath(fs, `/work/target/${destination}`)).ino, (await statFusePath(fs, `/work/${source}`)).ino);
     }
   });
 }
 
 test("ln target-directory supports symbolic links and directory symlinks", async () => {
   const fs = await fixture({ input: "abc\n" });
-  await fs.mkdir("/work/target");
-  await fs.symlink("target", "/work/alias");
+  await mkdirFusePath(fs, "/work/target");
+  await symlinkFusePath(fs, "target", "/work/alias");
   const result = await run("ln", ["-sn", "-t", "alias", "missing"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(await fs.readlink("/work/target/missing"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/target/missing"), "missing");
 });
 
 test("ln target-directory refuses absent or non-directory destinations without replacing them", async () => {
@@ -1194,27 +1195,27 @@ test("ln target-directory refuses absent or non-directory destinations without r
     const fs = await fixture({ input: "abc\n", file: "kept" });
     const result = await run("ln", ["-f", "-t", target, "input"], { fs });
     assert.equal(result.exitCode, 1);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "kept");
-    await assert.rejects(fs.stat("/work/missing"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "kept");
+    await assert.rejects(statFusePath(fs, "/work/missing"), { code: "ENOENT" });
   }
 });
 
 test("ln target-directory rejects missing arguments, missing sources and conflicting -T", async () => {
   const fs = await fixture({ input: "abc\n" });
-  await fs.mkdir("/work/target");
+  await mkdirFusePath(fs, "/work/target");
   for (const args of [["-t"], ["-t", "target"], ["-Tt", "target", "input"], ["-t", "target", "-T", "input"]]) {
     assert.equal((await run("ln", args, { fs })).exitCode, 2);
   }
-  assert.deepEqual(await fs.readdir("/work/target"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work/target"), []);
 });
 
 test("ln numbered backups preserve replaced bytes and select the next number", async () => {
   const fs = await fixture({ input: "new\n", output: "old\n", "output.~2~": "older" });
   const result = await run("ln", ["-f", "--backup=numbered", "input", "output"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "new\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/output.~3~")), "old\n");
-  assert.equal((await fs.stat("/work/input")).ino, (await fs.stat("/work/output")).ino);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "new\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output.~3~")), "old\n");
+  assert.equal((await statFusePath(fs, "/work/input")).ino, (await statFusePath(fs, "/work/output")).ino);
 });
 
 test("ln short backup aliases and suffix options replace without force", async () => {
@@ -1222,7 +1223,7 @@ test("ln short backup aliases and suffix options replace without force", async (
     const fs = await fixture({ source: "new", dest: "old" });
     const result = await run("ln", [...args, "source", "dest"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile(`/work/dest${args.length === 1 ? "~" : ".audit"}`)), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/work/dest${args.length === 1 ? "~" : ".audit"}`)), "old");
   }
 });
 
@@ -1230,77 +1231,77 @@ test("ln backs up symbolic entries and restores the destination after a failed l
   const fs = await fixture({ source: "new", dest: "old" });
   const failed = await run("ln", ["-b", "missing", "dest"], { fs });
   assert.equal(failed.exitCode, 1);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/dest")), "old");
-  await fs.symlink("missing", "/work/link");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/dest")), "old");
+  await symlinkFusePath(fs, "missing", "/work/link");
   const result = await run("ln", ["-sb", "source", "link"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(await fs.readlink("/work/link~"), "missing");
-  assert.equal(await fs.readlink("/work/link"), "source");
+  assert.equal(await readlinkFusePath(fs, "/work/link~"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/link"), "source");
 });
 
 test("ln honors backup environment controls and existing numbered backups", async () => {
   const fs = await fixture({ source: "new", dest: "old", "dest.~4~": "older" });
   assert.equal((await run("ln", ["-b", "source", "dest"], { fs })).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/dest.~5~")), "old");
-  await fs.writeFile("/work/other", new TextEncoder().encode("previous"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/dest.~5~")), "old");
+  await writeFuseFile(fs, "/work/other", new TextEncoder().encode("previous"));
   const result = await run("ln", ["--backup", "source", "other"], { fs, env: { VERSION_CONTROL: "simple", SIMPLE_BACKUP_SUFFIX: ".saved" } });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/other.saved")), "previous");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/other.saved")), "previous");
 });
 
 test("ln disabled backups preserve existing destinations and invalid controls are usage errors", async () => {
   const fs = await fixture({ source: "new", dest: "old" });
   for (const args of [["--backup=none"], ["--backup=none", "--suffix=.saved"]]) {
     assert.equal((await run("ln", [...args, "source", "dest"], { fs })).exitCode, 1);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/dest")), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/dest")), "old");
   }
   assert.equal((await run("ln", ["--backup=invalid", "source", "dest"], { fs })).exitCode, 2);
 });
 
 test("ln restores a backup if hardlink creation fails after the rename", async () => {
   const backing = await fixture({ source: "new", dest: "old" });
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "link") return async () => { throw new FsError("EIO"); };
     const member: unknown = Reflect.get(target, property, target);
     return typeof member === "function" ? member.bind(target) : member;
   } });
   assert.equal((await run("ln", ["-b", "source", "dest"], { fs })).exitCode, 1);
-  assert.equal(new TextDecoder().decode(await backing.readFile("/work/dest")), "old");
-  await assert.rejects(backing.stat("/work/dest~"), { code: "ENOENT" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/work/dest")), "old");
+  await assert.rejects(statFusePath(backing, "/work/dest~"), { code: "ENOENT" });
 });
 
 for (const flags of ["-v", "--verbose", "-fv", "-f --verbose"]) {
   test(`ln ${flags} reports successful hard links using operand paths`, async () => {
     const fs = await fixture({ input: "new\n", ...flags.includes("f") ? { output: "old\n" } : {} });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec(`ln ${flags} input output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "'output' => 'input'\n");
     assert.equal(result.stderr, "");
-    assert.equal((await fs.stat("/work/output")).ino, (await fs.stat("/work/input")).ino);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/output")), "new\n");
-    await assert.rejects(fs.stat("/work/output.~1~"), { code: "ENOENT" });
+    assert.equal((await statFusePath(fs, "/work/output")).ino, (await statFusePath(fs, "/work/input")).ino);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/output")), "new\n");
+    await assert.rejects(statFusePath(fs, "/work/output.~1~"), { code: "ENOENT" });
   });
 }
 
 test("ln verbose reports each successful directory link and stays silent for failures", async () => {
   const fs = await fixture({ first: "one", second: "two", "out/first": "existing" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("ln -v first second missing out");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "'out/second' => 'second'\n");
   assert.notEqual(result.stderr, "");
-  assert.equal((await fs.stat("/work/out/second")).ino, (await fs.stat("/work/second")).ino);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/out/first")), "existing");
+  assert.equal((await statFusePath(fs, "/work/out/second")).ino, (await statFusePath(fs, "/work/second")).ino);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/out/first")), "existing");
 });
 
 test("ln verbose distinguishes symbolic links and displays the implicit target", async () => {
   const fs = await fixture({ "sub/input": "data" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   const symbolic = await shell.exec("ln -sv sub/input symbolic");
   assert.equal(symbolic.exitCode, 0, symbolic.stderr);
   assert.equal(symbolic.stdout, "'symbolic' -> 'sub/input'\n");
-  assert.equal(await fs.readlink("/work/symbolic"), "sub/input");
+  assert.equal(await readlinkFusePath(fs, "/work/symbolic"), "sub/input");
   const implicit = await shell.exec("ln -v sub/input");
   assert.equal(implicit.exitCode, 0, implicit.stderr);
   assert.equal(implicit.stdout, "'./input' => 'sub/input'\n");
@@ -1308,25 +1309,25 @@ test("ln verbose distinguishes symbolic links and displays the implicit target",
 
 test("readlink and realpath distinguish literal targets, existing and missing paths", async () => {
   const fs = await fixture({ file: "x" });
-  await fs.symlink("file", "/work/link");
+  await symlinkFusePath(fs, "file", "/work/link");
   assert.equal((await run("readlink", ["-n", "link"], { fs })).stdout, "file");
   assert.equal((await run("readlink", ["-f", "link"], { fs })).stdout, "/work/file\n");
   assert.equal((await run("readlink", ["file"], { fs })).exitCode, 1);
   assert.equal((await run("realpath", ["missing"], { fs })).stdout, "/work/missing\n");
   assert.equal((await run("realpath", ["-e", "missing"], { fs })).exitCode, 1);
   assert.equal((await run("realpath", ["-mz", "absent/deep/file"], { fs })).stdout, "/work/absent/deep/file\0");
-  await fs.mkdir("/work/deep/inside", { recursive: true });
-  await fs.symlink("deep/inside", "/work/directory-link");
+  await mkdirFusePath(fs, "/work/deep/inside", { recursive: true });
+  await symlinkFusePath(fs, "deep/inside", "/work/directory-link");
   assert.equal((await run("realpath", ["directory-link/.."], { fs })).stdout, "/work/deep\n");
   assert.match((await run("realpath", ["file/.."], { fs })).stderr, /ENOTDIR/u);
 });
 
 test("readlink canonicalize-missing resolves virtual paths and preserves output bytes", async () => {
   const fs = await fixture({ file: "x", "deep/inside/file": "x" });
-  await fs.symlink("deep/inside", "/work/link");
-  await fs.symlink("absent/target", "/work/dangling");
-  await fs.symlink("cycle", "/work/cycle");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  await symlinkFusePath(fs, "deep/inside", "/work/link");
+  await symlinkFusePath(fs, "absent/target", "/work/dangling");
+  await symlinkFusePath(fs, "cycle", "/work/cycle");
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   await shell.use(agentCommands());
   const reproduced = await shell.exec("readlink -m missing");
   assert.equal(reproduced.exitCode, 0, reproduced.stderr);
@@ -1348,8 +1349,8 @@ test("readlink canonicalize-missing resolves virtual paths and preserves output 
 
 test("readlink missing canonicalization bytes match the Linux oracle without host fixtures", { skip: process.platform !== "linux" }, async context => {
   const fs = await fixture({ "/dev/null": "" });
-  await fs.mkdir("/proc/self", { recursive: true });
-  await fs.symlink(process.cwd(), "/proc/self/cwd");
+  await mkdirFusePath(fs, "/proc/self", { recursive: true });
+  await symlinkFusePath(fs, process.cwd(), "/proc/self/cwd");
   const operands = ["/__poe_readlink_missing_170__/deep/../file", "/dev/null/child", "/dev/null/..", "/proc/self/cwd/__poe_readlink_missing_170__/../missing"];
   for (const flags of ["-m", "--canonicalize-missing", "-mz", "-mn", "-em", "-mem"]) {
     const native = spawnSync("readlink", [flags, ...operands], { timeout: 1000, env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
@@ -1365,7 +1366,7 @@ test("readlink missing canonicalization bytes match the Linux oracle without hos
 
 test("readlink missing canonicalization preserves filesystem failures and cancellation", async context => {
   const fs = await fixture();
-  const native = fs.fuse!;
+  const native = fs;
   context.mock.method(native, "lookup", async () => { throw new FsError("EACCES", { path: "/work" }); });
   const denied = await run("readlink", ["-m", "missing"], { fs });
   assert.equal(denied.exitCode, 1);
@@ -1383,10 +1384,10 @@ test("readlink missing canonicalization preserves filesystem failures and cancel
 
 test("realpath strips symlinks and dot components lexically", async () => {
   const fs = await fixture({ input: "a", "deep/inside/file": "x" });
-  await fs.symlink("deep/inside", "/work/link");
-  await fs.symlink("missing", "/work/dangling");
-  await fs.symlink("cycle", "/work/cycle");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  await symlinkFusePath(fs, "deep/inside", "/work/link");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
+  await symlinkFusePath(fs, "cycle", "/work/cycle");
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   shell.use(agentCommands());
   const reproduced = await shell.exec("realpath -s --relative-to=. input");
   assert.equal(reproduced.exitCode, 0, reproduced.stderr);
@@ -1425,7 +1426,7 @@ test("realpath lexical output bytes match the GNU oracle", async context => {
     ["-sm", "--relative-to=absent", "absent/deep"],
   ];
   const fs = await fixture({ input: "a", "deep/inside/file": "x" });
-  await fs.symlink("deep/inside", "/work/link");
+  await symlinkFusePath(fs, "deep/inside", "/work/link");
   for (const args of cases) {
     // Absolute virtual paths make lexical resolution independent of host fixtures.
     const nativeArgs = args.map(arg => arg.startsWith("--relative-")
@@ -1450,7 +1451,7 @@ test("ls returns status 2 for inaccessible command-line operands", async context
     assert.equal(result.stdout, args.includes("a") ? "a\n" : "");
     assert.match(result.stderr, /nope/u);
   }
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls a nope 2>/dev/null; echo $?; ls nope 2>/dev/null; echo $?");
   assert.equal(result.stdout, "a\n2\n2\n");
@@ -1459,7 +1460,7 @@ test("ls returns status 2 for inaccessible command-line operands", async context
 });
 
 test("ls groups directories first in shell scripts", async context => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('touch a z; mkdir d; ls --group-directories-first; echo "st=$?"');
   assert.equal(result.stdout, "d\na\nz\nst=0\n");
@@ -1469,9 +1470,9 @@ test("ls groups directories first in shell scripts", async context => {
 
 test("ls directory grouping preserves sorting, symlink and operand rules", async () => {
   const fs = await fixture({ a: "aaaa", z: "z", ".hidden": "", "--group-directories-first": "" });
-  await fs.mkdir("/work/d");
-  await fs.mkdir("/work/e");
-  await fs.symlink("e", "/work/b");
+  await mkdirFusePath(fs, "/work/d");
+  await mkdirFusePath(fs, "/work/e");
+  await symlinkFusePath(fs, "e", "/work/b");
   for (const [args, stdout] of [
     [["--group-directories-first"], "d\ne\n--group-directories-first\na\nb\nz\n"],
     [["--group-directories-first", "-r"], "e\nd\nz\nb\na\n--group-directories-first\n"],
@@ -1494,7 +1495,7 @@ test("ls directory grouping preserves sorting, symlink and operand rules", async
 });
 
 test("ls accepts color options in shell scripts", async context => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls --color=never; echo $?; ls --color=auto; ls --color");
   assert.equal(result.stdout, "a\n0\na\na\n");
@@ -1530,7 +1531,7 @@ for (const spelling of ["--color", "--colour"]) {
 
 test("ls implements hidden names, classification, explicit directories, recursion and long records", async () => {
   const fs = await fixture({ zebra: "z", alpha: "a", ".hidden": "h", "nested/file": "x" });
-  await fs.symlink("alpha", "/work/link");
+  await symlinkFusePath(fs, "alpha", "/work/link");
   assert.equal((await run("ls", [], { fs })).stdout, "alpha\nlink\nnested\nzebra\n");
   assert.equal((await run("ls", ["-AF"], { fs })).stdout, ".hidden\nalpha\nlink@\nnested/\nzebra\n");
   assert.equal((await run("ls", ["-d", "nested"], { fs })).stdout, "nested\n");
@@ -1542,11 +1543,11 @@ test("ls implements hidden names, classification, explicit directories, recursio
 
 test("ls, readlink, and ln -sf handle symlinks pointing through regular files or loops", async () => {
   const fs = await fixture({});
-  await fs.mkdir("/d/sub", { recursive: true });
-  await fs.writeFile("/d/real_file", new TextEncoder().encode("hello"));
-  await fs.symlink("real_file/sub", "/d/broken_enotdir");
-  await fs.symlink("loop", "/d/loop");
-  const sh = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands());
+  await mkdirFusePath(fs, "/d/sub", { recursive: true });
+  await writeFuseFile(fs, "/d/real_file", new TextEncoder().encode("hello"));
+  await symlinkFusePath(fs, "real_file/sub", "/d/broken_enotdir");
+  await symlinkFusePath(fs, "loop", "/d/loop");
+  const sh = new Shell({ fs: fs, cwd: "/" }).use(agentCommands());
 
   const lsDir = await sh.exec("ls /d");
   assert.equal(lsDir.exitCode, 0, lsDir.stderr);
@@ -1570,7 +1571,7 @@ test("ls, readlink, and ln -sf handle symlinks pointing through regular files or
 
 test("readlink -v/-q/-s, realpath -s -P ordering, and ls --file-type/-B/--sort=none|name|extension|version", async () => {
   const vfs = await fixture({ file: "x", "backup~": "y", "a.txt": "1", "b.md": "2" });
-  await vfs.symlink("file", "/work/link");
+  await symlinkFusePath(vfs, "file", "/work/link");
   assert.equal((await run("readlink", ["file"], { fs: vfs })).stderr, "");
   assert.notEqual((await run("readlink", ["-v", "file"], { fs: vfs })).stderr, "");
   assert.equal((await run("readlink", ["-v", "-q", "file"], { fs: vfs })).stderr, "");
@@ -1582,62 +1583,62 @@ test("readlink -v/-q/-s, realpath -s -P ordering, and ls --file-type/-B/--sort=n
 
 test("chmod retains its original inode through a parent symlink swap", async () => {
   const backing = await fixture({ "sub/a": "safe" });
-  await backing.mkdir("/private");
-  await backing.writeFile("/private/a", new Uint8Array(), { mode: 0o600 });
-  await backing.chmod("/work/sub/a", 0o644);
-  const fs = backing.fuse!, setattr = fs.setattr!;
+  await mkdirFusePath(backing, "/private");
+  await writeFuseFile(backing, "/private/a", new Uint8Array(), { mode: 0o600 });
+  await setattrFusePath(backing, "/work/sub/a", {mode:0o644});
+  const fs = backing, setattr = fs.setattr!;
   let swapped = false;
   fs.setattr = async (...args) => {
     swapped = true;
-    await backing.rename("/work/sub", "/work/held");
-    await backing.symlink("/private", "/work/sub");
+    await renameFusePath(backing, "/work/sub", "/work/held");
+    await symlinkFusePath(backing, "/private", "/work/sub");
     try { return await setattr(...args); }
-    finally { await backing.rm("/work/sub"); await backing.rename("/work/held", "/work/sub"); }
+    finally { await removeFusePath(backing, "/work/sub"); await renameFusePath(backing, "/work/held", "/work/sub"); }
   };
   const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("chmod 777 sub/a");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(swapped, true);
-    assert.equal((await backing.stat("/private/a")).mode & 0o777, 0o600);
-    assert.equal((await backing.stat("/work/sub/a")).mode & 0o777, 0o777);
+    assert.equal((await statFusePath(backing, "/private/a")).mode! & 0o777, 0o600);
+    assert.equal((await statFusePath(backing, "/work/sub/a")).mode! & 0o777, 0o777);
   } finally { await shell.dispose(); }
 });
 
 test("rm -r retains its original directory through a parent symlink swap", async () => {
   const backing = await fixture({ "sub/tree/a": "safe" });
-  await backing.mkdir("/private/tree", { recursive: true });
-  await backing.writeFile("/private/tree/a", Buffer.from("secret"));
-  const fs = backing.fuse!, unlink = fs.unlink!;
+  await mkdirFusePath(backing, "/private/tree", { recursive: true });
+  await writeFuseFile(backing, "/private/tree/a", Buffer.from("secret"));
+  const fs = backing, unlink = fs.unlink!;
   let swapped = false;
   fs.unlink = async (...args) => {
     swapped = true;
-    await backing.rename("/work/sub", "/work/held");
-    await backing.symlink("/private", "/work/sub");
+    await renameFusePath(backing, "/work/sub", "/work/held");
+    await symlinkFusePath(backing, "/private", "/work/sub");
     try { return await unlink(...args); }
-    finally { await backing.rm("/work/sub"); await backing.rename("/work/held", "/work/sub"); }
+    finally { await removeFusePath(backing, "/work/sub"); await renameFusePath(backing, "/work/held", "/work/sub"); }
   };
   const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("rm -r sub/tree");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(swapped, true);
-    assert.equal(Buffer.from(await backing.readFile("/private/tree/a")).toString(), "secret");
-    await assert.rejects(backing.stat("/work/sub/tree"), { code: "ENOENT" });
+    assert.equal(Buffer.from(await readFuseFile(backing, "/private/tree/a")).toString(), "secret");
+    await assert.rejects(statFusePath(backing, "/work/sub/tree"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
 test("#709: ls reuses directory listing metadata on S3 and bounds backend transport calls by maxFileSystemOperations", async () => {
-  const { MockS3Client, S3FileSystem, MountFileSystem } = await import("@poe-code/safe-fs");
+  const { MockS3Client, createS3FuseFileSystem, createMountFuseFileSystem } = await import("@poe-code/safe-fs");
   const observedCalls: number[] = [];
   for (const count of [6, 16]) {
     const transport = new MockS3Client({ buckets: ["bucket"] });
     for (let index = 0; index < count; index++) {
       await transport.putObject({ Bucket: "bucket", Key: `item-${String(index).padStart(2, "0")}`, Body: new Uint8Array([1]) });
     }
-    const s3 = new S3FileSystem({ transport, bucket: "bucket" });
-    const mounted = new MountFileSystem({ root: s3 });
-    const sh = new Shell({ fs: mounted.fuse!, cwd: "/", limits: { maxFileSystemOperations: 100 } }).use(agentCommands());
+    const s3 = createS3FuseFileSystem({ transport, bucket: "bucket" });
+    const mounted = createMountFuseFileSystem([{path:'/',core:s3,readOnly:false}]);
+    const sh = new Shell({ fs: mounted, cwd: "/", limits: { maxFileSystemOperations: 100 } }).use(agentCommands());
     const start = transport.requests.length;
     const result = await sh.exec("ls /");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -1651,9 +1652,9 @@ test("#709: ls reuses directory listing metadata on S3 and bounds backend transp
   for (let index = 0; index < 16; index++) {
     await transport.putObject({ Bucket: "bucket", Key: `item-${String(index).padStart(2, "0")}`, Body: new Uint8Array([1]) });
   }
-  const s3 = new S3FileSystem({ transport, bucket: "bucket" });
-  const mounted = new MountFileSystem({ root: s3 });
-  const sh = new Shell({ fs: mounted.fuse!, cwd: "/", limits: { maxFileSystemOperations: 20 } }).use(agentCommands());
+  const s3 = createS3FuseFileSystem({ transport, bucket: "bucket" });
+  const mounted = createMountFuseFileSystem([{path:'/',core:s3,readOnly:false}]);
+  const sh = new Shell({ fs: mounted, cwd: "/", limits: { maxFileSystemOperations: 20 } }).use(agentCommands());
   const start = transport.requests.length;
   await assert.rejects(() => sh.exec("ls -l /"), /maxFileSystemOperations/u);
   assert.ok(transport.requests.length - start <= 20);

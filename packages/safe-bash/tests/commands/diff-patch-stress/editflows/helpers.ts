@@ -1,24 +1,25 @@
+import { mkdirFusePath, readFuseFile, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { toByteSource } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createDiffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 
 export type Files = Readonly<Record<string, string>>;
 export const cwd = "/work";
 
-export async function memory(files: Files): Promise<MemoryFileSystem> {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir(cwd);
+export async function memory(files: Files): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, cwd);
   for (const [path, content] of Object.entries(files)) {
-    await filesystem.mkdir(`${cwd}/${dirname(path)}`, { recursive: true });
-    await filesystem.writeFile(`${cwd}/${path}`, Buffer.from(content));
+    await mkdirFusePath(filesystem, `${cwd}/${dirname(path)}`, { recursive: true });
+    await writeFuseFile(filesystem, `${cwd}/${path}`, Buffer.from(content));
   }
   return filesystem;
 }
 
-export async function run(tool: "diff" | "patch", args: readonly string[], filesystem: FileSystem, input = "") {
+export async function run(tool: "diff" | "patch", args: readonly string[], filesystem: FuseFileSystem, input = "") {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   let captured = 0;
@@ -28,14 +29,14 @@ export async function run(tool: "diff" | "patch", args: readonly string[], files
     chunks.push(chunk.slice());
   } });
   const command = createDiffPatchCommands().find(definition => definition.name === tool)!;
-  const result = await command.execute({ command: tool, args, fs: filesystem.fuse!, cwd, env: {},
+  const result = await command.execute({ command: tool, args, fs: filesystem, cwd, env: {},
     signal: new AbortController().signal, stdin: toByteSource(input), stdout: sink(stdout), stderr: sink(stderr) });
   return { status: result.exitCode, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) };
 }
 
-export async function fileBytes(filesystem: FileSystem, paths: readonly string[]) {
+export async function fileBytes(filesystem: FuseFileSystem, paths: readonly string[]) {
   const result: Record<string, Buffer> = {};
-  for (const path of paths) result[path] = Buffer.from(await filesystem.readFile(`${cwd}/${path}`));
+  for (const path of paths) result[path] = Buffer.from(await readFuseFile(filesystem, `${cwd}/${path}`));
   return result;
 }
 

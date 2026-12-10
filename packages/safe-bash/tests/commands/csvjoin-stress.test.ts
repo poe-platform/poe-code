@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -14,13 +15,13 @@ const options: CsvkitCommandsOptions = {
 };
 
 async function check(command: string, files: Readonly<Record<string, string>>, stdout: string, stdin = "", settings = options): Promise<void> {
-  const fs = new MemoryFileSystem();
-  for (const [path, value] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(value));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(settings));
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, value] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(value));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(settings));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout, stderr: "" });
-    for (const [path, value] of Object.entries(files)) assert.equal(new TextDecoder().decode(await fs.readFile(path)), value, path);
+    for (const [path, value] of Object.entries(files)) assert.equal(new TextDecoder().decode(await readFuseFile(fs, path)), value, path);
   } finally { await shell.dispose(); }
 }
 
@@ -125,7 +126,7 @@ test("csvjoin stress: zero flag does not change the helper's one-based key offse
 });
 
 test("csvjoin stress: stdin reusable byte views are retained before producer advancement", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let closed = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const bytes = new Uint8Array(64);
@@ -148,10 +149,10 @@ test("csvjoin stress: stdin reusable byte views are retained before producer adv
 });
 
 test("csvjoin stress: duplicate expansion is bounded before any table output", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a.csv", new TextEncoder().encode("k,a\nx,A\nx,AA\nx,AAA\n"));
-  await fs.writeFile("/b.csv", new TextEncoder().encode("k,b\nx,B\nx,BB\nx,BBB\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxRows: 8 } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.csv", new TextEncoder().encode("k,a\nx,A\nx,AA\nx,AAA\n"));
+  await writeFuseFile(fs, "/b.csv", new TextEncoder().encode("k,b\nx,B\nx,BB\nx,BBB\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, limits: { maxRows: 8 } }));
   try {
     const result = await shell.exec("csvjoin -I -y0 -c k a.csv b.csv");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -161,7 +162,7 @@ test("csvjoin stress: duplicate expansion is bounded before any table output", a
 });
 
 test("csvjoin stress: cancellation during named materialization cooperatively closes the producer", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -170,8 +171,8 @@ test("csvjoin stress: cancellation during named materialization cooperatively cl
     release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  await fs.writeFile("/pending.csv", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending.csv", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {

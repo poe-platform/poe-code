@@ -1,3 +1,4 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture, run } from "./helpers.js";
@@ -11,8 +12,8 @@ for (const entry of [
   { args: "-L ignored -P", external: "/work", builtin: "/alias" },
 ]) test(`external pwd permutes ${entry.args} while builtin stops at operand`, async () => {
   const fs = await fixture();
-  await fs.symlink("/work", "/alias");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
+  await symlinkFusePath(fs, "/work", "/alias");
+  const shell = new Shell({ fs: fs, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
   try {
     const builtin = await shell.exec(`pwd ${entry.args}`);
     assert.equal(builtin.stdout, `${entry.builtin}\n`);
@@ -45,7 +46,7 @@ test("direct builtin pwd rejects GNU long options", async () => {
 });
 
 test("external pwd invalid option has GNU failure status", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const builtin = await shell.exec("pwd -X");
     assert.equal(builtin.exitCode, 2);

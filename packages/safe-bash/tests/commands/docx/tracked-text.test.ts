@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -5,19 +6,19 @@ import { encodeLocation, openDocumentLocations, parseDocumentXml, readDocumentAr
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext, w } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const metadata = '--author "Mira & Co" --timestamp 2026-04-03T02:01:00.123Z';
 
 async function fixture(body = `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>A😀</w:t></w:r>${run(" coast")}</w:p>`) {
   const bytes = await textFixture(body);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/input.docx": Buffer.from(bytes), "/work/existing.docx": "untouched destination" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume, bytes };
 }
@@ -25,7 +26,7 @@ async function fixture(body = `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>A😀</w:t></
 test("docx tracked replacement preserves exact views through a VFS script and binary stdin pipes", async () => {
   const { shell, volume, bytes } = await fixture();
   const command = `docx text replace input.docx --find '😀 co' --with '🌊 bay' --first --track-changes ${metadata} --output -`;
-  await volume.writeFile("/work/review.sh", Buffer.from(`${command} | docx text - --view original\n`));
+  await writeFuseFile(volume, "/work/review.sh", Buffer.from(`${command} | docx text - --view original\n`));
   const before = (await snapshotFiles(volume));
   try {
     const original = await shell.exec("sh ./review.sh");
@@ -53,7 +54,7 @@ test("docx tracked replacement preserves exact views through a VFS script and bi
     }
     assert.ok(elements.some(node => node.namespace === w && node.localName === "delText"));
     assert.deepEqual((await snapshotFiles(volume)), before);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/input.docx")), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/input.docx")), Buffer.from(bytes));
   } finally { await shell.dispose(); }
 });
 

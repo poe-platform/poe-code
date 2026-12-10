@@ -1,9 +1,10 @@
+import { readFuseDirectory, readFuseFile, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
 import type { ByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { archive, digest, member, pattern, pax } from "./fixtures.js";
 import { absent, deadline, fixture, gate, source, success, tar } from "./helpers.js";
 
@@ -17,13 +18,13 @@ function declaredHeader(name: string, size: number): Buffer {
   return header;
 }
 
-async function names(fs: FileSystem): Promise<string[]> {
-  return (await fs.readdir("/output")).map(entry => entry.name).sort();
+async function names(fs: FuseFileSystem): Promise<string[]> {
+  return (await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()).sort();
 }
 
-async function sentinel(fs: FileSystem): Promise<void> {
-  assert.equal(Buffer.from(await fs.readFile("/outside/sentinel")).toString(), "must remain unchanged");
-  assert.deepEqual((await fs.readdir("/outside")).map(entry => entry.name), ["sentinel"]);
+async function sentinel(fs: FuseFileSystem): Promise<void> {
+  assert.equal(Buffer.from(await readFuseFile(fs, "/outside/sentinel")).toString(), "must remain unchanged");
+  assert.deepEqual((await readFuseDirectory(fs, "/outside")).map(entry => Buffer.from(entry.name).toString()), ["sentinel"]);
 }
 
 async function waitForRelease(release: Promise<void>, signal: AbortSignal): Promise<void> {
@@ -57,14 +58,14 @@ test("B01 configured entry, PAX and expanded-archive boundaries accept exact and
   for (const vector of vectors) {
     for (const valid of [true, false]) {
       const fs = await fixture();
-      await fs.writeFile("/output/data", Buffer.from("old destination"));
+      await writeFuseFile(fs, "/output/data", Buffer.from("old destination"));
       const bytes = valid ? vector.good : vector.bad;
       const result = await tar(fs, [vector.label === "expanded archive" ? "-xzf" : "-xf", "-", "-C", "/output"],
         { stdin: source(bytes, 512) }, { limits: { ...vector.limits, chunkSize: 512 } });
       console.log(JSON.stringify({ label: vector.label, valid, limits: vector.limits, fixtureSha256: digest(bytes), ...result }));
       if (valid) success(result);
       else { assert.equal(result.exitCode, 2); assert.match(result.stderr, vector.error); }
-      assert.deepEqual(Buffer.from(await fs.readFile("/output/data")), valid || vector.published ? payload : Buffer.from("old destination"));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/data")), valid || vector.published ? payload : Buffer.from("old destination"));
       assert.deepEqual(await names(fs), ["data"]);
       await sentinel(fs);
     }
@@ -75,11 +76,11 @@ test("B02 explicit 64 MiB entry limit rejects plus one while uncapped defaults a
   for (const maxEntryBytes of [undefined, 67_108_864]) for (const over of [false, true]) {
     const overLimit = maxEntryBytes !== undefined && over;
     const fs = await fixture();
-    await fs.writeFile("/output/data", Buffer.from("old destination"));
-    const original = await fs.stat("/output/data");
+    await writeFuseFile(fs, "/output/data", Buffer.from("old destination"));
+    const original = await statFusePath(fs, "/output/data");
     let publications = 0;
-    const publish = fs.fuse!.publish!.bind(fs.fuse!);
-    fs.fuse!.publish = async (...args) => { const entry = await publish(...args); publications++; return entry; };
+    const publish = fs.publish!.bind(fs);
+    fs.publish = async (...args) => { const entry = await publish(...args); publications++; return entry; };
     const bytes = declaredHeader("data", 67_108_864 + Number(over));
     const failure = new Error("independent boundary control reached body read");
     const reported: unknown[] = [];
@@ -105,13 +106,13 @@ test("B02 explicit 64 MiB entry limit rejects plus one while uncapped defaults a
     assert.equal(returns, 1);
     assert.equal(publications, 0);
     {
-      const retained = await fs.stat("/output/data");
+      const retained = await statFusePath(fs, "/output/data");
       assert.deepEqual(retained, original);
-      assert.equal(retained.identityScope, original.identityScope);
+      assert.equal(retained.identityDomain, original.identityDomain);
       assert.equal(retained.dev, original.dev);
       assert.equal(retained.ino, original.ino);
     }
-    assert.deepEqual(Buffer.from(await fs.readFile("/output/data")), Buffer.from("old destination"));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/data")), Buffer.from("old destination"));
     assert.deepEqual(await names(fs), ["data"]);
     await sentinel(fs);
     console.log(JSON.stringify({ maxEntryBytes, over, declaredBytes: 67_108_864 + Number(over), headerBytes: bytes.length, fixtureSha256: digest(bytes), pulls, returns, publications, ...result }));
@@ -130,7 +131,7 @@ test("B03 small gzip amplification obeys expanded-byte budget and a valid full-s
       { limits: { maxArchiveBytes, chunkSize: 512 } });
     if (maxArchiveBytes === plain.length) success(result);
     else { assert.equal(result.exitCode, 2); assert.match(result.stderr, /archive byte limit/); }
-    if (maxArchiveBytes === plain.length) assert.deepEqual(Buffer.from(await fs.readFile("/output/data")), payload);
+    if (maxArchiveBytes === plain.length) assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/data")), payload);
     else await absent(fs, "/output/data");
     assert.deepEqual(await names(fs), maxArchiveBytes === plain.length ? ["data"] : []);
     await sentinel(fs);
@@ -146,16 +147,16 @@ test("B04 late body, padding and gated gzip trailer failures retain exact commit
   const full = archive(prefix, currentMember, member({ name: "later", data: Buffer.from("later") }));
   for (const kind of ["valid", "body", "padding", "gzip trailer"] as const) {
     const fs = await fixture();
-    await fs.writeFile("/output/keep", Buffer.from("keep"));
-    await fs.writeFile("/output/current", Buffer.from("replaced"));
-    const original = await fs.stat("/output/current");
+    await writeFuseFile(fs, "/output/keep", Buffer.from("keep"));
+    await writeFuseFile(fs, "/output/current", Buffer.from("replaced"));
+    const original = await statFusePath(fs, "/output/current");
     const controller = new AbortController();
     const published = gate();
     const release = gate();
     const inputClosed = gate();
     const timer = setTimeout(() => controller.abort(new Error("late-effects deadline")), 5000);
-    const publish = fs.fuse!.publish!.bind(fs.fuse!);
-    fs.fuse!.publish = async (parent, name, input, options) => { const entry = await publish(parent, name, input, options); if (new TextDecoder().decode(name) === "later") published.resolve(); return entry; };
+    const publish = fs.publish!.bind(fs);
+    fs.publish = async (parent, name, input, options) => { const entry = await publish(parent, name, input, options); if (new TextDecoder().decode(name) === "later") published.resolve(); return entry; };
     const compressed = gzipSync(full);
     compressed[compressed.length - 8] = compressed[compressed.length - 8]! ^ 1;
     const input = kind === "gzip trailer" ? (async function* () {
@@ -171,25 +172,25 @@ test("B04 late body, padding and gated gzip trailer failures retain exact commit
     try {
       if (kind === "gzip trailer") {
         await deadline(published.promise);
-        assert.deepEqual(Buffer.from(await fs.readFile("/output/current")), current);
-        assert.deepEqual(Buffer.from(await fs.readFile("/output/first")), first);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/current")), current);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/first")), first);
         release.resolve();
       }
       const result = await deadline(running);
       if (kind === "valid") success(result);
       else { assert.equal(result.exitCode, 2); assert.match(result.stderr, kind === "gzip trailer" ? /data check|length check|checksum|gzip/iu : /truncated archive/); }
-      assert.deepEqual(Buffer.from(await fs.readFile("/output/first")), first);
-      if (kind === "body") assert.deepEqual(await fs.stat("/output/current"), original);
-      else assert.equal((await fs.stat("/output/current")).mode & 0o777, 0o640);
-      assert.deepEqual(Buffer.from(await fs.readFile("/output/current")), kind === "body" ? Buffer.from("replaced") : current);
-      assert.equal((await fs.stat("/output/directory")).mode & 0o777, kind === "valid" ? 0o755 : 0o700);
-      assert.equal(Buffer.from(await fs.readFile("/output/keep")).toString(), "keep");
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/first")), first);
+      if (kind === "body") assert.deepEqual(await statFusePath(fs, "/output/current"), original);
+      else assert.equal((await statFusePath(fs, "/output/current")).mode! & 0o777, 0o640);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/current")), kind === "body" ? Buffer.from("replaced") : current);
+      assert.equal((await statFusePath(fs, "/output/directory")).mode! & 0o777, kind === "valid" ? 0o755 : 0o700);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/output/keep")).toString(), "keep");
       const laterPublished = kind === "valid" || kind === "gzip trailer";
       assert.deepEqual(await names(fs), laterPublished ? ["current", "directory", "first", "keep", "later"] : ["current", "directory", "first", "keep"]);
-      if (laterPublished) assert.equal(Buffer.from(await fs.readFile("/output/later")).toString(), "later");
+      if (laterPublished) assert.equal(Buffer.from(await readFuseFile(fs, "/output/later")).toString(), "later");
       else await absent(fs, "/output/later");
       await sentinel(fs);
-      console.log(JSON.stringify({ kind, retainedBytes: kind === "body" ? original.size : current.length, directoryMode: kind === "valid" ? "0755" : "0700", ...result }));
+      console.log(JSON.stringify({ kind, retainedBytes: (kind === "body" ? original.size : BigInt(current.length)).toString(), directoryMode: kind === "valid" ? "0755" : "0700", ...result }));
     } finally {
       release.resolve();
       controller.abort(new Error("late-effects cleanup"));
@@ -242,10 +243,10 @@ test("B05 blocked compressed extraction bounds source pulls, resumes, or aborts 
         finally { returnClosed.resolve(); }
       },
     }; } };
-    const publish = fs.fuse!.publish!.bind(fs.fuse!);
+    const publish = fs.publish!.bind(fs);
     let admitted = false;
     let privatePrefix: Uint8Array | undefined;
-    fs.fuse!.publish = async (parent, name, content, options) => {
+    fs.publish = async (parent, name, content, options) => {
       if (admitted) return publish(parent, name, content, options);
       admitted = true;
       assert.ok(sourceBytes <= maximumBlockedSourceBytes, `source read-ahead ${sourceBytes} exceeds fixed ${maximumBlockedSourceBytes}`);
@@ -308,8 +309,8 @@ test("B05 blocked compressed extraction bounds source pulls, resumes, or aborts 
         assert.equal(writerReason, undefined);
         assert.equal(sourceBytes, bytes.length);
         assert.equal(committed, payload.length);
-        assert.deepEqual(Buffer.from(await fs.readFile("/output/data")), payload);
-        assert.equal(Buffer.from(await fs.readFile("/output/later")).toString(), "later");
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/data")), payload);
+        assert.equal(Buffer.from(await readFuseFile(fs, "/output/later")).toString(), "later");
         assert.deepEqual(await names(fs), ["data", "later"]);
       }
       assert.equal(sourceFinalized, 1);

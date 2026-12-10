@@ -1,14 +1,15 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/core.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/core.js";
 
 const gnuUtilities = "base32 base64 basename chmod cksum comm cp cut dirname env expand fold head join ln ls md5sum mkdir mktemp mv nl od paste readlink realpath rm rmdir seq sha1sum sha224sum sha256sum sha384sum sha512sum sort split stat tac tail tee touch tr unexpand uniq wc".split(" ");
 
 test("all 46 reported utilities preserve binary fixtures and stdin on version requests", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Uint8Array.of(67, 254, 0, 10);
-  await fs.writeFile("/info-fixture", bytes);
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  await writeFuseFile(fs, "/info-fixture", bytes);
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     for (const command of ["cat", "du", ...gnuUtilities]) {
       const stdin = (async function* () { assert.fail("version must not read stdin"); yield bytes; })();
@@ -16,18 +17,18 @@ test("all 46 reported utilities preserve binary fixtures and stdin on version re
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, `${command} (safe-bash virtual implementation)\n`);
-      assert.deepEqual(await fs.readFile("/info-fixture"), bytes);
-      assert.deepEqual(await fs.readdir("/"), [{ name: "info-fixture", type: "file" }]);
+      assert.deepEqual(await readFuseFile(fs, "/info-fixture"), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(({ name, type }) => ({ name: Buffer.from(name).toString(), type })), [{ name: "info-fixture", type: "file" }]);
     }
   } finally { await shell.dispose(); }
 });
 
 for (const command of gnuUtilities) {
   test(`${command} admits help and truthful version requests before file processing`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = Uint8Array.of(254, 0, 10);
-    await fs.writeFile("/info-fixture", bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    await writeFuseFile(fs, "/info-fixture", bytes);
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     const stdin = (async function* () { assert.fail("information must not read stdin"); yield bytes; })();
     try {
       for (const flag of ["--help", "--version"]) {
@@ -42,16 +43,16 @@ for (const command of gnuUtilities) {
           assert.ok(result.stdout.includes("safe-bash"), result.stdout);
           assert.ok(!result.stdout.includes("GNU coreutils"));
         }
-        assert.deepEqual(await fs.readFile("/info-fixture"), bytes);
+        assert.deepEqual(await readFuseFile(fs, "/info-fixture"), bytes);
       }
     } finally { await shell.dispose(); }
   });
 }
 
 test("GNU information options respect terminators, option values and env child arguments", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/--help", new TextEncoder().encode("literal\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/--help", new TextEncoder().encode("literal\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     assert.equal((await shell.exec("head -- --help")).stdout, "literal\n");
     assert.equal((await shell.exec("basename -s --help name--help")).stdout, "name\n");
@@ -82,15 +83,15 @@ test("GNU information options respect terminators, option values and env child a
 });
 
 test("GNU information requests require no filesystem operations or backend capabilities", async () => {
-  const fs = createMemoryFileSystem();
-  const unavailable = new Proxy(fs.fuse!, {
+  const fs = createMemoryFuseFileSystem();
+  const unavailable = new Proxy(fs, {
     get(target, key) {
       const member = Reflect.get(target, key);
       if (typeof member === "function") return () => { assert.fail(`information accessed filesystem ${String(key)}`); };
       return member;
     },
   });
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     await shell.exec(":");
     for (const command of ["cat", "du", ...gnuUtilities]) {
@@ -112,7 +113,7 @@ test("GNU information requests require no filesystem operations or backend capab
 
 for (const [command, option] of [["cat", "--number"], ["grep", "--regexp"], ["rg", "--glob"], ["tar", "--files-from"]]) {
   test(`${command} --help succeeds without accessing input files`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     try {
       const stdin = (async function* () {
         assert.fail("help must not consume standard input");
@@ -131,9 +132,9 @@ for (const [command, option] of [["cat", "--number"], ["grep", "--regexp"], ["rg
 }
 
 test("help remains a literal filename or pattern when passed as an operand", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/--help", new TextEncoder().encode("--help\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/--help", new TextEncoder().encode("--help\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     for (const command of ["cat -- --help", "grep -e --help -- --help", "rg -F -e --help -- --help"]) {
       const result = await shell.exec(command);
@@ -146,7 +147,7 @@ test("help remains a literal filename or pattern when passed as an operand", asy
 });
 
 test("help rejects attached values", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     for (const command of ["cat", "grep", "rg", "tar"]) {
       const result = await shell.exec(`${command} --help=yes`);

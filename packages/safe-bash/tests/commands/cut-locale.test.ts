@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
@@ -51,12 +52,12 @@ test("cut character selection honors locale precedence and the default Unicode m
 
 test("cut C locale preserves bytes through shell pipelines and file redirection", async () => {
   const fs = await fixture({ input: Buffer.from("ff0ac3a90a", "hex") });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LANG: "C.UTF-8" } }).use(standardCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LANG: "C.UTF-8" } }).use(standardCommands());
   try {
     const result = await shell.exec("cat input | LC_ALL=C cut -c 1 > selected; cat selected");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(result.stdoutBytes, Uint8Array.of(255, 10, 195, 10));
-    assert.deepEqual(await fs.readFile("/work/selected"), Uint8Array.of(255, 10, 195, 10));
+    assert.deepEqual(await readFuseFile(fs, "/work/selected"), Uint8Array.of(255, 10, 195, 10));
   } finally { await shell.dispose(); }
 });

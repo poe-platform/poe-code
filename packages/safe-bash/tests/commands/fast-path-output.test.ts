@@ -1,24 +1,25 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { streamFormatCommands } from "../../src/commands/stream-format/index.js";
 import { createEncodingCommands } from "../../src/commands/bytes/encoding/index.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { searchCommands } from "../../src/commands/search/index.js";
 import { Capture } from "../../src/shell/runtime.js";
 import { jqCommand } from "../../src/commands/structured/jq.js";
-import { tryReadMemoryFileViewSync } from "@poe-code/safe-fs/core";
+import { resolveFusePath } from "@poe-code/safe-fs/core";
 import { Limits as SearchLimits } from "../../src/commands/search/shared.js";
 import { rgCommand } from "../../src/commands/search/rg.js";
 
 test("synchronous command warmup preserves output at the exact byte limit", async t => {
   t.mock.method(performance, "now", () => 0);
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const expected = '{"a":1}\n';
-  await fs.writeFile("/data", new TextEncoder().encode(expected));
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: expected.length } });
+  await writeFuseFile(fs, "/data", new TextEncoder().encode(expected));
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: expected.length } });
   shell.commands.register(jqCommand());
   t.after(() => shell.dispose());
   const result = await shell.exec("jq -c . /data");
@@ -28,12 +29,12 @@ test("synchronous command warmup preserves output at the exact byte limit", asyn
 
 for (const scenario of ["late multiple matches", "checkpoint", "late long line"]) {
   test(`sed emits each line once after ${scenario}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(textProgramCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(textProgramCommands());
     try {
       const input = Array.from({ length: scenario === "checkpoint" ? 10000 : 1000 }, (_, i) =>
         `foo line-${i} baz ${i === 960 && scenario === "late multiple matches" ? "baz " : ""}${"x".repeat(i === 960 && scenario === "late long line" ? 5000 : 60)}\n`).join("");
-      await fs.writeFile("/data", new TextEncoder().encode(input));
+      await writeFuseFile(fs, "/data", new TextEncoder().encode(input));
       const expected = input.replaceAll("foo", "BAR").replaceAll("baz", "qux");
       // Repeat the parsed program to exercise warmed output buffers.
       for (let i = 0; i < 2; i++) {
@@ -48,12 +49,12 @@ for (const scenario of ["late multiple matches", "checkpoint", "late long line"]
 
 for (const mode of ["--files", "-c", "-l", "--files-without-match"]) {
   test(`rg ${mode} emits each filename once beyond its output buffer`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(searchCommands());
     try {
-      await fs.mkdir("/dir");
+      await mkdirFusePath(fs, "/dir");
       const names = Array.from({ length: 1100 }, (_, i) => `/dir/file_${String(i).padStart(4, "0")}_${"a".repeat(50)}.txt`);
-      for (const name of names) await fs.writeFile(name, new TextEncoder().encode("needle\n"));
+      for (const name of names) await writeFuseFile(fs, name, new TextEncoder().encode("needle\n"));
       const command = mode === "--files" ? "rg --files /dir" : `rg ${mode} ${mode === "--files-without-match" ? "missing" : "needle"} /dir`;
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0);
@@ -66,10 +67,10 @@ for (const mode of ["--files", "-c", "-l", "--files-without-match"]) {
 }
 
 test("rg fallback publishes each byte once through an ordinary capture sink", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
   const names = Array.from({ length: 1100 }, (_, i) => `/dir/file_${String(i).padStart(4, "0")}_${"a".repeat(50)}.txt`);
-  for (const name of names) await fs.writeFile(name, new Uint8Array());
+  for (const name of names) await writeFuseFile(fs, name, new Uint8Array());
   class ObservedCapture extends Capture {
     publishedBytes = 0;
     override writeSync(chunk: Uint8Array): boolean {
@@ -84,7 +85,7 @@ test("rg fallback publishes each byte once through an ordinary capture sink", as
   const stdout = new ObservedCapture();
   stdout.enableScratchBuffer();
   const result = await rgCommand().execute({
-    command: "rg", args: ["--files", "/dir"], fs: fs.fuse!, cwd: "/", env: {},
+    command: "rg", args: ["--files", "/dir"], fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout, stderr: new Capture(),
   });
@@ -95,11 +96,11 @@ test("rg fallback publishes each byte once through an ordinary capture sink", as
 });
 
 test("warmed rg fallback charges its output once against the shell limit", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
   const names = Array.from({ length: 1100 }, (_, i) => `/dir/file_${String(i).padStart(4, "0")}_${"a".repeat(50)}.txt`);
-  for (const name of names) await fs.writeFile(name, new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 100000 } }).use(searchCommands());
+  for (const name of names) await writeFuseFile(fs, name, new Uint8Array());
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 100000 } }).use(searchCommands());
   try {
     await shell.exec("");
     const result = await shell.exec("rg --files /dir");
@@ -109,9 +110,9 @@ test("warmed rg fallback charges its output once against the shell limit", async
 });
 
 test("rg pending flush owns its private buffer until the sink completes", async () => {
-  const fs = new MemoryFileSystem();
-  for (const directory of ["/hold", "/first", "/other"]) await fs.mkdir(directory);
-  for (const file of ["/hold/wait", "/first/alpha", "/other/omega"]) await fs.writeFile(file, new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  for (const directory of ["/hold", "/first", "/other"]) await mkdirFusePath(fs, directory);
+  for (const file of ["/hold/wait", "/first/alpha", "/other/omega"]) await writeFuseFile(fs, file, new Uint8Array());
   class SuspendedCapture extends Capture {
     admit!: () => void;
     release!: () => void;
@@ -130,7 +131,7 @@ test("rg pending flush owns its private buffer until the sink completes", async 
   first.enableScratchBuffer();
   other.enableScratchBuffer();
   const execute = (path: string, stdout: Capture) => rgCommand().execute({
-    command: "rg", args: ["--files", path], fs: fs.fuse!, cwd: "/", env: {},
+    command: "rg", args: ["--files", path], fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout, stderr: new Capture(),
   });
@@ -153,13 +154,13 @@ test("rg pending flush owns its private buffer until the sink completes", async 
 });
 
 test("jq emits no output when its file operation exceeds the shell budget", async t => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data", new TextEncoder().encode('{"a":1}\n'));
-  const warm = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", new TextEncoder().encode('{"a":1}\n'));
+  const warm = new Shell({ fs: fs });
   warm.commands.register(jqCommand());
   await warm.exec("jq -c . /data");
   await warm.dispose();
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 0 } });
+  const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 0 } });
   shell.commands.register(jqCommand());
   let outputBytes = 0;
   const writeRange = Capture.prototype.writeRangeSync;
@@ -174,11 +175,11 @@ test("jq emits no output when its file operation exceeds the shell budget", asyn
 });
 
 test("rg completes an asynchronous final flush without replaying output", async t => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/one", new TextEncoder().encode("needle\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
-  const other = new Shell({ fs: fs.fuse! }).use(searchCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/one", new TextEncoder().encode("needle\n"));
+  const shell = new Shell({ fs: fs }).use(searchCommands());
+  const other = new Shell({ fs: fs }).use(searchCommands());
   let admit!: () => void;
   let release!: () => void;
   const admitted = new Promise<void>(resolve => { admit = resolve; });
@@ -216,12 +217,14 @@ test("rg completes an asynchronous final flush without replaying output", async 
 });
 
 async function completedRgRequest(mode: string, failOutput: boolean): Promise<WeakRef<object>[]> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/secret", new TextEncoder().encode("synthetic-tenant-secret\n"));
-  const view = tryReadMemoryFileViewSync(fs, "/dir/secret")!;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/secret", new TextEncoder().encode("synthetic-tenant-secret\n"));
+  const retained = await resolveFusePath(fs, "/dir/secret");
+  const view = retained.ino;
+  await retained.forget();
   const controller = new AbortController();
-  const shell = new Shell({ fs: fs.fuse! }).use(searchCommands(failOutput ? { maxOutputBytes: 1 } : {}));
+  const shell = new Shell({ fs: fs }).use(searchCommands(failOutput ? { maxOutputBytes: 1 } : {}));
   try {
     const result = await shell.exec(`rg ${mode} /dir`, { signal: controller.signal });
     if (failOutput) assert.notEqual(result.exitCode, 0);
@@ -232,10 +235,10 @@ async function completedRgRequest(mode: string, failOutput: boolean): Promise<We
 
 for (const asynchronous of [false, true]) {
   test(`rg does not replay accepted directory output after sink failure, async=${asynchronous}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/dir");
-    await fs.writeFile("/dir/one", new TextEncoder().encode("needle\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(searchCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/dir/one", new TextEncoder().encode("needle\n"));
+    const shell = new Shell({ fs: fs }).use(searchCommands());
     const failure = new Error("sink failed after accepting directory output");
     const write = Capture.prototype.write;
     const writeSync = Capture.prototype.writeSync;
@@ -291,9 +294,9 @@ for (const mode of ["--files", "-l synthetic-tenant-secret"]) {
 }
 
 test("jq propagates a sink failure without replaying already published output", async t => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data", new TextEncoder().encode('{"a":1}\n'));
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", new TextEncoder().encode('{"a":1}\n'));
+  const shell = new Shell({ fs: fs });
   shell.commands.register(jqCommand());
   try {
     await shell.exec("jq -c . /data");
@@ -327,11 +330,11 @@ test("cold awk 10000-line workload transitions across checkpointSync without dup
   const unhandled: unknown[] = [];
   const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
   process.on("unhandledRejection", onUnhandled);
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(textProgramCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(textProgramCommands());
   try {
     const lines = Array.from({ length: 10000 }, (_, i) => `item_${i}\t${(i % 97) * 13}\t${i % 23}\tstatus_${i % 5}`).join("\n") + "\n";
-    await fs.writeFile("/lines.txt", new TextEncoder().encode(lines));
+    await writeFuseFile(fs, "/lines.txt", new TextEncoder().encode(lines));
     const result = await shell.exec('awk -F"\t" "{sum += \\$3} END {print sum, NR}" /lines.txt');
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -362,11 +365,11 @@ for (const sample of [
 ]) {
   for (const source of ["here-string", "file"]) {
     test(`single substitution ${sample.command} with ${JSON.stringify(sample.input)} from ${source}`, async t => {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands());
       for (const command of createEncodingCommands()) shell.commands.register(command);
       t.after(() => shell.dispose());
-      await fs.writeFile("/input", new TextEncoder().encode(sample.input + "\n"));
+      await writeFuseFile(fs, "/input", new TextEncoder().encode(sample.input + "\n"));
       const quoted = "'" + sample.input.replaceAll("'", "'\\''") + "'";
       const invocation = source === "here-string" ? `${sample.command} <<< ${quoted}` : `${sample.command} ${sample.stdin ? "< " : ""}/input`;
       for (let warm = 0; warm < 2; warm++) {
@@ -380,7 +383,7 @@ for (const sample of [
 
 for (const input of ["!", "A", "====", "YWI=!"]) {
   test(`invalid base64 substitution reports command failure for ${input}`, async t => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     for (const command of createEncodingCommands()) shell.commands.register(command);
     t.after(() => shell.dispose());
     const result = await shell.exec(`x=$(base64 -d <<< '${input}')`);
@@ -396,7 +399,7 @@ const wordCountEnvironments: Readonly<Record<string, string>>[] = [
 ];
 for (const env of wordCountEnvironments) {
   test(`word-count substitution preserves locale ${JSON.stringify(env)}`, async t => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env }).use(standardCommands());
     t.after(() => shell.dispose());
     const ordinary = await shell.exec("printf 'a b\\n' | wc -w");
     const substituted = await shell.exec("x=$(wc -w <<< 'a b'); printf '%s\\n' \"$x\"");
@@ -417,15 +420,15 @@ for (const synchronous of [false, true]) {
     test(`${scenario.name} preserves retained output across slab flushes, synchronous=${synchronous}`, async () => {
       const chunks: Uint8Array[] = [];
       const lines = Array.from({ length: 1200 }, (_, i) => scenario.line(i));
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/input", new TextEncoder().encode(lines.join("")));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input", new TextEncoder().encode(lines.join("")));
       const definition = createStandardCommands().find(command => command.name === scenario.name)!;
       const stdout = {
         async write(bytes: Uint8Array) { chunks.push(bytes); },
         ...(synchronous ? { writeSync(bytes: Uint8Array) { chunks.push(bytes); return true; } } : {}),
       };
       const result = await definition.execute({
-        command: scenario.name, args: [...scenario.args, "/input"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
+        command: scenario.name, args: [...scenario.args, "/input"], cwd: "/", env: { LC_ALL: "C" }, fs: fs,
         signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
         stdout, stderr: new Capture(),
       });
@@ -436,11 +439,11 @@ for (const synchronous of [false, true]) {
   }
   test(`find preserves retained output across invocations, synchronous=${synchronous}`, async () => {
     const chunks: Uint8Array[] = [];
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/alpha");
-    await fs.mkdir("/omega");
-    await fs.writeFile("/alpha/first", new Uint8Array());
-    await fs.writeFile("/omega/other", new Uint8Array());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/alpha");
+    await mkdirFusePath(fs, "/omega");
+    await writeFuseFile(fs, "/alpha/first", new Uint8Array());
+    await writeFuseFile(fs, "/omega/other", new Uint8Array());
     const definition = createStandardCommands().find(command => command.name === "find")!;
     const stdout = {
       async write(bytes: Uint8Array) { chunks.push(bytes); },
@@ -448,7 +451,7 @@ for (const synchronous of [false, true]) {
     };
     for (const directory of ["/alpha", "/omega"]) {
       const result = await definition.execute({
-        command: "find", args: [directory], cwd: "/", env: {}, fs: fs.fuse!,
+        command: "find", args: [directory], cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
         stdout, stderr: new Capture(),
       });
@@ -463,7 +466,7 @@ for (const synchronous of [false, true]) {
     test(`search staging retains owned output, synchronous=${synchronous}, privateBuffer=${privateBuffer}`, async () => {
       const chunks: Uint8Array[] = [];
       const context = {
-        command: "rg", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!,
+        command: "rg", args: [], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()),
         signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); },
           ...(synchronous ? { writeSync(bytes: Uint8Array) { chunks.push(bytes); return true; } } : {}) },
@@ -489,7 +492,7 @@ test("grep owns retained long-line output before borrowed input advances", async
   const borrowed = Buffer.from(expected);
   const definition = createStandardCommands().find(command => command.name === "grep")!;
   const result = await definition.execute({
-    command: "grep", args: ["x"], cwd: "/", env: { LC_ALL: "C" }, fs: (new MemoryFileSystem()).fuse!,
+    command: "grep", args: ["x"], cwd: "/", env: { LC_ALL: "C" }, fs: (createMemoryFuseFileSystem()),
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() { yield borrowed; borrowed.fill(0); } },
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } }, stderr: new Capture(),
@@ -499,13 +502,13 @@ test("grep owns retained long-line output before borrowed input advances", async
 });
 
 test("grep charges native file operations when its read hook is observed", async t => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("needle\n"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("needle\n"));
+  const core = fs;
   const read = core.read.bind(core);
   let reads = 0;
   core.read = async (...args) => { reads++; return read(...args); };
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   t.after(() => shell.dispose());
   await assert.rejects(shell.exec("grep needle /input", { limits: { maxFileSystemOperations: 1 } }), { name: "ShellLimitError", limit: "maxFileSystemOperations" });
   assert.equal(reads, 0);
@@ -518,15 +521,15 @@ test("grep charges native file operations when its read hook is observed", async
 test("grep owns retained long-line memory output across file replacement", async () => {
   const chunks: Uint8Array[] = [];
   const expected = "x".repeat(65537) + "\n";
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode(expected));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode(expected));
   const definition = createStandardCommands().find(command => command.name === "grep")!;
   const result = await definition.execute({
-    command: "grep", args: ["x", "/input"], cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
+    command: "grep", args: ["x", "/input"], cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } }, stderr: new Capture(),
   });
   assert.equal(result.exitCode, 0);
-  await fs.writeFile("/input", new TextEncoder().encode("y".repeat(65537) + "\n"));
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("y".repeat(65537) + "\n"));
   assert.ok(Buffer.concat(chunks).toString() === expected, "retained output survives replacement of the source file");
 });

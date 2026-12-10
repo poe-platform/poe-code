@@ -1,8 +1,9 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { fmtCommand, type FmtLimits, type FmtProfile } from "../../src/commands/fmt/index.js";
 import { fixture } from "./helpers.js";
@@ -11,7 +12,7 @@ async function format(args: readonly string[], input: string | Uint8Array | Byte
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "fmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: (await fixture()).fuse!,
+    command: "fmt", args, cwd: "/work", env: { LC_ALL: "C" }, fs: (await fixture()),
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -48,7 +49,7 @@ test("fmt defaults to 75 columns and supports equivalent option forms", async ()
 
 test("fmt reads only supplied VFS files, handles stdin once, and preserves file paragraph boundaries", async () => {
   const memory = await fixture({ first: "one two", second: "three four" });
-  const fs = memory.fuse!;
+  const fs = memory;
   assert.deepEqual(await format(["first", "-", "second", "-"], "stdin text", { fs }), {
     exitCode: 0, stdout: Buffer.from("one two\nstdin text\nthree four\n"), stderr: Buffer.alloc(0),
   });
@@ -68,7 +69,7 @@ test("fmt matches prefixes by immutable raw argument bytes rather than decoded t
 
 test("fmt reads metadata-free VFS streams", async () => {
   const memory = await fixture({ file: "one two" });
-  const fs = memory.fuse!;
+  const fs = memory;
   delete fs.fileInfo;
   assert.equal((await format(["file"], "", { fs })).stdout.toString(), "one two\n");
 });
@@ -91,7 +92,7 @@ test("fmt matches immutable GNU coreutils 8.30 stdout, stderr and status snapsho
   };
   for (const [index, entry] of snapshot.cases.entries()) {
     const memory = await fixture(Object.fromEntries(Object.entries(entry.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
-    const fs = memory.fuse!;
+    const fs = memory;
     const actual = await format(entry.args, Buffer.from(entry.stdin, "base64"), { fs, env: { LC_ALL: "C", ...entry.env } }, "gnu-coreutils-8.30-C-bytes");
     assert.deepEqual(actual, { exitCode: entry.expected.exitCode, stdout: Buffer.from(entry.expected.stdout, "base64"), stderr: Buffer.from(entry.expected.stderr, "base64") }, `native case ${index}: ${JSON.stringify(entry.args)}`);
   }
@@ -201,7 +202,7 @@ test("fmt yields during paragraph optimization so cancellation can interrupt CPU
 test("fmt cleanup drains native lookup and prevents later handle acquisition", async () => {
   for (const cancelParent of [false, true]) {
     const memory = await fixture({ file: "unexpected" });
-    const fs = memory.fuse!;
+    const fs = memory;
     const lookup = fs.lookup.bind(fs);
     const controller = new AbortController();
     let cleanup: InvocationCleanup | undefined;
@@ -251,7 +252,7 @@ test("fmt cleanup drains native lookup and prevents later handle acquisition", a
 
 for (const retainedBytes of [undefined, 12000]) test(`fmt bounds native reads without optional metadata with retained limit ${retainedBytes}`, async () => {
   const backing = await fixture({ file: "one two" });
-  const fs: FuseFileSystem = backing.fuse!;
+  const fs: FuseFileSystem = backing;
   delete fs.fileInfo;
   let maximum: number | undefined;
   const read = fs.read.bind(fs);

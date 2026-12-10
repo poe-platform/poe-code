@@ -21,7 +21,7 @@ test("llm is an explicit portable capability exposed at the root and command sub
 test("public llm plugin connects independent text and binary providers through real shell pipelines", async () => {
   assert.equal(typeof entry.llmCommands, "function");
   const requests: string[] = [];
-  const shell = new entry.Shell({ fs: (new entry.MemoryFileSystem()).fuse! }).use(entry.agentCommands()).use(entry.llmCommands({
+  const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()) }).use(entry.agentCommands()).use(entry.llmCommands({
     defaultModel: "words",
     providers: [
       { name: "text", models: [{ id: "words" }], async *complete(request) {

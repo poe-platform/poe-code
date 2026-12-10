@@ -1,3 +1,4 @@
+import { mkdirFusePath, setattrFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -23,7 +24,7 @@ for (const [name, script, left, right, status, stdout, stderr] of [
   ["silent EOF", "cmp --silent left right", "", "b", 1, "", ""],
   ["verbose differences before EOF", "cmp -l left right", "ax", "byz", 1, "1 141 142\n2 170 171\n", "cmp: EOF on left after byte 2\n"],
 ] as const) test(`cmp ${name}`, async () => {
-  const shell = new Shell({ fs: (await fixture({ left, right })).fuse!, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({ left, right })), cwd: "/work" }).use(standardCommands());
   try {
     const result = await shell.exec(script);
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [status, stdout, stderr]);
@@ -31,7 +32,7 @@ for (const [name, script, left, right, status, stdout, stderr] of [
 });
 
 test("cmp compares stdin on either side and supports the implicit second stdin operand", async () => {
-  const shell = new Shell({ fs: (await fixture({ file: binary })).fuse!, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({ file: binary })), cwd: "/work" }).use(standardCommands());
   try {
     for (const script of ["cmp - file", "cmp file -", "cmp file", "cmp - -"]) {
       const result = await shell.exec(script, { stdin: binary });
@@ -41,7 +42,7 @@ test("cmp compares stdin on either side and supports the implicit second stdin o
 });
 
 test("cmp invalid invocations return status two", async () => {
-  const shell = new Shell({ fs: (await fixture({ left: "a", right: "b" })).fuse!, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture({ left: "a", right: "b" })), cwd: "/work" }).use(standardCommands());
   try {
     for (const script of ["cmp", "cmp -sl left right", "cmp --unknown left right", "cmp -n -1 left right", "cmp -n", "cmp left right extra", "cmp missing right", "cmp -n0 missing right", "cmp . right"]) {
       const result = await shell.exec(script);
@@ -78,8 +79,8 @@ test("cmp preserves the first native admission failure without retrying it away"
   const fs = await fixture({ left: "a", right: "a" });
   let calls = 0;
   const errors: unknown[] = [];
-  const open = fs.fuse!.open;
-  fs.fuse!.open = async (...args) => { if (++calls === 1) throw undefined; return open(...args); };
+  const open = fs.open;
+  fs.open = async (...args) => { if (++calls === 1) throw undefined; return open(...args); };
   const result = await run("cmp", ["left", "right"], { fs, onInternalError(error) { errors.push(error); } });
   assert.equal(result.exitCode, 2);
   assert.deepEqual(errors, [undefined]);
@@ -88,7 +89,7 @@ test("cmp preserves the first native admission failure without retrying it away"
 
 test("cmp admits read permissions before same-file, zero-byte and silent shortcuts", async () => {
   const fs = await fixture({ secret: Uint8Array.of(1), readable: Uint8Array.of(1) });
-  await fs.chmod("/work/secret", 0);
+  await setattrFusePath(fs, "/work/secret", {mode:0});
   for (const args of [["secret", "secret"], ["-n0", "secret", "secret"], ["-n0", "secret", "readable"], ["-s", "secret", "readable"]]) {
     const result = await run("cmp", args, { fs });
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [2, "", args.includes("-s") ? "" : "cmp: secret: Permission denied\n"], args.join(" "));
@@ -116,7 +117,7 @@ test("cmp matches versioned GNU native stdout, stderr and status bytes using onl
   const failures: string[] = [];
   for (const sample of nativeSnapshot.cases) {
     const fs = await fixture(Object.fromEntries(Object.entries(sample.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
-    for (const name of sample.directories) await fs.mkdir(`/work/${name}`, { recursive: true });
+    for (const name of sample.directories) await mkdirFusePath(fs, `/work/${name}`, { recursive: true });
     const actual = await run("cmp", sample.args, { fs, stdin: Buffer.from(sample.stdin, "base64"), env: sample.env });
     try {
       assert.deepEqual([actual.exitCode, actual.stdoutBytes, actual.stderrBytes], [sample.expected.exitCode, Buffer.from(sample.expected.stdout, "base64"), Buffer.from(sample.expected.stderr, "base64")]);
@@ -128,8 +129,8 @@ test("cmp matches versioned GNU native stdout, stderr and status bytes using onl
 
 for (const sample of nativeSnapshot.shellCases) test(`cmp GNU shell bytes and input provenance: ${sample.script}`, async () => {
   const fs = await fixture(Object.fromEntries(Object.entries(sample.files).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")])));
-  for (const [name, target] of Object.entries(sample.symlinks ?? {})) await fs.symlink(target, `/work/${name}`);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", ...(sample.env ? { env: sample.env } : {}) }).use(standardCommands());
+  for (const [name, target] of Object.entries(sample.symlinks ?? {})) await symlinkFusePath(fs, target, `/work/${name}`);
+  const shell = new Shell({ fs: fs, cwd: "/work", ...(sample.env ? { env: sample.env } : {}) }).use(standardCommands());
   try {
     const result = await shell.exec(sample.script);
     assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes), Buffer.from(result.stderrBytes)], [sample.expected.exitCode, Buffer.from(sample.expected.stdout, "base64"), Buffer.from(sample.expected.stderr, "base64")]);
@@ -138,7 +139,7 @@ for (const sample of nativeSnapshot.shellCases) test(`cmp GNU shell bytes and in
 
 test("cmp reads native input when optional descriptor metadata is unavailable", async () => {
   const fs = await fixture({ left: "a", right: "b" });
-  delete fs.fuse!.fileInfo;
+  delete fs.fileInfo;
   const result = await run("cmp", ["left", "right"], { fs });
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "left right differ: char 1, line 1\n", ""]);
 });
@@ -154,10 +155,10 @@ test("cmp reports cleanup failure once as trouble and awaits both native handle 
   const fs = await fixture({ left: "a", right: "b" });
   let closes = 0;
   const original = new Error("owned input retirement failed");
-  const release = fs.fuse!.release;
-  fs.fuse!.release = async (...args) => { await release(...args); closes++; if (closes === 1) throw original; };
+  const release = fs.release;
+  fs.release = async (...args) => { await release(...args); closes++; if (closes === 1) throw original; };
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", onInternalError(error) { errors.push(error); } }).use(standardCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work", onInternalError(error) { errors.push(error); } }).use(standardCommands());
   try {
     const result = await shell.exec("cmp -n1 left right");
     assert.equal(result.exitCode, 2);
@@ -184,8 +185,8 @@ test("cmp accepts -0, decimal D suffixes, saturating counts, and 64-bit skip pre
     assert.equal(result.exitCode, 2, args.join(" "));
   }
   let opens = 0;
-  const originalOpen = fs.fuse!.open;
-  fs.fuse!.open = async (...args) => { opens++; return originalOpen(...args); };
+  const originalOpen = fs.open;
+  fs.open = async (...args) => { opens++; return originalOpen(...args); };
   const precision = await run("cmp", ["-i", "9007199254740993:9007199254740992", "left", "left"], { fs });
   assert.equal(precision.exitCode, 0);
   assert.equal(opens, 2);

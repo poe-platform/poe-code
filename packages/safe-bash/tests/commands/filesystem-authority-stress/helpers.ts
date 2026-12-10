@@ -1,12 +1,13 @@
+import { linkFusePath, readFuseFile, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { FsError, toByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { filesystemCommands } from "../../../src/commands/filesystem.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
 
-export async function command(name: "cp" | "mv", args: readonly string[], filesystem: FileSystem | FuseFileSystem, signal = new AbortController().signal) {
+import { filesystemCommands } from "../../../src/commands/filesystem.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+
+export async function command(name: "cp" | "mv", args: readonly string[], filesystem: FuseFileSystem, signal = new AbortController().signal) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const fs = "getattr" in filesystem ? filesystem : filesystem.fuse!;
+  const fs = filesystem;
   const result = await filesystemCommands().find(definition => definition.name === name)!.execute({
     command: name, args, fs, cwd: "/", env: {}, signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
@@ -18,22 +19,22 @@ export async function command(name: "cp" | "mv", args: readonly string[], filesy
 export const payload = Buffer.from([0, 255, 195, 169, 10, 13, 0, 42]);
 export const previous = Buffer.from("previous destination\n");
 
-export async function bytes(fs: FileSystem, path: string): Promise<Buffer | null> {
-  try { return Buffer.from(await fs.readFile(path)); }
+export async function bytes(fs: FuseFileSystem, path: string): Promise<Buffer | null> {
+  try { return Buffer.from(await readFuseFile(fs, path)); }
   catch (error) { if (error instanceof FsError && error.code === "ENOENT") return null; throw error; }
 }
 
-export async function unchanged(fs: FileSystem): Promise<void> {
+export async function unchanged(fs: FuseFileSystem): Promise<void> {
   assert.deepEqual(await bytes(fs, "/source"), payload);
   assert.deepEqual(await bytes(fs, "/target"), previous);
 }
 
 export async function provider(options: { alias?: boolean; target?: boolean; comparison?: "actual" | "absent" | "unknown" } = {}) {
-  const base = createMemoryFileSystem();
-  await base.writeFile("/source", payload);
-  if (options.alias) await base.link("/source", "/target");
-  else if (options.target !== false) await base.writeFile("/target", previous);
-  const fs = base.fuse!, events: string[] = [];
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, "/source", payload);
+  if (options.alias) await linkFusePath(base, "/source", "/target");
+  else if (options.target !== false) await writeFuseFile(base, "/target", previous);
+  const fs = base, events: string[] = [];
   const compare = fs.sameInode!, open = fs.open;
   if (options.comparison === "absent") delete fs.sameInode;
   else fs.sameInode = async (...args) => {

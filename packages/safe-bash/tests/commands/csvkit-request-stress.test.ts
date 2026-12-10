@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCsvkitCommands, csvkitCommands } from "../../src/commands/csvkit/index.js";
 import reference from "../../../../docs/csvkit/csvformat-reference.json" with { type: "json" };
 
@@ -37,7 +38,7 @@ for (const [index, capture] of reference.cases.entries()) {
     } };
     try {
       const result = await command.execute({ command: "csvformat", args: capture.argv,
-        cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
         stdin, stdinIsDefault: false,
         stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
         stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } },
@@ -58,7 +59,7 @@ test("request stress: csvformat frozen case 9 preserves native numeric float ser
   const capture = reference.cases[9]!;
   assert.equal(capture.command, "csvformat");
   assert.deepEqual(capture.argv, ["-u", "2"]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvformat -u 2", { stdin: capture.stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -71,28 +72,28 @@ test("request stress: csvformat frozen case 9 preserves native numeric float ser
 
 test("request stress: string-only typed quoting modes execute from immutable VFS scripts", async () => {
   for (const mode of [2, 4, 5]) {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = new TextEncoder().encode('"name","amount"\n"界é","001"\n');
     const script = new TextEncoder().encode(`csvformat -u ${mode} /data.csv > /formatted.csv 2> /errors.txt\n`);
-    await fs.writeFile("/data.csv", input);
-    await fs.writeFile("/check.sh", script);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
+    await writeFuseFile(fs, "/data.csv", input);
+    await writeFuseFile(fs, "/check.sh", script);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(bindings));
     try {
       const result = await shell.exec("sh /check.sh");
       assert.deepEqual({ stdout: result.stdoutBytes, stderr: result.stderrBytes, status: result.exitCode }, {
         stdout: new Uint8Array(), stderr: new Uint8Array(), status: 0
       });
-      assert.deepEqual(await fs.readFile("/formatted.csv"), new TextEncoder().encode("name,amount\n界é,001\n"));
-      assert.deepEqual(await fs.readFile("/errors.txt"), new Uint8Array());
-      assert.deepEqual(await fs.readFile("/data.csv"), input);
-      assert.deepEqual(await fs.readFile("/check.sh"), script);
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["check.sh", "data.csv", "errors.txt", "formatted.csv"]);
+      assert.deepEqual(await readFuseFile(fs, "/formatted.csv"), new TextEncoder().encode("name,amount\n界é,001\n"));
+      assert.deepEqual(await readFuseFile(fs, "/errors.txt"), new Uint8Array());
+      assert.deepEqual(await readFuseFile(fs, "/data.csv"), input);
+      assert.deepEqual(await readFuseFile(fs, "/check.sh"), script);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), ["check.sh", "data.csv", "errors.txt", "formatted.csv"]);
     } finally { await shell.dispose(); }
   }
 });
 
 test("request stress: quoted expansion and piped raw data keep BOM, NUL and multibyte bytes", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("column='na me'; csvcut --add-bom -c \"$column\",amount | csvgrep -c \"$column\" -m 'A' | csvsort -I -y 0 -c amount | csvformat -T", {
       stdin: "\ufeffna me,amount,extra\nA😀\0,02,z\nB,01,x\nAé,01,y\n"

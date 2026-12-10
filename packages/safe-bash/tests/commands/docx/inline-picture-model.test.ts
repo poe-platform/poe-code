@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Volume } from "memfs";
@@ -6,7 +7,7 @@ import { paragraph, textFixture, textContext } from "../../../../safe-bash-docx-
 import { rasterPng } from "../../../../safe-bash-docx-engine/tests/fixtures/raster.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -35,11 +36,11 @@ async function fixture() {
     "/input": Buffer.from(input),
     "/image": Buffer.from(rasterPng())
   });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.docx", new Uint8Array(volume.readFileSync("/input") as Buffer));
-  await fs.writeFile("/work/Coast.PNG", new Uint8Array(volume.readFileSync("/image") as Buffer));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" })
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.docx", new Uint8Array(volume.readFileSync("/input") as Buffer));
+  await writeFuseFile(fs, "/work/Coast.PNG", new Uint8Array(volume.readFileSync("/image") as Buffer));
+  const shell = new Shell({ fs: fs, cwd: "/work" })
     .use(agentCommands())
     .use(
       docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })
@@ -65,10 +66,7 @@ test("inline picture handles admit VFS bytes and publish typed sizing through a 
       operation("model.shape.InlineShapes.part.get", ref("pictures"), {}, "part"),
       operation("model.opc.part.Part.partname.get", ref("part"))
     ];
-    await fs.writeFile(
-      "/work/ops.json",
-      new TextEncoder().encode(JSON.stringify({ version: 1, operations }))
-    );
+    await writeFuseFile(fs, "/work/ops.json", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
     const dry = await shell.exec("docx batch input.docx --ops-file ops.json --dry-run --json");
     assert.equal(dry.exitCode, 0, dry.stderr);
     const envelope = JSON.parse(dry.stdout);
@@ -82,16 +80,13 @@ test("inline picture handles admit VFS bytes and publish typed sizing through a 
     assert.equal(envelope.data.results[6].data.name, "PICTURE");
     assert.equal(envelope.data.results.at(-1).data, "/word/document.xml");
     assert.deepEqual(envelope.data.results.map((item: {operation: string; version: number; ok: boolean}) => [item.operation, item.version, item.ok]), operations.map(item => [item.operation, 1, true]));
-    await fs.writeFile(
-      "/work/picture.sh",
-      new TextEncoder().encode(
+    await writeFuseFile(fs, "/work/picture.sh", new TextEncoder().encode(
         'cat input.docx | docx batch - --ops-json "$(cat ops.json)" -o - > edited.docx\ndocx images list edited.docx --json\n'
-      )
-    );
+      ));
     const published = await shell.exec("sh picture.sh");
     assert.equal(published.exitCode, 0, published.stderr);
     assert.equal(JSON.parse(published.stdout).ok, true);
-    const document = await Document(await fs.readFile("/work/edited.docx"), textContext);
+    const document = await Document(await readFuseFile(fs, "/work/edited.docx"), textContext);
     assert.equal(document.inline_shapes.length, 1);
     assert.equal(document.inline_shapes.at(0).width.inches, 2);
     assert.equal(document.inline_shapes.at(0).height.inches, 1);
@@ -100,8 +95,8 @@ test("inline picture handles admit VFS bytes and publish typed sizing through a 
     assert.equal(typeof drawing, "object");
     assert.ok(drawing && typeof drawing !== "string" && "image" in drawing);
     assert.deepEqual(drawing.image.blob, rasterPng());
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
-    assert.deepEqual(await fs.readFile("/work/Coast.PNG"), rasterPng());
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/Coast.PNG"), rasterPng());
   } finally {
     await shell.dispose();
   }
@@ -132,7 +127,7 @@ test("run picture traversal exposes a closed drawing image metadata handle", asy
     assert.equal(envelope.data.results[6].data, 1);
     assert.equal(envelope.data.results[7].data.length, 40);
     assert.deepEqual(envelope.data.results.map((item: {operation: string; version: number; ok: boolean}) => [item.operation, item.version, item.ok]), operations.map(item => [item.operation, 1, true]));
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
   } finally {
     await shell.dispose();
   }
@@ -142,7 +137,7 @@ test("invalid picture extents reject before publishing admitted bytes or earlier
   const { input, fs, shell } = await fixture();
   try {
     const marker = new TextEncoder().encode("existing destination");
-    await fs.writeFile("/work/out.docx", marker);
+    await writeFuseFile(fs, "/work/out.docx", marker);
     const operations = [
       add,
       operation("model.shape.InlineShape.width.set", ref("picture"), {
@@ -157,8 +152,8 @@ test("invalid picture extents reject before publishing admitted bytes or earlier
     assert.equal(envelope.ok, false);
     assert.equal(envelope.errors[0].code, "usage");
     assert.equal(envelope.affected, 0);
-    assert.deepEqual(await fs.readFile("/work/out.docx"), marker);
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/out.docx"), marker);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
   } finally {
     await shell.dispose();
   }
@@ -187,7 +182,7 @@ test("inline picture byte descriptors retain numeric EMU sizing through binary p
     const document = await Document(result.stdoutBytes, textContext);
     assert.equal(document.inline_shapes.at(0).width.emu, 457200);
     assert.equal(document.inline_shapes.at(0).height.emu, 914400);
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
   } finally {
     await shell.dispose();
   }

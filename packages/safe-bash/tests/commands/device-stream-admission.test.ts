@@ -1,26 +1,27 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Shell, agentCommands, createMemoryFileSystem, createReadOnlyFileSystem,
+  Shell, agentCommands, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem,
   archiveCommands, fileCommands, streamFormatCommands, streamInspectionCommands,
   structuredCommands, textProgramCommands, type FsOptions, type FuseInode,
 } from "../../src/index.js";
 
 async function fixture(mode: "disabled" | "absent", readOnly = false, beforeQuery?: (path: string, options?: FsOptions) => Promise<void>) {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input.txt", new TextEncoder().encode("first\nsecond\n"));
-  await memory.writeFile("/input.json", new TextEncoder().encode('{"name":"ok"}\n'));
-  await memory.writeFile("/input.yaml", new TextEncoder().encode("name: ok\n"));
-  await memory.writeFile("/filter.jq", new TextEncoder().encode(".name"));
-  await memory.mkdir("/out");
-  await memory.mkdir("/dev");
-  await memory.writeFile("/dev/null", new TextEncoder().encode("historical backing row"));
-  const backing = readOnly ? createReadOnlyFileSystem(memory) : memory;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input.txt", new TextEncoder().encode("first\nsecond\n"));
+  await writeFuseFile(memory, "/input.json", new TextEncoder().encode('{"name":"ok"}\n'));
+  await writeFuseFile(memory, "/input.yaml", new TextEncoder().encode("name: ok\n"));
+  await writeFuseFile(memory, "/filter.jq", new TextEncoder().encode(".name"));
+  await mkdirFusePath(memory, "/out");
+  await mkdirFusePath(memory, "/dev");
+  await writeFuseFile(memory, "/dev/null", new TextEncoder().encode("historical backing row"));
+  const backing = readOnly ? createReadOnlyFuseFileSystem(memory) : memory;
   const reads: { path: string; maxBytes: number }[] = [];
   const queries: string[] = [];
   const traps: string[] = [];
   const writes: string[] = [];
-  const core = backing.fuse!;
+  const core = backing;
   const lookup = core.lookup.bind(core), getattr = core.getattr.bind(core), read = core.read.bind(core);
   const paths = new Map<FuseInode, string>([[core.root, "/"]]);
   const pathOf = (ino: FuseInode) => paths.get(ino) ?? "<anonymous>";
@@ -100,13 +101,13 @@ for (const mode of ["disabled", "absent"] as const) {
           state.shell.use(archiveCommands({ replace: true, limits: { maxBufferedFileBytes } }));
         const created = await state.shell.exec("tar -cf /bundle.tar /input.txt");
         assert.equal(created.exitCode, 0, created.stderr);
-        assert.equal(new TextDecoder().decode(await state.memory.readFile("/input.txt")), "first\nsecond\n");
+        assert.equal(new TextDecoder().decode(await readFuseFile(state.memory, "/input.txt")), "first\nsecond\n");
         assert.ok(state.reads.some(read => read.path === "/input.txt"));
         for (const command of ["tar -tf /bundle.tar", "tar -xf /bundle.tar -C /out"]) {
           const result = await state.shell.exec(command);
           assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
         }
-        assert.equal(new TextDecoder().decode(await state.memory.readFile("/out/input.txt")), "first\nsecond\n");
+        assert.equal(new TextDecoder().decode(await readFuseFile(state.memory, "/out/input.txt")), "first\nsecond\n");
         assert.deepEqual(state.traps, []);
         assert.ok(state.queries.includes("/out/input.txt"));
         assert.ok(state.writes.includes("/out/input.txt"));
@@ -129,7 +130,7 @@ for (const mode of ["disabled", "absent"] as const) {
       assert.deepEqual(state.traps, []);
       assert.ok(state.reads.every(read => read.path !== "/dev/null"));
       assert.ok(state.writes.every(path => path !== "/dev/null"));
-      assert.equal(new TextDecoder().decode(await state.memory.readFile("/dev/null")), "historical backing row");
+      assert.equal(new TextDecoder().decode(await readFuseFile(state.memory, "/dev/null")), "historical backing row");
     } finally { await state.shell.dispose(); }
   });
 
@@ -138,7 +139,7 @@ for (const mode of ["disabled", "absent"] as const) {
     try {
       const refused = await state.shell.exec("tar -cf /bundle.tar /out");
       assert.notEqual(refused.exitCode, 0);
-      await assert.rejects(state.memory.stat("/bundle.tar"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(state.memory, "/bundle.tar"), { code: "ENOENT" });
       const discarded = await state.shell.exec("tar -cf - /out > /dev/null");
       assert.equal(discarded.exitCode, 0, discarded.stderr);
       assert.deepEqual(state.traps, []);

@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { createLlmCommands, createLlmService, llmCommands, type LlmRequest, type LlmProvider } from "../../../src/commands/llm/index.js";
 
@@ -40,11 +41,11 @@ test("structured LLM service checks cancellation and attachments before admittin
 
 for (const limit of [0, 5, 6]) {
   test(`llm enforces the existing combined input allowance ${limit}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/one", new Uint8Array([1, 2]));
-    await fs.writeFile("/two", new Uint8Array([3, 4]));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/one", new Uint8Array([1, 2]));
+    await writeFuseFile(fs, "/two", new Uint8Array([3, 4]));
     let calls = 0;
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: limit } }).use(llmCommands({ providers: [{ name: "fake", models: [{ id: "a", attachmentTypes: ["application/octet-stream"] }], async *complete() { calls++; yield "ok"; } }], defaultModel: "a" }));
+    const shell = new Shell({ fs: fs, limits: { maxInputBytes: limit } }).use(llmCommands({ providers: [{ name: "fake", models: [{ id: "a", attachmentTypes: ["application/octet-stream"] }], async *complete() { calls++; yield "ok"; } }], defaultModel: "a" }));
     try {
       const execution = shell.exec("llm --at /one application/octet-stream --at /two application/octet-stream", { stdin: limit === 0 ? "" : "ab" });
       if (limit < 6) await assert.rejects(execution, { name: "ShellLimitError", message: "Shell limit exceeded: maxInputBytes" });
@@ -57,7 +58,7 @@ for (const limit of [0, 5, 6]) {
 test("llm resolves aliases, combines stdin and instruction, and passes options untouched", async () => {
   let request!: LlmRequest;
   const provider: LlmProvider = { name: "fake", models: [{ id: "text", aliases: ["t"] }], async *complete(value) { request = value; yield "hel"; yield "lo"; } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ providers: [provider], defaultModel: "t" }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(llmCommands({ providers: [provider], defaultModel: "t" }));
   try {
     const result = await shell.exec("llm -s system -o size 001 -o __proto__ safe summarize", { stdin: "content" });
     assert.equal(result.exitCode, 0);
@@ -71,24 +72,24 @@ test("llm resolves aliases, combines stdin and instruction, and passes options u
 });
 
 test("llm binary output preserves bytes and attachments use magic before extension", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/photo.mp3", new Uint8Array([255, 216, 255, 224]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/photo.mp3", new Uint8Array([255, 216, 255, 224]));
   let request!: LlmRequest;
   const provider: LlmProvider = { name: "fake", models: [{ id: "image", attachmentTypes: ["image/*"], outputType: "image/png" }], async *complete(value) { request = value; yield new Uint8Array([0, 255, 13]); } };
-  const shell = new Shell({ fs: fs.fuse! }).use(llmCommands({ providers: [provider], defaultModel: "image" }));
+  const shell = new Shell({ fs: fs }).use(llmCommands({ providers: [provider], defaultModel: "image" }));
   try {
     assert.equal((await shell.exec("llm -a /photo.mp3 draw > /out")).exitCode, 0);
-    assert.deepEqual(await fs.readFile("/out"), new Uint8Array([0, 255, 13]));
+    assert.deepEqual(await readFuseFile(fs, "/out"), new Uint8Array([0, 255, 13]));
     assert.equal(request.attachments[0]!.mimeType, "image/jpeg");
   } finally { await shell.dispose(); }
 });
 
 test("llm refuses unsupported attachments and unknown models before provider admission", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/audio.mp3", new Uint8Array([1]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/audio.mp3", new Uint8Array([1]));
   let calls = 0;
   const provider: LlmProvider = { name: "fake", models: [{ id: "text" }], async *complete() { calls++; yield "bad"; } };
-  const shell = new Shell({ fs: fs.fuse! }).use(llmCommands({ providers: [provider], defaultModel: "text" }));
+  const shell = new Shell({ fs: fs }).use(llmCommands({ providers: [provider], defaultModel: "text" }));
   try {
     assert.match((await shell.exec("llm -a /audio.mp3")).stderr, /Model text does not accept audio\/mpeg/u);
     const unknown = await shell.exec("llm -m missing");
@@ -106,7 +107,7 @@ test("llm rejects ambiguous ids and aliases at registration", () => {
 });
 
 test("llm models lists injected models and attachment details without calling providers", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ providers: [{ name: "fake", models: [{ id: "a", aliases: ["alias"], attachmentTypes: ["audio/*"], outputType: "audio/mpeg" }], complete() { throw new Error("must not query"); } }] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(llmCommands({ providers: [{ name: "fake", models: [{ id: "a", aliases: ["alias"], attachmentTypes: ["audio/*"], outputType: "audio/mpeg" }], complete() { throw new Error("must not query"); } }] }));
   try {
     const result = await shell.exec("llm models");
     assert.equal(result.exitCode, 0);
@@ -123,7 +124,7 @@ test("llm models lists injected models and attachment details without calling pr
 for (const command of ["llm prompt -- models", "llm -m text models"]) {
   test(`${command} sends the literal prompt to the provider`, async () => {
     let prompt: string | undefined;
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "text", providers: [{ name: "fake", models: [{ id: "text" }], async *complete(request) { prompt = request.prompt; yield "answer"; } }] }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(llmCommands({ defaultModel: "text", providers: [{ name: "fake", models: [{ id: "text" }], async *complete(request) { prompt = request.prompt; yield "answer"; } }] }));
     try {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0);
@@ -135,7 +136,7 @@ for (const command of ["llm prompt -- models", "llm -m text models"]) {
 
 test("llm mixed response rejects and closes the provider", async () => {
   let closed = false;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { try { yield "text"; yield new Uint8Array([1]); } finally { closed = true; } } }], defaultModel: "a" }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(llmCommands({ providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { try { yield "text"; yield new Uint8Array([1]); } finally { closed = true; } } }], defaultModel: "a" }));
   try {
     const result = await shell.exec("llm");
     assert.equal(result.exitCode, 1);
@@ -145,10 +146,10 @@ test("llm mixed response rejects and closes the provider", async () => {
 });
 
 test("llm selects across providers, explicit MIME wins, and repeated options use their last value", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array([255, 216, 255, 224]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array([255, 216, 255, 224]));
   let received!: LlmRequest;
-  const shell = new Shell({ fs: fs.fuse! }).use(llmCommands({ providers: [
+  const shell = new Shell({ fs: fs }).use(llmCommands({ providers: [
     { name: "one", models: [{ id: "one" }], complete() { throw new Error("wrong provider"); } },
     { name: "two", models: [{ id: "two", aliases: ["alias"], attachmentTypes: ["audio/wav"] }], async *complete(request) { received = request; yield "yes"; } },
   ], defaultModel: "one" }));
@@ -173,9 +174,9 @@ for (const [path, bytes, mime] of [
   ["/x.constructor", [0], "application/octet-stream"],
 ] as const) {
   test(`llm identifies ${mime} attachment`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile(path, new Uint8Array(bytes));
-    const shell = new Shell({ fs: fs.fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a", attachmentTypes: [mime] }], async *complete(request) { assert.equal(request.attachments[0]!.mimeType, mime); yield "ok"; } }] }));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, path, new Uint8Array(bytes));
+    const shell = new Shell({ fs: fs }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a", attachmentTypes: [mime] }], async *complete(request) { assert.equal(request.attachments[0]!.mimeType, mime); yield "ok"; } }] }));
     try { assert.equal((await shell.exec(`llm -a ${path}`)).exitCode, 0); }
     finally { await shell.dispose(); }
   });
@@ -183,13 +184,13 @@ for (const [path, bytes, mime] of [
 
 test("llm text chunking preserves a surrogate pair across the encoder boundary", async () => {
   const text = "a".repeat(16_383) + "😀z";
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { yield text; } }] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete() { yield text; } }] }));
   try { assert.equal((await shell.exec("llm")).stdout, `${text}\n`); }
   finally { await shell.dispose(); }
 });
 
 test("llm accepts an empty request under a zero input allowance", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxInputBytes: 0 } }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete(request) { assert.equal(request.prompt, ""); yield "ok"; } }] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxInputBytes: 0 } }).use(llmCommands({ defaultModel: "a", providers: [{ name: "fake", models: [{ id: "a" }], async *complete(request) { assert.equal(request.prompt, ""); yield "ok"; } }] }));
   try { assert.equal((await shell.exec("llm")).stdout, "ok\n"); }
   finally { await shell.dispose(); }
 });

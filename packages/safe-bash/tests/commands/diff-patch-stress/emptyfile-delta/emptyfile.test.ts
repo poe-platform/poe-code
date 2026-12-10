@@ -1,3 +1,4 @@
+import { linkFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, diffPatchCommands } from "../../../../src/index.js";
@@ -19,8 +20,8 @@ for (const vector of vectors) test(`${vector.status === 0 ? "GNU default" : "ato
     delete before["/authorized"];
     const root = before["/"];
     assert(typeof root === "object" && root !== null && "nlink" in root);
-    assert.equal(root.nlink, 4);
-    before["/"] = { ...root, nlink: 3 };
+    assert.equal(root.nlink, 4n);
+    before["/"] = { ...root, nlink: 3n };
   }
   assert.deepEqual(after, before, "no decoys, reject files, backup files, or unrelated paths changed");
   if (vector.args.includes("--dry-run") || vector.status !== 0) assert.deepEqual(observed.mutations, []);
@@ -31,7 +32,7 @@ for (const vector of vectors) test(`${vector.status === 0 ? "GNU default" : "ato
 for (const format of formats) for (const reverse of [false, true]) {
   test(`atomic extension mixed ${format}/unified delete-recreate ${reverse ? "reverse" : "forward"} commits final state once`, async () => {
     const fs = await setup();
-    await fs.writeFile("/authorized/target", Buffer.from(reverse ? created : payload));
+    await writeFuseFile(fs, "/authorized/target", Buffer.from(reverse ? created : payload));
     const observed = observe(fs);
     const input = deletion(format, "old-label") + creation("unified", "new-label");
     const result = await execute(observed.fs, ["--atomic", reverse ? "-RE" : "-E", "/authorized/target"], input);
@@ -43,8 +44,8 @@ for (const format of formats) for (const reverse of [false, true]) {
 
 for (const conflict of ["hunk", "occupied-creation"]) test(`atomic extension later ${conflict} rejects staged removal without early writes`, async () => {
   const fs = await setup();
-  await fs.writeFile("/work/first", Buffer.from(payload));
-  await fs.writeFile("/work/second", Buffer.from("occupied\n"));
+  await writeFuseFile(fs, "/work/first", Buffer.from(payload));
+  await writeFuseFile(fs, "/work/second", Buffer.from("occupied\n"));
   const before = await snapshot(fs);
   const observed = observe(fs);
   const input = deletion("context", "first") + (conflict === "hunk"
@@ -59,11 +60,11 @@ for (const conflict of ["hunk", "occupied-creation"]) test(`atomic extension lat
 for (const kind of ["symlink", "hardlink", "ancestor-symlink"] as const) for (const operation of ["create", "remove"] as const) {
   test(`${kind} ${operation} rejected without mutations`, async () => {
     const fs = await setup();
-    await fs.writeFile("/authorized/original", Buffer.from(operation === "create" ? "" : payload));
+    await writeFuseFile(fs, "/authorized/original", Buffer.from(operation === "create" ? "" : payload));
     let path = "/authorized/target";
-    if (kind === "symlink") await fs.symlink("original", path);
-    else if (kind === "hardlink") await fs.link("/authorized/original", path);
-    else { await fs.symlink("/authorized", "/work/alias"); path = "/work/alias/original"; }
+    if (kind === "symlink") await symlinkFusePath(fs, "original", path);
+    else if (kind === "hardlink") await linkFusePath(fs, "/authorized/original", path);
+    else { await symlinkFusePath(fs, "/authorized", "/work/alias"); path = "/work/alias/original"; }
     const before = await snapshot(fs);
     const observed = observe(fs);
     const result = await execute(observed.fs, ["-E", path], operation === "create" ? creation("context") : deletion("unified"));
@@ -76,7 +77,7 @@ for (const kind of ["symlink", "hardlink", "ancestor-symlink"] as const) for (co
 
 for (const operation of ["create", "remove"]) test(`pre-cancelled ${operation} performs no filesystem work`, async () => {
   const fs = await setup();
-  await fs.writeFile("/work/target", Buffer.from(operation === "create" ? "" : payload));
+  await writeFuseFile(fs, "/work/target", Buffer.from(operation === "create" ? "" : payload));
   const before = await snapshot(fs);
   const observed = observe(fs);
   const controller = new AbortController();
@@ -90,13 +91,13 @@ for (const operation of ["create", "remove"]) test(`pre-cancelled ${operation} p
 for (const method of ["publish", "unlink"] as const) for (const after of [false, true]) {
   test(`atomic extension ${method} failure ${after ? "after" : "before"} effect reports partial commit, not rollback`, async () => {
     const fs = await setup();
-    for (const name of ["first", "second", "third"]) await fs.writeFile(`/work/${name}`, Buffer.from(method === "unlink" ? payload : ""));
+    for (const name of ["first", "second", "third"]) await writeFuseFile(fs, `/work/${name}`, Buffer.from(method === "unlink" ? payload : ""));
     const failure = new Error(`injected-${after ? "after" : "before"}-effect`);
     const observed = observe(fs, { method, path: "/work/second", after, error: failure });
     const reported: unknown[] = [];
     const controller = new AbortController();
     const input = ["first", "second", "third"].map(name => method === "unlink" ? deletion("context", name) : creation("unified", name)).join("");
-    const shell = new Shell({ fs: observed.fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 65_536 }, onInternalError(error) { reported.push(error); } }).use(diffPatchCommands());
+    const shell = new Shell({ fs: observed.fs, cwd: "/work", limits: { maxOutputBytes: 65_536 }, onInternalError(error) { reported.push(error); } }).use(diffPatchCommands());
     let result;
     try { result = await shell.exec(["patch", "--atomic", "--remove-empty-files"].map(quote).join(" "), { stdin: input, signal: controller.signal }); }
     finally { await shell.dispose(); }

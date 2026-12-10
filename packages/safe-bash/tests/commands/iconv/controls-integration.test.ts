@@ -1,15 +1,16 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { run } from "./helpers.js";
 import { Shell } from "../../../src/shell/index.js";
 import { iconvCommands } from "../../../src/commands/iconv/index.js";
 
 for (const flag of ["-s", "--silent", "-cs", "-sc"]) {
   test(`iconv accepts ${flag} without changing converted bytes`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/source", new TextEncoder().encode("Changed café\n"));
-    const result = await run([flag, "-f", "UTF-8", "-t", "UTF-16BE", "source"], new Uint8Array(), {}, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/source", new TextEncoder().encode("Changed café\n"));
+    const result = await run([flag, "-f", "UTF-8", "-t", "UTF-16BE", "source"], new Uint8Array(), {}, { fs: fs });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdoutHex, "004300680061006e006700650064002000630061006600e9000a");
     assert.equal(result.stderrHex, "");
@@ -17,10 +18,10 @@ for (const flag of ["-s", "--silent", "-cs", "-sc"]) {
 }
 
 test("verbose reports each input operand in order, excluding implicit stdin", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Uint8Array.of(97));
-  await fs.writeFile("/second", Uint8Array.of(98));
-  const result = await run(["--verbose", "-s", "first", "-", "second"], Uint8Array.of(99), {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Uint8Array.of(97));
+  await writeFuseFile(fs, "/second", Uint8Array.of(98));
+  const result = await run(["--verbose", "-s", "first", "-", "second"], Uint8Array.of(99), {}, { fs: fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdoutHex, "616362");
   assert.equal(Buffer.from(result.stderrHex, "hex").toString(), "first:\nsecond:\n");
@@ -42,15 +43,15 @@ test("silent preserves fatal conversion diagnostics, failure status and prefix",
 });
 
 test("Shell executes silent and verbose controls with output-file conversion", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/source", new TextEncoder().encode("Changed café\n"));
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(iconvCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source", new TextEncoder().encode("Changed café\n"));
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv --silent --verbose -f UTF-8 -t UTF-16BE -o result source");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "source:\n");
-    assert.equal(Buffer.from(await fs.readFile("/result")).toString("hex"), "004300680061006e006700650064002000630061006600e9000a");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/result")).toString("hex"), "004300680061006e006700650064002000630061006600e9000a");
   } finally { await shell.dispose(); }
 });
 

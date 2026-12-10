@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -102,11 +103,11 @@ test("cksum issue 1081: explicit BLAKE2b and SHA3 verification accepts tagged an
           const args = ["-a", algorithm, ...length, "-c"];
           const checked = await run("cksum", args, { fs, stdin: chunks(encoder.encode(generated.stdout), 1) });
           assert.deepEqual(checked, { exitCode: 0, stdout: "data: OK\n", stderr: "" });
-          await fs.writeFile("/work/data", encoder.encode("changed"));
+          await writeFuseFile(fs, "/work/data", encoder.encode("changed"));
           const mismatch = await run("cksum", args, { fs, stdin: generated.stdout });
           assert.equal(mismatch.exitCode, 1);
           assert.equal(mismatch.stdout, "data: FAILED\n");
-          await fs.writeFile("/work/data", encoder.encode("abc"));
+          await writeFuseFile(fs, "/work/data", encoder.encode("abc"));
         }
         if (format === "--tag") {
           assert.deepEqual(await run("cksum", ["-c"], { fs, stdin: generated.stdout }),
@@ -152,7 +153,7 @@ for (const [name, [empty, abc]] of Object.entries(vectors)) {
     const fs = await fixture({ bytes: Uint8Array.of(0, 255, 128, 13, 10) });
     const manifest = await run(name, ["bytes"], { fs });
     assert.equal((await run(name, ["-c"], { fs, stdin: manifest.stdout })).exitCode, 0);
-    await fs.writeFile("/work/bytes", Uint8Array.of(0, 255, 129, 13, 10));
+    await writeFuseFile(fs, "/work/bytes", Uint8Array.of(0, 255, 129, 13, 10));
     const failed = await run(name, ["-c"], { fs, stdin: manifest.stdout });
     assert.equal(failed.exitCode, 1);
     assert.equal(failed.stdout, "bytes: FAILED\n");
@@ -177,7 +178,7 @@ for (const [name, [empty, abc]] of Object.entries(vectors)) {
     for (const flags of [["--tag", "-b"], ["-b", "--tag"], ["-t", "-b", "--tag"]]) {
       assert.equal((await run(name, [...flags, "data"], { fs })).stdout, `${algorithm} (data) = ${abc}\n`);
     }
-    await fs.writeFile("/work/data", encoder.encode("changed"));
+    await writeFuseFile(fs, "/work/data", encoder.encode("changed"));
     const mismatch = await run(name, ["-c"], { fs, stdin: `${algorithm} (data) = ${abc}\n` });
     assert.equal(mismatch.exitCode, 1);
     assert.equal(mismatch.stdout, "data: FAILED\n");
@@ -208,7 +209,7 @@ for (const [name, [empty, abc]] of Object.entries(vectors)) {
 
   test(`${name}: invalid tag/check/text combinations fail before input acquisition`, async () => {
     const fs = await fixture();
-    fs.fuse!.open = async () => { assert.fail("invalid flags acquired a file"); };
+    fs.open = async () => { assert.fail("invalid flags acquired a file"); };
     const stdin = { [Symbol.asyncIterator]() { assert.fail("invalid flags acquired stdin"); } };
     for (const flags of [["--tag", "-c"], ["-c", "--tag"], ["--tag", "-t"], ["-t", "--tag"], ["--tag", "-t", "--tag"], ["--tag", "--text", "-z"]]) {
       const result = await run(name, [...flags, "missing"], { fs, stdin });
@@ -245,7 +246,7 @@ test("cksum binary and tag options preserve CRC bytes and tagged hash output", a
     assert.deepEqual(await run("cksum", ["-a", "sha256", ...flags], { stdin: "abc" }),
       { exitCode: 0, stdout: `SHA256 (-) = ${abcSha}\n`, stderr: "" });
   }
-  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs, commands: registry, cwd: "/work" });
   try {
     assert.deepEqual(await shell.exec("cksum -bz --tag -- input"),
       { exitCode: 0, stdout: "1112837078 4 input\0", stdoutBytes: encoder.encode("1112837078 4 input\0"), stderr: "", stderrBytes: new Uint8Array() });
@@ -315,8 +316,8 @@ test("verification-only digest flags fail without acquiring input", async () => 
 
 test("manifest paths are cwd-relative, errors aggregate and input dash is unambiguous", async () => {
   const fs = await fixture({ data: "abc", first: `${abcSha}  data\n`, second: "broken\n", fromStdin: `${abcSha}  -\n` });
-  await fs.mkdir("/work/nested");
-  await fs.writeFile("/work/nested/list", encoder.encode(`${abcSha}  data\n`));
+  await mkdirFusePath(fs, "/work/nested");
+  await writeFuseFile(fs, "/work/nested/list", encoder.encode(`${abcSha}  data\n`));
   const result = await run("sha256sum", ["-c", "absent", "second", "nested/list", "first"], { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "data: OK\ndata: OK\n");
@@ -336,14 +337,14 @@ test("malformed names never reach native filesystem lookup", async () => {
 
 test("VFS permissions/read failures propagate, ignore-missing only skips ENOENT, no mutation", async () => {
   const fs = await fixture({ data: "abc", denied: "secret", list: `${abcSha}  denied\n${abcSha}  data\n` });
-  await fs.chmod("/work/denied", 0);
-  const before = await fs.readFile("/work/data");
+  await setattrFusePath(fs, "/work/denied", {mode:0});
+  const before = await readFuseFile(fs, "/work/data");
   const result = await run("sha256sum", ["-c", "--ignore-missing", "list"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EACCES/u);
   assert.match(result.stdout, /data: OK/u);
-  assert.deepEqual(await fs.readFile("/work/data"), before);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["data", "denied", "list"]);
+  assert.deepEqual(await readFuseFile(fs, "/work/data"), before);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), ["data", "denied", "list"]);
   const failing = overrideFs(fs, { async read(_ino, _fh, position) { if (position === 0n) return Uint8Array.of(1); throw new FsError("EIO"); } });
   assert.match((await run("sha256sum", ["data"], { fs: failing })).stderr, /EIO/u);
   assert.equal((await run("sha256sum", ["."], { fs })).exitCode, 1);
@@ -351,7 +352,7 @@ test("VFS permissions/read failures propagate, ignore-missing only skips ENOENT,
 
 test("manual Shell registration: streaming checksum pipelines and VFS redirection", async () => {
   const fs = await fixture({ data: "abc" });
-  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs, commands: registry, cwd: "/work" });
   const checked = await shell.exec("sha256sum data | sha256sum -c");
   assert.equal(checked.exitCode, 0, checked.stderr);
   assert.equal(checked.stdout, "data: OK\n");
@@ -362,9 +363,9 @@ test("manual Shell registration: streaming checksum pipelines and VFS redirectio
 
 test("checksums issue 1041: cksum -c flags whitespace-only and indented # lines, md5sum rejects -t --tag, and cksum --tag --untagged honors last flag", async () => {
   const fs = await fixture({ f: "hello\n" });
-  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs, commands: registry, cwd: "/work" });
   const sum = (await shell.exec("cksum -a sha256 f")).stdout.trim();
-  await fs.writeFile("/work/m", new TextEncoder().encode(`${sum}\n   # indented\n   \n`));
+  await writeFuseFile(fs, "/work/m", new TextEncoder().encode(`${sum}\n   # indented\n   \n`));
 
   const checkRes = await shell.exec("cksum -c -w --strict m");
   assert.equal(checkRes.exitCode, 1);
@@ -383,7 +384,7 @@ test("checksums issue 1041: cksum -c flags whitespace-only and indented # lines,
 
 test("checksum substitutions preserve filenames and mixed inherited stdin", async () => {
   const fs = await fixture({ "f.txt": "hello\n" });
-  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: fs, commands: registry, cwd: "/work" }).use(standardCommands());
   for (const name of ["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "cksum"]) {
     for (const options of ["", "--tag", "--binary"]) {
       if (name === "cksum" && options === "--binary") continue;

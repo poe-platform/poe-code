@@ -1,10 +1,11 @@
+import { openFuseFile, readFuseFile, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createReadStream, lstatSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import test, { after, before } from "node:test";
-import { createMemoryFileSystem, FsError, withFileSystemQuota } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import { commandRuntimeIdentity } from "../../../src/contracts/command.js";
 import { ddCommands, openDdFile } from "../../../src/commands/dd/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -75,29 +76,29 @@ for (const fixture of [
 ]) {
   test(`review: captured GNU named descriptor effects ${JSON.stringify(fixture)}`, async context => {
     context.diagnostic("Manual native capture: /tmp/safe-bash-scripting-oracles-20260904/dd-independent-files-DsGrtl/evidence.json; metadata observed before bytes; no unit disk writes");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/output", bytes(fixture.initial), { mode: 0o640 });
-    const before = await fs.stat("/output");
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/output", bytes(fixture.initial), { mode: 0o640 });
+    const before = await statFusePath(fs, "/output");
     const result = await run(["of=output", ...fixture.operands, "status=noxfer"], bytes(fixture.input), { fs });
-    const after = await fs.stat("/output");
+    const after = await statFusePath(fs, "/output");
     assert.deepEqual(result, { exitCode: 0, stdout: new Uint8Array(), stderr: fixture.records });
-    assert.deepEqual({ ino: after.ino, mode: after.mode, uid: after.uid, gid: after.gid, nlink: after.nlink, size: after.size },
-      { ino: before.ino, mode: before.mode, uid: before.uid, gid: before.gid, nlink: before.nlink, size: bytes(fixture.output).length });
-    assert.deepEqual(await fs.readFile("/output"), bytes(fixture.output));
+    assert.deepEqual({ ino: after.ino, mode: after.mode!, uid: after.uid, gid: after.gid, nlink: after.nlink, size: after.size },
+      { ino: before.ino, mode: before.mode!, uid: before.uid, gid: before.gid, nlink: before.nlink, size: BigInt(bytes(fixture.output).length) });
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes(fixture.output));
   });
 }
 
 for (const truncate of [false, true]) {
   test(`review: retained same-file input/output observes truncate=${truncate}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/file", bytes("abcdef"), { mode: 0o640 });
-    const before = await fs.stat("/file");
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", bytes("abcdef"), { mode: 0o640 });
+    const before = await statFusePath(fs, "/file");
     const result = await run(["if=file", "of=file", "bs=2", "skip=1", "count=2", "status=noxfer", ...(truncate ? [] : ["conv=notrunc"])], undefined, { fs });
-    const after = await fs.stat("/file");
+    const after = await statFusePath(fs, "/file");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(after.ino, before.ino);
     assert.equal(after.mode, before.mode);
-    assert.deepEqual(await fs.readFile("/file"), bytes(truncate ? "" : "cdefef"));
+    assert.deepEqual(await readFuseFile(fs, "/file"), bytes(truncate ? "" : "cdefef"));
   });
 }
 
@@ -112,9 +113,9 @@ for (const fixture of [
 ]) {
   test(`review: GNU 9.7 write failure ${fixture.name}`, async context => {
     context.diagnostic("Native diagnostic captures: /tmp/safe-bash-scripting-oracles-20260904/dd-independent-EovVKR/write-profile-evidence.json and /tmp/safe-bash-scripting-oracles-20260904/dd-review-write-ErH146/evidence.json; tagged 9.7 src/dd.c iwrite/write_output/dd_copy distinguish full and final buffers");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/output", bytes("abcdef"), { mode: 0o640 });
-    const before = await fs.stat("/output"), native = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/output", bytes("abcdef"), { mode: 0o640 });
+    const before = await statFusePath(fs, "/output"), native = fs;
     const write = native.write!.bind(native), release = native.release.bind(native);
     let writes = 0, closes = 0;
     native.write = async (ino, fh, position, chunk, options) => {
@@ -124,53 +125,61 @@ for (const fixture of [
     };
     native.release = async (...args) => { closes++; await release(...args); };
     const result = await run(["of=output", ...fixture.operands, "conv=notrunc", "status=noxfer"], bytes("WXYZ"), { fs });
-    const after = await fs.stat("/output");
+    const after = await statFusePath(fs, "/output");
     assert.equal(closes, 1);
     assert.equal(writes, fixture.first ? 2 : 1);
-    assert.deepEqual({ ino: after.ino, mode: after.mode, size: after.size }, { ino: before.ino, mode: before.mode, size: before.size });
-    assert.deepEqual(await fs.readFile("/output"), bytes(fixture.first ? "WXcdef" : "abcdef"));
+    assert.deepEqual({ ino: after.ino, mode: after.mode!, size: after.size }, { ino: before.ino, mode: before.mode!, size: before.size });
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes(fixture.first ? "WXcdef" : "abcdef"));
     assert.deepEqual(result, { exitCode: 1, stdout: new Uint8Array(), stderr: `dd: ${fixture.diagnostic} 'output': No space left on device\n1+0 records in\n${fixture.records} records out\n` });
   });
 }
 
 for (const path of ["/input", "/output"]) {
   test(`review: rename and replacement after open cannot retarget ${path}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes("WXYZ"));
-    await fs.writeFile("/output", bytes("abcdef"), { mode: 0o640 });
-    const before = await fs.stat(path);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes("WXYZ"));
+    await writeFuseFile(fs, "/output", bytes("abcdef"), { mode: 0o640 });
+    const before = await statFusePath(fs, path);
     let closed = 0;
     const result = await run(["if=/input", "of=/output", "bs=2", "conv=notrunc", "status=noxfer"], undefined, { fs }, {
       async openFile(context, request) {
         const handle = await openDdFile(context, request), close = handle.close.bind(handle);
         handle.close = async () => { closed++; await close(); };
         if (request.path === path) {
-          await fs.rename!(path, "/retained");
-          await fs.writeFile(path, bytes("replacement"));
+          await renameFusePath(fs, path, "/retained");
+          await writeFuseFile(fs, path, bytes("replacement"));
         }
         return handle;
       },
     });
-    const after = await fs.stat("/retained");
+    const after = await statFusePath(fs, "/retained");
     assert.equal(after.ino, before.ino);
     assert.equal(after.mode, before.mode);
     assert.equal(closed, 2);
     assert.deepEqual(result, { exitCode: 0, stdout: new Uint8Array(), stderr: "2+0 records in\n2+0 records out\n" });
-    assert.deepEqual(await fs.readFile(path), bytes("replacement"));
-    assert.deepEqual(await fs.readFile(path === "/output" ? "/retained" : "/output"), bytes("WXYZef"));
+    assert.deepEqual(await readFuseFile(fs, path), bytes("replacement"));
+    assert.deepEqual(await readFuseFile(fs, path === "/output" ? "/retained" : "/output"), bytes("WXYZef"));
   });
 }
 
 for (const kind of ["canonical", "trusted-opener"] as const) {
   test(`review: actual Shell global output budget includes ${kind} named writes`, async () => {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/input", bytes("WXYZ"));
-    const fs = backing.fuse!;
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/input", bytes("WXYZ"));
+    const fs = backing;
     const shell = new Shell({ fs, limits: { maxOutputBytes: 4 } }).use(ddCommands(kind === "trusted-opener" ? {
       async openFile(context, request) {
         if (request.direction === "input") return openDdFile(context, request);
-        const descriptor = await backing.open("/output", { access: "write", creation: "ifMissing", truncate: request.truncate });
-        return { write: chunk => descriptor.write(chunk, null), close: () => descriptor.close() };
+        const descriptor = await openFuseFile(backing, "/output", { access: "write", flag: request.truncate ? "w" : "a" });
+        let position = 0n;
+        return {
+          async write(chunk) {
+            const written = await backing.write!(descriptor.ino, descriptor.fh, position, chunk);
+            position += BigInt(written);
+            return written;
+          },
+          close: () => descriptor.release(),
+        };
       },
     } : {}));
     shell.use({ name: "dd-review-prefix", setup(host) {
@@ -184,9 +193,9 @@ for (const kind of ["canonical", "trusted-opener"] as const) {
       assert.equal(exact.exitCode, 0, exact.stderr);
       assert.equal(exact.stdout, "");
       assert.equal(exact.stderr, "");
-      assert.deepEqual(await backing.readFile("/output"), bytes("WXYZ"));
+      assert.deepEqual(await readFuseFile(backing, "/output"), bytes("WXYZ"));
       await assert.rejects(shell.exec("prefix; dd if=/input of=/output bs=2 status=none"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-      assert.deepEqual(await backing.readFile("/output"), bytes("WX"));
+      assert.deepEqual(await readFuseFile(backing, "/output"), bytes("WX"));
     } finally { await shell.dispose(); }
   });
 }
@@ -194,9 +203,9 @@ for (const kind of ["canonical", "trusted-opener"] as const) {
 for (const direction of ["input", "output"]) for (const primaryFailure of [false, true]) {
   test(`review: native ${direction} close failure preserves cleanup and diagnostics; primary=${primaryFailure}`, async context => {
     context.diagnostic("Pinned GNU manual close fault capture: /tmp/safe-bash-scripting-oracles-20260904/dd-review-close-ab3bcH/evidence.json; real close followed by EIO after copying, with/without prior ENOSPC");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes("WXYZ"));
-    await fs.writeFile("/output", bytes("abcdef"), { mode: 0o640 });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes("WXYZ"));
+    await writeFuseFile(fs, "/output", bytes("abcdef"), { mode: 0o640 });
     const closed: string[] = [];
     const result = await run(["if=input", "of=output", "bs=4", "conv=notrunc", "status=noxfer"], undefined, { fs }, {
       async openFile(context, request) {
@@ -213,18 +222,18 @@ for (const direction of ["input", "output"]) for (const primaryFailure of [false
     assert.deepEqual(closed, ["input", "output"]);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stderr, `${primaryFailure ? "dd: error writing 'output': No space left on device\n" : ""}dd: closing ${direction} file '${direction}': Input/output error\n`);
-    assert.deepEqual(await fs.readFile("/output"), bytes(primaryFailure ? "abcdef" : "WXYZef"));
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes(primaryFailure ? "abcdef" : "WXYZef"));
   });
 }
 
 test("review: root cancellation waits for both cooperative close failures without replacing falsey reason", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes("WXYZ"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes("WXYZ"));
   let entered!: () => void, release!: () => void;
   const closing = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
   const closed: string[] = [];
-  const shell = new Shell({ fs: fs.fuse! }).use(ddCommands({
+  const shell = new Shell({ fs: fs }).use(ddCommands({
     async openFile(context, request) {
       const handle = await openDdFile(context, request), close = handle.close.bind(handle);
       handle.close = async () => {
@@ -250,7 +259,7 @@ test("review: root cancellation waits for both cooperative close failures withou
     release();
     await rejected;
     assert.deepEqual(closed, ["input", "output"]);
-    assert.deepEqual(await fs.readFile("/output"), bytes("WXYZ"));
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes("WXYZ"));
   } finally { release(); await shell.dispose(); }
 });
 
@@ -262,10 +271,10 @@ for (const fixture of [
 ]) {
   test(`review: native short-read recovery fullblock=${fixture.fullblock} sync=${fixture.sync}`, async context => {
     context.diagnostic("Pinned GNU manual read fault capture: /tmp/safe-bash-scripting-oracles-20260904/dd-review-read-wuzwX1/evidence.json; first read accepts 2 bytes, next read fails EIO without advancing, later reads normal");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes("ABCDEFGH"), { mode: 0o640 });
-    await fs.writeFile("/output", bytes("old target"), { mode: 0o600 });
-    const before = await fs.stat("/output"), native = fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes("ABCDEFGH"), { mode: 0o640 });
+    await writeFuseFile(fs, "/output", bytes("old target"), { mode: 0o600 });
+    const before = await statFusePath(fs, "/output"), native = fs;
     const read = native.read.bind(native), release = native.release.bind(native);
     const readPositions: bigint[] = [];
     let calls = 0, closed = 0;
@@ -277,11 +286,11 @@ for (const fixture of [
     };
     native.release = async (...args) => { closed++; await release(...args); };
     const result = await run(["if=input", "of=output", "bs=4", "count=3", `conv=noerror${fixture.sync ? ",sync" : ""}`, "status=noxfer", ...(fixture.fullblock ? ["iflag=fullblock"] : [])], undefined, { fs });
-    const after = await fs.stat("/output");
+    const after = await statFusePath(fs, "/output");
     assert.equal(closed, 2);
     assert.equal(after.ino, before.ino);
     assert.equal(after.mode, before.mode);
-    assert.deepEqual(await fs.readFile("/output"), bytes(fixture.output));
+    assert.deepEqual(await readFuseFile(fs, "/output"), bytes(fixture.output));
     assert.deepEqual(readPositions.slice(0, 3), [0n, 2n, 4n]);
     assert.deepEqual(result, { exitCode: 0, stdout: new Uint8Array(), stderr: `dd: error reading 'input': Input/output error\n${fixture.interim}${fixture.final}` });
   });
@@ -289,15 +298,15 @@ for (const fixture of [
 
 test("review: exclusive collision precedes write permission probes", async context => {
     context.diagnostic("Uninstrumented pinned GNU native capture: /tmp/safe-bash-scripting-oracles-20260904/dd-review-exclusive-vk2J4m/evidence.json");
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/output", bytes("old"), { mode: 0o444 });
-    const before = await backing.stat("/output");
-    const fs = backing.fuse!;
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/output", bytes("old"), { mode: 0o444 });
+    const before = await statFusePath(backing, "/output");
+    const fs = backing;
     const result = await run(["of=output", "conv=excl", "bs=1", "count=0", "status=noxfer"], undefined, { fs });
-    const after = await backing.stat("/output");
-    assert.deepEqual({ ino: after.ino, mode: after.mode, size: after.size, mtimeMs: after.mtimeMs },
-      { ino: before.ino, mode: before.mode, size: before.size, mtimeMs: before.mtimeMs });
-    assert.deepEqual(await backing.readFile("/output"), bytes("old"));
+    const after = await statFusePath(backing, "/output");
+    assert.deepEqual({ ino: after.ino, mode: after.mode!, size: after.size, mtimeNs: after.mtimeNs },
+      { ino: before.ino, mode: before.mode!, size: before.size, mtimeNs: before.mtimeNs });
+    assert.deepEqual(await readFuseFile(backing, "/output"), bytes("old"));
     assert.deepEqual(result, { exitCode: 1, stdout: new Uint8Array(), stderr: "dd: failed to open 'output': File exists\n" });
   });
 
@@ -333,11 +342,11 @@ for (const fixture of [
 }
 
 test("review: actual quota-backed Shell output keeps only its committed prefix and drains writes", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/input", bytes("WXYZ"));
-  const quota = withFileSystemQuota(backing, { maxBytes: 6 });
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/input", bytes("WXYZ"));
+  const quota = createQuotaFuseFileSystem(backing, { maxBytes: 6 });
   let active = 0;
-  const fs = quota.fuse!, write = fs.write!.bind(fs);
+  const fs = quota, write = fs.write!.bind(fs);
   fs.write = async (...args) => {
     active++;
     try { return await write(...args); }
@@ -346,22 +355,22 @@ test("review: actual quota-backed Shell output keeps only its committed prefix a
   const shell = new Shell({ fs, limits: { maxOutputBytes: 4096 } }).use(ddCommands());
   try {
     const result = await shell.exec("dd if=/input of=/output bs=2 status=noxfer");
-    const metadata = await backing.stat("/output");
+    const metadata = await statFusePath(backing, "/output");
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "dd: error writing '/output': No space left on device\n2+0 records in\n1+0 records out\n");
-    assert.equal(metadata.size, 2);
-    assert.deepEqual(await backing.readFile("/output"), bytes("WX"));
-    assert.deepEqual(await backing.readFile("/input"), bytes("WXYZ"));
+    assert.equal(metadata.size, 2n);
+    assert.deepEqual(await readFuseFile(backing, "/output"), bytes("WX"));
+    assert.deepEqual(await readFuseFile(backing, "/input"), bytes("WXYZ"));
     assert.equal(active, 0);
   } finally { await shell.dispose(); }
 });
 
 test("review: Shell handles ENOSPC as DD failure, not escaping cleanup", async () => {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/input", bytes("WXYZ"));
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/input", bytes("WXYZ"));
     let writes = 0;
-    const fs = backing.fuse!, write = fs.write!.bind(fs);
+    const fs = backing, write = fs.write!.bind(fs);
     fs.write = async (...args) => {
       if (++writes === 2) throw new FsError("ENOSPC");
       return write(...args);
@@ -379,18 +388,18 @@ test("review: Shell handles ENOSPC as DD failure, not escaping cleanup", async (
       assert.equal(result.stdout, "R");
       assert.equal(result.stderr, "dd: error writing '/output': No space left on device\n");
       assert.equal(writes, 2);
-      assert.deepEqual(await backing.readFile("/output"), bytes("WX"));
-      assert.deepEqual(await backing.readFile("/input"), bytes("WXYZ"));
+      assert.deepEqual(await readFuseFile(backing, "/output"), bytes("WX"));
+      assert.deepEqual(await readFuseFile(backing, "/input"), bytes("WXYZ"));
     } finally { await shell.dispose(); }
   });
 
 for (const canonical of [false, true]) {
   test(`review: Shell can recover after a diagnosed output close failure; canonical owner=${canonical}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes("WXYZ"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes("WXYZ"));
     let closes = 0;
     if (canonical) {
-      const native = fs.fuse!, create = native.create!.bind(native), release = native.release.bind(native);
+      const native = fs, create = native.create!.bind(native), release = native.release.bind(native);
       let output: unknown;
       native.create = async (...args) => { const entry = await create(...args); output = entry.ino; return entry; };
       native.release = async (ino, fh) => {
@@ -398,7 +407,7 @@ for (const canonical of [false, true]) {
         if (ino === output) { closes++; throw new FsError("EIO"); }
       };
     }
-    const shell = new Shell({ fs: fs.fuse! }).use(ddCommands(canonical ? {} : {
+    const shell = new Shell({ fs: fs }).use(ddCommands(canonical ? {} : {
       async openFile(context, request) {
         const handle = await openDdFile(context, request);
         if (request.path === "/output") {
@@ -414,7 +423,7 @@ for (const canonical of [false, true]) {
       assert.equal(result.stdout, "WXYZ");
       assert.equal(result.stderr, "dd: closing output file '/output': Input/output error\n");
       assert.equal(closes, 1);
-      assert.deepEqual(await fs.readFile("/output"), bytes("WXYZ"));
+      assert.deepEqual(await readFuseFile(fs, "/output"), bytes("WXYZ"));
     } finally { await shell.dispose(); }
   });
 }

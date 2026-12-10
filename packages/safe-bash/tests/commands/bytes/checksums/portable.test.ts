@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
-import * as filesystem from "../../../../../safe-fs/src/core.js";
+import * as filesystem from "@poe-code/safe-fs/core";
 import type { ByteSource } from "../../../../src/contracts/index.js";
 
 test("checksum browser graph has no Node crypto dependency", async () => {
@@ -46,7 +46,7 @@ test("checksum browser graph has no Node crypto dependency", async () => {
         const command = checksums.createChecksumCommands().find(command => command.name === name)!;
         const executed = await command.execute({
           command: name, args, stdin, cwd: "/", env: {},
-          fs: new filesystem.MemoryFileSystem().fuse!, signal: new AbortController().signal,
+          fs: filesystem.createMemoryFuseFileSystem(), signal: new AbortController().signal,
           stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
           stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
         });

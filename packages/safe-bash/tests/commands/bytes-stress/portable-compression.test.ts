@@ -1,8 +1,9 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
 import { agentCommands } from "../../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { chunks, run } from "./helpers.js";
 
 // Native bzip2/xz/zstd -c captures; unit tests use only in-memory byte fixtures.
@@ -23,16 +24,16 @@ for (const name of ["bzip2", "bunzip2", "bzcat", "xz", "unxz", "xzcat", "zstd", 
 for (const format of formats) {
   for (const command of [format.name, format.decode, format.cat]) {
     test(`${command} force stdout preserves unrecognized file bytes through Shell`, async () => {
-      const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(agentCommands());
       for (const input of [Buffer.from("x\n"), binary]) {
-        await fs.writeFile("/input", input);
+        await writeFuseFile(fs, "/input", input);
         for (const flags of ["-dcf", "--decompress --stdout --force"]) {
           const result = await shell.exec(`${command} ${flags} /input > /output`);
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(result.stderr, "");
-          assert.deepEqual(await fs.readFile("/output"), new Uint8Array(input));
-          assert.deepEqual(await fs.readFile("/input"), new Uint8Array(input));
+          assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array(input));
+          assert.deepEqual(await readFuseFile(fs, "/input"), new Uint8Array(input));
         }
       }
     });
@@ -154,13 +155,13 @@ for (const format of formats) {
   test(`${format.name} -c and -k preserve the original file`, async () => {
     const stdout = await run(format.name, ["-c", "data"], "", { files: { data: binary } });
     assert.equal(stdout.exitCode, 0);
-    assert.deepEqual(await stdout.fs.readFile("/work/data"), new Uint8Array(binary));
-    await assert.rejects(stdout.fs.stat(`/work/data${format.suffix}`), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(stdout.fs, "/work/data"), new Uint8Array(binary));
+    await assert.rejects(statFusePath(stdout.fs, `/work/data${format.suffix}`), { code: "ENOENT" });
     const kept = await run(format.name, ["-k", "data"], "", { files: { data: binary } });
     assert.equal(kept.exitCode, 0);
     assert.equal(kept.stdout.length, 0);
-    assert.deepEqual(await kept.fs.readFile("/work/data"), new Uint8Array(binary));
-    const decoded = await run(format.cat, [], await kept.fs.readFile(`/work/data${format.suffix}`));
+    assert.deepEqual(await readFuseFile(kept.fs, "/work/data"), new Uint8Array(binary));
+    const decoded = await run(format.cat, [], await readFuseFile(kept.fs, `/work/data${format.suffix}`));
     assert.equal(decoded.exitCode, 0);
     assert.deepEqual(decoded.stdout, binary);
   });
@@ -169,15 +170,15 @@ for (const format of formats) {
     const encoded = await run(format.name, ["data"], "", { files: { data: binary } });
     assert.equal(encoded.exitCode, 0);
     assert.equal(encoded.stdout.length, 0);
-    if (format.name === "zstd") assert.deepEqual(await encoded.fs.readFile("/work/data"), new Uint8Array(binary));
-    else await assert.rejects(encoded.fs.stat("/work/data"), { code: "ENOENT" });
-    const compressed = await encoded.fs.readFile(`/work/data${format.suffix}`);
+    if (format.name === "zstd") assert.deepEqual(await readFuseFile(encoded.fs, "/work/data"), new Uint8Array(binary));
+    else await assert.rejects(statFusePath(encoded.fs, "/work/data"), { code: "ENOENT" });
+    const compressed = await readFuseFile(encoded.fs, `/work/data${format.suffix}`);
     const decoded = await run(format.name, ["-d", `data${format.suffix}`], "", { files: { [`data${format.suffix}`]: compressed } });
     assert.equal(decoded.exitCode, 0);
     assert.equal(decoded.stdout.length, 0);
-    assert.deepEqual(await decoded.fs.readFile("/work/data"), new Uint8Array(binary));
-    if (format.name === "zstd") assert.deepEqual(await decoded.fs.readFile(`/work/data${format.suffix}`), compressed);
-    else await assert.rejects(decoded.fs.stat(`/work/data${format.suffix}`), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(decoded.fs, "/work/data"), new Uint8Array(binary));
+    if (format.name === "zstd") assert.deepEqual(await readFuseFile(decoded.fs, `/work/data${format.suffix}`), compressed);
+    else await assert.rejects(statFusePath(decoded.fs, `/work/data${format.suffix}`), { code: "ENOENT" });
   });
 
   test(`${format.decode} rejects truncated input without publishing or removing files`, async () => {
@@ -186,8 +187,8 @@ for (const format of formats) {
     const result = await run(format.decode, [name], "", { files: { [name]: truncated } });
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.length > 0);
-    assert.deepEqual(await result.fs.readFile(`/work/${name}`), new Uint8Array(truncated));
-    await assert.rejects(result.fs.stat("/work/data"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(result.fs, `/work/${name}`), new Uint8Array(truncated));
+    await assert.rejects(statFusePath(result.fs, "/work/data"), { code: "ENOENT" });
   });
 }
 

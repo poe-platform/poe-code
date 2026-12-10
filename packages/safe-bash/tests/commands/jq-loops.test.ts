@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { structuredCommands } from "../../src/commands/structured/index.js";
 import { Shell } from "../../src/shell/index.js";
@@ -37,7 +37,7 @@ for (const [program, stdin] of vectors) {
     assert.ifError(native.error);
     assert.equal(native.signal, null);
     assert.notEqual(native.status, null);
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     try {
       const actual = await shell.exec(`jq -c '${program}'`, { stdin });
       assert.deepEqual({ exitCode: actual.exitCode, stdout: actual.stdout, stderr: actual.stderr },
@@ -48,7 +48,7 @@ for (const [program, stdin] of vectors) {
 
 for (const program of ["try while(true; .) catch 99", "try until(false; .) catch 99"]) {
   test(`jq loop work obeys noncatchable step budget: ${program}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(structuredCommands({ limits: { maxSteps: 100 } }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(structuredCommands({ limits: { maxSteps: 100 } }));
     try {
       const result = await shell.exec(`jq -c '${program}'`, { stdin: "0\n" });
       assert.equal(result.exitCode, 5);

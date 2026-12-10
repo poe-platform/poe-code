@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -18,7 +18,7 @@ test("csvkit factory retains the admitted input-open capability after options re
     settings.signal.throwIfAborted();
     effects.push([path, settings.cwd]);
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(csvkitCommands(options));
   options.probeInputOpen = async () => { assert.fail("replacement capability was never admitted by the factory"); };
   try {
     const result = await shell.exec("csvlook -I -y 0 -H --max-rows 0 source.csv");
@@ -31,7 +31,7 @@ test("csvkit factory owns optional warning profiles independently of caller muta
   const warning = { path: "/reference/agate/csv_py3.py", line: 84, source: "warnings.warn(message, RuntimeWarning)" };
   const sniffing = { warning, suppressWarnings: false };
   const options = { ...bindings, sniffing };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   warning.path = "/replacement.py";
   warning.line = 1;
   sniffing.suppressWarnings = true;
@@ -48,7 +48,7 @@ test("csvkit factory owns optional warning profiles independently of caller muta
 test("csvkit factory retains column-warning provenance and suppression policy", async () => {
   const columnWarnings = { utilsPath: "/reference/agate/utils.py", suppressWarnings: false };
   const options = { ...bindings, columnWarnings };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   columnWarnings.utilsPath = "/replacement/utils.py";
   columnWarnings.suppressWarnings = true;
   options.columnWarnings = { utilsPath: "/other/utils.py", suppressWarnings: true };
@@ -64,7 +64,7 @@ test("csvkit factory retains column-warning provenance and suppression policy", 
 test("csvkit collision preflight leaves the complete host registry untouched for every executable", async () => {
   const names = ["csvclean", "csvcut", "csvformat", "csvgrep", "csvjoin", "csvjson", "csvlook", "csvpy", "csvsort", "csvsql", "csvstack", "csvstat", "in2csv", "sql2csv"];
   for (const name of names) {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     try {
       shell.commands.register({ name, execute: async () => ({ exitCode: 19 }) });
       const before = shell.commands.list();
@@ -81,7 +81,7 @@ test("csvkit collision preflight leaves the complete host registry untouched for
 });
 
 for (const name of ["csvcut", "csvgrep"]) test(`csvkit fallback preserves the dedicated ${name} command`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   try {
     const dedicated = { name, execute: async () => ({ exitCode: 19 }) };
     shell.commands.register(dedicated);
@@ -125,7 +125,7 @@ for (const [name, command, input, expected] of [
     stdout: '[{"a": "2024-01-01"}]', stderr: "", status: 0
   }]
 ] as const) test(`csvkit inference stress: ${name}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec(command, { stdin: input });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, expected);

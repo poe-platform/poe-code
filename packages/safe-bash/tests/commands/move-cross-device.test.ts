@@ -1,9 +1,10 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, readlinkFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
-import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../src/fs/mount/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../src/fs/mount/index.js";
 import { MoveBudget } from "../../src/commands/move.js";
 import { run } from "./helpers.js";
 
@@ -15,27 +16,27 @@ function proxy(base: FuseFileSystem, methods: Partial<FuseFileSystem>): FuseFile
 }
 
 async function pair(existing = false, shared = false) {
-  const left = createMemoryFileSystem(), right = shared ? left : createMemoryFileSystem();
-  await left.writeFile("/source", Buffer.from("payload"));
-  if (existing) await right.writeFile("/target", Buffer.from("previous"));
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } }).fuse!;
+  const left = createMemoryFuseFileSystem(), right = shared ? left : createMemoryFuseFileSystem();
+  await writeFuseFile(left, "/source", Buffer.from("payload"));
+  if (existing) await writeFuseFile(right, "/target", Buffer.from("previous"));
+  const fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
   return { left, right, fs };
 }
 
-async function contents(fs: FileSystem, path: string): Promise<string> { return Buffer.from(await fs.readFile(path)).toString(); }
+async function contents(fs: FuseFileSystem, path: string): Promise<string> { return Buffer.from(await readFuseFile(fs, path)).toString(); }
 
 for (const shared of [false, true]) for (const existing of [false, true]) {
   test(`cross-mount file move admission: shared=${shared} existing=${existing}`, async () => {
     const { fs, left, right } = await pair(existing, shared);
     const result = await run("mv", ["-v", "/left/source", "/right/target"], { fs, cwd: "/" });
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(await contents(right, "/target"), "payload");
-    await assert.rejects(left.lstat("/source"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(left, "/source", {followFinal:false}), { code: "ENOENT" });
     assert.match(result.stdout, /source.*target/u);
   });
 }
 
 for (const flags of [[], ["-u"], ["-n"]]) test(`cross-mount hardlink alias preserves same-file status: ${flags}`, async () => {
-  const { fs, left } = await pair(false, true); await left.link("/source", "/target");
+  const { fs, left } = await pair(false, true); await linkFusePath(left, "/source", "/target");
   let copies = 0, removals = 0;
   const wrapped = proxy(fs, { publish: async () => { copies++; assert.fail("unexpected publication"); }, unlink: async () => { removals++; } });
   const result = await run("mv", [...flags, "/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
@@ -67,7 +68,7 @@ test("missing destination revision rejects before publication or deletion", asyn
 test("raced missing destination uses conditional publication", async () => {
   const { fs, left, right } = await pair(); let removals = 0;
   const wrapped = proxy(fs, { async publish(parent, name, source, options) {
-    assert.equal(options.expected, null); await right.writeFile("/target", Buffer.from("concurrent")); return fs.publish!(parent, name, source, options);
+    assert.equal(options.expected, null); await writeFuseFile(right, "/target", Buffer.from("concurrent")); return fs.publish!(parent, name, source, options);
   }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.equal(removals, 0);
@@ -98,13 +99,13 @@ test("failed publication never removes source or exposes an incomplete destinati
   }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.equal(removals, 0); assert.equal(await contents(left, "/source"), "payload");
-  await assert.rejects(right.stat("/target"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(right, "/target"), { code: "ENOENT" });
 });
 
 test("source replacement after publication is retained with an explicit partial-move failure", async () => {
   const { fs, left, right } = await pair(); let removals = 0;
   const wrapped = proxy(fs, { async publish(...args) {
-    const result = await fs.publish!(...args); await left.rm("/source"); await left.writeFile("/source", Buffer.from("changed")); return result;
+    const result = await fs.publish!(...args); await removeFusePath(left, "/source"); await writeFuseFile(left, "/source", Buffer.from("changed")); return result;
   }, unlink: async () => { removals++; } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /source changed/u); assert.equal(removals, 0);
@@ -120,29 +121,29 @@ test("caller cancellation reaches publication and conditional removal signals", 
     async unlink(parent, name, options) { assert.ok(options?.signal); signals.push(options.signal); assert.ok(options.expected); seen.push("remove"); return fs.unlink!(parent, name, options); },
   });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/", signal: controller.signal });
-  assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(seen, ["copy", "remove"]); await assert.rejects(left.stat("/source"), { code: "ENOENT" });
+  assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(seen, ["copy", "remove"]); await assert.rejects(statFusePath(left, "/source"), { code: "ENOENT" });
   const reason = new Error("caller cancellation"); controller.abort(reason);
   for (const signal of signals) assert.equal(signal.reason, reason);
 });
 
 test("cross-mount symlink moves the link, not its referent", async () => {
-  const { fs, left, right } = await pair(); await left.symlink("source", "/link");
+  const { fs, left, right } = await pair(); await symlinkFusePath(left, "source", "/link");
   const result = await run("mv", ["/left/link", "/right/link"], { fs, cwd: "/" });
-  assert.equal(result.exitCode, 0, result.stderr); assert.equal(await right.readlink("/link"), "source");
-  assert.equal(await contents(left, "/source"), "payload"); await assert.rejects(left.lstat("/link"), { code: "ENOENT" });
+  assert.equal(result.exitCode, 0, result.stderr); assert.equal(await readlinkFusePath(right, "/link"), "source");
+  assert.equal(await contents(left, "/source"), "payload"); await assert.rejects(statFusePath(left, "/link", {followFinal:false}), { code: "ENOENT" });
 });
 
 test("destination symlink is replaced instead of modifying its referent", async () => {
-  const { fs, left, right } = await pair(); await right.writeFile("/keep", Buffer.from("sentinel")); await right.symlink("keep", "/target");
+  const { fs, left, right } = await pair(); await writeFuseFile(right, "/keep", Buffer.from("sentinel")); await symlinkFusePath(right, "keep", "/target");
   const result = await run("mv", ["/left/source", "/right/target"], { fs, cwd: "/" });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(await contents(right, "/keep"), "sentinel");
-  assert.equal((await right.lstat("/target")).type, "file"); await assert.rejects(left.lstat("/source"), { code: "ENOENT" });
+  assert.equal((await statFusePath(right, "/target", {followFinal:false})).type, "file"); await assert.rejects(statFusePath(left, "/source", {followFinal:false}), { code: "ENOENT" });
 });
 
 async function directoryPair() {
-  const left = createMemoryFileSystem(), right = createMemoryFileSystem();
-  await left.mkdir("/tree/deep", { recursive: true }); await left.writeFile("/tree/first", Buffer.from("first")); await left.writeFile("/tree/deep/last", Buffer.from("last"));
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } }).fuse!;
+  const left = createMemoryFuseFileSystem(), right = createMemoryFuseFileSystem();
+  await mkdirFusePath(left, "/tree/deep", { recursive: true }); await writeFuseFile(left, "/tree/first", Buffer.from("first")); await writeFuseFile(left, "/tree/deep/last", Buffer.from("last"));
+  const fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
   return { fs, left, right };
 }
 
@@ -154,7 +155,7 @@ test("directory move publishes all children before conditional source cleanup", 
     async rmdir(...args) { sequence.push("remove"); return fs.rmdir!(...args); },
   });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
-  assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(sequence.slice(0, 2), ["copy", "copy"]); await assert.rejects(left.lstat("/tree"), { code: "ENOENT" });
+  assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(sequence.slice(0, 2), ["copy", "copy"]); await assert.rejects(statFusePath(left, "/tree", {followFinal:false}), { code: "ENOENT" });
 });
 
 test("publication failure in a directory leaves every original entry present", async () => {
@@ -168,7 +169,7 @@ test("new source child during cleanup is never swept by recursive deletion", asy
   const { fs, left, right } = await directoryPair(); let inserted = false;
   const wrapped = proxy(fs, { async unlink(...args) {
     const result = await fs.unlink!(...args);
-    if (!inserted) { inserted = true; await left.writeFile("/tree/new-child", Buffer.from("must survive")); }
+    if (!inserted) { inserted = true; await writeFuseFile(left, "/tree/new-child", Buffer.from("must survive")); }
     return result;
   } });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
@@ -177,16 +178,16 @@ test("new source child during cleanup is never swept by recursive deletion", asy
 });
 
 test("directory self-traversal through repeated mounts is rejected before writes", async () => {
-  const { left } = await directoryPair(); const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": left } }).fuse!;
+  const { left } = await directoryPair(); const fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:left,readOnly:false}]);
   const result = await run("mv", ["/left/tree", "/right/tree/inside"], { fs, cwd: "/" });
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /into itself/u); await assert.rejects(left.stat("/tree/inside"), { code: "ENOENT" });
+  assert.equal(result.exitCode, 1); assert.match(result.stderr, /into itself/u); await assert.rejects(statFusePath(left, "/tree/inside"), { code: "ENOENT" });
 });
 
 test("missing atomic entry removal method fails before copies", async () => {
   const { fs, right } = await directoryPair();
   const wrapped = new Proxy(fs, { get(target, key) { const value = Reflect.get(target, key); return key === "unlink" ? undefined : typeof value === "function" ? value.bind(target) : value; } });
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs: wrapped, cwd: "/" });
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTSUP/u); assert.deepEqual(await right.readdir("/"), []);
+  assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTSUP/u); assert.deepEqual(await readFuseDirectory(right, "/"), []);
 });
 
 test("explicit unsupported timestamp preservation warns without making ordinary moves unusable", async () => {
@@ -194,7 +195,7 @@ test("explicit unsupported timestamp preservation warns without making ordinary 
   const wrapped = proxy(fs, { async setattr(ino, changes, fh, options) { if (changes.mtimeNs !== undefined) throw new FsError("ENOTSUP"); return fs.setattr!(ino, changes, fh, options); } });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 0); assert.match(result.stderr, /cannot preserve timestamps/u);
-  assert.equal(await contents(right, "/target"), "payload"); await assert.rejects(left.stat("/source"), { code: "ENOENT" });
+  assert.equal(await contents(right, "/target"), "payload"); await assert.rejects(statFusePath(left, "/source"), { code: "ENOENT" });
 });
 
 for (const aborted of [false, true]) test(`timestamp errors are not broadly swallowed: aborted=${aborted}`, async () => {
@@ -223,7 +224,7 @@ test("captured source revision guards removal when fresh metadata omits it", asy
   });
   const result = await run("mv", ["/left/source", "/right/target"], { fs: wrapped, cwd: "/" });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(removals, 1);
-  await assert.rejects(left.stat("/source"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(left, "/source"), { code: "ENOENT" });
 });
 
 test("move planning has no default entry quota and preserves its caller signal", async () => {
@@ -236,10 +237,10 @@ test("move planning has no default entry quota and preserves its caller signal",
 test("cross-device move traverses beyond 128 directories", async () => {
   const { fs, left, right } = await pair();
   const path = "/tree" + "/d".repeat(130);
-  await left.mkdir(path, { recursive: true });
-  await left.writeFile(path + "/file", Buffer.from("deep"));
+  await mkdirFusePath(left, path, { recursive: true });
+  await writeFuseFile(left, path + "/file", Buffer.from("deep"));
   const result = await run("mv", ["/left/tree", "/right/tree"], { fs, cwd: "/" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(await contents(right, path + "/file"), "deep");
-  await assert.rejects(left.lstat("/tree"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(left, "/tree", {followFinal:false}), { code: "ENOENT" });
 });

@@ -1,11 +1,12 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CommandRegistry, FsError } from "../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { exprCommands } from "../../src/commands/expr/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createReadOnlyFileSystem } from "../../src/fs/readonly/index.js";
+import { createReadOnlyFuseFileSystem } from "../../src/fs/readonly/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { fixture, run } from "./helpers.js";
 
@@ -20,7 +21,7 @@ const now = 1_700_000_000_000;
 
 test("find access and change time predicates work through agentCommands", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; find . -atime 0 -name a; find . -ctime 0 -name a; find . -ctime -1 -type f; touch -d 2001-01-01 old; find . -type f -anewer old | sort; find . -type f -cnewer old | sort");
   assert.equal(result.exitCode, 0);
@@ -35,7 +36,7 @@ test("find access and change time predicates work through agentCommands", async 
 
 test("find access predicates work after chmod in an agent shell", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a b; chmod +x a; find . -type f -executable; find . -type f -readable | sort");
   assert.equal(result.exitCode, 0);
@@ -49,13 +50,13 @@ test("find access predicates work after chmod in an agent shell", async context 
 
 test("find -newermt selects files touched after a date through agentCommands", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch -d 2020-01-01 old; touch new; find . -type f -newermt '2020-06-01'");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "./new\n");
-  assert.equal((await fs.stat("/work/old")).mtimeMs, Date.UTC(2020, 0, 1));
+  assert.equal((await statFusePath(fs, "/work/old")).mtimeNs, BigInt(Math.round((Date.UTC(2020, 0, 1)) * 1_000_000)));
 });
 
 for (const option of ["-iname", "-ipath"]) {
@@ -83,7 +84,7 @@ for (const [command, expected] of [
 ] as const) {
   test(`find -exec keeps literal plus arguments: ${command.join(" ")}`, async () => {
     const fs = await fixture({ "a.txt": "" });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands()).use(exprCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(standardCommands()).use(exprCommands());
     const result = await shell.exec(`find . -name a.txt -exec ${command.join(" ")} \\;`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -101,9 +102,9 @@ test("find batched -exec allows literal plus before its final placeholder", asyn
 
 test("find -H follows argument links but keeps descendant links physical", async () => {
   const fs = await fixture({ "tree/file": "", "other/child": "" });
-  await fs.symlink("tree", "/work/link");
-  await fs.symlink("../other", "/work/tree/nested-link");
-  await fs.symlink("file", "/work/tree/file-link");
+  await symlinkFusePath(fs, "tree", "/work/link");
+  await symlinkFusePath(fs, "../other", "/work/tree/nested-link");
+  await symlinkFusePath(fs, "file", "/work/tree/file-link");
   for (const [options, expected] of [
     [["-H"], "link/file\n"],
     [["-L", "-H"], "link/file\n"],
@@ -119,16 +120,16 @@ test("find -H follows argument links but keeps descendant links physical", async
 
 test("find -H follows reference links and falls back for dangling argument links", async () => {
   const fs = await fixture({ candidate: "", reference: "" });
-  await fs.utimes("/work/reference", 0, 0);
-  await fs.symlink("reference", "/work/reference-link");
-  await fs.symlink("missing", "/work/dangling");
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(0)*1000000n,mtimeNs:BigInt(0)*1000000n});
+  await symlinkFusePath(fs, "reference", "/work/reference-link");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
   const newer = await run("find", ["-H", "candidate", "-newer", "reference-link"], { fs });
   assert.equal(newer.exitCode, 0);
   assert.equal(newer.stdout, "candidate\n");
   const dangling = await run("find", ["-H", "dangling", "-type", "l"], { fs });
   assert.equal(dangling.exitCode, 0);
   assert.equal(dangling.stdout, "dangling\n");
-  await fs.symlink("cycle", "/work/cycle");
+  await symlinkFusePath(fs, "cycle", "/work/cycle");
   const cycle = await run("find", ["-H", "cycle"], { fs });
   assert.equal(cycle.exitCode, 1);
   assert.match(cycle.stderr, /ELOOP/u);
@@ -153,7 +154,7 @@ test("find debug syntax fails before actions and option-like operands remain lit
     const result = await run("find", [...options, "keep", "-delete"], { fs });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
-    assert.ok(await fs.lstat("/work/keep"));
+    assert.ok(await statFusePath(fs, "/work/keep", {followFinal:false}));
   }
   const literal = await run("find", [".", "-name", "-D"], { fs });
   assert.equal(literal.exitCode, 0);
@@ -174,7 +175,7 @@ for (const [predicate, unit] of [["-mtime", 86_400_000], ["-mmin", 60_000]] as c
     context.mock.method(Date, "now", () => now);
     const ages = { future: -1, zero: 0, "below-one": unit - 1, one: unit, "below-two": unit * 2 - 1, two: unit * 2 };
     const fs = await fixture(Object.fromEntries(Object.keys(ages).map(name => [name, "data"])));
-    for (const [name, age] of Object.entries(ages)) await fs.utimes(`/work/${name}`, now - age, now - age);
+    for (const [name, age] of Object.entries(ages)) await setattrFusePath(fs, `/work/${name}`, {atimeNs:BigInt(now - age)*1000000n,mtimeNs:BigInt(now - age)*1000000n});
     const result = await run("find", [".", "-type", "f", predicate, operand], { fs });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -189,17 +190,17 @@ for (const [predicate, unit] of [["-mtime", 86_400_000], ["-mmin", 60_000]] as c
       assert.equal(result.exitCode, 2);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, /requires an argument|invalid.*(time|number)/u);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/keep")), "keep");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/keep")), "keep");
     });
   }
 }
 
 test("find captures invocation time once rather than aging files during traversal", async context => {
   const fs = await fixture({ first: "", second: "" });
-  for (const name of ["first", "second"]) await fs.utimes(`/work/${name}`, now - 59_999, now - 59_999);
+  for (const name of ["first", "second"]) await setattrFusePath(fs, `/work/${name}`, {atimeNs:BigInt(now - 59_999)*1000000n,mtimeNs:BigInt(now - 59_999)*1000000n});
   let clock = now;
   context.mock.method(Date, "now", () => clock);
-  const core = fs.fuse!;
+  const core = fs;
   const view = wrapped(core, { async lookup(...args) { clock += 60_000; return core.lookup(...args); } });
   const result = await run("find", [".", "-type", "f", "-mmin", "1"], { fs: view });
   assert.equal(result.exitCode, 0);
@@ -210,7 +211,7 @@ test("find -mtime signed boundaries retain GNU's strict older and one-second new
   context.mock.method(Date, "now", () => now);
   const fs = await fixture({ below: "", equal: "", above: "" });
   for (const [name, age] of [["below", 999], ["equal", 1000], ["above", 1001]] as const) {
-    await fs.utimes(`/work/${name}`, now - age, now - age);
+    await setattrFusePath(fs, `/work/${name}`, {atimeNs:BigInt(now - age)*1000000n,mtimeNs:BigInt(now - age)*1000000n});
   }
   const result = await run("find", [".", "-type", "f", "-mtime", "-0"], { fs });
   assert.equal(result.exitCode, 0);
@@ -220,9 +221,9 @@ test("find -mtime signed boundaries retain GNU's strict older and one-second new
 test("find -newer is strict and captures each reference before traversal", async () => {
   const fs = await fixture({ older: "", equal: "", newer: "", reference: "" });
   for (const [name, timestamp] of [["older", now - 1], ["equal", now], ["newer", now + 1], ["reference", now]] as const) {
-    await fs.utimes(`/work/${name}`, timestamp, timestamp);
+    await setattrFusePath(fs, `/work/${name}`, {atimeNs:BigInt(timestamp)*1000000n,mtimeNs:BigInt(timestamp)*1000000n});
   }
-  const core = fs.fuse!;
+  const core = fs;
   let referenceReads = 0;
   const view = wrapped(core, { async lookup(...args) {
     if (new TextDecoder().decode(args[1]) === "reference") referenceReads++;
@@ -242,13 +243,13 @@ for (const expression of [["-delete", "-newer", "missing"], ["-false", "-a", "-n
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /ENOENT.*missing/u);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/keep")), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/keep")), "keep");
   });
 }
 
 test("find -newer requires an operand and preserves option-looking reference names", async () => {
   const fs = await fixture({ keep: "", "-depth": "" });
-  await fs.utimes("/work/-depth", 0, 0);
+  await setattrFusePath(fs, "/work/-depth", {atimeNs:BigInt(0)*1000000n,mtimeNs:BigInt(0)*1000000n});
   assert.equal((await run("find", ["keep", "-newer"], { fs })).exitCode, 2);
   const result = await run("find", ["keep", "-newer", "-depth"], { fs });
   assert.equal(result.exitCode, 0);
@@ -258,10 +259,10 @@ test("find -newer requires an operand and preserves option-looking reference nam
 for (const follow of ["-P", "-L"]) test(`find ${follow} applies symlink policy to time and reference metadata`, async context => {
   context.mock.method(Date, "now", () => now);
   const fs = await fixture({ candidate: "", reference: "" });
-  await fs.utimes("/work/candidate", now - 60_000, now - 60_000);
-  await fs.utimes("/work/reference", now - 120_000, now - 120_000);
-  await fs.symlink("reference", "/work/reference-link");
-  await fs.symlink("candidate", "/work/candidate-link");
+  await setattrFusePath(fs, "/work/candidate", {atimeNs:BigInt(now - 60_000)*1000000n,mtimeNs:BigInt(now - 60_000)*1000000n});
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(now - 120_000)*1000000n,mtimeNs:BigInt(now - 120_000)*1000000n});
+  await symlinkFusePath(fs, "reference", "/work/reference-link");
+  await symlinkFusePath(fs, "candidate", "/work/candidate-link");
   const newer = await run("find", [follow, "candidate", "-newer", "reference-link"], { fs });
   assert.equal(newer.exitCode, 0);
   assert.equal(newer.stdout, follow === "-L" ? "candidate\n" : "");
@@ -273,7 +274,7 @@ for (const follow of ["-P", "-L"]) test(`find ${follow} applies symlink policy t
 test("find -delete removes files then empty directories without implicit print", async () => {
   const fs = await fixture({ "tree/nested/file": "data" });
   const calls: string[] = [];
-  const core = fs.fuse!;
+  const core = fs;
   const view = wrapped(core, {
     async unlink(...args) { calls.push(`unlink:${new TextDecoder().decode(args[1])}`); return core.unlink!(...args); },
     async rmdir(...args) { calls.push(`rmdir:${new TextDecoder().decode(args[1])}`); return core.rmdir!(...args); },
@@ -283,7 +284,7 @@ test("find -delete removes files then empty directories without implicit print",
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
   assert.deepEqual(calls, ["unlink:file", "rmdir:nested", "rmdir:tree"]);
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });
 
 test("find -delete composes with AND, OR, negation, explicit print and short circuiting", async () => {
@@ -299,7 +300,7 @@ test("find -delete composes with AND, OR, negation, explicit print and short cir
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, output);
     assert.equal(result.stderr, "");
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), removed ? [] : ["file"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), removed ? [] : ["file"]);
   }
 });
 
@@ -309,21 +310,21 @@ test("find -delete failure is false for OR and leaves nonempty directories intac
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "tree\n");
   assert.match(result.stderr, /ENOTEMPTY/u);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/tree/child")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/tree/child")), "keep");
 });
 
 test("find -delete preserves a child arriving after directory enumeration", async () => {
   const fs = await fixture();
-  await fs.mkdir("/work/tree");
-  const core = fs.fuse!;
+  await mkdirFusePath(fs, "/work/tree");
+  const core = fs;
   const view = wrapped(core, { async rmdir(...args) {
-    await fs.writeFile("/work/tree/arrived", new TextEncoder().encode("keep"));
+    await writeFuseFile(fs, "/work/tree/arrived", new TextEncoder().encode("keep"));
     return core.rmdir!(...args);
   } });
   const result = await run("find", ["tree", "-delete"], { fs: view });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTEMPTY/u);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/tree/arrived")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/tree/arrived")), "keep");
 });
 
 for (const explicitDepth of [false, true]) test(`find prune/delete requires explicit depth: ${explicitDepth}`, async () => {
@@ -334,11 +335,11 @@ for (const explicitDepth of [false, true]) test(`find prune/delete requires expl
   if (explicitDepth) {
     assert.equal(result.stdout, "tree/skip/child\n");
     assert.match(result.stderr, /ENOTEMPTY/u);
-    assert.deepEqual(await fs.readdir("/work/tree/skip"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/work/tree/skip"), []);
   } else {
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /-prune.*-depth|-depth.*-prune/u);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/tree/skip/child")), "data");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/tree/skip/child")), "data");
   }
 });
 
@@ -349,27 +350,27 @@ test("find -delete honors mindepth and does not try to remove the default dot ro
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readdir("/work"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
   }
 });
 
 for (const follow of ["-P", "-L"]) test(`find ${follow} deletion traverses only when requested and unlinks the link`, async () => {
   const fs = await fixture({ "target/file": "keep" });
-  await fs.symlink("target", "/work/link");
+  await symlinkFusePath(fs, "target", "/work/link");
   const result = await run("find", [follow, "link", "-delete", "-print"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, follow === "-L" ? "link/file\nlink\n" : "link\n");
-  assert.equal((await fs.stat("/work/target")).type, "directory");
-  assert.deepEqual((await fs.readdir("/work/target")).map(entry => entry.name), follow === "-L" ? [] : ["file"]);
-  await assert.rejects(fs.lstat("/work/link"), { code: "ENOENT" });
+  assert.equal((await statFusePath(fs, "/work/target")).type, "directory");
+  assert.deepEqual((await readFuseDirectory(fs, "/work/target")).map(entry => Buffer.from(entry.name).toString()), follow === "-L" ? [] : ["file"]);
+  await assert.rejects(statFusePath(fs, "/work/link", {followFinal:false}), { code: "ENOENT" });
 });
 
 test("find -L -delete removes dangling links but refuses traversal cycles", async () => {
   const fs = await fixture();
-  await fs.symlink("missing", "/work/dangling");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
   assert.equal((await run("find", ["-L", "dangling", "-delete"], { fs })).exitCode, 0);
-  await fs.symlink(".", "/work/cycle");
+  await symlinkFusePath(fs, ".", "/work/cycle");
   const result = await run("find", ["-L", "cycle", "-delete"], { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ELOOP/u);
@@ -377,19 +378,19 @@ test("find -L -delete removes dangling links but refuses traversal cycles", asyn
 
 test("find -delete respects readonly backends and returns false to OR", async () => {
   const memory = await fixture({ keep: "keep" });
-  const result = await run("find", ["keep", "-delete", "-o", "-print"], { fs: createReadOnlyFileSystem(memory) });
+  const result = await run("find", ["keep", "-delete", "-o", "-print"], { fs: createReadOnlyFuseFileSystem(memory) });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "keep\n");
   assert.match(result.stderr, /EROFS/u);
-  assert.equal(new TextDecoder().decode(await memory.readFile("/work/keep")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/work/keep")), "keep");
 });
 
 for (const operation of ["unlink", "rmdir"] as const) {
   test(`find -delete refuses unavailable native ${operation}`, async () => {
     const memory = await fixture({ file: "keep" });
-    await memory.mkdir("/work/empty");
+    await mkdirFusePath(memory, "/work/empty");
     let mutations = 0;
-    const core = memory.fuse!;
+    const core = memory;
     const fs = new Proxy(core, { get(target, property) {
       if (property === operation) return undefined;
       if (property === "unlink" || property === "rmdir") return async () => { mutations++; };
@@ -401,7 +402,7 @@ for (const operation of ["unlink", "rmdir"] as const) {
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /ENOTSUP/u);
     assert.equal(mutations, 0);
-    assert.ok(await memory.lstat(`/work/${operand}`));
+    assert.ok(await statFusePath(memory, `/work/${operand}`, {followFinal:false}));
   });
 }
 
@@ -409,16 +410,16 @@ for (const reason of [false, 0, "", null]) {
   for (const operation of ["unlink", "rmdir", "lookup"] as const) {
     test(`find preserves falsey cancellation ${JSON.stringify(reason)} from ${operation}`, async () => {
       const fs = await fixture({ first: "data", second: "keep" });
-      await fs.mkdir("/work/empty");
-      const core = fs.fuse!;
+      await mkdirFusePath(fs, "/work/empty");
+      const core = fs;
       const controller = new AbortController();
       const cancel = () => { controller.abort(reason); throw reason; };
       const view = wrapped(core, operation === "unlink" ? { async unlink(...args) { await core.unlink!(...args); cancel(); } }
         : operation === "rmdir" ? { async rmdir() { cancel(); } } : { async lookup() { return cancel(); } });
       const args = operation === "lookup" ? ["first", "-newer", "second"] : [operation === "rmdir" ? "empty" : "first", "second", "-delete"];
       await assert.rejects(run("find", args, { fs: view, signal: controller.signal }), error => error === reason);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/second")), "keep");
-      if (operation === "unlink") await assert.rejects(fs.readFile("/work/first"), { code: "ENOENT" });
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/second")), "keep");
+      if (operation === "unlink") await assert.rejects(readFuseFile(fs, "/work/first"), { code: "ENOENT" });
     });
   }
 }
@@ -427,12 +428,12 @@ for (const reason of [false, 0, "", null]) {
 test("find -delete preserves the existing directory-entry cap", async context => {
   const fs = await fixture({ "tree/first": "keep", "tree/second": "keep" });
   const commands = new CommandRegistry(createStandardCommands({ maxDirectoryEntries: 1 }));
-  const shell = new Shell({ fs: fs.fuse!, commands, cwd: "/work" });
+  const shell = new Shell({ fs: fs, commands, cwd: "/work" });
   context.after(() => shell.dispose());
   const result = await shell.exec("find tree -delete");
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /EFBIG/u);
-  assert.deepEqual((await fs.readdir("/work/tree")).map(entry => entry.name), ["first", "second"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work/tree")).map(entry => Buffer.from(entry.name).toString()), ["first", "second"]);
 });
 
 test("find treats -delete and -depth inside predicate/exec operands as literal values", async () => {
@@ -443,7 +444,7 @@ test("find treats -delete and -depth inside predicate/exec operands as literal v
   const result = await run("find", ["file", "-exec", "printf", "%s", "-delete", ";"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "-delete");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "keep");
 });
 
 test("find -delete implies postorder even when the action is short-circuited", async () => {
@@ -451,56 +452,56 @@ test("find -delete implies postorder even when the action is short-circuited", a
   const result = await run("find", ["tree", "-print", "-false", "-a", "-delete"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "tree/file\ntree\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/tree/file")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/tree/file")), "keep");
 });
 
 test("find time predicates compose with destructive actions without implicit output", async context => {
   context.mock.method(Date, "now", () => now);
   const fs = await fixture({ old: "remove", recent: "keep", reference: "keep" });
-  await fs.utimes("/work/old", 0, 0);
-  await fs.utimes("/work/reference", now - 1, now - 1);
+  await setattrFusePath(fs, "/work/old", {atimeNs:BigInt(0)*1000000n,mtimeNs:BigInt(0)*1000000n});
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(now - 1)*1000000n,mtimeNs:BigInt(now - 1)*1000000n});
   const old = await run("find", [".", "-type", "f", "-mtime", "+1", "-delete"], { fs });
   assert.equal(old.exitCode, 0);
   assert.equal(old.stdout, "");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["recent", "reference"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["recent", "reference"]);
   const newer = await run("find", [".", "-type", "f", "-newer", "reference", "-delete"], { fs });
   assert.equal(newer.exitCode, 0);
   assert.equal(newer.stdout, "");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["reference"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["reference"]);
 });
 
 test("find keeps the captured reference timestamp even when an action deletes the reference", async () => {
   const fs = await fixture({ reference: "", newer: "" });
-  await fs.utimes("/work/reference", 0, 0);
+  await setattrFusePath(fs, "/work/reference", {atimeNs:BigInt(0)*1000000n,mtimeNs:BigInt(0)*1000000n});
   const result = await run("find", ["reference", "newer", "-delete", "-newer", "reference", "-print"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "newer\n");
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });
 
 test("find -L -newer falls back for dangling reference links but preserves permission failures", async context => {
   context.mock.method(Date, "now", () => now);
   const fs = await fixture({ candidate: "keep" });
-  await fs.utimes("/work/candidate", now + 1, now + 1);
-  await fs.symlink("missing", "/work/reference");
+  await setattrFusePath(fs, "/work/candidate", {atimeNs:BigInt(now + 1)*1000000n,mtimeNs:BigInt(now + 1)*1000000n});
+  await symlinkFusePath(fs, "missing", "/work/reference");
   const result = await run("find", ["-L", "candidate", "-newer", "reference"], { fs });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "candidate\n");
-  const view = wrapped(fs.fuse!, { async lookup() { throw new FsError("EACCES"); } });
+  const view = wrapped(fs, { async lookup() { throw new FsError("EACCES"); } });
   const denied = await run("find", ["-L", "candidate", "-delete", "-newer", "reference"], { fs: view });
   assert.equal(denied.exitCode, 1);
   assert.equal(denied.stdout, "");
   assert.match(denied.stderr, /EACCES/u);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/candidate")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/candidate")), "keep");
 });
 
 test("find output limits stop later deletions without rolling back completed ones", async context => {
   const fs = await fixture({ first: "remove", second: "keep" });
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", limits: { maxOutputBytes: 1 } });
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), cwd: "/work", limits: { maxOutputBytes: 1 } });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("find . -mindepth 1 -delete -print"), { limit: "maxOutputBytes" });
-  await assert.rejects(fs.lstat("/work/first"), { code: "ENOENT" });
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/second")), "keep");
+  await assert.rejects(statFusePath(fs, "/work/first", {followFinal:false}), { code: "ENOENT" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/second")), "keep");
 });
 
 test("find retains unsupported time/ownership/traversal syntax without deleting files", async () => {
@@ -510,6 +511,6 @@ test("find retains unsupported time/ownership/traversal syntax without deleting 
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /unsupported expression/u);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/keep")), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/keep")), "keep");
   }
 });

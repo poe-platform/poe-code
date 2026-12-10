@@ -1,8 +1,9 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
 import { llmCommands } from "../../../src/commands/llm/command.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, cloudflareWorkerLimits } from "../../../src/shell/index.js";
 import { createOpenAiProvider, type OpenAiModel } from "../../../src/commands/llm/openai.js";
 import { openAiChat } from "../../../src/commands/llm/openai-sse.js";
@@ -43,10 +44,10 @@ test("OpenAI admits aggregate image bytes before decoding and uses bounded decod
     assert.deepEqual(Buffer.concat(chunks as Uint8Array[]), payload);
     assert.ok(largest <= 8192, `pre-output decode allocation: ${largest} base64 characters`);
     assert.ok(chunks.every(chunk => chunk.length <= 6144));
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(llmCommands({ providers: [provider(fake(response({ data: [{ b64_json: payload.toString("base64") }] })).transport)] }));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs, limits: cloudflareWorkerLimits }).use(llmCommands({ providers: [provider(fake(response({ data: [{ b64_json: payload.toString("base64") }] })).transport)] }));
     assert.equal((await shell.exec("llm -m custom-image x > /image.png")).exitCode, 0);
-    assert.deepEqual(Buffer.from(await fs.readFile("/image.png")), payload);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/image.png")), payload);
     assert.ok(largest <= 8192, `Worker shell decode allocation: ${largest}`);
     largest = 0;
     const tooLarge = response({ data: [{ b64_json: Buffer.alloc(3 * 1024 * 1024).toString("base64") }, { b64_json: Buffer.alloc(1024 * 1024 + 1).toString("base64") }] });

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createFactorCommand, type FactorLimits } from "../../../src/commands/factor/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { toByteSource, type ByteSource, type ByteSink, type CommandContext } from "../../../src/contracts/index.js";
 
 async function direct(overrides: Partial<CommandContext>, limits: Partial<FactorLimits> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createFactorCommand({ limits }).execute({
-    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource("12"),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,
@@ -97,7 +97,7 @@ for (const reason of [false, 0, "", null, "dispose"]) {
       async next() { reads++; entered.resolve(); await gate.promise; completed = true; return { done: false, value: Buffer.from("12 ") }; },
       async return() { returned++; closing.resolve(); await closeGate.promise; return { done: true, value: undefined }; },
     }; } };
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     const command = createFactorCommand();
     shell.commands.register({ ...command, execute(context) { return command.execute({ ...context, stdin }); } });
     let signal: AbortSignal | undefined;

@@ -1,8 +1,9 @@
+import { mkdirFusePath, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import type { ByteSource, CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import type { ArchiveCommandsOptions } from "../../../src/commands/archive/index.js";
 
 const archiveUrl = process.env.ARCHIVE_ACCEPTANCE_SOURCE
@@ -16,16 +17,16 @@ export function source(bytes: Uint8Array, chunkSize = 197): ByteSource {
   } };
 }
 
-export async function fixture(): Promise<FileSystem> {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/input");
-  await fs.mkdir("/output");
-  await fs.mkdir("/outside");
-  await fs.writeFile("/outside/sentinel", Buffer.from("must remain unchanged"));
+export async function fixture(): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input");
+  await mkdirFusePath(fs, "/output");
+  await mkdirFusePath(fs, "/outside");
+  await writeFuseFile(fs, "/outside/sentinel", Buffer.from("must remain unchanged"));
   return fs;
 }
 
-export async function tar(fs: FileSystem, args: readonly string[], overrides: Partial<CommandContext> = {}, options: ArchiveCommandsOptions = {}) {
+export async function tar(fs: FuseFileSystem, args: readonly string[], overrides: Partial<CommandContext> = {}, options: ArchiveCommandsOptions = {}) {
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
   let collected = 0;
@@ -35,7 +36,7 @@ export async function tar(fs: FileSystem, args: readonly string[], overrides: Pa
     destination.push(Buffer.from(chunk));
   } });
   const result = await createTarCommand(options).execute({
-    command: "tar", args, fs: fs.fuse!, cwd: "/input", env: {},
+    command: "tar", args, fs: fs, cwd: "/input", env: {},
     signal: AbortSignal.timeout(5000), stdin: source(Buffer.alloc(0)),
     stdout: collect(stdout), stderr: collect(stderr), ...overrides,
   });
@@ -46,8 +47,8 @@ export function success(result: { exitCode: number; stderr: string }): void {
   assert.equal(result.exitCode, 0, result.stderr);
 }
 
-export async function absent(fs: FileSystem, path: string): Promise<void> {
-  await assert.rejects(fs.lstat(path), { code: "ENOENT" });
+export async function absent(fs: FuseFileSystem, path: string): Promise<void> {
+  await assert.rejects(statFusePath(fs, path, {followFinal:false}), { code: "ENOENT" });
 }
 
 export function gate() {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 
@@ -15,7 +15,7 @@ const cases = [
 for (const [name, command, expected] of cases) {
   for (const mode of ["direct", "substitution", "loop"] as const) {
     test(`${name}: ${mode}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       shell.use(standardCommands()).use(textProgramCommands());
       try {
         const capture = `x=$(${command}); printf '%s\\n' "$x"`;

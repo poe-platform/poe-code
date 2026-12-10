@@ -1,9 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, cloudflareWorkerLimits } from "../../src/shell/index.js";
 import { htmlToMarkdownCommands } from "../../src/commands/html-to-markdown/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { convert } from "./html-to-markdown/helpers.js";
 import { Budget } from "safe-bash-command-html-to-markdown/budget";
 import { Parser } from "safe-bash-command-html-to-markdown/parser";
@@ -13,10 +14,10 @@ import { toByteSource } from "safe-bash-contracts";
 for (const route of ["stdin", "file", "pipeline", "substitution"] as const) {
   test(`HTML ${route} enforces the Shell input ceiling at its exact byte boundary`, async t => {
     const html = "<p>é</p>", bytes = new TextEncoder().encode(html);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.html", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.html", bytes);
     for (const maxInputBytes of [bytes.length, bytes.length - 1]) {
-      const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes } }).use(agentCommands());
+      const shell = new Shell({ fs: fs, limits: { maxInputBytes } }).use(agentCommands());
       t.after(() => shell.dispose());
       const command = route === "stdin" ? "html-to-markdown"
         : route === "file" ? "html-to-markdown /input.html"
@@ -37,9 +38,9 @@ for (const route of ["stdin", "file", "pipeline", "substitution"] as const) {
 
 for (const plugin of [htmlToMarkdownCommands, agentCommands]) {
   test(`Worker ${plugin.name} bounds large zero-output trees despite a small output cap`, async t => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/empty.html", Buffer.from("<p></p>".repeat(120_000)));
-    const shell = new Shell({ fs: fs.fuse!, limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } }).use(plugin());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/empty.html", Buffer.from("<p></p>".repeat(120_000)));
+    const shell = new Shell({ fs: fs, limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } }).use(plugin());
     t.after(() => shell.dispose());
     const result = await shell.exec("html-to-markdown /empty.html");
     assert.equal(result.exitCode, 1);
@@ -61,21 +62,21 @@ test("node accounting rejects before retaining the next element or text node", a
 });
 
 test("Worker ceilings cannot be raised by registration and ordinary HTML still converts", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.html", Buffer.from("<div>".repeat(65)));
-  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxDepth: Infinity } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.html", Buffer.from("<div>".repeat(65)));
+  const shell = new Shell({ fs: fs, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxDepth: Infinity } }));
   t.after(() => shell.dispose());
   const rejected = await shell.exec("html-to-markdown /input.html");
   assert.equal(rejected.exitCode, 1);
   assert.match(rejected.stderr, /depth limit exceeded/);
-  await fs.writeFile("/input.html", Buffer.from("<h1>Hello</h1><p>World</p>"));
+  await writeFuseFile(fs, "/input.html", Buffer.from("<h1>Hello</h1><p>World</p>"));
   assert.equal((await shell.exec("html-to-markdown /input.html")).stdout, "# Hello\n\nWorld\n");
 });
 
 test("invocation profiles preserve tighter registration ceilings", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.html", Buffer.from("<p></p>".repeat(3)));
-  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxNodes: 2 } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.html", Buffer.from("<p></p>".repeat(3)));
+  const shell = new Shell({ fs: fs, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands({ limits: { maxNodes: 2 } }));
   t.after(() => shell.dispose());
   const result = await shell.exec("html-to-markdown /input.html", { limits: { commandLimits: { htmlToMarkdown: { maxTokens: 100 } } } });
   assert.equal(result.exitCode, 1);
@@ -83,9 +84,9 @@ test("invocation profiles preserve tighter registration ceilings", async t => {
 });
 
 test("Worker token ceiling bounds zero-output comments", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.html", Buffer.from("<!--x-->".repeat(30_001)));
-  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.html", Buffer.from("<!--x-->".repeat(30_001)));
+  const shell = new Shell({ fs: fs, limits: cloudflareWorkerLimits }).use(htmlToMarkdownCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("html-to-markdown /input.html");
   assert.equal(result.exitCode, 1);

@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -6,22 +7,22 @@ import { build } from "esbuild";
 import { CommandRegistry } from "../../../../src/contracts/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { codec } from "../../../../src/commands/bytes/compression/codec.js";
 import { compressed } from "../../../../src/commands/archive/stream.js";
 import { DEFAULT_ARCHIVE_LIMITS } from "../../../../src/commands/archive/internal.js";
 import { binary, chunks, helloMember, run } from "./helpers.js";
 
 test("zstd writes and verifies native-default content checksums through Shell", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const input of [Buffer.from("x"), Buffer.concat([binary, binary, binary])]) {
-      await fs.writeFile("/input", input);
+      await writeFuseFile(fs, "/input", input);
       for (const level of ["", "-1"]) {
         const encoded = await shell.exec(`zstd ${level} -c input > output`);
         assert.equal(encoded.exitCode, 0, encoded.stderr);
-        const frame = Buffer.from(await fs.readFile("/output"));
+        const frame = Buffer.from(await readFuseFile(fs, "/output"));
         assert.equal(frame.readUInt32LE(0), 0xfd2fb528);
         assert.equal(frame[4]! & 4, 4, "frame must contain a content checksum");
         if (input.length === 1) {
@@ -32,7 +33,7 @@ test("zstd writes and verifies native-default content checksums through Shell", 
         assert.equal(decoded.exitCode, 0, decoded.stderr);
         assert.deepEqual(Buffer.from(decoded.stdoutBytes), input);
         frame[frame.length - 1] = frame[frame.length - 1]! ^ 1;
-        await fs.writeFile("/output", frame);
+        await writeFuseFile(fs, "/output", frame);
         assert.notEqual((await shell.exec("zstd -dc output")).exitCode, 0);
       }
     }
@@ -41,82 +42,82 @@ test("zstd writes and verifies native-default content checksums through Shell", 
 
 test("gzip custom suffix replaces input and decodes through Shell", async () => {
   for (const option of ["--suffix=.gz2", "--suffix .gz2", "-S .gz2", "-S.gz2", "-kS.gz2"]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("abc\n"));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("abc\n"));
+    const shell = new Shell({ fs: fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
     try {
       const result = await shell.exec(`gzip ${option} input; gzip -dc input.gz2`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "abc\n");
       assert.equal(result.stderr, "");
-      assert.deepEqual(gunzipSync(await fs.readFile("/input.gz2")), Buffer.from("abc\n"));
-      if (option.startsWith("-k")) await fs.rm("/input");
-      else await assert.rejects(fs.stat("/input"), { code: "ENOENT" });
+      assert.deepEqual(gunzipSync(await readFuseFile(fs, "/input.gz2")), Buffer.from("abc\n"));
+      if (option.startsWith("-k")) await removeFusePath(fs, "/input");
+      else await assert.rejects(statFusePath(fs, "/input"), { code: "ENOENT" });
       const decoded = await shell.exec("gunzip --suffix=.gz2 input.gz2");
       assert.equal(decoded.exitCode, 0, decoded.stderr);
-      assert.deepEqual(Buffer.from(await fs.readFile("/input")), Buffer.from("abc\n"));
-      await assert.rejects(fs.stat("/input.gz2"), { code: "ENOENT" });
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from("abc\n"));
+      await assert.rejects(statFusePath(fs, "/input.gz2"), { code: "ENOENT" });
     } finally { await shell.dispose(); }
   }
 });
 
 test("gzip quiet and recursive aliases round trip through Shell pipelines", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode("abc\n");
-  await fs.writeFile("/input", input);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs: fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const flag of ["--quiet", "-q", "--recursive", "-r"]) {
       const result = await shell.exec(`gzip ${flag} -c input | gzip -dc`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(result.stdoutBytes, input);
       assert.equal(result.stderr, "");
-      assert.deepEqual(await fs.readFile("/input"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input"), input);
     }
   } finally { await shell.dispose(); }
 });
 
 test("gzip recursion compresses and decompresses nested files without following symlinks", async () => {
   for (const flag of ["-r", "--recursive"]) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tree/nested", { recursive: true });
-    await fs.writeFile("/tree/first", Buffer.from("first\n"));
-    await fs.writeFile("/tree/nested/second", Buffer.from("second\n"));
-    await fs.writeFile("/outside", Buffer.from("outside\n"));
-    await fs.symlink("/outside", "/tree/link");
-    await fs.symlink("/tree", "/tree/nested/cycle");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tree/nested", { recursive: true });
+    await writeFuseFile(fs, "/tree/first", Buffer.from("first\n"));
+    await writeFuseFile(fs, "/tree/nested/second", Buffer.from("second\n"));
+    await writeFuseFile(fs, "/outside", Buffer.from("outside\n"));
+    await symlinkFusePath(fs, "/outside", "/tree/link");
+    await symlinkFusePath(fs, "/tree", "/tree/nested/cycle");
+    const shell = new Shell({ fs: fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
     try {
       const compressed = await shell.exec(`gzip ${flag} tree`);
       assert.equal(compressed.exitCode, 0, compressed.stderr);
       for (const [path, text] of [["/tree/first", "first\n"], ["/tree/nested/second", "second\n"]] as const) {
-        assert.deepEqual(gunzipSync(await fs.readFile(path + ".gz")), Buffer.from(text));
-        await assert.rejects(fs.lstat(path), { code: "ENOENT" });
+        assert.deepEqual(gunzipSync(await readFuseFile(fs, path + ".gz")), Buffer.from(text));
+        await assert.rejects(statFusePath(fs, path, {followFinal:false}), { code: "ENOENT" });
       }
       const decompressed = await shell.exec(`gunzip ${flag} tree`);
       assert.equal(decompressed.exitCode, 0, decompressed.stderr);
-      assert.deepEqual(Buffer.from(await fs.readFile("/tree/first")), Buffer.from("first\n"));
-      assert.deepEqual(Buffer.from(await fs.readFile("/tree/nested/second")), Buffer.from("second\n"));
-      assert.deepEqual(Buffer.from(await fs.readFile("/outside")), Buffer.from("outside\n"));
-      assert.equal((await fs.lstat("/tree/link")).type, "symlink");
-      assert.equal((await fs.lstat("/tree/nested/cycle")).type, "symlink");
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/tree/first")), Buffer.from("first\n"));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/tree/nested/second")), Buffer.from("second\n"));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/outside")), Buffer.from("outside\n"));
+      assert.equal((await statFusePath(fs, "/tree/link", {followFinal:false})).type, "symlink");
+      assert.equal((await statFusePath(fs, "/tree/nested/cycle", {followFinal:false})).type, "symlink");
     } finally { await shell.dispose(); }
   }
 });
 
 test("zstd quiet options preserve exact bytes through a Shell pipeline", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode("abc\n");
-  await fs.writeFile("/input", input);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs: fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const options of ["-q -c", "--quiet -c", "-qc", "-qqc"]) {
       const result = await shell.exec(`zstd ${options} input | zstd -dc`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(result.stdoutBytes, input);
       assert.equal(result.stderr, "");
-      assert.deepEqual(await fs.readFile("/input"), input);
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
+      assert.deepEqual(await readFuseFile(fs, "/input"), input);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["input"]);
     }
   } finally { await shell.dispose(); }
 });
@@ -141,10 +142,10 @@ test("zstd aliases accept quiet options and repeated quiet suppresses processing
 });
 
 test("zstdcat implicitly passes plaintext through Shell while other aliases reject it", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode("x\n");
-  await fs.writeFile("/input", input);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
+  await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs: fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   try {
     for (const command of ["zstdcat input", "zstdcat -dc input", "zstdcat < input"]) {
       const result = await shell.exec(command);
@@ -157,7 +158,7 @@ test("zstdcat implicitly passes plaintext through Shell while other aliases reje
       assert.equal(result.exitCode, 1);
       assert.equal(result.stdout, "");
     }
-    assert.deepEqual(await fs.readFile("/input"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input"), input);
   } finally { await shell.dispose(); }
 });
 

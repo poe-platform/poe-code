@@ -1,7 +1,8 @@
+import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from "node:assert";
 import { toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../../src/contracts/index.js";
-import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
 
 export const binary = Uint8Array.from({ length: 256 }, (_, index) => index);
@@ -12,7 +13,7 @@ export async function* chunks(...values: Uint8Array[]): ByteSource { yield* valu
 
 export async function run(
   command: string, args: readonly string[] = [], stdin: ByteSource = toByteSource(""),
-  overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem | FuseFileSystem } = {},
+  overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FuseFileSystem } = {},
 ) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
@@ -22,7 +23,7 @@ export async function run(
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
     ...overrides,
-    fs: overrides.fs ? ("getattr" in overrides.fs ? overrides.fs : overrides.fs.fuse!) : createMemoryFileSystem().fuse!,
+    fs: overrides.fs ? (overrides.fs) : createMemoryFuseFileSystem(),
   };
   const definition = createCompressionCommands().find((entry) => entry.name === command);
   assert.ok(definition);
@@ -30,8 +31,8 @@ export async function run(
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString(), fs: context.fs };
 }
 
-export function wrap(fs: FileSystem | FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
-  const core = "getattr" in fs ? fs : fs.fuse!;
+export function wrap(fs: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
+  const core = fs;
   return new Proxy(core, {
     get(target, property) {
       if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);

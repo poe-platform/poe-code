@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMountFuseFileSystem, FsError, MemoryFileSystem, type FuseFileSystem } from "poe-code/safe-fs";
+import { createMountFuseFileSystem, FsError, createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { standardCommands } from "../../src/commands/index.js";
 import { input } from "../../src/commands/internal.js";
 import { collectBytes, toByteSource, type CommandContext } from "../../src/contracts/index.js";
@@ -8,31 +9,31 @@ import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
 for (const command of ["cat /big", "head /big", "tail /big", "grep x /big", "sort /big", "uniq /big", "cut -c1 /big", "cp /big /copy", "cmp /big /other", "shuf /big", "printf '%0100d' 1 | numfmt"]) {
   test(`${command} enforces the shell file input budget`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/big", new TextEncoder().encode("x".repeat(1024)));
-    await fs.writeFile("/other", new TextEncoder().encode("x".repeat(1024)));
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 32 } }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/big", new TextEncoder().encode("x".repeat(1024)));
+    await writeFuseFile(fs, "/other", new TextEncoder().encode("x".repeat(1024)));
+    const shell = new Shell({ fs: fs, limits: { maxInputBytes: 32 } }).use(standardCommands());
     try { await assert.rejects(shell.exec(command), error => error instanceof ShellLimitError && error.limit === "maxInputBytes"); }
     finally { await shell.dispose(); }
   });
 }
 
 test("cp counts successive retained reads and accepts the exact byte limit", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(65_537).fill(120);
-  await fs.writeFile("/big", bytes);
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: bytes.length } }).use(standardCommands());
+  await writeFuseFile(fs, "/big", bytes);
+  const shell = new Shell({ fs: fs, limits: { maxInputBytes: bytes.length } }).use(standardCommands());
   try {
     assert.equal((await shell.exec("cp /big /exact")).exitCode, 0);
-    assert.deepEqual(await fs.readFile("/exact"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/exact"), bytes);
     await assert.rejects(shell.exec("cp /big /overflow", { limits: { maxInputBytes: bytes.length - 1 } }),
       error => error instanceof ShellLimitError && error.limit === "maxInputBytes");
   } finally { await shell.dispose(); }
 });
 
 async function backend() {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/note", Buffer.from("native\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/note", Buffer.from("native\n"));
   return memory;
 }
 
@@ -45,8 +46,8 @@ function context(fs: FuseFileSystem, signal = new AbortController().signal): Com
 }
 
 for (const readOnly of [false, true]) test(`native mounted commands and redirections share retained input: readOnly=${readOnly}`, async () => {
-  const memory = await backend(), root = new MemoryFileSystem();
-  const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/data", core: memory.fuse!, readOnly }]);
+  const memory = await backend(), root = createMemoryFuseFileSystem();
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/data", core: memory, readOnly }]);
   const shell = new Shell({ fs }).use(standardCommands());
   try {
     for (const [script, expected] of [
@@ -61,13 +62,13 @@ for (const readOnly of [false, true]) test(`native mounted commands and redirect
     const write = await shell.exec("printf changed > /data/note");
     assert.equal(write.exitCode, readOnly ? 1 : 0, write.stderr);
     if (readOnly) assert.match(write.stderr, /read-only file system/i);
-    assert.equal(Buffer.from(await memory.readFile("/note")).toString(), readOnly ? "native\n" : "changed");
+    assert.equal(Buffer.from(await readFuseFile(memory, "/note")).toString(), readOnly ? "native\n" : "changed");
   } finally { await shell.dispose(); await fs.destroy(); }
 });
 
 for (const partial of [false, true]) for (const code of ["ENOTSUP", "EIO", "EACCES", "ENOENT"] as const) {
   test(`native read ${code} ${partial ? "after" : "before"} bytes preserves errors and releases once`, async () => {
-    const memory = await backend(), fs = memory.fuse!, failure = new FsError(code);
+    const memory = await backend(), fs = memory, failure = new FsError(code);
     const release = fs.release.bind(fs);
     let reads = 0, releases = 0;
     fs.read = async () => { if (partial && reads++ === 0) return Uint8Array.of(65); throw failure; };
@@ -78,7 +79,7 @@ for (const partial of [false, true]) for (const code of ["ENOTSUP", "EIO", "EACC
 }
 
 test("native input is acquired lazily and an unused iterator opens nothing", async () => {
-  const memory = await backend(), fs = memory.fuse!, open = fs.open.bind(fs);
+  const memory = await backend(), fs = memory, open = fs.open.bind(fs);
   let opens = 0;
   fs.open = async (...args) => { opens++; return open(...args); };
   const source = input(context(fs), "/note");
@@ -90,7 +91,7 @@ test("native input is acquired lazily and an unused iterator opens nothing", asy
 });
 
 test("native input snapshots reused read buffers and advances bigint offsets", async () => {
-  const memory = await backend(), fs = memory.fuse!, slab = Uint8Array.of(65), positions: bigint[] = [];
+  const memory = await backend(), fs = memory, slab = Uint8Array.of(65), positions: bigint[] = [];
   fs.read = async (_ino, _fh, offset, size, options) => {
     positions.push(offset); assert.equal(size, 65536); assert.ok(options?.signal);
     if (offset === 2n) return new Uint8Array();
@@ -103,7 +104,7 @@ test("native input snapshots reused read buffers and advances bigint offsets", a
 });
 
 test("early native input close drains release and never pulls another chunk", async () => {
-  const memory = await backend(), fs = memory.fuse!, release = fs.release.bind(fs);
+  const memory = await backend(), fs = memory, release = fs.release.bind(fs);
   let reads = 0, releases = 0, finish!: () => void, entered!: () => void;
   const ready = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { finish = resolve; });
   fs.read = async () => { reads++; return Uint8Array.of(65); };
@@ -118,7 +119,7 @@ test("early native input close drains release and never pulls another chunk", as
 
 for (const reason of [false, 0, "", null, new FsError("ENOTSUP")]) {
   test(`native input cancellation preserves ${String(reason)} while cleanup drains admitted reads`, async () => {
-    const memory = await backend(), fs = memory.fuse!, release = fs.release.bind(fs), controller = new AbortController();
+    const memory = await backend(), fs = memory, release = fs.release.bind(fs), controller = new AbortController();
     let releases = 0, entered!: () => void, finish!: () => void, settled = false;
     const ready = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { finish = resolve; });
     fs.read = async (_ino, _fh, _offset, _size, options) => { entered(); await gate; options?.signal?.throwIfAborted(); return Uint8Array.of(65); };
@@ -136,7 +137,7 @@ for (const reason of [false, 0, "", null, new FsError("ENOTSUP")]) {
 for (const reason of [undefined, null, false, 0, "", NaN, new FsError("ENOTSUP")]) {
   for (const source of ["native", "buffered stdin", "streaming stdin"] as const) {
     test(`pre-aborted ${source} preserves ${String(reason)} without acquiring input`, async () => {
-      const memory = await backend(), fs = memory.fuse!, controller = new AbortController();
+      const memory = await backend(), fs = memory, controller = new AbortController();
       fs.lookup = async () => assert.fail("pre-aborted lookup");
       fs.open = async () => assert.fail("pre-aborted open"); fs.read = async () => assert.fail("pre-aborted read");
       const owner = { ...context(fs, controller.signal), stdin: source === "streaming stdin"
@@ -149,9 +150,9 @@ for (const reason of [undefined, null, false, 0, "", NaN, new FsError("ENOTSUP")
 }
 
 test("native mounted acquisition failure preserves the guest path and provider cause", async () => {
-  const memory = await backend(), root = new MemoryFileSystem(), failure = new FsError("EACCES", { syscall: "open" });
-  memory.fuse!.open = async () => { throw failure; };
-  const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/data", core: memory.fuse!, readOnly: false }]);
+  const memory = await backend(), root = createMemoryFuseFileSystem(), failure = new FsError("EACCES", { syscall: "open" });
+  memory.open = async () => { throw failure; };
+  const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/data", core: memory, readOnly: false }]);
   try {
     await assert.rejects(collectBytes(input(context(fs), "/data/note"), { maxBytes: 100 }), error =>
       error instanceof FsError && error.code === failure.code && error.syscall === failure.syscall &&
@@ -160,7 +161,7 @@ test("native mounted acquisition failure preserves the guest path and provider c
 });
 
 for (const reason of [null, false, 0, ""]) test(`native input retires a late acquired handle after cancellation ${String(reason)}`, async () => {
-  const memory = await backend(), fs = memory.fuse!, open = fs.open.bind(fs), release = fs.release.bind(fs);
+  const memory = await backend(), fs = memory, open = fs.open.bind(fs), release = fs.release.bind(fs);
   const controller = new AbortController(), cleanups: (() => void | Promise<void>)[] = [];
   let entered!: () => void, finish!: () => void, releases = 0;
   const acquired = new Promise<void>(resolve => { entered = resolve; }), gate = new Promise<void>(resolve => { finish = resolve; });
@@ -179,8 +180,8 @@ for (const reason of [null, false, 0, ""]) test(`native input retires a late acq
 });
 
 for (const size of [65_537, 65_538]) test(`native redirected input has an independent byte bound: ${size}`, async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/large", new Uint8Array(size));
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/large", new Uint8Array(size));
+  const shell = new Shell({ fs: fs, limits: { maxInputBytes: 65_537, maxOutputBytes: 65_536 } }).use(standardCommands());
   try {
     const result = await shell.exec("wc -c < /large");
     if (size === 65_537) {
@@ -191,13 +192,13 @@ for (const size of [65_537, 65_538]) test(`native redirected input has an indepe
 });
 
 test("native input rejects oversized returned chunks", async () => {
-  const memory = await backend(), fs = memory.fuse!;
+  const memory = await backend(), fs = memory;
   fs.read = async () => new Uint8Array(65537);
   await assert.rejects(collectBytes(input(context(fs), "/note"), { maxBytes: 100000 }), { code: "EIO" });
 });
 
 test("native redirected input preserves execution-specific limits", async () => {
-  const fs = await backend(); const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes: 1 } }).use(standardCommands());
+  const fs = await backend(); const shell = new Shell({ fs: fs, limits: { maxInputBytes: 1 } }).use(standardCommands());
   try {
     const result = await shell.exec("wc -c < /note", { limits: { maxInputBytes: 7 } });
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout.trim(), "7");

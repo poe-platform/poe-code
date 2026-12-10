@@ -7431,17 +7431,22 @@ test("overlay removal resolves every ancestor before changing either layer", asy
 });
 
 
-test("fs.utimes preserves both timestamps on the inode and propagates failures", async () => {
+test("native timestamp updates preserve representable values and reject unsupported precision", async () => {
   const bash = new RustWasmBash({files:{"/file":"keep"}});
   try {
     await linkFusePath(bash.fs, "/file", "/alias");
     await symlinkFusePath(bash.fs, "/file", "/sym");
-    await setattrFusePath(bash.fs, "/sym", {atimeNs:-1250250000n, mtimeNs:1700000000123456000n});
+    // The original numeric millisecond fixture rounds to this nanosecond receipt.
+    await setattrFusePath(bash.fs, "/sym", {atimeNs:-1250250000n, mtimeNs:1700000000123456055n});
     const {atimeNs, mtimeNs} = await statFusePath(bash.fs, "/alias");
-    assert.deepEqual([atimeNs, mtimeNs], [-1250250000n, 1700000000123456000n]);
+    assert.deepEqual([atimeNs, mtimeNs], [-1250250000n, 1700000000123456055n]);
     assert.equal(bash.execSync("stat -c '%.9X %.9Y' /file").stdout, "-1.250250000 1700000000.123456000\n");
-    await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:NaN, mtimeNs:0n}), {code:"EINVAL", syscall:"utimes", path:"/missing"});
-    await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:1000000n, mtimeNs:2000000n}), {code:"ENOENT", syscall:"utimes", path:"/missing"});
+    await assert.rejects(setattrFusePath(bash.fs, "/file", {size:0n, atimeNs:0n, mtimeNs:1700000000123456000n}), {code:"ENOTSUP"});
+    const unchanged = await statFusePath(bash.fs, "/file");
+    assert.deepEqual([unchanged.size, unchanged.atimeNs, unchanged.mtimeNs], [4n, atimeNs, mtimeNs]);
+    assert.equal(Buffer.from(await readFuseFile(bash.fs, "/file")).toString(), "keep");
+    await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:NaN, mtimeNs:0n}), {code:"EINVAL", syscall:"setattr"});
+    await assert.rejects(setattrFusePath(bash.fs, "/missing", {atimeNs:1000000n, mtimeNs:2000000n}), {code:"ENOENT", path:"/missing"});
     await assert.rejects(setattrFusePath(bash.fs, "/file", {atimeNs:1000000n, mtimeNs:2000000n}, {signal:AbortSignal.abort()}), {name:"AbortError"});
     assert.equal((await statFusePath(bash.fs, "/file")).mtimeNs, mtimeNs);
   } finally { await bash.dispose(); }
@@ -25072,7 +25077,7 @@ test("concat preserves native timelines, PCM and H.264 auto-conversion", async (
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases){
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       const result=await sh.exec("ffmpeg -y "+c.args.join(" "));
       if(result.exitCode){failures.push(c.name+": "+result.stderr);continue;}
       if(c.name==="option-repeat-2" || c.name==="option-repeat-3")assert.ok(result.stderr.includes("Unused options for"),c.name);
@@ -25100,7 +25105,7 @@ test("concat preserves native timelines, PCM and H.264 auto-conversion", async (
     }
     assert.deepEqual(failures,[]);
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, "/"+name)).toString("hex"),hex,name+": original input changed");
-    await writeFuseFile(sh.fs, "/list",fixture.cases.find(c=>c.name==="option-repeat-3").list);
+    await writeFuseFile(sh.fs, "/list",Buffer.from(fixture.cases.find(c=>c.name==="option-repeat-3").list));
     const quiet=await sh.exec("ffmpeg -y -v error -f concat -safe 0 -i list -c copy out.mp4");
     assert.equal(quiet.exitCode,0,quiet.stderr);
     assert.equal(quiet.stderr,"");
@@ -25713,7 +25718,7 @@ test("concat chapters survive container output and match native probe writers", 
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases) {
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       await writeFuseFile(sh.fs, "/native",Buffer.from(c.native,"hex"));
       const result=await sh.exec("ffmpeg "+c.args.join(" "));
       if(result.exitCode!==0){failures.push({name:c.name,stderr:result.stderr});continue;}
@@ -25743,7 +25748,7 @@ test("concat chapters match native metadata, copied audio and validation", async
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases) {
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       await writeFuseFile(sh.fs, "/output",Buffer.from("keep"));
       const result=await sh.exec("ffmpeg "+c.args.join(" "));
       const output=Buffer.from(await readFuseFile(sh.fs, "/output"));
@@ -25771,7 +25776,7 @@ test("concat manifests match native filename syntax, timing and validation", asy
     await sh.exec("mkdir /sub");
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases) {
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       await writeFuseFile(sh.fs, "/out.pcm",Buffer.from("keep"));
       const result=await sh.exec(`ffmpeg -y -f concat -safe ${c.safe} -i list -c:a pcm_s16le -f s16le out.pcm`);
       const output=Buffer.from(await readFuseFile(sh.fs, "/out.pcm"));

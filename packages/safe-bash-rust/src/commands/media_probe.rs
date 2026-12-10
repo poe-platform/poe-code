@@ -862,13 +862,24 @@ impl Clip {
         &self,
         filename: &str,
         bytes: usize,
-        opts: ProbeOptions<'_>,
+        mut opts: ProbeOptions<'_>,
     ) -> Result<String, &'static str> {
         let counts = opts.counts;
         let select = opts.select;
+        if opts.show.contains("packet") && opts.show.contains("frame") {
+            opts.show.remove("packet");
+            opts.show.remove("frame");
+            opts.show.insert("packet_frame");
+        }
         report(opts, |section| match section {
-            "packet" | "frame" => {
-                Box::new((0..self.count).map(move |i| self.record(i, section == "frame")))
+            "packet" | "frame" | "packet_frame" => {
+                let combined = section == "packet_frame";
+                Box::new((0..self.count * if combined { 2 } else { 1 }).map(move |i| {
+                    let frame = section == "frame" || combined && i % 2 == 1;
+                    let mut row = self.record(if combined { i / 2 } else { i }, frame);
+                    if combined { row.insert(0, ("type", Str(if frame { "frame" } else { "packet" }.into()))); }
+                    row
+                }))
             }
             "stream"
                 if selected(
@@ -881,7 +892,19 @@ impl Clip {
                     0,
                 ) =>
             {
-                Box::new(std::iter::once(self.info().stream(0, counts)))
+                let mut row = self.info().stream(0, counts);
+                if matches!(self.track, Track::Video { packets: VideoPackets::Y4m { .. }, .. }) {
+                    let (mut divisor, mut remainder) = (self.ticks, u64::from(self.timescale));
+                    while remainder != 0 { (divisor, remainder) = (remainder, divisor % remainder); }
+                    for (key, value) in &mut row {
+                        match *key {
+                            "time_base" => *value = Str(format!("{}/{}", self.ticks / divisor, u64::from(self.timescale) / divisor)),
+                            "duration_ts" => *value = Number(self.count as f64, None),
+                            _ => {}
+                        }
+                    }
+                }
+                Box::new(std::iter::once(row))
             }
             "format" => Box::new(std::iter::once(self.format(filename, bytes))),
             _ => Box::new(std::iter::empty()),

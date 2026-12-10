@@ -1,6 +1,6 @@
 import { createSuspendingCallback } from "./stream-adapter.js";
 import { FsError } from "@poe-code/safe-fs/contracts";
-import { createDeviceFuseFileSystem, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createDeviceFuseFileSystem, scopeFuseFileSystem, getFuseRuntimeIdentity } from "@poe-code/safe-fs/runtime-core";
 import { companionFuseView, nativeFuseView, seedNative } from "./fuse-bridge.js";
 import { createFuseImports, fuseDriver } from "./fuse-driver.js";
 import { bindExternalFs } from "./fuse-host.js";
@@ -778,6 +778,8 @@ class WasmShell {
 export class RustWasmBash extends WasmShell {
   #sessions = new Set();
   #nativeDomains = new Map();
+  #ghFilesystems = new WeakMap();
+  #nextGhFilesystem = 1;
   #companion;
   #hostRoot;
   #hostDevices;
@@ -856,6 +858,7 @@ export class RustWasmBash extends WasmShell {
         const devices = providedDevices ? options.fs : createDeviceFuseFileSystem(options.fs, undefined, "null");
         if (devices !== options.fs) this.#hostDevices = devices;
         this.#hostRoot = scopeFuseFileSystem(devices, () => {}, this.#lifetime.signal);
+        this.#ghFilesystems.set(getFuseRuntimeIdentity(this.#hostRoot), 0);
       }
       if (providedDevices) {
         this.exports.safe_bash_use_provided_devices(this.sessionId);
@@ -920,6 +923,7 @@ export class RustWasmBash extends WasmShell {
     });
     if (this.#nativeFs) this.#previousNativeViews.push(this.#nativeFs);
     this.#nativeFs = next;
+    this.#ghFilesystems.set(getFuseRuntimeIdentity(next), 0);
   }
 
   mountDevices() {
@@ -1021,6 +1025,16 @@ export class RustWasmBash extends WasmShell {
         const slots = freeCommandSlots.get(shell.exports) ?? [];
         freeCommandSlots.set(shell.exports, slots);
         releaseFs = bindExternalFs(shell, filesystem, options, slots, this.#providedDevices || filesystem === this.#hostRoot, domains);
+        const owner = getFuseRuntimeIdentity(filesystem);
+        let state = this.#ghFilesystems.get(owner);
+        if (state === undefined) {
+          if (this.#nextGhFilesystem > 0xffffffff) throw new RangeError("Too many GitHub filesystem states");
+          state = this.#nextGhFilesystem++;
+          this.#ghFilesystems.set(owner, state);
+        }
+        if (this.exports.safe_bash_set_gh_state_owner(shell.sessionId, state) !== 0) {
+          throw new Error("Could not bind GitHub filesystem state");
+        }
       }
       if (state !== undefined) shell.restoreSession(state);
       for (const [name, value] of env) {

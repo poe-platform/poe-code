@@ -728,6 +728,18 @@ pub unsafe extern "C" fn safe_bash_set_limit(
     0
 }
 
+// Command-state ownership is supplied by the host's logical filesystem record.
+// It is private to this shell backend and carries no FUSE authority.
+#[unsafe(no_mangle)]
+pub extern "C" fn safe_bash_set_gh_state_owner(id: u32, owner: u32) -> i32 {
+    let mut map = sessions().lock().unwrap();
+    let Some(session) = map.get_mut(&id) else {
+        return -1;
+    };
+    session.shell.backend.gh_state_owner = owner;
+    0
+}
+
 /// Bind a fork's cancellable sleep. Each callback waits up to one host timer interval;
 /// a nonzero reply aborts the execution before the next shell command.
 #[unsafe(no_mangle)]

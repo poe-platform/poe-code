@@ -719,11 +719,11 @@ test("native aliases and selector operands agree across CLI and SDK argv", async
   }
 });
 
-function retainedFixture(core: CommandContext["fs"], load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Pick<CommandContext["fs"], "open" | "read" | "release"> {
+function retainedFixture(core: CommandContext["fs"], load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Pick<CommandContext["fs"], "openSnapshot" | "read" | "release"> {
   const handles = new Map<Awaited<ReturnType<typeof core.open>>, { signal: AbortSignal; data?: Uint8Array }>();
   return {
-    async open(...args) {
-      const handle = await core.open(...args);
+    async openSnapshot(...args) {
+      const handle = await core.openSnapshot!(...args);
       handles.set(handle, { signal: args[1]!.signal! });
       return handle;
     },

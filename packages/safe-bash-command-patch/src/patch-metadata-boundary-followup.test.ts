@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, replacement, run } from "./helpers.test.js";
@@ -12,5 +13,5 @@ test("followup atomic staging rejects orphan deletion payload before any effects
   assert.match(result.stderr, /unexpected deletion/u);
   assert.equal(await contents(result.fs, "first"), "old\n");
   assert.equal(await contents(result.fs, "target"), "old\n");
-  assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name).sort(), ["first", "target"]);
+  assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["first", "target"]);
 });

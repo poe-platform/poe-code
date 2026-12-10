@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, replacement, run } from "./helpers.test.js";
@@ -22,10 +23,10 @@ test("--atomic same-file creation edit deletion collapses and reverses", async (
   const input = create + replacement + remove;
   const result = await run("patch", ["--atomic"], { input });
   assert.equal(result.exitCode, 0, result.stderr);
-  await assert.rejects(result.fs.stat("/work/target"));
+  await assert.rejects(statFusePath(result.fs, "/work/target"));
   const reversed = await run("patch", ["--atomic", "-R"], { fs: result.fs, input });
   assert.equal(reversed.exitCode, 0, reversed.stderr);
-  await assert.rejects(result.fs.stat("/work/target"));
+  await assert.rejects(statFusePath(result.fs, "/work/target"));
 });
 
 test("--atomic same-file deletion then creation publishes final replacement", async () => {

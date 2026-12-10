@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { materializeText } from "./patch-text.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,11 +10,11 @@ import { filesystem } from "./helpers.test.js";
 
 for (const failure of ["none", "write", "cancel"]) test(`stored hunk records replay bodies and clean up: ${failure}`, async t => {
   const fs = await filesystem(), controller = new AbortController(), reason = new Error("hunk storage stopped");
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const documents = new TargetDocuments(new Budget(context, {})), store = new PatchBodyStore(documents);
   let opened = 0, closed = 0, writes = 0;
-  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const core = fs, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
   const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
     const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
@@ -69,5 +70,5 @@ for (const failure of ["none", "write", "cancel"]) test(`stored hunk records rep
       await assert.rejects(second.hunks.read(1), RangeError);
     }
   } finally { await store.close(); await documents.close(); }
-  assert.ok(writes > 0); assert.equal(closed, opened); assert.deepEqual(await fs.readdir("/work"), []);
+  assert.ok(writes > 0); assert.equal(closed, opened); assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });

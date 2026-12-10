@@ -1,17 +1,19 @@
+import { linkFusePath, readFuseDirectory, readlinkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { FsError, type ByteSource } from "safe-bash-contracts";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { contents, filesystem, replacement, run, type Files } from "./helpers.test.js";
 const twoHunks = replacement + "@@ -3 +3 @@\n-tail\n+TAIL\n";
 
-async function namespace(fs: FileSystem) {
+async function namespace(fs: FuseFileSystem) {
   const files: Record<string, string> = {};
   const directories: string[] = [];
   const visit = async (relative: string): Promise<void> => {
-    for (const entry of await fs.readdir(`/work/${relative}`)) {
-      const path = relative ? `${relative}/${entry.name}` : entry.name;
+    for (const entry of await readFuseDirectory(fs, `/work/${relative}`)) {
+      const name = new TextDecoder().decode(entry.name);
+      const path = relative ? `${relative}/${name}` : name;
       if (entry.type === "directory") { directories.push(path); await visit(path); }
       else {
         assert.equal(entry.type, "file");
@@ -111,8 +113,8 @@ for (const atomic of [false, true]) {
 
 test("quiet retains path, symlink, hardlink and input-alias guards", async () => {
   const fs = await filesystem({ target: "old\n", change: replacement });
-  await fs.symlink("target", "/work/symbolic");
-  await fs.link("/work/target", "/work/hard");
+  await symlinkFusePath(fs, "target", "/work/symbolic");
+  await linkFusePath(fs, "/work/target", "/work/hard");
   for (const target of ["../outside", "symbolic", "hard", "change"]) {
     const options = { fs, input: replacement.replaceAll("target", target) };
     const args = target === "change" ? ["-i", "change", "change"] : ["-p0"];
@@ -126,7 +128,7 @@ test("quiet retains path, symlink, hardlink and input-alias guards", async () =>
   assert.equal(await contents(fs, "target"), "old\n");
   assert.equal(await contents(fs, "hard"), "old\n");
   assert.equal(await contents(fs, "change"), replacement);
-  assert.equal(await fs.readlink("/work/symbolic"), "target");
+  assert.equal(await readlinkFusePath(fs, "/work/symbolic"), "target");
 });
 
 test("quiet does not relax input, output, work or line limits", async () => {
@@ -140,7 +142,7 @@ test("quiet does not relax input, output, work or line limits", async () => {
 
 test("quiet reports publication failure and preserves the completed prefix", async () => {
   const fs = await filesystem({ target: "old\n", second: "old\n" });
-  const core = fs.fuse!, write = core.publish!.bind(core);
+  const core = fs, write = core.publish!.bind(core);
   core.publish = async (parent, name, source, options) => {
     if (new TextDecoder().decode(name) === "second") throw new FsError("ENOSPC");
     return write(parent, name, source, options);

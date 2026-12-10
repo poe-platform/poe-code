@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { run, replacement } from "./helpers.test.js";
@@ -10,7 +11,7 @@ test("ASCII hunk preserves untouched non-UTF-8 target bytes", async () => {
     files: { target: bytes("old\n\xff\n") }, input: replacement,
   });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await result.fs.readFile("/work/target"), bytes("new\n\xff\n"));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("new\n\xff\n"));
 });
 
 const patches = {
@@ -25,25 +26,25 @@ for (const [option, input, patch, expected] of [
 ] as const) test(`binary hunk line endings: ${JSON.stringify(expected)}`, async () => {
   const result = await run("patch", ["-f", ...option, "target"], { files: { target: bytes(input) }, input: bytes(patch) });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await result.fs.readFile("/work/target"), bytes(expected));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes(expected));
 });
 
 test("malformed input, output limits and cancellation preserve binary targets", async () => {
   const empty = await run("patch", ["-f", "target"], { files: { target: bytes("old\n\0\xff\n") }, input: "" });
   assert.equal(empty.exitCode, 0, empty.stderr);
-  assert.deepEqual(await empty.fs.readFile("/work/target"), bytes("old\n\0\xff\n"));
+  assert.deepEqual(await readFuseFile(empty.fs, "/work/target"), bytes("old\n\0\xff\n"));
   for (const input of [bytes("\0\xff"), bytes("1c1\n< old\n---\n")]) {
     const result = await run("patch", ["-f", "target"], { files: { target: bytes("old\n\0\xff\n") }, input });
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await result.fs.readFile("/work/target"), bytes("old\n\0\xff\n"));
+    assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("old\n\0\xff\n"));
   }
   const result = await run("patch", ["-f", "target"], { files: { target: bytes("old\n\0\xff\n") }, input: replacement, options: { maxOutputBytes: 1 } });
   assert.equal(result.exitCode, 2);
-  assert.deepEqual(await result.fs.readFile("/work/target"), bytes("old\n\0\xff\n"));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("old\n\0\xff\n"));
   const controller = new AbortController(), reason = new Error("stop before patch");
   controller.abort(reason);
   await assert.rejects(run("patch", ["-f", "target"], { fs: result.fs, input: replacement, signal: controller.signal }), error => error === reason);
-  assert.deepEqual(await result.fs.readFile("/work/target"), bytes("old\n\0\xff\n"));
+  assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("old\n\0\xff\n"));
 });
 
 test("ASCII hunks preserve every untouched byte and literal private Unicode", async () => {
@@ -53,7 +54,7 @@ test("ASCII hunks preserve every untouched byte and literal private Unicode", as
       files: { target: Buffer.concat([Buffer.from("old\n"), tail]), "input.patch": replacement }, input: replacement,
     });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await result.fs.readFile("/work/target"), new Uint8Array(Buffer.concat([Buffer.from("new\n"), tail])));
+    assert.deepEqual(await readFuseFile(result.fs, "/work/target"), new Uint8Array(Buffer.concat([Buffer.from("new\n"), tail])));
   }
 });
 
@@ -66,8 +67,8 @@ for (const [format, original] of Object.entries(patches)) {
   ] as const) test(`${format} preserves NUL and invalid UTF-8, ${option.join()} status ${status}`, async () => {
     const result = await run("patch", ["-f", ...option, "target"], { files: { target: bytes(input) }, input: bytes(patch) });
     assert.equal(result.exitCode, status, result.stderr);
-    assert.deepEqual(await result.fs.readFile("/work/target"), bytes(expected));
-    if (status === 1) assert.ok(Buffer.from(await result.fs.readFile("/work/target.rej")).includes(Buffer.from([0, 255, 128, 192, 10])));
+    assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes(expected));
+    if (status === 1) assert.ok(Buffer.from(await readFuseFile(result.fs, "/work/target.rej")).includes(Buffer.from([0, 255, 128, 192, 10])));
   });
 }
 
@@ -79,10 +80,10 @@ for (const option of [["-b"], ["--atomic"], ["-o", "output"], ["-o", "-"]]) {
       stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     });
     assert.equal(result.exitCode, 0, result.stderr);
-    const output = option[1] === "-" ? new Uint8Array(Buffer.concat(stdout)) : await result.fs.readFile(`/work/${option[0] === "-o" ? "output" : "target"}`);
+    const output = option[1] === "-" ? new Uint8Array(Buffer.concat(stdout)) : await readFuseFile(result.fs, `/work/${option[0] === "-o" ? "output" : "target"}`);
     assert.deepEqual(output, bytes("new\n\0\xff\n"));
-    if (option[0] === "-b") assert.deepEqual(await result.fs.readFile("/work/target.orig"), bytes("old\n\0\xff\n"));
-    if (option[0] === "-o") assert.deepEqual(await result.fs.readFile("/work/target"), bytes("old\n\0\xff\n"));
+    if (option[0] === "-b") assert.deepEqual(await readFuseFile(result.fs, "/work/target.orig"), bytes("old\n\0\xff\n"));
+    if (option[0] === "-o") assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("old\n\0\xff\n"));
   });
 }
 
@@ -92,7 +93,7 @@ for (const name of ["bad\0name", "bad\xff", '"bad\\377"', '"bad\\000name"']) {
       files: { target: "old\n" }, input: bytes(`--- ${name}\n+++ target\n@@ -1 +1 @@\n-old\n+new\n`),
     });
     assert.equal(result.exitCode, 2, result.stderr);
-    assert.deepEqual(await result.fs.readFile("/work/target"), bytes("old\n"));
+    assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("old\n"));
   });
 }
 
@@ -102,7 +103,7 @@ test("literal private Unicode is distinct from raw bytes in filenames and conten
     files: { [name]: "\ue080\n" }, input: `--- ${name}\n+++ ${name}\n@@ -1 +1 @@\n-\ue080\n+\ue0ff\n`,
   });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await result.fs.readFile(`/work/${name}`), new Uint8Array(Buffer.from("\ue0ff\n")));
+  assert.deepEqual(await readFuseFile(result.fs, `/work/${name}`), new Uint8Array(Buffer.from("\ue0ff\n")));
 });
 
 for (const [format, patch] of Object.entries(patches)) {
@@ -112,12 +113,12 @@ for (const [format, patch] of Object.entries(patches)) {
       input: { async *[Symbol.asyncIterator]() { for (const byte of bytes(patch)) yield Uint8Array.of(byte); } },
     });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await result.fs.readFile("/work/target"), bytes(reverse ? "old\n" : "\xff\x80\xc0\n"));
+    assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes(reverse ? "old\n" : "\xff\x80\xc0\n"));
   });
   test(`${format} preserves non-UTF-8 bytes in rejects`, async () => {
     const result = await run("patch", ["-f", "target"], { files: { target: "other\n" }, input: bytes(patch) });
     assert.equal(result.exitCode, 1, result.stderr);
-    assert.ok(Buffer.from(await result.fs.readFile("/work/target.rej")).includes(Buffer.from([255, 128, 192, 10])));
-    assert.deepEqual(await result.fs.readFile("/work/target"), bytes("other\n"));
+    assert.ok(Buffer.from(await readFuseFile(result.fs, "/work/target.rej")).includes(Buffer.from([255, 128, 192, 10])));
+    assert.deepEqual(await readFuseFile(result.fs, "/work/target"), bytes("other\n"));
   });
 }

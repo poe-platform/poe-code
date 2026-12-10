@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, run } from "./helpers.test.js";
@@ -14,7 +15,7 @@ test("forward reapplication saves the skipped patch and preserves the target", a
   assert.equal(second.exitCode, 1);
   assert.equal(second.stderr, "");
   assert.equal(second.stdout, "patching file f\nReversed (or previously applied) patch detected!  Skipping patch.\n1 out of 1 hunk ignored -- saving rejects to file f.rej\n");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["f", "f.rej", "p"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["f", "f.rej", "p"]);
   assert.equal(await contents(fs, "f.rej"), input);
   assert.equal(await contents(fs, "f"), "b\n");
 });
@@ -28,6 +29,6 @@ for (const args of [["-s"], ["-r", "rejects"], ["-r", "-"], ["--atomic"]]) {
     const destination = args.includes("-") ? undefined : args.includes("rejects") ? "rejects" : "f.rej";
     assert.equal(result.stdout, `${args.includes("-s") ? "" : "patching file f\n"}Reversed (or previously applied) patch detected!  Skipping patch.\n1 out of 1 hunk ignored${destination ? ` -- saving rejects to file ${destination}` : ""}\n`);
     if (destination) assert.equal(await contents(result.fs, destination), input);
-    else assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name), ["f"]);
+    else assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["f"]);
   });
 }

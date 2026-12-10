@@ -1,3 +1,4 @@
+import { linkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
@@ -18,7 +19,7 @@ for (const line of metadata) {
       assert.equal(await contents(actual.fs, "first"), "new\n");
       assert.equal(await contents(actual.fs, "target"), "new\n");
       assert.equal(await contents(actual.fs, "sentinel"), "untouched\n");
-      assert.equal((await actual.fs.lstat("/work/target")).type, "file");
+      assert.equal((await statFusePath(actual.fs, "/work/target", { followFinal: false })).type, "file");
     }
   });
 }
@@ -26,8 +27,8 @@ for (const line of metadata) {
 for (const kind of ["traversal", "symlink", "hardlink"] as const) {
   test(`followup scan authorizes selected ${kind} tail before any status or writes`, async () => {
     const fs = await filesystem({ first: "old\n", target: "old\n" });
-    if (kind === "symlink") await fs.symlink("target", "/work/alias");
-    if (kind === "hardlink") await fs.link("/work/target", "/work/alias");
+    if (kind === "symlink") await symlinkFusePath(fs, "target", "/work/alias");
+    if (kind === "hardlink") await linkFusePath(fs, "/work/target", "/work/alias");
     const tail = replacement.replaceAll("target", kind === "traversal" ? "../outside" : "alias");
     const result = await run("patch", [], { fs, input: first + "rename from target\n" + tail });
     assert.equal(result.exitCode, 2, result.stderr);

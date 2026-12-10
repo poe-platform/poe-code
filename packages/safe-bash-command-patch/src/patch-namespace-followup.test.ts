@@ -1,3 +1,4 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
@@ -9,12 +10,12 @@ const replace = (oldName: string, newName = oldName) => replacement.replace("---
 async function snapshot(fs: Awaited<ReturnType<typeof filesystem>>) {
   const entries: unknown[] = [];
   const visit = async (path: string): Promise<void> => {
-    const stat = await fs.lstat(path);
+    const stat = await statFusePath(fs, path, { followFinal: false });
     entries.push({ path, type: stat.type, ino: stat.ino, dev: stat.dev, mode: stat.mode, nlink: stat.nlink,
-      ...(stat.type === "file" ? { bytes: Buffer.from(await fs.readFile(path)).toString("hex") } : {}),
-      ...(stat.type === "symlink" ? { link: await fs.readlink(path) } : {}),
+      ...(stat.type === "file" ? { bytes: Buffer.from(await readFuseFile(fs, path)).toString("hex") } : {}),
+      ...(stat.type === "symlink" ? { link: await readlinkFusePath(fs, path) } : {}),
     });
-    if (stat.type === "directory") for (const entry of (await fs.readdir(path)).sort((left, right) => left.name.localeCompare(right.name))) await visit(`${path}/${entry.name}`);
+    if (stat.type === "directory") for (const entry of (await readFuseDirectory(fs, path)).sort((left, right) => new TextDecoder().decode(left.name).localeCompare(new TextDecoder().decode(right.name)))) await visit(`${path}/${new TextDecoder().decode(entry.name)}`);
   };
   await visit("/work");
   return entries;
@@ -25,19 +26,19 @@ for (const kind of ["symlink", "hardlink", "symlink-parent"] as const) {
     test(`followup created target outranks unused ${kind}, atomic=${atomic}, dryRun=${dryRun}`, async () => {
       const fs = await filesystem({ sentinel: "untouched\n" });
       const unused = kind === "symlink-parent" ? "unused-long-name/sentinel" : "unused-long-name";
-      if (kind === "hardlink") await fs.link("/work/sentinel", "/work/unused-long-name");
-      else await fs.symlink(kind === "symlink-parent" ? "." : "sentinel", "/work/unused-long-name");
+      if (kind === "hardlink") await linkFusePath(fs, "/work/sentinel", "/work/unused-long-name");
+      else await symlinkFusePath(fs, kind === "symlink-parent" ? "." : "sentinel", "/work/unused-long-name");
       const before = await snapshot(fs);
-      const link = await fs.lstat("/work/unused-long-name");
+      const link = await statFusePath(fs, "/work/unused-long-name", { followFinal: false });
       const result = await run("patch", ["--batch", "-p0", ...(atomic ? ["--atomic"] : []), ...(dryRun ? ["--dry-run"] : [])], { fs, input: create("a") + replace("a", unused) });
       assert.equal(result.exitCode, dryRun && !atomic ? 2 : 0, result.stderr);
       if (dryRun) assert.deepEqual(await snapshot(fs), before);
       else {
-        assert.deepEqual(await fs.lstat("/work/unused-long-name"), link);
+        assert.deepEqual(await statFusePath(fs, "/work/unused-long-name", { followFinal: false }), link);
         assert.equal(await contents(fs, "a"), "new\n");
         assert.equal(await contents(fs, "sentinel"), "untouched\n");
-        if (kind !== "hardlink") assert.equal(await fs.readlink("/work/unused-long-name"), kind === "symlink-parent" ? "." : "sentinel");
-        assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["a", "sentinel", "unused-long-name"]);
+        if (kind !== "hardlink") assert.equal(await readlinkFusePath(fs, "/work/unused-long-name"), kind === "symlink-parent" ? "." : "sentinel");
+        assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a", "sentinel", "unused-long-name"]);
       }
     });
   }
@@ -55,7 +56,7 @@ for (const atomic of [false, true]) {
 
   test(`followup repeated create/delete/recreate selects current target, atomic=${atomic}`, async () => {
     const fs = await filesystem({ sentinel: "untouched\n" });
-    await fs.symlink("sentinel", "/work/unused-long-name");
+    await symlinkFusePath(fs, "sentinel", "/work/unused-long-name");
     const result = await run("patch", ["-p0", ...(atomic ? ["--atomic"] : [])], {
       fs, input: create("a") + remove("a") + create("a") + replace("a", "unused-long-name"),
     });
@@ -66,7 +67,7 @@ for (const atomic of [false, true]) {
 
   test(`followup deletion exposing selected symlink is rejected before effects, atomic=${atomic}`, async () => {
     const fs = await filesystem({ a: "old\n", sentinel: "old\n" });
-    await fs.symlink("sentinel", "/work/unused-long-name");
+    await symlinkFusePath(fs, "sentinel", "/work/unused-long-name");
     const before = await snapshot(fs);
     const result = await run("patch", ["-p0", ...(atomic ? ["--atomic"] : [])], { fs, input: remove("a") + replace("a", "unused-long-name") });
     assert.equal(result.exitCode, 2);
@@ -91,13 +92,13 @@ for (const atomic of [false, true]) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(await contents(fs, "z/seed"), "old\n");
     assert.equal(await contents(fs, "z/file"), "old\n");
-    await assert.rejects(fs.lstat("/work/a"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/a", { followFinal: false }), { code: "ENOENT" });
   });
 }
 
 for (const dryRun of [false, true]) test(`followup atomic reverse selection follows inverse section order, dryRun=${dryRun}`, async () => {
   const fs = await filesystem({ sentinel: "untouched\n" });
-  await fs.symlink("sentinel", "/work/unused-long-name");
+  await symlinkFusePath(fs, "sentinel", "/work/unused-long-name");
   const before = await snapshot(fs);
   const input = replace("a", "unused-long-name") + remove("a").replace("-old", "-new");
   const result = await run("patch", ["--atomic", "-R", "-p0", ...(dryRun ? ["--dry-run"] : [])], { fs, input });
@@ -106,18 +107,18 @@ for (const dryRun of [false, true]) test(`followup atomic reverse selection foll
   else {
     assert.equal(await contents(fs, "a"), "old\n");
     assert.equal(await contents(fs, "sentinel"), "untouched\n");
-    assert.equal(await fs.readlink("/work/unused-long-name"), "sentinel");
+    assert.equal(await readlinkFusePath(fs, "/work/unused-long-name"), "sentinel");
   }
 });
 
 test("followup namespace preview observes cancellation during a pending target read", async () => {
   const backing = await filesystem({ a: "old\n", sentinel: "untouched\n" });
-  await backing.symlink("sentinel", "/work/unused-long-name");
+  await symlinkFusePath(backing, "sentinel", "/work/unused-long-name");
   const before = await snapshot(backing);
   const controller = new AbortController();
   const reason = new Error("cancel namespace preview");
   let reads = 0;
-  const core = backing.fuse!;
+  const core = backing;
   const fuse = new Proxy(core, {
     get(target, key) {
       if (key === "open") return (_ino: unknown, options: { signal?: AbortSignal }) => {

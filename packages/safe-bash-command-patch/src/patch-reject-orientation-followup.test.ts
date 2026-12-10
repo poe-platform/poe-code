@@ -1,6 +1,7 @@
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { contents, replacement, run, type Files } from "./helpers.test.js";
 
 const formats = {
@@ -24,12 +25,13 @@ const profiles = [
 const second = replacement.replace("--- target", "--- a").replace("+++ target", "+++ unused-long-name");
 const reverseSecond = "--- unused-long-name\n+++ a\n@@ -1 +1 @@\n-new\n+old\n";
 
-async function namespace(fs: FileSystem) {
+async function namespace(fs: FuseFileSystem) {
   const files: Record<string, string> = {};
   const directories: string[] = [];
   const visit = async (relative: string): Promise<void> => {
-    for (const entry of await fs.readdir(`/work/${relative}`)) {
-      const path = relative ? `${relative}/${entry.name}` : entry.name;
+    for (const entry of await readFuseDirectory(fs, `/work/${relative}`)) {
+      const name = new TextDecoder().decode(entry.name);
+      const path = relative ? `${relative}/${name}` : name;
       if (entry.type === "directory") { directories.push(path); await visit(path); }
       else {
         assert.equal(entry.type, "file", `unexpected namespace entry ${path}`);
@@ -37,7 +39,7 @@ async function namespace(fs: FileSystem) {
       }
     }
   };
-  assert.equal((await fs.lstat("/work")).type, "directory");
+  assert.equal((await statFusePath(fs, "/work", { followFinal: false })).type, "directory");
   await visit("");
   return { files, directories: directories.sort(), rootExists: true };
 }

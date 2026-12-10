@@ -9,7 +9,7 @@ import { contents, filesystem, run } from "./helpers.test.js";
 
 test("hunk header boundaries preserve Unicode with reused chunks and close iterators", async () => {
   const fs = await filesystem();
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const header = "@@ -1,2 +3,4 @@", section = " section 🦀λ\ufeff", bytes = new TextEncoder().encode(header + section);
   for (const size of [1, 2, 3, 7, 15, 16, 32]) {
@@ -39,7 +39,7 @@ test("section validation rejects separators and retires the source on errors and
   const fs = await filesystem();
   for (const ending of ["\r", "\n", "\u2028", "\u2029", "cancel"]) {
     const controller = new AbortController(), reason = new Error("section cancelled");
-    const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+    const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
     let closed = false;
     const section = { size: 100, terminated: false, bytes: { async *[Symbol.asyncIterator]() {
@@ -58,7 +58,7 @@ test("section validation rejects separators and retires the source on errors and
 
 test("unified coordinate scans retain bounded header text despite leading zeros", async () => {
   const fs = await filesystem();
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const zeros = new Uint8Array(16384).fill(48);
   let closed = false;

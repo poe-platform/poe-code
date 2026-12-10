@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
@@ -15,7 +16,7 @@ for (const [original, options] of [
   ["head\nnew\ntail\n", { merge: "diff3" }],
 ] as const) test(`stored hunk matching avoids copied line lists: ${JSON.stringify({ original, options })}`, async () => {
   const fs = await filesystem();
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
   try {
@@ -33,13 +34,13 @@ for (const [original, options] of [
     assert.equal(actual, expected);
     assert.deepEqual(actualOutcomes, expectedOutcomes);
   } finally { await documents.close(); }
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });
 
 for (const failure of ["none", "storage", "cancel"]) test(`generated hunk indexes spill through caller storage: ${failure}`, async t => {
   const fs = await filesystem();
   const controller = new AbortController(), reason = new Error("hunk spill stopped");
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
+  const context: CommandContext = { fs, cwd: "/work", env: {}, command: "patch", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const budget = new Budget(context, {}), documents = new TargetDocuments(budget);
   const count = 8192, block = new TextEncoder().encode("same\n".repeat(32));
@@ -54,7 +55,7 @@ for (const failure of ["none", "storage", "cancel"]) test(`generated hunk indexe
     assert.fail(`unexpected hunk collection access: ${String(key)}`);
   } });
   let opened = 0, closed = 0, writes = 0;
-  const core = fs.fuse!, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
+  const core = fs, anonymous = core.createAnonymous!.bind(core), write = core.write!.bind(core), release = core.release.bind(core);
   const scratch = new Set<Awaited<ReturnType<typeof anonymous>>["fh"]>();
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<typeof anonymous>) => {
     const entry = await anonymous(...args); opened++; scratch.add(entry.fh);
@@ -84,5 +85,5 @@ for (const failure of ["none", "storage", "cancel"]) test(`generated hunk indexe
     }
   } finally { await documents.close(); }
   assert.ok(writes > 0); assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });

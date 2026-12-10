@@ -1,3 +1,4 @@
+import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, replacement, run } from "./helpers.test.js";
@@ -8,19 +9,19 @@ for (const args of [["-o", "-"], ["-o-"], ["--output=-"], ["--output", "-"]]) {
   for (const mode of [[], ["-s"], ["--dry-run"], ["--atomic"], ["--atomic", "--dry-run"], ["-b"]]) {
     test(`stdout destination preserves bytes and namespace: ${[...args, ...mode].join(" ")}`, async () => {
       const fs = await filesystem({ target: "a\nb\n", "-": "sentinel" });
-      const original = await fs.stat("/work/target");
-      const dash = await fs.stat("/work/-");
+      const original = await statFusePath(fs, "/work/target");
+      const dash = await statFusePath(fs, "/work/-");
       const result = await run("patch", [...args, ...mode], { fs, input: noNewline });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "a\nB");
       assert.equal(result.stderr, mode.includes("-s") ? "" : `${mode.includes("--dry-run") ? "checking" : "patching"} file - (read from target)\n`);
       assert.equal(await contents(fs, "target"), "a\nb\n");
       assert.equal(await contents(fs, "-"), "sentinel");
-      const targetAfter = await fs.stat("/work/target");
-      const dashAfter = await fs.stat("/work/-");
-      assert.deepEqual({ ...targetAfter, atimeMs: original.atimeMs }, original);
-      assert.deepEqual({ ...dashAfter, atimeMs: dash.atimeMs }, dash);
-      assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["-", "target"]);
+      const targetAfter = await statFusePath(fs, "/work/target");
+      const dashAfter = await statFusePath(fs, "/work/-");
+      assert.deepEqual({ ...targetAfter, atimeNs: original.atimeNs }, original);
+      assert.deepEqual({ ...dashAfter, atimeNs: dash.atimeNs }, dash);
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["-", "target"]);
     });
   }
 }
@@ -48,7 +49,7 @@ for (const args of [[], ["-r", "rejects"], ["-r", "-"], ["--dry-run"]]) {
     assert.equal(await contents(result.fs, "target"), "old\nkeep\nwrong\n");
     const destination = args.includes("--dry-run") || args.includes("-") ? undefined : args.includes("rejects") ? "rejects" : "-.rej";
     assert.equal(result.stderr, `1 out of 2 hunks FAILED${destination ? ` -- saving rejects to file ${destination}` : ""}\n`);
-    assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name).sort(), destination ? [destination, "target"].sort() : ["target"]);
+    assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), destination ? [destination, "target"].sort() : ["target"]);
     if (destination) assert.match(await contents(result.fs, destination), /-tail\n\+TAIL\n/u);
   });
 }
@@ -85,7 +86,7 @@ for (const failure of ["none", "write", "cancel"] as const) {
     const reason = new Error("stdout failure");
     let reads = 0, closed = 0, writes = 0, active = 0;
     const chunks: Uint8Array[] = [];
-    const core = fs.fuse!;
+    const core = fs;
     const handles = new Set();
     const observed = new Proxy(core, { get(target, key) {
       if (key === "open") return async (...args: Parameters<typeof core.open>) => {
@@ -124,6 +125,6 @@ for (const failure of ["none", "write", "cancel"] as const) {
     assert.equal(active, 0);
     if (failure === "none") assert.equal(Buffer.concat(chunks).toString(), text.slice(0, -4) + "new\n");
     assert.equal(await contents(fs, "target"), text);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["target"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
   });
 }

@@ -1,3 +1,4 @@
+import { linkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, run } from "./helpers.test.js";
@@ -16,7 +17,7 @@ for (const [format, input] of Object.entries(deletion)) for (const flag of ["-E"
     assert.equal(await contents(fs, "target"), "old\n");
     const forward = await run("patch", [flag, "/work/target"], { fs, input });
     assert.equal(forward.exitCode, 0, forward.stderr);
-    await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
     const reverse = await run("patch", ["-R", flag, "/work/target"], { fs, input });
     assert.equal(reverse.exitCode, 0, reverse.stderr);
     assert.equal(await contents(fs, "target"), "old\n");
@@ -35,7 +36,7 @@ for (const format of ["context", "unified"] as const) {
         const fs = await filesystem(initial === undefined ? {} : { target: initial });
         const dry = await run("patch", ["--dry-run", ...mode, ...target], { fs, input });
         assert.equal(dry.exitCode, initial ? 1 : 0, dry.stderr);
-        if (initial === undefined) await assert.rejects(fs.stat("/work/target"), { code: "ENOENT" });
+        if (initial === undefined) await assert.rejects(statFusePath(fs, "/work/target"), { code: "ENOENT" });
         else assert.equal(await contents(fs, "target"), initial);
         const result = await run("patch", [...mode, ...target], { fs, input });
         assert.equal(result.exitCode, initial ? 1 : 0, result.stderr);
@@ -63,8 +64,8 @@ test("--atomic remove-empty stages recreation and preflights later conflicts", a
 test("existing-empty creation and remove-empty retain link guards", async () => {
   for (const link of ["symlink", "hardlink"]) {
     const fs = await filesystem({ original: "" });
-    if (link === "symlink") await fs.symlink("/work/original", "/work/target");
-    else await fs.link("/work/original", "/work/target");
+    if (link === "symlink") await symlinkFusePath(fs, "/work/original", "/work/target");
+    else await linkFusePath(fs, "/work/original", "/work/target");
     const result = await run("patch", ["-E", "target"], { fs,
       input: "--- /dev/null\n+++ target\n@@ -0,0 +1 @@\n+new\n" });
     assert.equal(result.exitCode, 2);

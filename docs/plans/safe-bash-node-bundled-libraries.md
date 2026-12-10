@@ -259,3 +259,14 @@ support from import-only smoke tests or substitute APIs.
   util, URL or assert individually does not. Removing global APIs individually,
   replacing require, and a 1 MiB stack do not resolve it. Simple allocation/GC
   pressure passes. The interaction is still unresolved and ExcelJS is unsupported.
+- New engine investigation: upstream QuickJS-NG is now 0.18.0; the npm 0.32.0
+  wrapper still vendors NG 0.12.1. A local 0.18.0 Asyncify build passes the
+  previously crashing ExcelJS workflow, including XLSX styles/formula/merge,
+  virtual fs writing and workbook reload, in repeated runs. All 67 Node unit
+  tests and 23 integrations pass with that engine injected. This is experimental,
+  not yet the shipped engine. The wrapper needed three C API adjustments:
+  context-based interrupts and the two external ArrayBuffer realloc callbacks.
+  Next: qualify browser/workerd packaging, preserve reproducible source/build
+  provenance using the repository's existing frozen-engine pattern, then replace
+  the old engine with a regression case. Local toolchain and probes are under
+  out/node-npm-baseline; normal runtime builds must not require Emscripten.

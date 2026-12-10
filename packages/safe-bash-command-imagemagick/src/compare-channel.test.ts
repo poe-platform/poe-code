@@ -8,11 +8,11 @@ import { runCompareCli } from "./index.js";
 const cases = [
     { channel: "R", metric: "0 (0)", pixels: "cfffffffe6ffffff" },
     { channel: "Green", metric: "0 (0)", pixels: "ffd2ffffffe9ffff" },
-    { channel: "B", metric: "14538.1 (0.221837)", pixels: "ffffd6fff10038ff" },
+    { channel: "B", metric: "14538.1 (0.221837)", pixels: "ffffd6ffffff38ff" },
     { channel: "A", metric: "0 (0)", pixels: "ffffffffffffffff" },
     { channel: "RGB", metric: "8393.58 (0.128078)", pixels: "cfd2d6ffda1d38ff" },
     { channel: "All", metric: "7269.06 (0.110919)", pixels: "cfd2d6ffda1d38ff" },
-    { channel: "R,B", metric: "10280 (0.156863)", pixels: "cfffd6ffda0038ff" },
+    { channel: "R,B", metric: "10280 (0.156863)", pixels: "cfffd6ffdaff38ff" },
 ];
 async function images() {
     return Promise.all(["102030ff8090a0ff", "102030ff8090f0ff"].map(hex =>
@@ -47,8 +47,8 @@ it("compares alpha changes and preserves alpha weighting for selected colors", a
     const [a] = await images();
     const b = await sharp(Buffer.from("102030ff8090a080", "hex"), { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
     for (const [channel, metric, pixels] of [
-        ["R", "11584.9 (0.176774)", "cfffffffda001eff"],
-        ["A", "23079.3 (0.352167)", "fffffffff1001eff"],
+        ["R", "11584.9 (0.176774)", "cfffffffdaffffff"],
+        ["A", "23079.3 (0.352167)", "ffffffffffffffff"],
     ]) {
         const files = new Map([["a.png", a!], ["b.png", b]]);
         expect(await runCompareCli(["-channel", channel!, "a.png", "b.png", "diff.png"], files))

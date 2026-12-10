@@ -177,9 +177,9 @@ export function* compareImageSteps(imgA: CompareImage, imgB: CompareImage, optio
                         reference.set([baseR, baseG, baseB, 255], (x - left) * 4);
                     }
                     const alpha = composeSrc || options.compose ? 1 : color.a / 255;
-                    diffData[outOff] = red ? color.r * alpha + baseR * (1 - alpha) : strideA === 5 ? 0 : color.r;
-                    diffData[outOff + 1] = green ? color.g * alpha + baseG * (1 - alpha) : strideA === 5 ? 0 : color.g;
-                    diffData[outOff + 2] = blue ? color.b * alpha + baseB * (1 - alpha) : strideA === 5 ? 0 : color.b;
+                    diffData[outOff] = red ? color.r * alpha + baseR * (1 - alpha) : white;
+                    diffData[outOff + 1] = green ? color.g * alpha + baseG * (1 - alpha) : white;
+                    diffData[outOff + 2] = blue ? color.b * alpha + baseB * (1 - alpha) : white;
                     diffData[outOff + 3] = composeSrc || options.compose ? color.a : 255;
                     if (strideA === 5) diffData[outOff + 4] = selected.includes(4) && inside ? dataA[offA + 4]! * (1 - alpha) : 0;
                 }

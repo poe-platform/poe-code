@@ -201,7 +201,7 @@ export async function runPythonWorker(options: {
       if (name.startsWith('/lib/')) libraries[start.runtimeMount + name] = library;
     }
     runtime.globals.set('_safe_runtime_mount', start.runtimeMount);
-    const {pythonRuntimeRelocation, pythonImportMetadata, pythonDirectoryEntries, pythonStatProjection, pythonHardLinks, pythonTreeCleanup, pythonMetadataDiscovery} = await loadPythonRuntimePrograms();
+    const {pythonRuntimeRelocation, pythonImportMetadata, pythonDirectoryEntries, pythonStatProjection, pythonRealPaths, pythonHardLinks, pythonTreeCleanup, pythonMetadataDiscovery} = await loadPythonRuntimePrograms();
     runtime.runPython(pythonRuntimeRelocation);
     // Importlib needs only type, modification time and size. Its internal stat
     // consumer must not force fabrication of optional POSIX metadata in os.stat.
@@ -236,6 +236,11 @@ export async function runPythonWorker(options: {
       catch(error) { return JSON.stringify({errno:(error as {errno?:number}).errno ?? errno.EIO}); }
     });
     runtime.runPython(pythonStatProjection);
+    runtime.globals.set('_safe_realpath_projection', (path:string) => {
+      try { return JSON.stringify({value:request('realpath',path.startsWith('/')?path:runtime.FS.cwd()+'/'+path)}); }
+      catch(error) { return JSON.stringify({errno:(error as {errno?:number}).errno ?? errno.EIO}); }
+    });
+    runtime.runPython(pythonRealPaths);
     runtime.globals.set('_safe_hard_link', (source: string, destination: string, follow: boolean) => {
       try {
         const absolute = (path: string) => path.length === 0 || path.startsWith('/') ? path : `${runtime.FS.cwd()}/${path}`;

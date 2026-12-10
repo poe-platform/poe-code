@@ -625,6 +625,7 @@ pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
     if path.is_empty() {
         "ENOENT: no such file or directory ''".to_owned()
     } else if location.starts_with("access '")
+        || location.starts_with("lookup '")
         || location.starts_with("capabilitiesFor '")
         || location.starts_with("overlay '")
         || location.starts_with("realpath '")
@@ -4443,7 +4444,38 @@ impl<'a> TableReader<'a> {
         if name == "-" {
             return Ok(Self::default());
         }
-        let file = open_record_input(name, cwd, fs, budget, true, 65536)?;
+        use crate::vfs::fuse_runtime::{
+            FuseReadOptions, combine_cleanup, read_resolved_fuse_file_stream,
+            resolve_fuse_path, run_fuse_future,
+        };
+        let path = absolute_operand(cwd, name);
+        let options = FuseReadOptions {
+            resolution: budget.fuse_path_options(&path)?,
+            ..Default::default()
+        };
+        let mut resolved = resolve_fuse_path(fs, &stream_string_to_bytes(&path), &options.resolution)
+            .map_err(|error| stream_file_error(error, "stat", &path))?;
+        if resolved.entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+            return combine_cleanup(
+                Err(format!("EISDIR: illegal operation on a directory '{path}'")),
+                resolved.forget(),
+            );
+        }
+        let mut resolved = Some(resolved);
+        let mut reader: Option<crate::vfs::ChunkReader<'a>> = None;
+        let file = Box::new(move |chunk: &mut Vec<u8>| {
+            if let Some(selected) = resolved.take() {
+                let stream = run_fuse_future(read_resolved_fuse_file_stream(fs, selected, &options))
+                    .map_err(|error| stream_file_error(error, "readStream", &path))?;
+                reader = Some(record_reader(stream, budget, path.clone(), true)?);
+            }
+            if let Some(read) = &mut reader {
+                read(chunk)
+            } else {
+                chunk.clear();
+                Ok(())
+            }
+        });
         Ok(Self {
             file: Some(file),
             ..Self::default()
@@ -24713,6 +24745,39 @@ mod tests {
             assert_eq!((out.exit_code, out.stdout.as_str()), (1, ""));
             assert_eq!(out.stderr, format!("seq: format '{format}' {reason}\n"));
         }
+    }
+
+    #[test]
+    fn table_readers_retain_lookup_but_defer_read_access() {
+        let fs = MemoryVfs::new();
+        let session = fs.fuse();
+        let budget = ExecutionBudget::default();
+        seed_file(&fs, "/f", b"old\n").unwrap();
+        run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes {
+            mode: Some(0o200), ..Default::default()
+        }, &Default::default())).unwrap();
+        let mut reader = TableReader::open("/f", "/", &session, &budget).unwrap();
+        let mut text = String::new();
+        let mut stdin = CommandInput { text: &mut text, file: None };
+        let mut record = Vec::new();
+        let mut available = usize::MAX;
+        assert!(reader.next(&mut stdin, b'\n', &mut record, &mut available, &budget)
+            .unwrap_err().starts_with("EACCES:"));
+
+        run_fuse_future(setattr_fuse_path(&session, b"/f", &FuseAttributes {
+            mode: Some(0o600), ..Default::default()
+        }, &Default::default())).unwrap();
+        let mut reader = TableReader::open("/f", "/", &session, &budget).unwrap();
+        run_fuse_future(remove_fuse_path(&session, b"/f", &Default::default())).unwrap();
+        seed_file(&fs, "/f", b"new\n").unwrap();
+        assert!(reader.next(&mut stdin, b'\n', &mut record, &mut available, &budget).unwrap());
+        assert_eq!(record, b"old");
+    }
+
+    #[test]
+    fn stream_errors_keep_the_lookup_that_failed() {
+        let error = "ENOENT: no such file or directory, lookup '/missing'";
+        assert_eq!(stream_file_error(error.into(), "readStream", "/missing/../input"), error);
     }
 
     #[test]

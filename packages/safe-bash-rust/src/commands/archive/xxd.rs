@@ -43,14 +43,40 @@ fn read_input(
         })?;
         status.map(|_| ())
     } else {
-        let mut next = crate::commands::coreutils::open_record_input(name, cwd, fs, budget, false, 65536)?;
-        let mut chunk = Vec::new();
-        loop {
-            next(&mut chunk)?;
-            if chunk.is_empty() || !feed(&chunk)? {
-                return Ok(());
+        let path = crate::vfs::path::absolute_operand(cwd, name);
+        let options = budget.fuse_path_options(&path)?;
+        let mut file = run_fuse_future(open_fuse_file(
+            fs, &crate::vfs::stream_string_to_bytes(&path),
+            &FuseOpenOptions { access: FuseAccess::Read, ..Default::default() }, &options,
+        )).map_err(|error| stream_file_error(error, "readStream", &path))?;
+        let reading = (|| {
+            let stat = &file.path.entry.stat.metadata;
+            if stat.kind == crate::vfs::VfsEntryKind::Directory {
+                return Err("EISDIR: illegal operation on a directory".into());
             }
-        }
+            let end = if stat.kind == crate::vfs::VfsEntryKind::File && stat.mode & 0o170000 == 0o100000 {
+                stat.size as u64
+            } else {
+                u64::MAX
+            };
+            let mut position = 0;
+            while position < end {
+                options.operation.check()?;
+                let maximum = (end - position).min(8192) as usize;
+                let chunk = fs.read(file.path.entry.ino, file.fh, position, maximum, &options.operation)?;
+                options.operation.check()?;
+                if chunk.len() > maximum {
+                    return Err("EIO: provider exceeded requested read size".into());
+                }
+                position += chunk.len() as u64;
+                if chunk.is_empty() || !feed(&chunk)? {
+                    break;
+                }
+            }
+            Ok(())
+        })();
+        combine_cleanup(reading, file.release(&Default::default()))
+            .map_err(|error| stream_file_error(error, "readStream", &path))
     }
 }
 
@@ -831,6 +857,33 @@ mod tests {
     use super::*;
     use crate::commands::{collect_operand, write_operand};
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn named_input_observes_live_writes_between_8192_byte_reads() {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let budget = ExecutionBudget::default();
+        let mut original = vec![b'a'; 8192];
+        original.extend_from_slice(b"old");
+        write_operand(&fs, &budget, "/input", &original, FuseCreateFlag::Write).unwrap();
+        let mut text = String::new();
+        let mut stdin = CommandInput { text: &mut text, file: None };
+        let mut observed = Vec::new();
+        read_input(&mut stdin, "/input", "/", &fs, &budget, |chunk| {
+            if observed.is_empty() {
+                assert_eq!(chunk.len(), 8192);
+                let mut file = run_fuse_future(open_fuse_file(&fs, b"/input",
+                    &FuseOpenOptions { access: FuseAccess::Write, ..Default::default() },
+                    &Default::default())).unwrap();
+                assert_eq!(fs.write(file.path.entry.ino, file.fh, 8192, b"new", &Default::default()).unwrap(), 3);
+                file.release(&Default::default()).unwrap();
+            }
+            observed.extend_from_slice(chunk);
+            true
+        }).unwrap();
+        original[8192..].copy_from_slice(b"new");
+        assert_eq!(observed, original);
+    }
 
     #[test]
     fn input_keeps_its_inode_after_rename_and_unlink_between_chunks() {

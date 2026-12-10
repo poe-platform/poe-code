@@ -7,9 +7,12 @@ import { decode, encode, environment, fixedTime, fixtureRoot, maximumBytes, proj
 const engine = process.env.EXPANDED_ENGINE;
 const sourceRoot = process.env.EXPANDED_SOURCE_ROOT;
 const baselineRoot = process.env.EXPANDED_BASELINE_ROOT;
-let library;
+let library, fuse;
 try {
-  if (engine === "virtual-bash") library = await import(pathToFileURL(join(sourceRoot, "src/index.ts")).href);
+  if (engine === "virtual-bash") {
+    library = await import(pathToFileURL(join(sourceRoot, "src/index.ts")).href);
+    fuse = await import("@poe-code/safe-fs/core");
+  }
   else {
     const pkg = JSON.parse(await readFile(join(baselineRoot, "package.json"), "utf8"));
     assert.equal(pkg.version, "3.4.2");
@@ -19,19 +22,42 @@ try {
 } catch (error) { process.send?.({ ready: false, error: String(error.stack ?? error) }); }
 
 async function observe(specimen, baseUrl, instrument, warmup = 0) {
-  const fs = engine === "virtual-bash" ? library.createMemoryFileSystem() : new library.InMemoryFs();
-  await fs.mkdir("/tmp", { recursive: true });
-  await fs.mkdir(fixtureRoot, { recursive: true });
-  await fs.chmod(fixtureRoot, 0o755);
-  for (const path of specimen.directories) { const target = `${fixtureRoot}/${relativePath(path)}`; await fs.mkdir(target, { recursive: true }); await fs.chmod(target, 0o755); }
-  for (const [path, bytes] of Object.entries(specimen.files)) {
-    const target = `${fixtureRoot}/${relativePath(path)}`, parent = posix.dirname(target);
-    await fs.mkdir(parent, { recursive: true });
-    let directory = parent;
-    while (directory !== fixtureRoot && directory !== "/") { await fs.chmod(directory, 0o755); directory = posix.dirname(directory); }
-    await fs.writeFile(target, decode(bytes)); await fs.chmod(target, specimen.fileModes[path] ?? 0o644);
-    const time = specimen.fileTimes?.[path] ?? fixedTime;
-    await fs.utimes(target, engine === "virtual-bash" ? time : new Date(time), engine === "virtual-bash" ? time : new Date(time));
+  const fs = engine === "virtual-bash" ? fuse.createMemoryFuseFileSystem() : new library.InMemoryFs();
+  if (engine === "virtual-bash") {
+    await fuse.mkdirFusePath(fs, "/tmp", { recursive: true });
+    await fuse.mkdirFusePath(fs, fixtureRoot, { recursive: true });
+    await fuse.setattrFusePath(fs, fixtureRoot, { mode: 0o755 });
+    for (const path of specimen.directories) {
+      const target = `${fixtureRoot}/${relativePath(path)}`;
+      await fuse.mkdirFusePath(fs, target, { recursive: true });
+      await fuse.setattrFusePath(fs, target, { mode: 0o755 });
+    }
+    for (const [path, bytes] of Object.entries(specimen.files)) {
+      const target = `${fixtureRoot}/${relativePath(path)}`, parent = posix.dirname(target);
+      await fuse.mkdirFusePath(fs, parent, { recursive: true });
+      let directory = parent;
+      while (directory !== fixtureRoot && directory !== "/") {
+        await fuse.setattrFusePath(fs, directory, { mode: 0o755 }); directory = posix.dirname(directory);
+      }
+      await fuse.writeFuseFile(fs, target, decode(bytes));
+      await fuse.setattrFusePath(fs, target, { mode: specimen.fileModes[path] ?? 0o644 });
+      const time = BigInt(specimen.fileTimes?.[path] ?? fixedTime) * 1_000_000n;
+      await fuse.setattrFusePath(fs, target, { atimeNs: time, mtimeNs: time });
+    }
+  } else {
+    await fs.mkdir("/tmp", { recursive: true });
+    await fs.mkdir(fixtureRoot, { recursive: true });
+    await fs.chmod(fixtureRoot, 0o755);
+    for (const path of specimen.directories) { const target = `${fixtureRoot}/${relativePath(path)}`; await fs.mkdir(target, { recursive: true }); await fs.chmod(target, 0o755); }
+    for (const [path, bytes] of Object.entries(specimen.files)) {
+      const target = `${fixtureRoot}/${relativePath(path)}`, parent = posix.dirname(target);
+      await fs.mkdir(parent, { recursive: true });
+      let directory = parent;
+      while (directory !== fixtureRoot && directory !== "/") { await fs.chmod(directory, 0o755); directory = posix.dirname(directory); }
+      await fs.writeFile(target, decode(bytes)); await fs.chmod(target, specimen.fileModes[path] ?? 0o644);
+      const time = specimen.fileTimes?.[path] ?? fixedTime;
+      await fs.utimes(target, new Date(time), new Date(time));
+    }
   }
   const events = [], registryEvents = [];
   let shell, execute, dispose;
@@ -49,7 +75,7 @@ async function observe(specimen, baseUrl, instrument, warmup = 0) {
       const result = await shell.exec(specimen.script.replaceAll("{{BASE}}", baseUrl ?? "network-unavailable"), { stdin: decode(specimen.stdin), signal: AbortSignal.timeout(5000) });
       return { stdout: Buffer.from(result.stdoutBytes), stderr: Buffer.from(result.stderrBytes), exitCode: result.exitCode };
     };
-    dispose = () => shell.dispose();
+    dispose = async () => { try { await shell.dispose(); } finally { await fs.destroy(); } };
   } else {
     shell = new library.Bash({ fs, cwd: fixtureRoot, env: environment,
       executionLimits: { maxOutputSize: maximumBytes, maxCommandCount: 10000, maxLoopIterations: 10000, maxExecutionTimeMs: 5000 },
@@ -79,7 +105,8 @@ async function observe(specimen, baseUrl, instrument, warmup = 0) {
     const after = process.memoryUsage();
     const replacements = baseUrl ? [[baseUrl, "{{BASE}}"]] : [];
     const entries = await snapshot(engine === "virtual-bash" ? {
-      list: async path => (await fs.readdir(path)).map(entry => entry.name), stat: path => fs.lstat(path), read: path => fs.readFile(path), link: path => fs.readlink(path),
+      list: async path => (await fuse.readFuseDirectory(fs, path)).map(entry => new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name)),
+      stat: path => fuse.statFusePath(fs, path, { followFinal: false }), read: path => fuse.readFuseFile(fs, path), link: path => fuse.readlinkFusePath(fs, path),
     } : { list: path => fs.readdir(path), read: path => fs.readFileBuffer(path), link: path => fs.readlink(path), stat: async path => {
       const info = await fs.lstat(path); return { type: info.isSymbolicLink ? "symlink" : info.isDirectory ? "directory" : info.isFile ? "file" : "other", mode: info.mode };
     } }, specimen, fixtureRoot, replacements);

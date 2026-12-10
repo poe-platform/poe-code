@@ -116,13 +116,19 @@ fn read_observed_file(
     entry: &crate::vfs::fuse::FuseEntry,
     operation: &crate::vfs::fuse::FuseOptions<'_>,
 ) -> Result<Vec<u8>, String> {
+    let revision = entry.stat.revision.as_ref().ok_or("ENOTSUP: input revision unavailable")?;
+    read_retained_file(fs, budget, entry, operation, Some(revision))
+}
+
+fn read_retained_file(
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    entry: &crate::vfs::fuse::FuseEntry,
+    operation: &crate::vfs::fuse::FuseOptions<'_>,
+    expected: Option<&crate::vfs::fuse::FuseRevision>,
+) -> Result<Vec<u8>, String> {
     use crate::vfs::fuse::{FuseAccess, FuseMutationOptions, FuseOpenOptions};
     use crate::vfs::fuse_runtime::run_fuse_future;
-    let expected = entry
-        .stat
-        .revision
-        .as_ref()
-        .ok_or("ENOTSUP: input revision unavailable")?;
     let size = entry.stat.metadata.size as u64;
     let limit = budget.limits.max_input_bytes;
     if size > limit as u64 {
@@ -143,14 +149,11 @@ fn read_observed_file(
     ))?;
     let read = (|| {
         let check = || {
-            budget.tick_fs_op()?;
-            if fs
-                .getattr(entry.ino, Some(fh), operation)?
-                .revision
-                .as_ref()
-                != Some(expected)
-            {
-                return Err("EAGAIN: input changed".to_owned());
+            if let Some(expected) = expected {
+                budget.tick_fs_op()?;
+                if fs.getattr(entry.ino, Some(fh), operation)?.revision.as_ref() != Some(expected) {
+                    return Err("EAGAIN: input changed".to_owned());
+                }
             }
             Ok(())
         };

@@ -84,6 +84,20 @@ describe("isolated package installation", () => {
 });
 
 describe("GitHub publication manifests", () => {
+  it("installs published dependencies instead of claiming missing workspace bundles", () => {
+    const pkg = { ...packages.get("safe-bash-byte-engine")!, manifest: {
+      ...packages.get("safe-bash-byte-engine")!.manifest,
+      dependencies: { "safe-bash-byte-codec-engine": "*" },
+      bundleDependencies: ["safe-bash-byte-codec-engine"]
+    } };
+    const published = publicationManifest(pkg, packages, []);
+    expect(published.bundleDependencies).toBeUndefined();
+    expect(published.dependencies["safe-bash-byte-codec-engine"])
+      .toBe("npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1");
+    expect(publicationManifest({ ...pkg, directory: "safe-bash" }, packages, []).bundleDependencies)
+      .toEqual(["safe-bash-byte-codec-engine"]);
+  });
+
   it("ships a scoped package and promotes emitted runtime imports to dependencies", () => {
     const pkg = packages.get("safe-bash-byte-engine")!;
     const published = publicationManifest(pkg, packages, ["safe-bash-byte-codec-engine/escapes"]);

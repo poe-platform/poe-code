@@ -75,6 +75,10 @@ export function publicationManifest(pkg, packages, imports) {
   const manifest = pinDependencies(pkg.manifest, packages);
   manifest.name = manifest.name.startsWith("@poe-platform/") ? manifest.name : "@poe-platform/" + pkg.directory;
   delete manifest.private;
+  if (pkg.directory !== "safe-bash") {
+    delete manifest.bundleDependencies;
+    delete manifest.bundledDependencies;
+  }
   manifest.publishConfig = { registry: "https://npm.pkg.github.com" };
   manifest.repository = {
     type: "git", url: "git+https://github.com/poe-platform/poe-code.git", directory: "packages/" + pkg.directory

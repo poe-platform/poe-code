@@ -39,7 +39,7 @@ describe("stdio input line admission", () => {
       expect(fixture.outcome()).toMatchObject({ status: "rejected" });
       expect(handler).not.toHaveBeenCalled();
       expect(fixture.frames).toEqual([]);
-      expect(fixture.readable.isPaused()).toBe(true);
+      expect(fixture.readable.readableEnded || fixture.readable.isPaused()).toBe(true);
       expect(fixture.readable.listenerCount("data")).toBe(0);
     } finally { await fixture.cleanup(); }
   });

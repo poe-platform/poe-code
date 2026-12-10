@@ -1,0 +1,31 @@
+name: CI mcp-protocol-rust
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/mcp-protocol-rust/**
+      - .github/workflows/ci-github-mcp-protocol-rust.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/mcp-protocol-rust/**
+      - .github/workflows/ci-github-mcp-protocol-rust.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-mcp-protocol-rust-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: mcp-protocol-rust

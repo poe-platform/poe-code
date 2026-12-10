@@ -19,10 +19,10 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/frontmatter": "*",
-    "toolcraft-design": "*",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "yaml": "^2.8.2",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "imports": {
     "#config-extends-filesystem": {

@@ -1,0 +1,31 @@
+name: CI package-lint
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/package-lint/**
+      - .github/workflows/ci-github-package-lint.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/package-lint/**
+      - .github/workflows/ci-github-package-lint.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-package-lint-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: package-lint

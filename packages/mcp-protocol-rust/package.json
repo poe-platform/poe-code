@@ -18,7 +18,7 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.29.0",
     "@napi-rs/cli": "3.10.4",
-    "tiny-stdio-mcp-server": "^0.1.0",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.29",
     "memfs": "4.56.10"
   },
   "main": "dist/index.js",

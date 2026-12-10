@@ -1,0 +1,31 @@
+name: CI safe-bash-diff-engine
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-bash-diff-engine/**
+      - .github/workflows/ci-github-safe-bash-diff-engine.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/safe-bash-diff-engine/**
+      - .github/workflows/ci-github-safe-bash-diff-engine.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-safe-bash-diff-engine-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-diff-engine

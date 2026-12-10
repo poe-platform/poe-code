@@ -24,7 +24,7 @@
   ],
   "dependencies": {
     "semver": "^7.7.4",
-    "toolcraft-design": "*",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "typescript": "^5.9.3",
     "yaml": "^2.8.2"
   }

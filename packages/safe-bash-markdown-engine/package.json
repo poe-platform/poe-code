@@ -63,6 +63,8 @@
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
-  "dependencies": {"@poe-code/document-converter-rust": "*"},
+  "dependencies": {
+    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.0"
+  },
   "devDependencies": {}
 }

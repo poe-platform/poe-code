@@ -1,0 +1,16 @@
+name: Publish safe-bash-command-timeout to GitHub Packages
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: publish-github-safe-bash-command-timeout
+  queue: single
+  cancel-in-progress: false
+jobs:
+  publish:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: safe-bash-command-timeout
+      publish: true

@@ -23,13 +23,13 @@
     "test:unit": "cd ../.. && vitest run packages/mcp-oauth/src"
   },
   "dependencies": {
-    "auth-store": "^0.0.1",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.1",
     "jose": "^6.1.2",
     "@noble/hashes": "2.4.0"
   },
   "devDependencies": {
-    "tiny-oauth-test-server": "*",
-    "@poe-code/safe-fs": "*"
+    "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.0",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "files": [
     "dist",

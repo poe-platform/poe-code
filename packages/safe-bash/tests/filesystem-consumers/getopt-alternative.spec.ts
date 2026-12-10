@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { getoptCommands } from "./index.js";
+import { getoptCommands } from "safe-bash-command-getopt";
 
 test("alternative long options agree in direct and captured execution", async () => {
-  const shellSource = "../../safe-bash/src/core.js";
+  const shellSource = "../../src/core.js";
   const { Shell, standardCommands } = await import(shellSource);
   const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" }).use(standardCommands()).use(getoptCommands());
   try {

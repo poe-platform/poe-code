@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { getoptCommands } from "./index.js";
+import { getoptCommands } from "safe-bash-command-getopt";
 
 // Runtime source loading keeps the Shell outside this package's typecheck.
-const safeBashSource: string = "../../safe-bash/src/index.js";
+const safeBashSource: string = "../../src/index.js";
 
 const cases = [
   ["", "''"],

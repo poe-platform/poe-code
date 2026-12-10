@@ -1,7 +1,9 @@
+import { resolveFusePath, type FuseFileHandle, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { TestContext } from "node:test";
-import type { FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "poe-code/safe-fs";
 import type { Shell, ShellResult } from "poe-code/safe-bash";
 import type { JobState } from "../../src/shell/extensions/jobs/state.js";
 
@@ -47,7 +49,7 @@ async function runWait(context: TestContext, route: "inline" | "bash" | "sh", si
     await owner.probe?.close();
   });
   const published = await import("poe-code/safe-bash");
-  const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const { createJobState } = await import(new URL("../../dist/shell/extensions/jobs/state.js", import.meta.url).href) as typeof import("../../src/shell/extensions/jobs/state.js");
   const subscriptions: { deliver(signal: string | number): boolean; closed: number }[] = [];
@@ -57,34 +59,40 @@ async function runWait(context: TestContext, route: "inline" | "bash" | "sh", si
   let chosen: string | undefined;
   let deadlineRelease = false;
   let continuation: { status: number; traps: number; childLive: boolean } | undefined;
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/gate", Buffer.from("release\n"));
-  const filesystem: FileSystem = new Proxy(memory, { get(target, property) {
-    if (property === "open") return async (...args: Parameters<NonNullable<FileSystem["open"]>>) => {
-      const descriptor = await target.open(...args);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/gate", Buffer.from("release\n"));
+  const gateEntry = await resolveFusePath(memory, "/gate");
+  context.after(() => gateEntry.forget());
+  const handles = new Map<FuseFileHandle, { closes: number }>();
+  const filesystem: FuseFileSystem = new Proxy(memory, { get(target, property) {
+    if (property === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
+      const handle = await target.open(...args);
       const retained = { closes: 0 };
       descriptors.push(retained);
-      return new Proxy(descriptor, { get(resource, member) {
-        if (member === "close") return async () => { retained.closes++; await resource.close(); };
-        if (member === "read" && args[0] === "/gate") return async (...operation: Parameters<typeof descriptor.read>) => {
-          events.push("child-read-blocked");
-          blocked.resolve();
-          const signal = operation[2]?.signal;
-          let aborted!: () => void;
-          try {
-            await new Promise<void>((resolve, reject) => {
-              aborted = () => { reject(signal?.reason); };
-              if (signal?.aborted) aborted();
-              else signal?.addEventListener("abort", aborted, { once: true });
-              void released.promise.then(resolve);
-            });
-            signal?.throwIfAborted();
-            return await resource.read(...operation);
-          } finally { signal?.removeEventListener("abort", aborted); }
-        };
-        const value: unknown = Reflect.get(resource, member, resource);
-        return typeof value === "function" ? value.bind(resource) : value;
-      } });
+      handles.set(handle, retained);
+      return handle;
+    };
+    if (property === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => {
+      const retained = handles.get(args[1]);
+      if (retained) retained.closes++;
+      await target.release(...args);
+    };
+    if (property === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      if (args[0] !== gateEntry.ino) return target.read(...args);
+      events.push("child-read-blocked");
+      blocked.resolve();
+      const signal = args[4]?.signal;
+      let aborted!: () => void;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          aborted = () => { reject(signal?.reason); };
+          if (signal?.aborted) aborted();
+          else signal?.addEventListener("abort", aborted, { once: true });
+          void released.promise.then(resolve);
+        });
+        signal?.throwIfAborted();
+        return await target.read(...args);
+      } finally { signal?.removeEventListener("abort", aborted); }
     };
     const value: unknown = Reflect.get(target, property, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -108,7 +116,7 @@ async function runWait(context: TestContext, route: "inline" | "bash" | "sh", si
       else Reflect.deleteProperty(signal, "addEventListener");
     }
   });
-  owner.shell = new published.Shell({ fs: filesystem.fuse!, extensions: [optional.jobsExtension(), optional.trapExtension({ signalNames, signalHost: {
+  owner.shell = new published.Shell({ fs: filesystem, extensions: [optional.jobsExtension(), optional.trapExtension({ signalNames, signalHost: {
     subscribe(deliver) {
       const entry = { deliver, closed: 0 };
       subscriptions.push(entry);
@@ -132,7 +140,7 @@ async function runWait(context: TestContext, route: "inline" | "bash" | "sh", si
   const handler = 'trap_status=$?; traps=$((traps + 1)); printf "trap:%s\\n" "$trap_status"';
   const action = disposition === "handled" ? `trap '${handler}' ${signalName}; ` : disposition === "ignored" ? `trap '' ${signalName}; ` : "";
   const source = `traps=0; chosen=old; ${action}child_read </gate & child=$!; ${form?.second ? "child_read </gate & other=$!; " : ""}${form?.wait ?? 'wait "$child"'}; first=$?; parent_observe "$first" "$traps" "\${chosen-unset}"; wait "$child"; printf 'later:%s;traps:%s\\n' "$?" "$traps"${form?.second ? '; wait "$other"; printf "other:%s\\n" "$?"' : ""}`;
-  await memory.writeFile("/trapped-wait.sh", Buffer.from(source));
+  await writeFuseFile(memory, "/trapped-wait.sh", Buffer.from(source));
   owner.safety = setTimeout(() => {
     controller.abort(new Error("compiled trapped-wait safety deadline"));
     released.resolve();
@@ -191,8 +199,8 @@ describe("compiled trapped ordinary-wait opt-in", { skip: enabled !== "1" }, () 
     const owner: { shell?: Shell } = {};
     context.after(async () => { await owner.shell?.dispose(); });
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    owner.shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    owner.shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     for (const source of ["trap '' USR1", "wait"]) {
       const result = await owner.shell.exec(source);
       assert.equal(result.exitCode, 127);

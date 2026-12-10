@@ -1,10 +1,12 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Shell, agentCommands, createMemoryFileSystem } from '../../src/index.js';
+import { Shell, agentCommands, createMemoryFuseFileSystem } from '../../src/index.js';
 import { csvcutCommands } from '../../src/commands/csvcut/index.js';
 
 test('csvcut is installed by default and collision preflight preserves registration', async (t) => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs: fs }).use(agentCommands());
   t.after(() => shell.dispose()); await shell.exec('true');
   assert.equal(shell.commands.has('csvcut'), true);
   const before = shell.commands.list();
@@ -16,10 +18,10 @@ test('csvcut is installed by default and collision preflight preserves registrat
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, 'b\ny\n'); assert.equal(result.stderr, '');
 });
 test('csvcut pipelines, redirects and byte argv use canonical contracts with no network', async (t) => {
-  const fs = createMemoryFileSystem(), shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(csvcutCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs: fs }).use(agentCommands()).use(csvcutCommands({ replace: true }));
   t.after(() => shell.dispose());
   const fetch = t.mock.method(globalThis, 'fetch', () => { throw new Error('network forbidden'); });
-  await fs.writeFile('/-input', new TextEncoder().encode('a,b\nx,y\n'));
+  await writeFuseFile(fs, '/-input', new TextEncoder().encode('a,b\nx,y\n'));
   for (const pipefail of [false, true]) {
     const result = await shell.exec(`${pipefail ? 'set -o pipefail' : 'set +o pipefail'}; csvcut --unknown /-input | cat`);
     assert.equal(result.exitCode, pipefail ? 2 : 0); assert.equal(result.stdout, '');

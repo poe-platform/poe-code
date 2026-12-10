@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -6,13 +7,13 @@ import { createNodeRegexProvider } from "../../../src/node.js";
 import {
   agentCommands, createByteCommands, createDiffPatchCommands,
   createSearchCommands, createStandardCommands, createStructuredCommands,
-  createTextProgramCommands, MemoryFileSystem, MockS3Client,
-  FsError, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, S3FileSystem, Shell,
-  WebDavFileSystem,
+  createTextProgramCommands, createMemoryFuseFileSystem, MockS3Client,
+  FsError, createMountFuseFileSystem, createOverlayFuseFileSystem, createReadOnlyFuseFileSystem, createS3FuseFileSystem, Shell,
+  createWebDavFuseFileSystem,
   type ShellExecOptions, type ShellResult, type VirtualShellPlugin,
   type WebDavAtomicEmptyDirectoryBinding,
 } from "../../../src/index.js";
-import { RealFileSystem, openRealFuseFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { openRealFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { MockDav } from "../../fs/webdav/mock.js";
 import { assertWorkflowCommands } from "./preflight-review/preflight.js";
 
@@ -38,17 +39,17 @@ export interface FixtureProfileOptions {
 }
 
 export interface Fixture {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   shell: Shell;
   dispatched: string[];
-  lower?: FileSystem;
+  lower?: FuseFileSystem;
   s3?: MockS3Client;
   dav?: MockDav;
   exec(source: string, options?: ShellExecOptions): Promise<ShellResult>;
 }
 
-async function seed(fs: FileSystem, signal: AbortSignal): Promise<void> {
-  await fs.mkdir("/work/src", { recursive: true, signal });
+async function seed(fs: FuseFileSystem, signal: AbortSignal): Promise<void> {
+  await mkdirFusePath(fs, "/work/src", { recursive: true, signal });
   for (const [path, contents] of Object.entries({
     "src/tasks.txt": "TODO alpha 2\nTODO beta 3\nDONE gamma 7\n",
     "old.txt": original,
@@ -57,29 +58,27 @@ async function seed(fs: FileSystem, signal: AbortSignal): Promise<void> {
     "change.diff": change,
     "empty.txt": "",
     "config.json": '{"enabled":true,"names":["alpha","beta"]}\n',
-  })) await fs.writeFile(`/work/${path}`, Buffer.from(contents), { signal });
-  await fs.writeFile("/work/payload.bin", payload, { signal });
+  })) await writeFuseFile(fs, `/work/${path}`, Buffer.from(contents), { signal });
+  await writeFuseFile(fs, "/work/payload.bin", payload, { signal });
 }
 
-function s3Fixture(): { fs: S3FileSystem; s3: MockS3Client } {
+function s3Fixture(): { fs: FuseFileSystem; s3: MockS3Client } {
   const s3 = new MockS3Client({
     buckets: ["adapter-tools"], pageSize: 2,
     now: () => new Date("2026-08-26T12:00:00.000Z"),
   });
-  return { fs: new S3FileSystem({ transport: s3, bucket: "adapter-tools", prefix: "isolated", pageSize: 2 }), s3 };
+  return { fs: createS3FuseFileSystem({ transport: s3, bucket: "adapter-tools", prefix: "isolated", pageSize: 2 }), s3 };
 }
 
-async function realFixture(cleanups: Cleanup[]): Promise<FileSystem> {
+async function realFixture(cleanups: Cleanup[]): Promise<FuseFileSystem> {
   const root = await mkdtemp(fileURLToPath(new URL("./.real-", import.meta.url)));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
-  const fs = new RealFileSystem({ root });
   const core = await openRealFuseFileSystem(root);
   cleanups.push(() => core.destroy());
-  Object.defineProperty(fs, "fuse", { value: core });
-  return fs;
+  return core;
 }
 
-async function davFixture(cleanups: Cleanup[], profile: FixtureProfileOptions): Promise<{ fs: WebDavFileSystem; dav: MockDav }> {
+async function davFixture(cleanups: Cleanup[], profile: FixtureProfileOptions): Promise<{ fs: FuseFileSystem; dav: MockDav }> {
   const dav = new MockDav();
   const handlers = new Set<Promise<void>>();
   const failures: unknown[] = [];
@@ -134,7 +133,7 @@ async function davFixture(cleanups: Cleanup[], profile: FixtureProfileOptions): 
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const baseUrl = new URL(`http://127.0.0.1:${address.port}/dav/`);
-  const fs = new WebDavFileSystem({
+  const fs = createWebDavFuseFileSystem({
     ...(profile.webdavAtomicBinding ? { atomicEmptyDirectory: profile.webdavAtomicBinding(dav, baseUrl.href) } : {}),
     baseUrl: baseUrl.href, timeoutMs: 3000, maxResponseBytes: 1024 * 1024,
     fetch: (url, init) => {
@@ -158,8 +157,8 @@ export async function withFixture(
   let bodyFailure: unknown;
   const failures: unknown[] = [];
   try {
-    let fs: FileSystem;
-    let lower: FileSystem | undefined;
+    let fs: FuseFileSystem;
+    let lower: FuseFileSystem | undefined;
     let s3: MockS3Client | undefined;
     let dav: MockDav | undefined;
     if (name === "real") fs = await realFixture(cleanups);
@@ -168,22 +167,19 @@ export async function withFixture(
     else if (name === "mount") {
       const objects = s3Fixture();
       s3 = objects.s3;
-      await objects.fs.writeFile("/seed.bin", payload, { signal: controller.signal });
-      fs = new MountFileSystem({
-        root: new MemoryFileSystem(),
-        mounts: { "/work": await realFixture(cleanups), "/objects": objects.fs },
-      });
+      await writeFuseFile(objects.fs, "/seed.bin", payload, { signal: controller.signal });
+      fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/work",core:await realFixture(cleanups),readOnly:false},{path:"/objects",core:objects.fs,readOnly:false}]);
     } else if (name === "overlay") {
       // Overlay reads require retained file and ancestor identities on both layers.
       // S3 remains a separate adapter profile; it cannot supply those identities.
-      lower = new MemoryFileSystem();
+      lower = createMemoryFuseFileSystem();
       await seed(lower, controller.signal);
-      fs = new OverlayFileSystem({ lower, upper: new MemoryFileSystem(), maxBufferBytes: 1024 * 1024 });
-    } else fs = new MemoryFileSystem();
+      fs = createOverlayFuseFileSystem({ lower, upper: createMemoryFuseFileSystem(), maxBufferBytes: 1024 * 1024 });
+    } else fs = createMemoryFuseFileSystem();
     if (name !== "overlay") await seed(fs, controller.signal);
-    if (name === "readonly") fs = new ReadOnlyFileSystem(fs);
+    if (name === "readonly") fs = createReadOnlyFuseFileSystem(fs);
     const dispatched: string[] = [];
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: {
+    const shell = new Shell({ fs: fs, cwd: "/work", limits: {
       maxOutputBytes: 1024 * 1024, maxCommands: 150, maxLoopIterations: 100,
       maxSourceBytes: 32 * 1024, pipeHighWaterMark: 1024,
     } }).use(plugin).use(async (context, next) => {
@@ -237,12 +233,12 @@ export function allFamiliesDispatched(dispatched: readonly string[]): void {
   }
 }
 
-export async function snapshotTree(fs: FileSystem, root = "/work"): Promise<Record<string, Uint8Array | null>> {
+export async function snapshotTree(fs: FuseFileSystem, root = "/work"): Promise<Record<string, Uint8Array | null>> {
   const snapshot: Record<string, Uint8Array | null> = { [root]: null };
-  for (const entry of await fs.readdir(root)) {
-    const path = `${root}/${entry.name}`;
+  for (const entry of await readFuseDirectory(fs, root)) {
+    const path = `${root}/${new TextDecoder().decode(entry.name)}`;
     if (entry.type === "directory") Object.assign(snapshot, await snapshotTree(fs, path));
-    else snapshot[path] = await fs.readFile(path);
+    else snapshot[path] = await readFuseFile(fs, path);
   }
   return snapshot;
 }

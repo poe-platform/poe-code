@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { CommandRegistry, type ByteSink } from "../../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell, type ShellOptions } from "../../../../src/shell/index.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
 
@@ -17,9 +17,9 @@ export const bytes = (value: string) => new TextEncoder().encode(value);
 export const discard: ByteSink = { async write() {} };
 
 export function fixture(options: Partial<ShellOptions> = {}) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry(streamCommands());
-  return { fs, commands, shell: new Shell({ fs: fs.fuse!, commands, ...options }) };
+  return { fs, commands, shell: new Shell({ fs: fs, commands, ...options }) };
 }
 
 export async function remainsPending(pending: Promise<unknown>): Promise<void> {

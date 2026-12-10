@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell, splitCommands, streamFormatCommands } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell, splitCommands, streamFormatCommands } from "../../../src/index.js";
 import { shell } from "../../commands/stream-format/helpers.js";
 
 test("migrated helper preserves formatting limits without imposing them on split or cat", async () => {
@@ -40,7 +40,7 @@ test("migrated helper retains seq output limits and intentional replacement opti
 });
 
 test("aggregate split configuration reaches split without constraining formatting", async () => {
-  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ split: { limits: { maxInputBytes: 3 } } }));
+  const instance = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ split: { limits: { maxInputBytes: 3 } } }));
   try {
     assert.equal((await instance.exec("split -b2", { stdin: "abcd" })).exitCode, 1);
     const result = await instance.exec("rev", { stdin: "abcd\n" });
@@ -51,7 +51,7 @@ test("aggregate split configuration reaches split without constraining formattin
 
 for (const [name, plugin] of [["seq", streamFormatCommands()], ["split", splitCommands()]] as const) {
   test(`explicit ${name} family still rejects duplicate default installation`, async () => {
-    const instance = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()).use(plugin);
+    const instance = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()).use(plugin);
     try { await assert.rejects(instance.exec(name), new RegExp(`Command already registered: ${name}`, "u")); }
     finally { await instance.dispose(); }
   });

@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { FuseFileSystem } from "poe-code/safe-fs";
@@ -12,11 +14,11 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 async function fixture(readiness: "ready" | "blocked" | "unknown", inspect: (invocation: ShellExtensionContext) => Promise<number>) {
   const published = await import("poe-code/safe-bash");
   const filesystem = await import("poe-code/safe-fs");
-  const backing = filesystem.createMemoryFileSystem();
-  await backing.writeFile("/device", new Uint8Array());
+  const backing = filesystem.createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/device", new Uint8Array());
   const resource = { opens: 0, closes: 0, reads: 0, writes: 0, probes: 0 };
   const errors: unknown[] = [];
-  const core = backing.fuse!;
+  const core = backing;
   const entry = await core.lookup(core.root, new TextEncoder().encode("device"));
   const device = new Set([entry.ino]);
   const metadata = { ...entry.attr, type: "character" as const, mode: 0o020666 };
@@ -107,7 +109,7 @@ describe("compiled provider observation through retained redirections", { skip: 
           });
           context.after(() => subject.shell.dispose());
           const source = access === "read" ? "inspectfd 3<device 4<&3 3<&-" : "inspectfd 3>device 4>&3 3>&-";
-          if (entry !== "inline") await subject.fs.writeFile("/program.sh", Buffer.from(source));
+          if (entry !== "inline") await writeFuseFile(subject.fs, "/program.sh", Buffer.from(source));
           const result = await subject.shell.exec(entry === "inline" ? source : `${entry} /program.sh`);
           assert.deepEqual(subject.errors, []);
           assert.equal(result.exitCode, 0, result.stderr);
@@ -141,7 +143,7 @@ describe("compiled provider observation through retained redirections", { skip: 
       });
       context.after(() => subject.shell.dispose());
       const source = "inspectfd 3<device";
-      if (entry !== "inline") await subject.fs.writeFile("/program.sh", Buffer.from(source));
+      if (entry !== "inline") await writeFuseFile(subject.fs, "/program.sh", Buffer.from(source));
       const result = await subject.shell.exec(entry === "inline" ? source : `${entry} /program.sh`);
       assert.deepEqual(subject.errors, []);
       assert.equal(result.exitCode, 0, result.stderr);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createGitCommand } from "safe-bash-command-git";
 import { Shell } from "../../src/shell/shell.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 test("default Git shares immutable compiled code but allocates an instance per invocation", async (t) => {
   const result = new TextEncoder().encode(
@@ -26,7 +26,7 @@ test("default Git shares immutable compiled code but allocates an instance per i
       }
     };
   });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.register(createGitCommand());
   t.after(() => shell.dispose());
   assert.equal((await shell.exec("git --version")).exitCode, 0);

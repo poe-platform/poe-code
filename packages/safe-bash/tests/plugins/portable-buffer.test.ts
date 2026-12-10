@@ -1,17 +1,19 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("agentCommands executes the reported portable command set after Buffer is deleted", async () => {
   const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";', { removeBuffer: true });
-  const fs = new core.MemoryFileSystem();
+  const fs = core.createMemoryFuseFileSystem();
   for (const [path, contents] of Object.entries({
     '/in.txt': 'alice\nbob\n', '/in2.txt': 'alice\ncarol\n',
     '/in.json': '{"a":2}', '/in.html': '<p>hello</p>',
     '/data.txt': 'alpha:line_1:value_1\n'.repeat(30),
-  })) await fs.writeFile(path, new TextEncoder().encode(contents));
+  })) await writeFuseFile(fs, path, new TextEncoder().encode(contents));
   const internalErrors: unknown[] = [];
-  const shell = new core.Shell({ fs: fs.fuse!, onInternalError(error) { internalErrors.push(error); } }).use(core.agentCommands());
+  const shell = new core.Shell({ fs: fs, onInternalError(error) { internalErrors.push(error); } }).use(core.agentCommands());
   shell.use(core.yqCommands({ replace: true }));
   shell.use(core.xzCommands({ replace: true }));
   shell.use(core.exiftoolCommands({ replace: true }));
@@ -65,13 +67,13 @@ test("agentCommands executes the reported portable command set after Buffer is d
     }
     const download = await shell.exec("curl -sS --data-binary @/in.txt https://example.test/data -o /download.bin");
     assert.equal(download.exitCode, 0, download.stderr);
-    assert.deepEqual([...await fs.readFile("/download.bin")], [0, 128, 255]);
+    assert.deepEqual([...await readFuseFile(fs, "/download.bin")], [0, 128, 255]);
     const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="), char => char.charCodeAt(0));
-    await fs.writeFile("/pixel.png", png);
+    await writeFuseFile(fs, "/pixel.png", png);
     const metadata = await shell.exec("exiftool -s3 -ImageWidth /pixel.png");
     assert.equal(metadata.exitCode, 0, metadata.stderr);
     assert.equal(metadata.stdout, "1\n");
-    await fs.writeFile("/f.txt", new TextEncoder().encode("alpha\n"));
+    await writeFuseFile(fs, "/f.txt", new TextEncoder().encode("alpha\n"));
     for (const [script, stdout] of [
       ["[[ a < b ]] && echo ordered", "ordered\n"],
       ["echo pre{1..3}post", "pre1post pre2post pre3post\n"],
@@ -89,7 +91,7 @@ test("agentCommands executes the reported portable command set after Buffer is d
     assert.equal(match.data.lines.text, "alpha\n");
     const patch = await shell.exec("apply_patch", { stdin: "*** Begin Patch\n*** Update File: /f.txt\n@@\n-alpha\n+beta\n*** End Patch\n" });
     assert.equal(patch.exitCode, 0, patch.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/f.txt")), "beta\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/f.txt")), "beta\n");
     const trap = await shell.exec('trap "echo bye" EXIT; trap -p');
     assert.equal(trap.exitCode, 0, trap.stderr);
     assert.ok(trap.stdout.includes("echo bye"));
@@ -99,18 +101,18 @@ test("agentCommands executes the reported portable command set after Buffer is d
     assert.equal(diff.exitCode, 1, diff.stderr);
     assert.ok(diff.stdout.includes('-bob\n+carol\n'));
     assert.equal(diff.stderr, '');
-    assert.ok((await fs.readFile('/out.tar')).byteLength > 0);
-    assert.ok((await fs.readFile('/out.zip')).byteLength > 0);
+    assert.ok((await readFuseFile(fs, '/out.tar')).byteLength > 0);
+    assert.ok((await readFuseFile(fs, '/out.zip')).byteLength > 0);
     assert.deepEqual(internalErrors, []);
   } finally { await shell.dispose(); }
 });
 
 test("core imports and executes commands without a host Buffer", async () => {
   const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";');
-  const fs = new core.MemoryFileSystem();
-  await fs.writeFile("/a.txt", new TextEncoder().encode("hello\nworld\n"));
-  await fs.writeFile("/b.txt", new TextEncoder().encode("hello\nthere\n"));
-  const shell = new core.Shell({ fs: fs.fuse!, commands: new core.CommandRegistry([
+  const fs = core.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.txt", new TextEncoder().encode("hello\nworld\n"));
+  await writeFuseFile(fs, "/b.txt", new TextEncoder().encode("hello\nthere\n"));
+  const shell = new core.Shell({ fs: fs, commands: new core.CommandRegistry([
     ...core.createStandardCommands(), ...core.createStreamFormatCommands(),
     ...core.createDiffPatchCommands(), ...core.createDuCommands(),
     ...core.createTreeCommands(), ...core.createTextProgramCommands(),
@@ -137,7 +139,7 @@ test("core imports and executes commands without a host Buffer", async () => {
     assert.ok(diff.stdout.includes("-world\n+there\n"));
     const patch = await shell.exec("patch /a.txt", { stdin: diff.stdout });
     assert.equal(patch.exitCode, 0, patch.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/a.txt")), "hello\nthere\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/a.txt")), "hello\nthere\n");
     const allocation = await shell.exec("du /a.txt");
     assert.equal(allocation.exitCode, 1);
     assert.equal(allocation.stderr, 'du: "/a.txt": allocated bytes unknown; total suppressed\n');
@@ -152,10 +154,10 @@ test("core imports and executes commands without a host Buffer", async () => {
 
 test("custom plugins execute multi-command scripts and enforce UTF-8 source limits without Node globals", async () => {
   const { api: core } = await portableRuntime('export * from "./packages/safe-bash/src/core.browser.ts";');
-  const fs = new core.MemoryFileSystem();
-  await fs.mkdir("/workspace", { recursive: true });
+  const fs = core.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/workspace", { recursive: true });
   const commands: string[] = [];
-  const shell = new core.Shell({ fs: fs.fuse!, cwd: "/workspace" }).use(core.standardCommands()).use({
+  const shell = new core.Shell({ fs: fs, cwd: "/workspace" }).use(core.standardCommands()).use({
     name: "observe-commands",
     setup(host) {
       host.use(async (context, next) => {

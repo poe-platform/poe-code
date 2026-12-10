@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as publicApi from "../../src/index.js";
@@ -19,7 +21,7 @@ for (const mode of ["factory", "plugin"] as const) {
       mode === "factory"
         ? new publicApi.CommandRegistry(publicApi.createAgentCommands())
         : new publicApi.CommandRegistry();
-    const shell = new publicApi.Shell({ fs: (publicApi.createMemoryFileSystem()).fuse!, commands });
+    const shell = new publicApi.Shell({ fs: (publicApi.createMemoryFuseFileSystem()), commands });
     if (mode === "plugin") shell.use(publicApi.agentCommands());
     try {
       await shell.exec("");
@@ -35,21 +37,21 @@ for (const mode of ["factory", "plugin"] as const) {
 
   for (const source of ["git --version", "env git status"]) {
     test(`${mode} reports command-not-found for ${source} without filesystem effects`, async () => {
-      const fs = publicApi.createMemoryFileSystem();
+      const fs = publicApi.createMemoryFuseFileSystem();
       const shell =
         mode === "factory"
           ? new publicApi.Shell({
-              fs: fs.fuse!,
+              fs: fs,
               commands: new publicApi.CommandRegistry(publicApi.createAgentCommands())
             })
-          : new publicApi.Shell({ fs: fs.fuse! }).use(publicApi.agentCommands());
-      const before = await fs.readdir("/");
+          : new publicApi.Shell({ fs: fs }).use(publicApi.agentCommands());
+      const before = await readFuseDirectory(fs, "/");
       try {
         const result = await shell.exec(source);
         assert.equal(result.exitCode, 127);
         assert.equal(result.stdout, "");
         assert.ok(result.stderr.includes("command not found"), result.stderr);
-        assert.deepEqual(await fs.readdir("/"), before);
+        assert.deepEqual(await readFuseDirectory(fs, "/"), before);
       } finally {
         await shell.dispose();
       }
@@ -57,14 +59,14 @@ for (const mode of ["factory", "plugin"] as const) {
   }
 
   test(`${mode} keeps ordinary shell pipelines available`, async () => {
-    const fs = publicApi.createMemoryFileSystem();
+    const fs = publicApi.createMemoryFuseFileSystem();
     const shell =
       mode === "factory"
         ? new publicApi.Shell({
-            fs: fs.fuse!,
+            fs: fs,
             commands: new publicApi.CommandRegistry(publicApi.createAgentCommands())
           })
-        : new publicApi.Shell({ fs: fs.fuse! }).use(publicApi.agentCommands());
+        : new publicApi.Shell({ fs: fs }).use(publicApi.agentCommands());
     try {
       const result = await shell.exec("printf 'kept\\n' | cat");
       assert.equal(result.exitCode, 0);

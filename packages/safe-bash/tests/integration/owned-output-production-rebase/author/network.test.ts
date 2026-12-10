@@ -1,3 +1,5 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { createNodeHttpTransport } from "../../../../src/commands/network/node.js";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -32,7 +34,7 @@ test("an explicitly enrolled direct curl sink does not return its borrowed stdin
     }
     return response();
   } });
-  const result = await command.execute({ command: "curl", args: ["-T", "-", url], cwd: "/", env: {}, fs: fs.fuse!,
+  const result = await command.execute({ command: "curl", args: ["-T", "-", url], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: source, stderr: discard,
     stdout: { ...discard, ownedOutput: { ...discard, consumerClosed: consumer.signal } },
   });
@@ -135,7 +137,7 @@ for (const status of [200, 302, 429, 503]) {
     test(`zero CLI caps cannot replay: status=${status}, upload=${upload}, stdout closes`, { timeout: 2500 }, async context => {
       const { shell, commands, fs } = fixture({ limits: { pipeHighWaterMark: 1 } });
       const payload = bytes("upload");
-      await fs.writeFile("/upload", payload);
+      await writeFuseFile(fs, "/upload", payload);
       const entered = deferred();
       const cleaning = deferred();
       const release = deferred();
@@ -173,9 +175,9 @@ for (const status of [200, 302, 429, 503]) {
       }, async waitForClosure => {
         await cleaning.promise;
         await remainsPending(execution);
-        assert.equal(new TextDecoder().decode(await fs.readFile("/headers")).includes(` ${status} `), true);
-        if (status === 302) await assert.rejects(fs.stat("/body"), error => error instanceof FsError && error.code === "ENOENT");
-        else assert.deepEqual(await fs.readFile("/body"), bytes("body"));
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/headers")).includes(` ${status} `), true);
+        if (status === 302) await assert.rejects(statFusePath(fs, "/body"), error => error instanceof FsError && error.code === "ENOENT");
+        else assert.deepEqual(await readFuseFile(fs, "/body"), bytes("body"));
         await waitForClosure();
         await remainsPending(execution);
         release.resolve();
@@ -287,8 +289,8 @@ for (const output of ["body-file", "header-file"] as const) {
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "curl: (22) HTTP response status 503\n");
-    if (output === "body-file") assert.deepEqual(await fs.readFile("/body"), bytes("body"));
-    else assert.equal(new TextDecoder().decode(await fs.readFile("/headers")).includes("X-Required: yes"), true);
+    if (output === "body-file") assert.deepEqual(await readFuseFile(fs, "/body"), bytes("body"));
+    else assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/headers")).includes("X-Required: yes"), true);
     assert.equal(commandSignal.aborted, false);
     assert.equal(disposed, true);
     await shell.dispose();
@@ -338,7 +340,7 @@ test("curl byte streaming owns reused download chunks across pipe and file outpu
   const expected = Uint8Array.from([0, 255, 128, 255]);
   assert.deepEqual((await shell.exec(`curl ${url} | cat`)).stdoutBytes, expected);
   assert.equal((await shell.exec(`curl -o /bytes ${url}`)).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/bytes"), expected);
+  assert.deepEqual(await readFuseFile(fs, "/bytes"), expected);
   await shell.dispose();
 });
 

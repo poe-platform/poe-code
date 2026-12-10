@@ -1,7 +1,9 @@
-import type { FileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, renameFusePath, rmdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, MemoryFileSystem, MountFileSystem, OverlayFileSystem, ReadOnlyFileSystem, Shell } from "../../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFuseFileSystem, createReadOnlyFuseFileSystem, Shell } from "../../../../src/index.js";
 import { atomicMockBinding } from "../atomic-webdav-profile/atomic-mock.js";
 import { snapshotTree, withFixture, type FixtureProfileOptions } from "../fixtures.js";
 import { withRmdirFixture } from "../profiles/rmdir-fixtures.js";
@@ -9,8 +11,8 @@ import { withRmdirFixture } from "../profiles/rmdir-fixtures.js";
 const bytes = Uint8Array.of(255, 0, 128, 13, 10, 42);
 const configured: FixtureProfileOptions = { webdavAtomicBinding: atomicMockBinding };
 
-async function execute(fs: FileSystem, command: string) {
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+async function execute(fs: FuseFileSystem, command: string) {
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try { return await shell.exec(command); }
   finally { await shell.dispose(); }
 }
@@ -18,17 +20,17 @@ async function execute(fs: FileSystem, command: string) {
 test("new verifier: configured selector does not contaminate subsequent stock defaults", async () => {
   await withRmdirFixture("webdav", async ({ fs, exec, dav }) => {
     assert.ok(dav);
-    assert.equal(fs.capabilities.atomicRename, false);
-    assert.notEqual(fs.capabilities.snapshotRmdir, true);
+    await assert.rejects(renameFusePath(fs, "/work/old.txt", "/work/renamed.txt", { noReplace: true }), { code: "ENOTSUP" });
+    assert.notEqual((await statFusePath(fs, "/work")).snapshotRmdir, true);
     assert.equal((await exec("mkdir selected && rmdir selected")).exitCode, 0);
     assert.equal(dav.requests.filter(request => request.init.method === "DELETE").length, 0);
   });
   for (const profile of [undefined, {}]) {
     await withFixture("webdav", async ({ fs, exec, dav }) => {
       assert.ok(dav);
-      await fs.mkdir("/work/stock");
+      await mkdirFusePath(fs, "/work/stock");
       const before = await snapshotTree(fs, "/");
-      await assert.rejects(fs.rmdir!("/work/stock"), { code: "ENOTSUP", path: "/work/stock" });
+      await assert.rejects(rmdirFusePath(fs, "/work/stock"), { code: "ENOTSUP", path: "/work/stock" });
       for (const command of ["rmdir", "rm -d"]) {
         const result = await exec(`${command} stock`);
         assert.equal(result.exitCode, 1);
@@ -45,20 +47,21 @@ for (const command of ["rmdir", "rm -d"]) {
     let calls = 0;
     await withFixture("webdav", async ({ fs, exec, dav }) => {
       assert.ok(dav);
-      await fs.mkdir("/work/target");
-      await fs.writeFile("/work/target-sibling", bytes);
+      await mkdirFusePath(fs, "/work/target");
+      await writeFuseFile(fs, "/work/target-sibling", bytes);
       const result = await exec(`${command} target`);
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /ENOTEMPTY/);
       assert.equal(calls, 1);
       assert.equal(dav.files.get("/work/target"), null);
-      assert.deepEqual(await fs.readFile("/work/target/deeper/late"), bytes);
-      assert.deepEqual(await fs.readFile("/work/target-sibling"), bytes);
+      assert.deepEqual(await readFuseFile(fs, "/work/target/deeper/late"), bytes);
+      assert.deepEqual(await readFuseFile(fs, "/work/target-sibling"), bytes);
       assert.equal(dav.requests.filter(request => request.init.method === "DELETE").length, 0);
     }, undefined, { webdavAtomicBinding: (dav, namespace) => {
       const binding = atomicMockBinding(dav, namespace);
       return { ...binding, removeEmptyDirectory: request => {
         calls++;
+        dav.files.set(`${request.path}/deeper`, null);
         dav.files.set(`${request.path}/deeper/late`, bytes);
         return binding.removeEmptyDirectory(request);
       } };
@@ -70,7 +73,7 @@ for (const locked of ["/work", "/work/target", "/work/target/descendant"]) {
   test(`new verifier: fixture active lock ${locked} preserves namespace`, async () => {
     await withFixture("webdav", async ({ fs, exec, dav }) => {
       assert.ok(dav);
-      await fs.mkdir("/work/target");
+      await mkdirFusePath(fs, "/work/target");
       dav.locks.set(locked, { token: "new-independent", expires: Date.now() + 60_000 });
       const before = await snapshotTree(fs, "/");
       const result = await exec("rmdir target");
@@ -86,14 +89,14 @@ test("new verifier: fixture mismatched receipt reports completed effect without 
   let calls = 0;
   await withFixture("webdav", async ({ fs, exec, dav }) => {
     assert.ok(dav);
-    await fs.mkdir("/work/target");
-    await fs.writeFile("/work/target-sibling", bytes);
+    await mkdirFusePath(fs, "/work/target");
+    await writeFuseFile(fs, "/work/target-sibling", bytes);
     const result = await exec("rm -d target");
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /EIO/);
     assert.equal(calls, 1);
     assert.equal(dav.files.has("/work/target"), false);
-    assert.deepEqual(await fs.readFile("/work/target-sibling"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/work/target-sibling"), bytes);
     assert.equal(dav.requests.filter(request => request.init.method === "DELETE").length, 0);
   }, undefined, { webdavAtomicBinding: (dav, namespace) => {
     const binding = atomicMockBinding(dav, namespace);
@@ -121,22 +124,21 @@ for (const wrapper of ["readonly-mount", "webdav-upper", "webdav-lower"] as cons
   test(`new verifier: configured fixture ${wrapper} never hides nonempty descendants`, async () => {
     await withFixture("webdav", async ({ fs, dav }) => {
       assert.ok(dav);
-      await fs.mkdir("/work/target");
-      await fs.writeFile("/work/target/child", bytes);
+      await mkdirFusePath(fs, "/work/target");
+      await writeFuseFile(fs, "/work/target/child", bytes);
       const before = await snapshotTree(fs, "/");
-      const local = new MemoryFileSystem();
+      const local = createMemoryFuseFileSystem();
       const wrapped = wrapper === "readonly-mount"
-        ? new MountFileSystem({ root: local, mounts: { "/remote": new ReadOnlyFileSystem(fs) } })
-        : new OverlayFileSystem(wrapper === "webdav-upper" ? { upper: fs, lower: local } : { upper: local, lower: fs });
+        ? createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/remote",core:createReadOnlyFuseFileSystem(fs),readOnly:false}])
+        : createOverlayFuseFileSystem(wrapper === "webdav-upper" ? { upper: fs, lower: local } : { upper: local, lower: fs });
       const path = wrapper === "readonly-mount" ? "/remote/work/target" : "/work/target";
-      assert.notEqual(wrapped.capabilities.snapshotRmdir, true);
+      assert.notEqual((await statFusePath(wrapped, path)).snapshotRmdir, true);
       for (const command of ["rmdir", "rm -d"]) {
         const result = await execute(wrapped, `${command} ${path}`);
         assert.equal(result.exitCode, 1);
         assert.match(result.stderr, wrapper === "readonly-mount" ? /EROFS/ : /ENOTEMPTY/);
-        if (wrapper === "readonly-mount") assert.deepEqual(await wrapped.readFile(`${path}/child`), bytes);
-        else await assert.rejects(wrapped.readFile(`${path}/child`), { code: "ENOTSUP" });
-        assert.deepEqual(await fs.readFile("/work/target/child"), bytes);
+        assert.deepEqual(await readFuseFile(wrapped, `${path}/child`), bytes);
+        assert.deepEqual(await readFuseFile(fs, "/work/target/child"), bytes);
         assert.deepEqual(await snapshotTree(fs, "/"), before);
       }
       assert.equal(dav.requests.filter(request => request.init.method === "DELETE").length, 0);
@@ -148,7 +150,7 @@ for (const mounted of [false, true]) {
   test(`new verifier: S3 snapshot marker late-child disclosure mounted=${mounted}`, async () => {
     await withRmdirFixture("s3", async ({ fs, s3 }) => {
       assert.ok(s3);
-      await fs.mkdir("/work/target");
+      await mkdirFusePath(fs, "/work/target");
       const marker = { Bucket: "adapter-tools", Key: "isolated/work/target/" };
       const markerRevision = (await s3.headObject(marker)).ETag;
       const originalDelete = s3.deleteObject.bind(s3);
@@ -161,14 +163,14 @@ for (const mounted of [false, true]) {
         return originalDelete(input, options);
       };
       try {
-        const wrapped = mounted ? new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": fs } }) : fs;
-        assert.equal(wrapped.capabilities.snapshotRmdir, true);
+        const wrapped = mounted ? createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/remote",core:fs,readOnly:false}]) : fs;
         const path = mounted ? "/remote/work/target" : "/work/target";
+        assert.equal((await statFusePath(wrapped, path)).snapshotRmdir, true);
         const result = await execute(wrapped, `rm -d ${path}`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(calls, 1);
-        assert.deepEqual(await wrapped.readFile(`${path}/late`), bytes);
-        assert.equal((await wrapped.stat(path)).type, "directory");
+        assert.deepEqual(await readFuseFile(wrapped, `${path}/late`), bytes);
+        assert.equal((await statFusePath(wrapped, path)).type, "directory");
         await assert.rejects(s3.headObject(marker), { code: "NoSuchKey" });
       } finally { s3.deleteObject = originalDelete; }
     });
@@ -178,12 +180,12 @@ for (const mounted of [false, true]) {
 test("new verifier: readonly S3 mount refuses deletion without erasing or elevating snapshot authority", async () => {
   await withFixture("s3", async ({ fs, s3 }) => {
     assert.ok(s3);
-    await fs.mkdir("/work/target");
-    const readonly = new ReadOnlyFileSystem(fs);
-    const mount = new MountFileSystem({ root: new MemoryFileSystem(), mounts: { "/remote": readonly } });
-    assert.equal(fs.capabilities.snapshotRmdir, true);
-    assert.notEqual(readonly.capabilities.snapshotRmdir, true);
-    assert.notEqual(mount.capabilities.snapshotRmdir, true);
+    await mkdirFusePath(fs, "/work/target");
+    const readonly = createReadOnlyFuseFileSystem(fs);
+    const mount = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/remote",core:readonly,readOnly:false}]);
+    assert.equal((await statFusePath(fs, "/work")).snapshotRmdir, true);
+    assert.notEqual((await statFusePath(readonly, "/work")).snapshotRmdir, true);
+    assert.notEqual((await statFusePath(mount, "/remote/work")).snapshotRmdir, true);
     const before = await snapshotTree(fs, "/");
     const start = s3.requests.length;
     for (const command of ["rmdir", "rm -d"]) {

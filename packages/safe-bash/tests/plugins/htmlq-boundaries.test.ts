@@ -1,33 +1,35 @@
+import { readFuseDirectory, readFuseFile, realpathFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Shell, agentCommands, createMemoryFileSystem } from '../../src/index.js';
+import { Shell, agentCommands, createMemoryFuseFileSystem } from '../../src/index.js';
 import { htmlq, htmlqCommands } from '../../src/commands/htmlq/index.js';
 import { independentFixtures } from '../../../safe-bash-command-htmlq/src/independent-fixtures.js';
 
 const encoder = new TextEncoder();
 
 test('saved independent fixtures qualify CLI status, bytes and read-only effects', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(htmlqCommands());
   t.after(() => shell.dispose());
   for (const [id, source, argv, expected] of independentFixtures) {
-    await fs.writeFile('/fixture', encoder.encode(source));
+    await writeFuseFile(fs, '/fixture', encoder.encode(source));
     const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
     const result = await shell.exec('htmlq ' + argv.map(quote).join(' ') + ' -f /fixture');
     assert.equal(result.exitCode, 0, id);
     assert.equal(result.stderr, '', id);
     assert.deepEqual(encoder.encode(result.stdout), encoder.encode(expected), id);
-    assert.deepEqual(await fs.readFile('/fixture'), encoder.encode(source), id);
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['fixture'], id);
+    assert.deepEqual(await readFuseFile(fs, '/fixture'), encoder.encode(source), id);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)), ['fixture'], id);
   }
 });
 
 test('independent htmlq extraction composes with sort/uniq and jq without VFS effects', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(htmlqCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(htmlqCommands({ replace: true }));
   t.after(() => shell.dispose());
-  await fs.writeFile('/saved.html', encoder.encode('<p>B</p><p>A</p><p>B</p><a href="/b"></a><a href="/a"></a>'));
-  const before = await fs.readFile('/saved.html');
+  await writeFuseFile(fs, '/saved.html', encoder.encode('<p>B</p><p>A</p><p>B</p><a href="/b"></a><a href="/a"></a>'));
+  const before = await readFuseFile(fs, '/saved.html');
   const sorted = await shell.exec('htmlq p -t -f /saved.html | sort | uniq');
   assert.equal(sorted.exitCode, 0);
   assert.equal(sorted.stderr, '');
@@ -36,21 +38,21 @@ test('independent htmlq extraction composes with sort/uniq and jq without VFS ef
   assert.equal(json.exitCode, 0);
   assert.equal(json.stderr, '');
   assert.deepEqual(JSON.parse(json.stdout), ['/b', '/a']);
-  assert.deepEqual(await fs.readFile('/saved.html'), before);
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['saved.html']);
+  assert.deepEqual(await readFuseFile(fs, '/saved.html'), before);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)), ['saved.html']);
 });
 
 test('htmlq actual pipeline, redirect and VFS script agree with typed SDK', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(htmlqCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(htmlqCommands({ replace: true }));
   t.after(() => shell.dispose());
-  await fs.writeFile('/input', encoder.encode('<p>A<b>B</b></p><p>C</p>'));
-  await fs.writeFile('/run.sh', encoder.encode('cat /input | htmlq p -t > /output; cat /output'));
+  await writeFuseFile(fs, '/input', encoder.encode('<p>A<b>B</b></p><p>C</p>'));
+  await writeFuseFile(fs, '/run.sh', encoder.encode('cat /input | htmlq p -t > /output; cat /output'));
   const result = await shell.exec('sh /run.sh');
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, 'AB\nC\n');
-  assert.deepEqual(await fs.readFile('/output'), encoder.encode('AB\nC\n'));
+  assert.deepEqual(await readFuseFile(fs, '/output'), encoder.encode('AB\nC\n'));
   shell.use({ name: 'sdk-htmlq-boundary', setup(host) {
     host.commands.register({ name: 'sdk-htmlq', execute(context) {
       return htmlq(context, { selector: 'p', text: true, filename: '/input' });
@@ -60,56 +62,56 @@ test('htmlq actual pipeline, redirect and VFS script agree with typed SDK', asyn
 });
 
 test('htmlq atomic output reads source aliases fully and rejects destination symlinks', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(htmlqCommands());
   t.after(() => shell.dispose());
-  await fs.writeFile('/source', encoder.encode('<p>A</p>'));
-  await fs.symlink('/source', '/alias');
-  assert.equal(await fs.realpath('/alias'), await fs.realpath('/source'));
+  await writeFuseFile(fs, '/source', encoder.encode('<p>A</p>'));
+  await symlinkFusePath(fs, '/source', '/alias');
+  assert.equal(await realpathFusePath(fs, '/alias'), await realpathFusePath(fs, '/source'));
   const result = await shell.exec('htmlq p -t -f /alias -o /source');
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile('/source'), encoder.encode('A\n'));
+  assert.deepEqual(await readFuseFile(fs, '/source'), encoder.encode('A\n'));
   const denied = await shell.exec('htmlq p -t -f /source -o /alias');
   assert.equal(denied.exitCode, 1);
   assert.equal(denied.stderr, 'htmlq: E_UNSUPPORTED\n');
-  assert.equal((await fs.lstat('/alias')).type, 'symlink');
-  assert.deepEqual(await fs.readFile('/source'), encoder.encode('A\n'));
+  assert.equal((await statFusePath(fs, '/alias', {followFinal:false})).type, 'symlink');
+  assert.deepEqual(await readFuseFile(fs, '/source'), encoder.encode('A\n'));
 });
 
 test('htmlq output quota rolls back files while stdout exposes an admitted prefix', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands({ limits: { outputBytes: 3 } }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(htmlqCommands({ limits: { outputBytes: 3 } }));
   t.after(() => shell.dispose());
-  await fs.writeFile('/input', encoder.encode('<p>A</p><p>B</p>'));
-  await fs.writeFile('/existing', encoder.encode('KEEP'));
+  await writeFuseFile(fs, '/input', encoder.encode('<p>A</p><p>B</p>'));
+  await writeFuseFile(fs, '/existing', encoder.encode('KEEP'));
   for (const destination of ['/existing', '/new']) {
     const result = await shell.exec(`htmlq p -t -f /input -o ${destination}`);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, '');
     assert.equal(result.stderr, '');
   }
-  assert.deepEqual(await fs.readFile('/existing'), encoder.encode('KEEP'));
-  await assert.rejects(fs.lstat('/new'), { code: 'ENOENT' });
+  assert.deepEqual(await readFuseFile(fs, '/existing'), encoder.encode('KEEP'));
+  await assert.rejects(statFusePath(fs, '/new', {followFinal:false}), { code: 'ENOENT' });
   const streamed = await shell.exec('htmlq p -t -f /input');
   assert.equal(streamed.exitCode, 1);
   assert.equal(streamed.stdout, 'A\nB');
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['existing', 'input']);
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['existing', 'input']);
 });
 
 test('htmlq shell redirect truncation is distinct from atomic output', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(htmlqCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(htmlqCommands());
   t.after(() => shell.dispose());
-  await fs.writeFile('/input', encoder.encode('<p>KEEP</p>'));
-  await fs.symlink('/input', '/alias');
+  await writeFuseFile(fs, '/input', encoder.encode('<p>KEEP</p>'));
+  await symlinkFusePath(fs, '/input', '/alias');
   const result = await shell.exec('htmlq p -t -f /input > /alias');
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile('/input'), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, '/input'), new Uint8Array());
 });
 
 test('htmlq denied host paths and URLs never fetch or execute inert HTML', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, env: { SECRET: 'denied-credential' } }).use(htmlqCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { SECRET: 'denied-credential' } }).use(htmlqCommands());
   t.after(() => shell.dispose());
   const network = t.mock.method(globalThis, 'fetch', () => { throw new Error('network denied'); });
   for (const filename of ['/etc/passwd', '/usr/bin/htmlq', 'https://example.invalid/secret']) {
@@ -120,7 +122,7 @@ test('htmlq denied host paths and URLs never fetch or execute inert HTML', async
   }
   assert.deepEqual(await shell.exec('/usr/bin/htmlq -f /etc/passwd'), await shell.exec('htmlq -f /etc/passwd'));
   assert.equal((await shell.exec('/usr/local/bin/htmlq')).exitCode, 127);
-  await fs.writeFile('/input', encoder.encode('<script>fetch("https://example.invalid/")</script><a href="javascript:SECRET">X</a>'));
+  await writeFuseFile(fs, '/input', encoder.encode('<script>fetch("https://example.invalid/")</script><a href="javascript:SECRET">X</a>'));
   const raw = await shell.exec('htmlq script -t -f /input');
   assert.equal(raw.stdout, 'fetch("https://example.invalid/")\n');
   assert.equal((await shell.exec('htmlq a -a href -f /input')).stdout, 'javascript:SECRET\n');
@@ -128,17 +130,17 @@ test('htmlq denied host paths and URLs never fetch or execute inert HTML', async
 });
 
 for (const existing of [false, true]) test(`htmlq native publication rejects concurrent destination changes, existing=${existing}`, async t => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.writeFile('/input', encoder.encode('<p>NEW</p>'));
-  if (existing) await fs.writeFile('/output', encoder.encode('OLD'));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await writeFuseFile(fs, '/input', encoder.encode('<p>NEW</p>'));
+  if (existing) await writeFuseFile(fs, '/output', encoder.encode('OLD'));
   let injected = 0;
   const provider = { ...core, async publish(...[parent, name, source, options]: Parameters<NonNullable<typeof core.publish>>) {
     assert.equal(options.expected === null, !existing);
     const chunks: Uint8Array[] = [];
     for await (const chunk of source) chunks.push(chunk);
     assert.equal(Buffer.concat(chunks).toString(), 'NEW\n');
-    await fs.writeFile('/output', encoder.encode('CONCURRENT'));
+    await writeFuseFile(fs, '/output', encoder.encode('CONCURRENT'));
     injected++;
     return core.publish!(parent, name, { async *[Symbol.asyncIterator]() { yield* chunks; } }, options);
   } };
@@ -149,13 +151,13 @@ for (const existing of [false, true]) test(`htmlq native publication rejects con
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, '');
   assert.equal(result.stderr, 'htmlq: E_IO\n');
-  assert.deepEqual(await fs.readFile('/output'), encoder.encode('CONCURRENT'));
-  assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['input', 'output']);
+  assert.deepEqual(await readFuseFile(fs, '/output'), encoder.encode('CONCURRENT'));
+  assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['input', 'output']);
 });
 
 test('disposing a Shell cancels htmlq pending parsing and awaits producer cleanup once', async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   let started!: () => void, returned = 0;
   const reading = new Promise<void>(resolve => { started = resolve; });
   const source = { [Symbol.asyncIterator]() { return {
@@ -177,12 +179,11 @@ test('disposing a Shell cancels htmlq pending parsing and awaits producer cleanu
   assert.equal(returned, 1);
 });
 
-
 test('htmlq substitutions preserve inherited stdin and explicit input sources', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(htmlqCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(htmlqCommands({ replace: true }));
   t.after(() => shell.dispose());
-  await fs.writeFile('/input.html', encoder.encode('<p>File</p>'));
+  await writeFuseFile(fs, '/input.html', encoder.encode('<p>File</p>'));
   for (const [source, expected] of [
     ['printf "<p>Hello</p>\\n" | htmlq --text p', 'Hello\n'],
     ['printf "<p>Hello</p>\\n" | { echo "$(htmlq --text p)"; }', 'Hello\n'],

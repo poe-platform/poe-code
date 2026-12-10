@@ -1,7 +1,9 @@
+import { symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { createMountFuseFileSystem, createMemoryFuseFileSystem, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs";
+import { createMountFuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createMcpFileSystem, mcpfsCommands } from "../../src/commands/mcpfs/index.js";
 import { fixture } from "../../../safe-bash-command-mcpfs/src/fixture.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -16,7 +18,7 @@ test("mcpfs executes mounted tools by shebang, PATH and relative path while pres
   const shell = new Shell({ fs, cwd: "/", env: { PATH: "/mcp/a/tools" } }).use(mcpfsCommands());
   for (const command of [...basicCommands(), ...streamCommands()]) if (command.name !== "echo") shell.commands.register(command);
   try {
-    assert.deepEqual(f.calls, []);
+    assert.deepEqual([...f.calls], []);
     for (const source of ["/mcp/a/tools/echo --value 005930", "mcp/a/tools/echo '{\"value\":\"005930\"}'", "echo --value=005930", "printf '%s' '{\"value\":\"005930\"}' | /mcp/a/tools/echo"]) {
       const result = await shell.exec(source);
       assert.equal(result.stderr, ""); assert.equal(result.exitCode, 0); assert.equal(result.stdout, "005930");

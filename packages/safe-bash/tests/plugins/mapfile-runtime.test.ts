@@ -9,18 +9,18 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 
 async function setup(extra: readonly ("arraysExtension" | "trapExtension")[] = []) {
   const published = await import("poe-code/safe-bash");
-  const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extension = optional.mapfileExtension();
-  const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension, ...extra.map(name => optional[name]())] }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension, ...extra.map(name => optional[name]())] }).use(published.agentCommands());
   return { published, extension, shell };
 }
 
 describe("compiled optional mapfile", { skip: selected === undefined ? "Requires a current optional build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   test("default public shell does not install or export mapfile", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     assert.equal((published as unknown as Record<string, unknown>).mapfileExtension, undefined);
     const result = await shell.exec("mapfile rows");

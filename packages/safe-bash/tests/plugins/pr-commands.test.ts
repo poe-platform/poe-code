@@ -1,13 +1,15 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as entry from "../../src/index.js";
 
 for (const selection of ["--pages=1", "--pages 1", "+1", "+1:1"]) {
   test(`pr accepts GNU page selection ${selection}`, async () => {
-    const fs = entry.createMemoryFileSystem();
-    await fs.writeFile("/data", new TextEncoder().encode("alpha\nbeta\n"));
-    await fs.utimes("/data", 1577934245000, 1577934245000);
-    const shell = new entry.Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
+    const fs = entry.createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data", new TextEncoder().encode("alpha\nbeta\n"));
+    await setattrFusePath(fs, "/data", {atimeNs:BigInt(1577934245000)*1000000n,mtimeNs:BigInt(1577934245000)*1000000n});
+    const shell = new entry.Shell({ fs: fs, env: { LC_ALL: "C", TZ: "UTC" } }).use(entry.agentCommands());
     try {
       assert.deepEqual(await shell.exec(`pr ${selection} /data`), await shell.exec("pr /data"));
     } finally { await shell.dispose(); }
@@ -16,7 +18,7 @@ for (const selection of ["--pages=1", "--pages 1", "+1", "+1:1"]) {
 
 for (const selection of ["--pages=2:2", "--pages 2:2", "+2:2"]) {
   test(`pr selects later pages with original line numbers using ${selection}`, async () => {
-    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands());
+    const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()) }).use(entry.agentCommands());
     try {
       const result = await shell.exec(`pr -t -l2 -n ${selection}`, { stdin: "a\nb\nc\nd\ne\nf\n" });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -33,7 +35,7 @@ for (const [args, input, expected] of [
   ["-t -l2 +2:2", "a\f\nb\f\nc\n", "b\n\f"],
 ] as const) {
   test(`pr page selection preserves pagination for ${args}`, async () => {
-    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands());
+    const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()) }).use(entry.agentCommands());
     try {
       const result = await shell.exec(`pr ${args}`, { stdin: input });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -44,9 +46,9 @@ for (const [args, input, expected] of [
 }
 
 test("pr page selection keeps header page numbers and honors the operand delimiter", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.writeFile("/+2", new TextEncoder().encode("literal\n"));
-  const shell = new entry.Shell({ fs: fs.fuse!, env: { LC_ALL: "C", TZ: "UTC" } })
+  const fs = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/+2", new TextEncoder().encode("literal\n"));
+  const shell = new entry.Shell({ fs: fs, env: { LC_ALL: "C", TZ: "UTC" } })
     .use(entry.agentCommands({ pr: { clock: () => 946684800000 } }));
   try {
     const result = await shell.exec("pr -l11 +2:2", { stdin: "a\nb\nc\n" });
@@ -58,7 +60,7 @@ test("pr page selection keeps header page numbers and honors the operand delimit
 
 for (const range of ["0", "2:1", "1:", "1:2:3", "no", "2147483648"]) {
   test(`pr refuses invalid page selection ${range}`, async () => {
-    const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! }).use(entry.agentCommands());
+    const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()) }).use(entry.agentCommands());
     try {
       const result = await shell.exec(`pr --pages=${range}`, { stdin: "a\n" });
       assert.equal(result.exitCode, 1);
@@ -76,28 +78,28 @@ test("the default preset and public factories expose pr", () => {
 });
 
 test("a saved script paginates a virtual file into balanced native columns", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const input = new TextEncoder().encode("1\n2\n3\n4\n5\n6\n7\n");
-  await fs.writeFile("/work/input", input);
-  await fs.writeFile("/work/workflow.sh", new TextEncoder().encode("pr -3 -t -w20 input\n"));
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
+  await writeFuseFile(fs, "/work/input", input);
+  await writeFuseFile(fs, "/work/workflow.sh", new TextEncoder().encode("pr -3 -t -w20 input\n"));
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "1      4      6\n2      5      7\n3\n");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/work/input"), input);
-    assert.deepEqual((await fs.readdir("/work")).map(item => item.name), ["input", "workflow.sh"]);
+    assert.deepEqual(await readFuseFile(fs, "/work/input"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(item => new TextDecoder().decode(item.name)), ["input", "workflow.sh"]);
   } finally { await shell.dispose(); }
 });
 
 test("pr merges numbered virtual files without truncating separated fields", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/left", new TextEncoder().encode("1\n2\n3\n4\n"));
-  await fs.writeFile("/work/right", new TextEncoder().encode("A\nB\nC\n"));
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/left", new TextEncoder().encode("1\n2\n3\n4\n"));
+  await writeFuseFile(fs, "/work/right", new TextEncoder().encode("A\nB\nC\n"));
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("pr -m -t -n -s: left right");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -110,7 +112,7 @@ test("the aggregate forwards the pr clock without reading nested replacement", a
   let samples = 0;
   const options = { clock: () => { samples++; return 946684800000; } };
   Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replace"); } });
-  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } })
+  const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()), env: { LC_ALL: "C", TZ: "UTC" } })
     .use(entry.agentCommands({ pr: options }));
   try {
     const result = await shell.exec("pr -h TITLE -l12", { stdin: "1\n2\n" });
@@ -122,7 +124,7 @@ test("the aggregate forwards the pr clock without reading nested replacement", a
 });
 
 test("the aggregate forwards pr input limits", async () => {
-  const shell = new entry.Shell({ fs: (entry.createMemoryFileSystem()).fuse! })
+  const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()) })
     .use(entry.agentCommands({ pr: { limits: { maxInputBytes: 2 } } }));
   try {
     const result = await shell.exec("pr -t", { stdin: "abc\n" });

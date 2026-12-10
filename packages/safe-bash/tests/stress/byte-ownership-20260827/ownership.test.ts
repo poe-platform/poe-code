@@ -1,11 +1,13 @@
+import { readFuseFile, readFuseFileStream, resolveFusePath, type FuseFileHandle, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import {
-  Shell, MockS3Client, S3FileSystem, createMemoryFileSystem, createReadOnlyFileSystem,
+  Shell, MockS3Client, createS3FuseFileSystem, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem,
   collectBytes, createBytePipe, pipeBytes, standardCommands, createByteCommands,
   type ByteSource, type ShellResult,
 } from "../../../src/index.js";
-import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { collect } from "../../../src/commands/internal.js";
 import { vectors } from "./expectations.js";
 
@@ -45,29 +47,31 @@ function report(id: string, actual: unknown, expected: unknown, events: readonly
   assert.deepEqual(actual, expected);
 }
 
-function shellFor(context: TestContext, fs: FuseFileSystem = createMemoryFileSystem().fuse!): Shell {
+function shellFor(context: TestContext, fs: FuseFileSystem = createMemoryFuseFileSystem()): Shell {
   const shell = new Shell({ fs }).use(standardCommands());
   for (const command of createByteCommands()) shell.register(command);
   context.after(async () => { await shell.dispose(); });
   return shell;
 }
 
-async function named(kind: "Buffer" | "Uint8Array", events: string[]): Promise<ReturnType<typeof createMemoryFileSystem>> {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from(vectors.whole, "hex"));
-  const native = fs.fuse!;
+async function named(kind: "Buffer" | "Uint8Array", events: string[]): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from(vectors.whole, "hex"));
+  const native = fs;
+  const input = await resolveFusePath(fs, "/input");
+  await input.forget();
   const open = native.open.bind(native), read = native.read.bind(native), release = native.release.bind(native);
   const readers = new Map<FuseFileHandle, { iterator: AsyncIterator<Uint8Array>; pending: Uint8Array | undefined }>();
   native.open = async (ino, options) => {
     const handle = await open(ino, options);
-    readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
+    if (ino === input.ino) readers.set(handle, { iterator: borrowed(kind, events)[Symbol.asyncIterator](), pending: undefined });
     return handle;
   };
   native.read = async (ino, handle, offset, maximum, options) => {
-    assert.ok(options?.signal);
-    options.signal.throwIfAborted();
     const reader = readers.get(handle);
     if (!reader) return read(ino, handle, offset, maximum, options);
+    assert.ok(options?.signal);
+    options.signal.throwIfAborted();
     if (!reader.pending) {
       const item = await reader.iterator.next();
       if (item.done) return new Uint8Array();
@@ -116,7 +120,7 @@ for (const [id, kind, command, expected] of [
 ] as const) {
   test(`${id} public named VFS ${command} ${kind}`, timeout, async context => {
     const events: string[] = [];
-    const result = await shellFor(context, (await named(kind, events)).fuse!).exec(command);
+    const result = await shellFor(context, (await named(kind, events))).exec(command);
     assert.deepEqual(events, vectors.events);
     report(id, resultBytes(result), success(expected), events);
   });
@@ -185,14 +189,14 @@ test("10 byte pipe awaited write reuse with acceptance handshake", timeout, asyn
 
 test("11 public named cat consumes before next-read reuse", timeout, async context => {
   const events: string[] = [];
-  const result = await shellFor(context, (await named("Buffer", events)).fuse!).exec("cat /input");
+  const result = await shellFor(context, (await named("Buffer", events))).exec("cat /input");
   assert.deepEqual(events, vectors.events);
   report("11", resultBytes(result), success(vectors.whole), events);
 });
 
 test("12 public named head captures before early finalizer zero", timeout, async context => {
   const events: string[] = [];
-  const result = await shellFor(context, (await named("Buffer", events)).fuse!).exec("head -c 2 /input");
+  const result = await shellFor(context, (await named("Buffer", events))).exec("head -c 2 /input");
   assert.deepEqual(events, ["yield:0:00ffc3", "finally:zero"]);
   report("12", resultBytes(result), success(vectors.prefix2), events);
 });
@@ -200,16 +204,16 @@ test("12 public named head captures before early finalizer zero", timeout, async
 test("13 public cat tee base64 pipeline preserves VFS bytes/effects", timeout, async context => {
   const events: string[] = [];
   const fs = await named("Buffer", events);
-  const result = await shellFor(context, fs.fuse!).exec("cat /input | tee /out | base64 -w 0");
+  const result = await shellFor(context, fs).exec("cat /input | tee /out | base64 -w 0");
   assert.deepEqual(events, vectors.events);
-  const actual = { ...resultBytes(result), file: hex(await fs.readFile("/out")) };
+  const actual = { ...resultBytes(result), file: hex(await readFuseFile(fs, "/out")) };
   report("13", actual, { ...success(vectors.base64), file: vectors.whole }, events);
 });
 
 test("14 readonly named-stream copy isolates shared line collector", timeout, async context => {
   const events: string[] = [];
-  const fs = createReadOnlyFileSystem(await named("Buffer", events));
-  const result = await shellFor(context, fs.fuse!).exec("tail -n 1 /input");
+  const fs = createReadOnlyFuseFileSystem(await named("Buffer", events));
+  const result = await shellFor(context, fs).exec("tail -n 1 /input");
   assert.deepEqual(events, vectors.events);
   report("14", resultBytes(result), success(vectors.whole), events);
 });
@@ -218,45 +222,47 @@ test("15 memory awaited writes and returned read bytes are independent", timeout
   const observed: string[] = [];
   const events: string[] = [];
   for (const kind of ["Buffer", "Uint8Array"] as const) {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const backing = kind === "Buffer" ? Buffer.alloc(12) : new Uint8Array(12);
     const window = backing.subarray(3, 9);
     window.set(Buffer.from(vectors.whole, "hex"));
-    await fs.writeFile("/file", window);
+    await writeFuseFile(fs, "/file", window);
     window.fill(0);
-    const returned = await fs.readFile("/file");
+    const returned = await readFuseFile(fs, "/file");
     observed.push(hex(returned));
     returned.fill(0);
-    for await (const chunk of fs.readStream("/file", { chunkSize: 2 })) chunk.fill(0);
-    observed.push(hex(await fs.readFile("/file")));
-    await fs.writeStream("/stream", borrowed(kind, events));
-    observed.push(hex(await fs.readFile("/stream")));
+    for await (const chunk of readFuseFileStream(fs, "/file", { chunkSize: 2 })) chunk.fill(0);
+    observed.push(hex(await readFuseFile(fs, "/file")));
+    await writeFuseFile(fs, "/stream", borrowed(kind, events));
+    observed.push(hex(await readFuseFile(fs, "/stream")));
   }
   assert.deepEqual(events, [...vectors.events, ...vectors.events]);
   report("15", observed, Array<string>(6).fill(vectors.whole), events);
 });
 
 test("16 readonly readFile snapshots delegate Buffer storage", timeout, async () => {
-  const delegate = createMemoryFileSystem();
+  const delegate = createMemoryFuseFileSystem();
   const backing = Buffer.alloc(12, 0x7e);
   const stored = backing.subarray(3, 9);
   stored.set(Buffer.from(vectors.whole, "hex"));
-  delegate.readFile = async () => stored;
-  const fs = createReadOnlyFileSystem(delegate);
-  const returned = await fs.readFile("/input");
+  await writeFuseFile(delegate, "/input", stored);
+  delegate.read = async (_ino, _handle, offset, size) => stored.subarray(Number(offset), Number(offset) + size);
+  const fs = createReadOnlyFuseFileSystem(delegate);
+  const returned = await readFuseFile(fs, "/input");
   const original = hex(returned);
   returned.fill(0);
-  const next = await fs.readFile("/input");
+  const next = await readFuseFile(fs, "/input");
   stored.fill(0);
   report("16", [original, hex(next), backing[2], backing[9]], [vectors.whole, vectors.whole, 0x7e, 0x7e]);
-  await assert.rejects(fs.writeFile("/input", new Uint8Array()), { code: "EROFS", path: "/input" });
+  await assert.rejects(writeFuseFile(fs, "/input", new Uint8Array()), { code: "EROFS", path: "/input" });
 });
 
 test("17 readonly stream snapshots before consumer mutation and finalizer", timeout, async () => {
-  const delegate = createMemoryFileSystem();
+  const delegate = createMemoryFuseFileSystem();
   const stored = Buffer.alloc(9).subarray(3, 6);
   const events: string[] = [];
-  delegate.readStream = async function* () {
+  await writeFuseFile(delegate, "/input", Buffer.from(vectors.whole, "hex"));
+  const source = (async function* () {
     try {
       stored.set(Buffer.from(vectors.chunks[0]!, "hex"));
       yield stored;
@@ -265,36 +271,47 @@ test("17 readonly stream snapshots before consumer mutation and finalizer", time
       stored.set(Buffer.from(vectors.chunks[1]!, "hex"));
       yield stored;
     } finally { stored.fill(0); events.push("finally:zero"); }
+  })();
+  const release = delegate.release;
+  delegate.read = async (_ino, _handle, _offset, size) => {
+    const next = await source.next();
+    const bytes = next.done ? new Uint8Array() : next.value;
+    assert.ok(bytes.length <= size);
+    return bytes;
   };
-  const iterator = createReadOnlyFileSystem(delegate).readStream("/input")[Symbol.asyncIterator]();
+  delegate.release = async (...args) => {
+    try { await source.return(); }
+    finally { await release(...args); }
+  };
+  const iterator = readFuseFileStream(createReadOnlyFuseFileSystem(delegate), "/input")[Symbol.asyncIterator]();
   const first = await iterator.next();
   assert.equal(first.done, false);
   const original = hex(first.value!);
   first.value!.fill(0);
   const second = await iterator.next();
   assert.equal(second.done, false);
-  await iterator.return?.();
+  await iterator.return?.(undefined);
   report("17", [original, hex(second.value!), ...events], [...vectors.chunks, "consumer-did-not-mutate-storage", "finally:zero"]);
 });
 
 test("18 S3 mock backed FS snapshots writes and readonly read bytes", timeout, async () => {
   const mock = new MockS3Client({ buckets: ["owned"] });
-  const fs = new S3FileSystem({ transport: mock, bucket: "owned" });
-  assert.ok(fs.readStream);
-  assert.ok(fs.writeStream);
+  const fs = createS3FuseFileSystem({ transport: mock, bucket: "owned" });
+  assert.ok(fs.read);
+  assert.ok(fs.write);
   const bytes = Buffer.alloc(12).subarray(3, 9);
   bytes.set(Buffer.from(vectors.whole, "hex"));
-  await fs.writeFile("/file", bytes);
+  await writeFuseFile(fs, "/file", bytes);
   bytes.fill(0);
-  const first = await fs.readFile("/file");
+  const first = await readFuseFile(fs, "/file");
   const original = hex(first);
   first.fill(0);
-  for await (const chunk of fs.readStream("/file")) chunk.fill(0);
-  const readonly = createReadOnlyFileSystem(fs);
-  (await readonly.readFile("/file")).fill(0);
+  for await (const chunk of readFuseFileStream(fs, "/file")) chunk.fill(0);
+  const readonly = createReadOnlyFuseFileSystem(fs);
+  (await readFuseFile(readonly, "/file")).fill(0);
   const events: string[] = [];
-  await fs.writeStream("/stream", borrowed("Buffer", events));
-  report("18", [original, hex(await fs.readFile("/file")), hex(await fs.readFile("/stream"))], Array<string>(3).fill(vectors.whole), events);
+  await writeFuseFile(fs, "/stream", borrowed("Buffer", events));
+  report("18", [original, hex(await readFuseFile(fs, "/file")), hex(await readFuseFile(fs, "/stream"))], Array<string>(3).fill(vectors.whole), events);
 });
 
 test("19 collector byte-limit and sink-error preserve cleanup/error identity", timeout, async () => {
@@ -315,7 +332,7 @@ test("20 public sink acceptance barrier and cancellation finalize named source",
   const entered = deferred();
   const released = deferred();
   context.after(() => { released.resolve(); });
-  const shell = shellFor(context, (await named("Buffer", events)).fuse!);
+  const shell = shellFor(context, (await named("Buffer", events)));
   const execution = shell.exec("cat /input", { signal: controller.signal, stdout: { async write(bytes) {
     assert.equal(hex(bytes), vectors.chunks[0]);
     entered.resolve();

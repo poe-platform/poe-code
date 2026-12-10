@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -60,7 +62,7 @@ describe("compiled generic reference-binding contract", { skip: selected === und
     for (const record of cases) {
       test(`${route}: ${record.name}`, async context => {
         const published = await import("poe-code/safe-bash");
-        const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+        const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
         context.after(() => resources.shell?.dispose());
@@ -93,15 +95,15 @@ describe("compiled generic reference-binding contract", { skip: selected === und
             }],
           }),
         };
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const shell = new published.Shell({
-          fs: fs.fuse!,
+          fs: fs,
           extensions: [optional.arraysExtension(), optional.readExtension(), referenceExtension],
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
         });
         resources.shell = shell;
         shell.use(published.agentCommands());
-        if (route !== "inline") await fs.writeFile("/reference-bindings.sh", new TextEncoder().encode(record.source));
+        if (route !== "inline") await writeFuseFile(fs, "/reference-bindings.sh", new TextEncoder().encode(record.source));
         const source = route === "inline" ? record.source : `${route} /reference-bindings.sh`;
         const result = await shell.exec(source, { env: { LC_ALL: "C" } });
         const diagnosticName = route === "inline" ? "shell" : "/reference-bindings.sh";

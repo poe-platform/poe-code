@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Volume } from 'memfs';
 import { createPlaywrightCli } from '../../src/commands/playwright/index.js';
 import { Shell } from '../../src/shell/index.js';
 import { agentCommands } from '../../src/plugins/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { PlaywrightResourceLimitError, type PlaywrightAdapter, type PlaywrightPage } from '../../src/playwright/index.js';
 import type { PlaywrightDownload, PlaywrightFileChooser, PlaywrightFrame, SnapshotNode } from '../../src/playwright/adapter.js';
 import { createSnapshotFrame } from '../helpers/playwright-snapshot.js';
@@ -28,7 +30,7 @@ function fixture() {
 test('standard help works through the shell with and without a configured adapter and never acquires a browser', async () => {
   const configured = fixture();
   for (const options of [{ adapter: configured.adapter }, {}]) {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     const cli = createPlaywrightCli(options);
     shell.use(cli.plugin);
     try {
@@ -64,7 +66,7 @@ test('standard help works through the shell with and without a configured adapte
 for (const dashboard of [false, true]) test(`plain and JSON help disclose dashboard support (${dashboard}) without host I/O`, async () => {
   const configured = fixture();
   let shows = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.use(createPlaywrightCli({ adapter: configured.adapter, ...(dashboard ? {
     abilities: { show: { async execute() { shows++; } } },
   } : {}) }).plugin);
@@ -91,7 +93,7 @@ for (const dashboard of [false, true]) test(`plain and JSON help disclose dashbo
 });
 
 test('CLI errors preserve original execution and cleanup causes in plain and JSON output', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.use(createPlaywrightCli({ abilities: { requests: { async execute() {
     throw new AggregateError([new Error('native trace resource name'), new Error('tracing cleanup closed')], 'Playwright command and cleanup failed');
   } } } }).plugin);
@@ -127,7 +129,7 @@ for (const discardFails of [false, true]) test(`a failed trace export receives f
       return Uint8Array.of(80, 75);
     } };
   } } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(cli.plugin);
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(cli.plugin);
   let completed = false;
   try {
     assert.equal((await shell.exec('playwright-cli open')).exitCode, 0);
@@ -159,7 +161,7 @@ for (const discardFails of [false, true]) test(`a failed trace export receives f
 });
 
 test('command help accepts standard prefix and suffix forms without arguments or browser capabilities', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.use(createPlaywrightCli().plugin);
   try {
     for (const args of ['--help screenshot', 'screenshot --help', 'help screenshot']) {
@@ -183,9 +185,9 @@ test('command help accepts standard prefix and suffix forms without arguments or
 
 test('opt-in plugin uses exported session values, shell pipelines and canonical virtual redirects', async () => {
   const f = fixture();
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
-  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
+  const shell = new Shell({ fs: fs, cwd: '/work' });
   shell.use(agentCommands());
   await shell.exec('true');
   assert.equal(shell.commands.has('playwright-cli'), false);
@@ -195,8 +197,8 @@ test('opt-in plugin uses exported session values, shell pipelines and canonical 
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(f.output, ['default', 'exported', 'flag']);
   assert.equal(f.volume.readFileSync('/work/acquisitions', 'utf8'), 'default\nexported\nflag\n');
-  assert.match(new TextDecoder().decode(await fs.readFile('/work/opened')), /^### Browser `default` opened\.\n/);
-  assert.equal(new TextDecoder().decode(await fs.readFile('/work/sessions')), '### Browsers\n- default:\n  - status: open\n- exported:\n  - status: open\n- flag:\n  - status: open\n');
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, '/work/opened')), /^### Browser `default` opened\.\n/);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/sessions')), '### Browsers\n- default:\n  - status: open\n- exported:\n  - status: open\n- flag:\n  - status: open\n');
   assert.equal(f.releases, 0);
   const closing = await shell.exec('playwright-cli close-all; playwright-cli -s=flag goto https://example.com');
   assert.equal(closing.exitCode, 1);
@@ -209,7 +211,7 @@ test('opt-in plugin uses exported session values, shell pipelines and canonical 
 
 test('registration collision fails without replacement; unsupported flags are diagnostics before acquisition', async () => {
   const f = fixture();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   const first = createPlaywrightCli({ adapter: f.adapter });
   shell.use(first.plugin);
   await shell.exec('playwright-cli list');
@@ -221,7 +223,6 @@ test('registration collision fails without replacement; unsupported flags are di
   await shell.dispose();
 });
 
-
 type PageListenerArguments =
   | [event: 'framenavigated', listener: (frame?: PlaywrightFrame) => void]
   | [event: 'close', listener: () => void]
@@ -230,7 +231,7 @@ type PageListenerArguments =
 
 function interactiveFixture(limits = {}) {
   const volume = Volume.fromJSON({ '/work/.keep': '' });
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const events: string[] = [];
   const pages: PlaywrightPage[] = [];
   const dom: { connected: boolean; name: string }[] = [];
@@ -277,7 +278,7 @@ function interactiveFixture(limits = {}) {
     onClosed: () => () => {}, async release() { events.push('release'); },
   }; } };
   const controller = createPlaywrightCli({ adapter, limits });
-  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(agentCommands()).use(controller.plugin);
+  const shell = new Shell({ fs: fs, cwd: '/work' }).use(agentCommands()).use(controller.plugin);
   return { volume, fs, shell, controller, events, pages, dom, bytes, newPage, get screenshotOptions() { return screenshotOptions; }, get screenshots() { return screenshots; } };
 }
 
@@ -312,12 +313,12 @@ test('open rejects an injected context already at the tab limit before creating 
 });
 
 test('actual shell invokes snapshot, quoted ref actions, streams, statuses, and tab subset through middleware', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   const middleware: string[] = [];
   f.shell.use(async (context, next) => { if (context.command === 'playwright-cli') middleware.push(context.args.join('|')); return await next(); });
   const result = await f.shell.exec(`playwright-cli open; playwright-cli snapshot | cat > refs; playwright-cli click e2; playwright-cli fill e1 'a "quote"; $(literal)'; playwright-cli press 'Control+Enter'; playwright-cli tab-new https://example.com; playwright-cli tab-list; playwright-cli tab-select 0; playwright-cli tab-close 1`);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.match(new TextDecoder().decode(await f.fs.readFile('/work/refs')), /Same.*ref=e2/);
+  assert.match(new TextDecoder().decode(await readFuseFile(f.fs, '/work/refs')), /Same.*ref=e2/);
   assert.ok(f.events.includes('click:0:1'));
   assert.ok(f.events.includes('fill:0:0:a "quote"; $(literal)'));
   assert.ok(f.events.includes('press:Control+Enter'));
@@ -325,14 +326,14 @@ test('actual shell invokes snapshot, quoted ref actions, streams, statuses, and 
   assert.equal(middleware.length, 9);
   const stale = await f.shell.exec('playwright-cli click e1 > errors; echo $?');
   assert.equal(stale.stdout, '1\n');
-  assert.match(new TextDecoder().decode(await f.fs.readFile('/work/errors')), /not found|stale/);
+  assert.match(new TextDecoder().decode(await readFuseFile(f.fs, '/work/errors')), /not found|stale/);
   await f.shell.dispose();
 });
 
 test('screenshots are path-free bytes copied before awaited canonical VFS writes; limits reject before writes', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
-  await f.fs.mkdir('/artifacts'); await f.fs.symlink('/artifacts', '/work/link');
-  const core = f.fs.fuse!;
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
+  await mkdirFusePath(f.fs, '/artifacts'); await symlinkFusePath(f.fs, '/artifacts', '/work/link');
+  const core = f.fs;
   const target = await core.lookup(core.root, new TextEncoder().encode('artifacts'));
   const create = core.create!.bind(core), write = core.write!.bind(core);
   let artifact: Awaited<ReturnType<typeof create>> | undefined;
@@ -358,22 +359,22 @@ test('screenshots are path-free bytes copied before awaited canonical VFS writes
   const result = await f.shell.exec(`playwright-cli open; playwright-cli screenshot --filename='link/a b.png' --full-page`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(settled, true);
-  assert.deepEqual([...await f.fs.readFile('/artifacts/a b.png')], [0, 255, 128, 10]);
+  assert.deepEqual([...await readFuseFile(f.fs, '/artifacts/a b.png')], [0, 255, 128, 10]);
   assert.deepEqual([...f.volume.readFileSync('/work/a b.png') as Buffer], [0, 255, 128, 10]);
   assert.deepEqual(f.screenshotOptions, { type: 'png', fullPage: true, timeout: 0, scale: 'css', clip: { x: 0, y: 0, width: 1280, height: 720 } });
   await f.shell.dispose();
   await core.forget(target.ino, 1);
-  const bounded = interactiveFixture({ maxArtifactBytes: 1000 }); await bounded.fs.mkdir('/work');
+  const bounded = interactiveFixture({ maxArtifactBytes: 1000 }); await mkdirFusePath(bounded.fs, '/work');
   assert.equal((await bounded.shell.exec('playwright-cli open')).exitCode, 0);
   bounded.pages[0]!.screenshot = async () => new Uint8Array(1001);
   const rejected = await bounded.shell.exec('playwright-cli screenshot --filename=x.png');
   assert.equal(rejected.exitCode, 1); assert.match(rejected.stderr, /limit/);
-  await assert.rejects(bounded.fs.readFile('/work/x.png'));
+  await assert.rejects(readFuseFile(bounded.fs, '/work/x.png'));
   await bounded.shell.dispose();
 });
 
 test('unsupported commands, options and invalid arguments are preflighted before effects', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   for (const args of ['pdf', 'run-code "process.exit()"', 'install --global', 'video-start', 'tracing-start', 'open --browser=webkit', 'screenshot --filename=x.pdf', 'click "page.locator(123)"', 'tab-new javascript:alert', 'tab-select -1', 'fill e1', 'snapshot --depth=3', 'screenshot --quality=90']) {
     const result = await f.shell.exec(`playwright-cli ${args}`);
     assert.equal(result.exitCode, 1, args);
@@ -383,19 +384,19 @@ test('unsupported commands, options and invalid arguments are preflighted before
 });
 
 test('install initializes VFS and supported preinstalled browsers require no acquisition', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   try {
     for (const args of ['install --skills=agents', 'install-browser chromium', 'kill-all']) {
       const result = await f.shell.exec(`playwright-cli ${args}`);
       assert.equal(result.exitCode, 0, result.stderr);
     }
-    assert.match(new TextDecoder().decode(await f.fs.readFile('/work/.agents/skills/playwright-cli/SKILL.md')), /playwright-cli/);
+    assert.match(new TextDecoder().decode(await readFuseFile(f.fs, '/work/.agents/skills/playwright-cli/SKILL.md')), /playwright-cli/);
     assert.deepEqual(f.events, []);
   } finally { await f.shell.dispose(); }
 });
 
 test('navigation, dynamic DOM, external tabs and session generations invalidate refs without replay', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   const run = async (source: string) => { const result = await f.shell.exec(source); assert.equal(result.exitCode, 0, result.stderr); return result; };
   await run('playwright-cli open; playwright-cli snapshot');
   f.dom[0]!.connected = false;
@@ -417,7 +418,7 @@ test('navigation, dynamic DOM, external tabs and session generations invalidate 
 });
 
 test('closing the last tab keeps the session usable for list/new/select, including externally closed selection', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   for (const source of ['playwright-cli open; playwright-cli tab close', 'playwright-cli tab list', 'playwright-cli tab new', 'playwright-cli tab new']) {
     const result = await f.shell.exec(source); assert.equal(result.exitCode, 0, result.stderr);
   }
@@ -428,7 +429,7 @@ test('closing the last tab keeps the session usable for list/new/select, includi
 });
 
 test('borrowed mutable tab arrays cannot hide external tab changes from snapshot invalidation', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   const opened = await f.shell.exec('playwright-cli open; playwright-cli snapshot');
   assert.equal(opened.exitCode, 0, opened.stderr);
   // This injected context returns its live array. Mutating it must not also
@@ -445,18 +446,18 @@ test('borrowed mutable tab arrays cannot hide external tab changes from snapshot
 });
 
 test('screenshot file bytes stream through pipelines and propagate awaited destination failure', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   const result = await f.shell.exec('playwright-cli open; playwright-cli screenshot --filename=captured.png; cat captured.png > shot.png');
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual([...await f.fs.readFile('/work/shot.png')], [0, 255, 128, 10]);
-  f.fs.fuse!.write = async () => { await Promise.resolve(); throw new Error('artifact destination failed'); };
+  assert.deepEqual([...await readFuseFile(f.fs, '/work/shot.png')], [0, 255, 128, 10]);
+  f.fs.write = async () => { await Promise.resolve(); throw new Error('artifact destination failed'); };
   const failed = await f.shell.exec('playwright-cli screenshot --filename=x.png');
   assert.equal(failed.exitCode, 1); assert.match(failed.stdout, /artifact destination failed/);
   await f.shell.dispose();
 });
 
 test('middleware denial prevents effects and preserves command and pipeline statuses', async () => {
-  const f = interactiveFixture(); await f.fs.mkdir('/work');
+  const f = interactiveFixture(); await mkdirFusePath(f.fs, '/work');
   await f.shell.exec('playwright-cli open; playwright-cli snapshot');
   f.shell.use(async (context, next) => context.command === 'playwright-cli' && context.args[0] === 'click' ? { exitCode: 42 } : await next());
   const denied = await f.shell.exec('playwright-cli click e1 | cat; printf "%s\\n" "${PIPESTATUS[@]}"');
@@ -467,7 +468,7 @@ test('middleware denial prevents effects and preserves command and pipeline stat
 });
 
 test('initial snapshot byte limits and tab limits leave sessions usable', async () => {
-  const limited = interactiveFixture({ maxSnapshotBytes: 1 }); await limited.fs.mkdir('/work');
+  const limited = interactiveFixture({ maxSnapshotBytes: 1 }); await mkdirFusePath(limited.fs, '/work');
   const opened = await limited.shell.exec('playwright-cli open');
   assert.equal(opened.exitCode, 1, opened.stderr);
   assert.match(opened.stderr, /Snapshot byte limit exceeded/);
@@ -476,7 +477,7 @@ test('initial snapshot byte limits and tab limits leave sessions usable', async 
   assert.equal((await limited.shell.exec('playwright-cli tab-list')).exitCode, 0);
   assert.equal(limited.events.filter(event => event === 'acquire').length, 1);
   await limited.shell.dispose();
-  const f = interactiveFixture({ maxTabs: 1 }); await f.fs.mkdir('/work');
+  const f = interactiveFixture({ maxTabs: 1 }); await mkdirFusePath(f.fs, '/work');
   assert.equal((await f.shell.exec('playwright-cli open')).exitCode, 0);
   const tab = await f.shell.exec('playwright-cli tab-new');
   assert.equal(tab.exitCode, 1); assert.match(tab.stderr, /limit/); assert.equal(f.pages.length, 1);
@@ -486,7 +487,7 @@ test('initial snapshot byte limits and tab limits leave sessions usable', async 
 
 test('separate shell calls retain refs across snapshot, find, actions and screenshot export', async () => {
   const f = interactiveFixture();
-  await f.fs.mkdir('/work');
+  await mkdirFusePath(f.fs, '/work');
   try {
     for (const command of [
       'open', 'snapshot', 'fill e1 value', 'click e2', 'find Same',
@@ -495,14 +496,14 @@ test('separate shell calls retain refs across snapshot, find, actions and screen
       const result = await f.shell.exec(`playwright-cli ${command}`);
       assert.equal(result.exitCode, 0, `${command}: ${result.stderr}`);
     }
-    assert.deepEqual([...await f.fs.readFile('/work/capture.png')], [...f.bytes]);
+    assert.deepEqual([...await readFuseFile(f.fs, '/work/capture.png')], [...f.bytes]);
     assert.equal(f.events.filter(event => event === 'acquire').length, 1);
     assert.equal(f.events.filter(event => event.startsWith('click:')).length, 2);
     assert.equal(f.events.filter(event => event.startsWith('fill:')).length, 2);
     const raw = await f.shell.exec('playwright-cli --json snapshot --filename=current.yml');
     assert.equal(raw.exitCode, 0, raw.stderr);
     assert.deepEqual(JSON.parse(raw.stdout), { snapshot: { file: 'current.yml' } });
-    assert.match(new TextDecoder().decode(await f.fs.readFile('/work/current.yml')), /ref=e1/);
+    assert.match(new TextDecoder().decode(await readFuseFile(f.fs, '/work/current.yml')), /ref=e1/);
   } finally { await f.shell.dispose(); }
 });
 

@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -13,10 +15,10 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 async function setup(enabled = true, extra: readonly Extension[] = []) {
   const published = await import("@poe-platform/safe-bash");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as OptionalArrays;
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
-  const fs = createMemoryFileSystem();
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+  const fs = createMemoryFuseFileSystem();
   const extensions = [...(enabled ? [optional.arraysExtension()] : []), ...extra];
-  const shell = new published.Shell({ fs: fs.fuse!, extensions }).use(published.agentCommands());
+  const shell = new published.Shell({ fs: fs, extensions }).use(published.agentCommands());
   return { published, optional, fs, shell };
 }
 
@@ -98,7 +100,7 @@ describe("compiled opt-in array keys", { skip: selected === undefined ? "Require
   ];
   for (const route of routes) test(`captured optional grammar reaches public ${route.name}`, async context => {
     const subject = await setup(); context.after(() => subject.shell.dispose());
-    await subject.fs.writeFile("/keys.sh", Buffer.from(body));
+    await writeFuseFile(subject.fs, "/keys.sh", Buffer.from(body));
     const result = await subject.shell.exec(route.source);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, route.output);
@@ -112,7 +114,7 @@ describe("compiled opt-in array keys", { skip: selected === undefined ? "Require
     let reads = 0;
     const definition = subject.optional.arraysExtension();
     const extension = { ...definition, get syntax() { reads++; return syntax as { arrayKeys: true }; }, create() { syntax.arrayKeys = false; return definition.create(); } };
-    const shell = new subject.published.Shell({ fs: subject.fs.fuse!, extensions: [extension] }).use(subject.published.agentCommands());
+    const shell = new subject.published.Shell({ fs: subject.fs, extensions: [extension] }).use(subject.published.agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`a=(x y); printf '%s|' "\${!a[*]}"; (printf '%s' "\${!a[*]}")`);
     assert.equal(result.exitCode, 0, result.stderr);

@@ -1,13 +1,15 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createAgentCommands, createMemoryFileSystem, createMdqCommand, createMdqCommands, mdq, mdqCommand, mdqCommands, type MdqRunOptions } from "../../src/index.js";
+import { Shell, agentCommands, createAgentCommands, createMemoryFuseFileSystem, createMdqCommand, createMdqCommands, mdq, mdqCommand, mdqCommands, type MdqRunOptions } from "../../src/index.js";
 import * as subpath from "../../src/commands/mdq/index.js";
 
 test("mdq extracts nested chapters through VFS redirects and shell pipelines", async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   t.after(() => shell.dispose());
-  await fs.writeFile("/SPEC.md", new TextEncoder().encode("# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n\n# Other\n\nUnrelated.\n"));
+  await writeFuseFile(fs, "/SPEC.md", new TextEncoder().encode("# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n\n# Other\n\nUnrelated.\n"));
   const chapter = await shell.exec("mdq '# Authentication' < /SPEC.md");
   assert.equal(chapter.exitCode, 0, chapter.stderr);
   assert.equal(chapter.stdout, "# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n");
@@ -27,7 +29,7 @@ test("mdq root and command entry share the SDK and registration identities", asy
   assert.equal(mdqCommand, subpath.mdqCommand);
   assert.equal(mdqCommands, subpath.mdqCommands);
   assert.deepEqual(createAgentCommands().filter(command => command.name === "mdq").map(command => command.name), ["mdq"]);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(mdqCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(mdqCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("mdq '# Title'", { stdin: "# Title\n\nBody.\n" });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -36,20 +38,20 @@ test("mdq root and command entry share the SDK and registration identities", asy
 });
 
 test("saved mdq script queries positional VFS files and writes JSON for a downstream command", async t => {
-  const fs = createMemoryFileSystem(), encode = (value: string): Uint8Array => new TextEncoder().encode(value);
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem(), encode = (value: string): Uint8Array => new TextEncoder().encode(value);
+  await mkdirFusePath(fs, "/work");
   const input = encode("# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n\n# Other\n\nUnrelated.\n");
   const script = encode("mdq '# Authentication' < \"$1\" > authentication.md || exit \"$?\"\nmdq -o json '# Authentication | # Token expiry' \"$1\" > \"$2\" || exit \"$?\"\njq -r '.items[0].section.title' \"$2\"\n");
-  await fs.writeFile("/work/SPEC.md", input);
-  await fs.writeFile("/work/extract.sh", script);
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  await writeFuseFile(fs, "/work/SPEC.md", input);
+  await writeFuseFile(fs, "/work/extract.sh", script);
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec("sh extract.sh SPEC.md expiry.json");
   assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: 0, stdout: "Token expiry\n", stderr: "" });
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/authentication.md")), "# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n");
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(await fs.readFile("/work/expiry.json"))), { items: [{ section: { depth: 2, title: "Token expiry", body: [{ paragraph: "Expires after an hour." }] } }] });
-  assert.deepEqual(await fs.readFile("/work/SPEC.md"), input);
-  assert.deepEqual(await fs.readFile("/work/extract.sh"), script);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/authentication.md")), "# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(await readFuseFile(fs, "/work/expiry.json"))), { items: [{ section: { depth: 2, title: "Token expiry", body: [{ paragraph: "Expires after an hour." }] } }] });
+  assert.deepEqual(await readFuseFile(fs, "/work/SPEC.md"), input);
+  assert.deepEqual(await readFuseFile(fs, "/work/extract.sh"), script);
 });
 
 const referencedMarkdown = '# One\n\nRead [the API](https://example.test/api "API").[^note]\n\n# Two\n\nRead [guide][g].\n\n[g]: https://example.test/guide\n\n[^note]: Important.\n';
@@ -68,9 +70,9 @@ const sdkCases: readonly { options: MdqRunOptions; cli: string; expected: string
 ];
 
 for (const [index, fixture] of sdkCases.entries()) test(`typed mdq SDK matches CLI results through the Shell context ${index + 1}`, async t => {
-  const fs = createMemoryFileSystem(), input = fixture.input ?? "# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n";
-  await fs.writeFile("/SPEC.md", new TextEncoder().encode(input));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem(), input = fixture.input ?? "# Authentication\n\nUse a token.\n\n## Token expiry\n\nExpires after an hour.\n";
+  await writeFuseFile(fs, "/SPEC.md", new TextEncoder().encode(input));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   shell.commands.register({ name: "sdk-mdq", execute: context => mdq(context, fixture.options) });
   t.after(() => shell.dispose());
   for (const command of [fixture.cli, "sdk-mdq"]) {
@@ -82,7 +84,7 @@ for (const [index, fixture] of sdkCases.entries()) test(`typed mdq SDK matches C
 test("agentCommands forwards mdq limits while keeping the aggregate replacement policy", async t => {
   const options = { limits: { inputBytes: 2 } };
   Object.defineProperty(options, "replace", { enumerable: true, get() { throw new Error("Unexpected nested replacement"); } });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ mdq: options }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ mdq: options }));
   t.after(() => shell.dispose());
   const result = await shell.exec("mdq", { stdin: "# Heading\n" });
   assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: 1, stdout: "", stderr: "mdq: inputBytes limit exceeded\n" });

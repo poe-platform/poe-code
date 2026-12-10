@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CommandDefinition } from "../../src/contracts/index.js";
-import type { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import type { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("standalone command families execute all twenty text and archive commands without Buffer", async () => {
@@ -19,7 +21,7 @@ test("standalone command families execute all twenty text and archive commands w
     import { createFileCommands } from "./packages/safe-bash/src/commands/file/index.ts";
     import { createColumnCommands } from "./packages/safe-bash/src/commands/column/index.ts";
     import { createMetadataCommands } from "./packages/safe-bash/src/commands/metadata/index.ts";
-    export { MemoryFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
     export function createCommands() {
       Reflect.deleteProperty(globalThis, "Buffer");
       return [createStandardCommands, createSearchCommands, createStructuredCommands,
@@ -31,14 +33,14 @@ test("standalone command families execute all twenty text and archive commands w
     export function hasBuffer() { return typeof globalThis.Buffer !== "undefined"; }
   `);
   const standalone = api as unknown as {
-    MemoryFileSystem: typeof MemoryFileSystem;
+    createMemoryFuseFileSystem: typeof createMemoryFuseFileSystem;
     createCommands(): readonly CommandDefinition[];
     hasBuffer(): boolean;
   };
   const commands = new Map(standalone.createCommands().map(command => [command.name, command]));
-  const fs = new standalone.MemoryFileSystem();
-  await fs.writeFile("/a", new TextEncoder().encode("hello\nworld\n"));
-  await fs.writeFile("/data.json", new TextEncoder().encode('{"a":1}\n'));
+  const fs = standalone.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new TextEncoder().encode("hello\nworld\n"));
+  await writeFuseFile(fs, "/data.json", new TextEncoder().encode('{"a":1}\n'));
   const cases: readonly [string, readonly string[], string | undefined][] = [
     ["uniq", ["/a"], "hello\nworld\n"], ["rg", ["hello", "/a"], "hello\n"],
     ["jq", [".a", "/data.json"], "1\n"], ["diff", ["/a", "/a"], ""],
@@ -57,7 +59,7 @@ test("standalone command families execute all twenty text and archive commands w
   for (const [name, args, expected] of cases) {
     let stdout = "", stderr = "";
     const result = await commands.get(name)!.execute({
-      command: name, args: [...args], cwd: "/", env: {}, fs: fs.fuse!,
+      command: name, args: [...args], cwd: "/", env: {}, fs: fs,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

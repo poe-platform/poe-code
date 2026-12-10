@@ -1,11 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPythonLlmCapability } from '../../src/commands/python/llm-capability.js';
 import { createLlmService } from '../../src/commands/llm/service.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 
 const signal = new AbortController().signal;
-const context = { fs: new MemoryFileSystem().fuse!, cwd: '/' };
+const context = { fs: createMemoryFuseFileSystem(), cwd: '/' };
 
 test('host buffered ceiling cannot be omitted or raised by the guest; streaming stays independent', async () => {
   let closed = 0;
@@ -66,7 +68,6 @@ test('text streams preserve Unicode and fragment before finite host message seri
   assert.equal(closed, 2);
 });
 
-
 test('buffered ceiling admits exact JSON bytes and counts envelopes and escaped text', async () => {
   const expected = {model:'m',text:'🌍"\n',data:[],metadata:{key:'value'}};
   const limit = new TextEncoder().encode(JSON.stringify(expected)).length;
@@ -98,14 +99,14 @@ test('embedding results obey host vector envelope and metadata ceilings and gues
 
 test('retained response streams obey host UTF-8 limits through buffered and source inputs', async () => {
   for (const sourceInput of [false, true]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/prompt.txt', new TextEncoder().encode('test'));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/prompt.txt', new TextEncoder().encode('test'));
     let output = 'é'.repeat(4), closed = 0;
     const complete = async function* () { try { yield output; } finally { closed++; } };
     const service = createLlmService({ defaultModel: 'm', providers: [{
       name: 'test', models: [{ id: 'm' }], complete, completeSources: complete,
     }] });
-    const capability = createPythonLlmCapability({ fs:fs.fuse!, cwd: '/' }, service, {
+    const capability = createPythonLlmCapability({ fs:fs, cwd: '/' }, service, {
       maxBufferedResponseBytes: 8, maxBufferedEvents: 16, maxMetadataBytes: 128, maxStreamChunkBytes: 4,
     });
     const payload = { prompt: sourceInput ? { path: '/prompt.txt' } : 'test', retain_response: true };

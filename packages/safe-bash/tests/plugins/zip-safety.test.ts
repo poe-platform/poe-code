@@ -1,7 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deflateRawSync } from "node:zlib";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 
 function fixture(name: string, payload: Uint8Array, options: { deflate?: boolean; symlink?: boolean; corrupt?: boolean } = {}): Uint8Array {
   let checksum = 0xffffffff;
@@ -40,62 +42,62 @@ function fixture(name: string, payload: Uint8Array, options: { deflate?: boolean
 
 for (const name of ["../escape", "/escape", "directory/../escape"]) {
   test(`unzip rejects traversal spelling ${name} without namespace effects`, async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
-      await fs.mkdir("/out");
-      await fs.writeFile("/input.zip", fixture(name, new Uint8Array([65])));
+      await mkdirFusePath(fs, "/out");
+      await writeFuseFile(fs, "/input.zip", fixture(name, new Uint8Array([65])));
       const result = await shell.exec("unzip -o -d /out /input.zip");
       assert.notEqual(result.exitCode, 0);
       assert.notEqual(result.exitCode, 127);
-      assert.deepEqual(await fs.readdir("/out"), []);
-      await assert.rejects(fs.lstat("/escape"), { code: "ENOENT" });
+      assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
+      await assert.rejects(statFusePath(fs, "/escape", {followFinal:false}), { code: "ENOENT" });
     } finally { await shell.dispose(); }
   });
 }
 
 for (const rootLink of [false, true]) {
   test(`unzip rejects ${rootLink ? "root" : "member-parent"} symlink escape`, async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
-      await fs.mkdir("/outside");
-      if (rootLink) await fs.symlink!("/outside", "/out");
+      await mkdirFusePath(fs, "/outside");
+      if (rootLink) await symlinkFusePath(fs, "/outside", "/out");
       else {
-        await fs.mkdir("/out");
-        await fs.symlink!("/outside", "/out/parent");
+        await mkdirFusePath(fs, "/out");
+        await symlinkFusePath(fs, "/outside", "/out/parent");
       }
-      await fs.writeFile("/input.zip", fixture(rootLink ? "escape" : "parent/escape", new Uint8Array([65])));
+      await writeFuseFile(fs, "/input.zip", fixture(rootLink ? "escape" : "parent/escape", new Uint8Array([65])));
       const result = await shell.exec("unzip -o -d /out /input.zip");
       assert.notEqual(result.exitCode, 0);
       assert.notEqual(result.exitCode, 127);
-      assert.deepEqual(await fs.readdir("/outside"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/outside"), []);
     } finally { await shell.dispose(); }
   });
 }
 
 test("unzip refuses an escaping archive symlink target before creating it", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
-    await fs.mkdir("/out");
-    await fs.writeFile("/input.zip", fixture("link", Buffer.from("../outside"), { symlink: true }));
+    await mkdirFusePath(fs, "/out");
+    await writeFuseFile(fs, "/input.zip", fixture("link", Buffer.from("../outside"), { symlink: true }));
     const result = await shell.exec("unzip -o -d /out /input.zip");
     assert.notEqual(result.exitCode, 0);
     assert.notEqual(result.exitCode, 127);
-    await assert.rejects(fs.lstat("/out/link"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/out/link", {followFinal:false}), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
 test("unzip charges expanded bytes before replacing a destination and recovers after the limit", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 512 } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 512 } }).use(agentCommands());
   try {
-    await fs.mkdir("/out");
-    await fs.writeFile("/out/data", Buffer.from("original"));
-    await fs.writeFile("/input.zip", fixture("data", new Uint8Array(128 * 1024).fill(65), { deflate: true }));
+    await mkdirFusePath(fs, "/out");
+    await writeFuseFile(fs, "/out/data", Buffer.from("original"));
+    await writeFuseFile(fs, "/input.zip", fixture("data", new Uint8Array(128 * 1024).fill(65), { deflate: true }));
     await assert.rejects(shell.exec("unzip -o -d /out /input.zip"), /maxOutputBytes/u);
-    assert.deepEqual(await fs.readFile("/out/data"), new TextEncoder().encode("original"));
+    assert.deepEqual(await readFuseFile(fs, "/out/data"), new TextEncoder().encode("original"));
     const recovered = await shell.exec("printf ok");
     assert.equal(recovered.exitCode, 0, recovered.stderr);
     assert.equal(recovered.stdout, "ok");
@@ -103,15 +105,15 @@ test("unzip charges expanded bytes before replacing a destination and recovers a
 });
 
 test("unzip validates CRC before replacing an existing file", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
-    await fs.mkdir("/out");
-    await fs.writeFile("/out/data", Buffer.from("original"));
-    await fs.writeFile("/input.zip", fixture("data", Buffer.from("corrupt"), { corrupt: true }));
+    await mkdirFusePath(fs, "/out");
+    await writeFuseFile(fs, "/out/data", Buffer.from("original"));
+    await writeFuseFile(fs, "/input.zip", fixture("data", Buffer.from("corrupt"), { corrupt: true }));
     const result = await shell.exec("unzip -o -d /out /input.zip");
     assert.notEqual(result.exitCode, 0);
     assert.notEqual(result.exitCode, 127);
-    assert.deepEqual(await fs.readFile("/out/data"), new TextEncoder().encode("original"));
+    assert.deepEqual(await readFuseFile(fs, "/out/data"), new TextEncoder().encode("original"));
   } finally { await shell.dispose(); }
 });

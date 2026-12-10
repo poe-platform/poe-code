@@ -1,8 +1,10 @@
+import { mkdirFusePath, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { networkCommands } from "../../src/commands/network/public.js";
 import { toByteSource } from "../../src/contracts/index.js";
-import { Shell, MemoryFileSystem, agentCommands, createAgentCommands } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, agentCommands, createAgentCommands } from "../../src/index.js";
 
 test("command families preserve results without the global Buffer", async () => {
   new Request("https://example.test");
@@ -21,13 +23,13 @@ test("command families preserve results without the global Buffer", async () => 
     "printf '%s' '*** Begin Patch\n*** Add File: /added\n+added é\n*** End Patch\n' | apply_patch && cat /added",
   ];
   const execute = async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/tmp", { recursive: true });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp", { recursive: true });
     for (const [path, text] of [["/a", "hello é\nworld\n"], ["/b", "hello é\nthere\n"], ["/data.json", '{"name":"é"}']]) {
-      await fs.writeFile(path!, new TextEncoder().encode(text!));
-      await fs.utimes(path!, 0, Date.UTC(2020, 0, 1));
+      await writeFuseFile(fs, path!, new TextEncoder().encode(text!));
+      await setattrFusePath(fs, path!, {atimeNs:BigInt(0)*1000000n,mtimeNs:BigInt(Date.UTC(2020, 0, 1))*1000000n});
     }
-    const shell = new Shell({ fs: fs.fuse!, env: { HOME: "/home" } }).use(agentCommands()).use(networkCommands({
+    const shell = new Shell({ fs: fs, env: { HOME: "/home" } }).use(agentCommands()).use(networkCommands({
       authorize: () => true,
       transport: async () => ({ status: 200, statusText: "OK", headers: [], body: toByteSource(Uint8Array.of(0, 255, 65)), async dispose() {} }),
     }));
@@ -58,10 +60,10 @@ test("command families preserve results without the global Buffer", async () => 
 
 test("symlink stat substitutions preserve the filesystem budget without Buffer", async () => {
   const execute = async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/é", new TextEncoder().encode("abc"));
-    await fs.symlink("/é", "/link");
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 2000 } }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/é", new TextEncoder().encode("abc"));
+    await symlinkFusePath(fs, "/é", "/link");
+    const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 2000 } }).use(agentCommands());
     try { return await shell.exec('for ((i=0;i<600;i++)); do x=$(stat -c %s /link); done; printf "%s" "$x"'); }
     finally { await shell.dispose(); }
   };

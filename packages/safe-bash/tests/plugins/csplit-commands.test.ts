@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as entry from "../../src/index.js";
@@ -10,56 +12,57 @@ test("the default preset and public factories expose csplit", () => {
 });
 
 test("a saved script splits a virtual file with native counts and contents", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
-  await fs.writeFile("/work/workflow.sh", new TextEncoder().encode("csplit input 2\n"));
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+  await writeFuseFile(fs, "/work/workflow.sh", new TextEncoder().encode("csplit input 2\n"));
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "6\n11\n");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/work/xx00"), new TextEncoder().encode("alpha\n"));
-    assert.deepEqual(await fs.readFile("/work/xx01"), new TextEncoder().encode("beta\ngamma\n"));
+    assert.deepEqual(await readFuseFile(fs, "/work/xx00"), new TextEncoder().encode("alpha\n"));
+    assert.deepEqual(await readFuseFile(fs, "/work/xx01"), new TextEncoder().encode("beta\ngamma\n"));
   } finally { await shell.dispose(); }
 });
 
 test("elided empty output reuses the formatted suffix index", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const input = new TextEncoder().encode("alpha\nbeta\ngamma\n");
-  await fs.writeFile("/work/input", input);
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
+  await writeFuseFile(fs, "/work/input", input);
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("csplit -z -f chunk -b '%03d.txt' input 1");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "17\n");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/work/chunk000.txt"), input);
-    await assert.rejects(fs.lstat("/work/chunk001.txt"), error => error instanceof entry.FsError && error.code === "ENOENT");
+    assert.deepEqual(await readFuseFile(fs, "/work/chunk000.txt"), input);
+    await assert.rejects(statFusePath(fs, "/work/chunk001.txt", {followFinal:false}), error => error instanceof entry.FsError && error.code === "ENOENT");
   } finally { await shell.dispose(); }
 });
 
 test("saved scripts suppress each csplit boundary once across pattern types", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", new TextEncoder().encode("one\ntwo\nthree\nfour\n"));
-  await fs.writeFile("/work/workflow.sh", new TextEncoder().encode([
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", new TextEncoder().encode("one\ntwo\nthree\nfour\n"));
+  await writeFuseFile(fs, "/work/workflow.sh", new TextEncoder().encode([
     "csplit --suppress-matched -f tail input '/two/'",
     "csplit --suppress-matched -f number input '/two/' 4",
     "csplit --suppress-matched -f regex input 2 '/four/'",
   ].join("\n")));
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("sh workflow.sh");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "4\n11\n4\n6\n0\n4\n6\n0\n");
     const files: Record<string, string> = {};
-    for (const item of await fs.readdir("/work")) {
-      if (item.name === "input" || item.name === "workflow.sh") continue;
-      files[item.name] = new TextDecoder().decode(await fs.readFile(`/work/${item.name}`));
+    for (const item of await readFuseDirectory(fs, "/work")) {
+      const name = new TextDecoder().decode(item.name);
+      if (name === "input" || name === "workflow.sh") continue;
+      files[name] = new TextDecoder().decode(await readFuseFile(fs, `/work/${name}`));
     }
     assert.deepEqual(files, {
       tail00: "one\n", tail01: "three\nfour\n",
@@ -70,42 +73,42 @@ test("saved scripts suppress each csplit boundary once across pattern types", as
 });
 
 test("a malformed later pattern is rejected before creating output files", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const input = new TextEncoder().encode("alpha\nbeta\ngamma\n");
-  await fs.writeFile("/work/input", input);
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands());
+  await writeFuseFile(fs, "/work/input", input);
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands());
   try {
     const result = await shell.exec("csplit input 2 '/[/'");
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /csplit:/u);
-    assert.deepEqual(await fs.readFile("/work/input"), input);
-    assert.deepEqual((await fs.readdir("/work")).map(item => item.name), ["input"]);
+    assert.deepEqual(await readFuseFile(fs, "/work/input"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(item => new TextDecoder().decode(item.name)), ["input"]);
   } finally { await shell.dispose(); }
 });
 
 test("the aggregate forwards csplit limits without accepting nested regex ownership", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
   const options = { limits: { maxFiles: 1 } };
   for (const name of ["regex", "regexExecutor", "replace"]) {
     Object.defineProperty(options, name, { enumerable: true, get() { throw new Error(`Unexpected nested ${name}`); } });
   }
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands({ csplit: options }));
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands({ csplit: options }));
   try {
     const result = await shell.exec("csplit input 2");
     assert.equal(result.exitCode, 1, result.stderr);
     assert.match(result.stderr, /limit/u);
-    assert.deepEqual((await fs.readdir("/work")).map(item => item.name), ["input"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(item => new TextDecoder().decode(item.name)), ["input"]);
   } finally { await shell.dispose(); }
 });
 
 test("csplit and expr use the aggregate provider and retire their invocation workers", async () => {
-  const fs = entry.createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
+  const fs = entry.createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", new TextEncoder().encode("alpha\nbeta\ngamma\n"));
   const backing = entry.createBoundedRegexProvider();
   const operations: string[] = [];
   let created = 0;
@@ -121,7 +124,7 @@ test("csplit and expr use the aggregate provider and retire their invocation wor
       return worker;
     },
   };
-  const shell = new entry.Shell({ fs: fs.fuse!, cwd: "/work" }).use(entry.agentCommands({ regexExecutor }));
+  const shell = new entry.Shell({ fs: fs, cwd: "/work" }).use(entry.agentCommands({ regexExecutor }));
   try {
     const result = await shell.exec("expr abc : 'a.*'; csplit input '/beta/'");
     assert.equal(result.exitCode, 0, result.stderr);

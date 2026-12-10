@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -7,9 +9,9 @@ if (selected !== undefined && selected !== "1") throw new Error("SAFE_BASH_TEST_
 describe("compiled descriptor observation", { skip: selected === undefined ? "Requires a current build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const entry of ["inline", "bash", "sh"]) test(`public write-only observation preserves output admission: ${entry}`, async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const fs = createMemoryFuseFileSystem();
+    const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(1);
@@ -26,24 +28,24 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     }] }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const source = "inspectfd 3>out 1>&3";
-    if (entry !== "inline") await fs.writeFile("/program.sh", Buffer.from(source));
+    if (entry !== "inline") await writeFuseFile(fs, "/program.sh", Buffer.from(source));
     const result = await shell.exec(entry === "inline" ? source : `${entry} /program.sh`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(result.stdoutBytes, new Uint8Array());
-    assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(97, 0, 255));
+    assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(97, 0, 255));
   });
 
   test("public observer retains an aliased resource across rename and replacement", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const fs = createMemoryFuseFileSystem();
+    const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(4);
-        await fs.rename("/out", "/moved");
-        await fs.mkdir("/out");
+        await renameFusePath(fs, "/out", "/moved");
+        await mkdirFusePath(fs, "/out");
         assert.deepEqual(await observer.probeRead(), { readiness: "ready", timeout: "ignore" });
         await observer.release();
         await invocation.stdout.write(Uint8Array.of(98));
@@ -54,16 +56,16 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const result = await shell.exec("inspectfd 3>out 4>&3 1>&4");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/moved"), Uint8Array.of(98));
-    assert.equal((await fs.stat("/out")).type, "directory");
+    assert.deepEqual(await readFuseFile(fs, "/moved"), Uint8Array.of(98));
+    assert.equal((await statFusePath(fs, "/out")).type, "directory");
   });
 
   test("public readable observation leaves the raw aliased cursor untouched", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(255, 0, 97, 10));
-    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Uint8Array.of(255, 0, 97, 10));
+    const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(3);
@@ -88,9 +90,9 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
 
   test("public opaque streams stay unknown without starting a producer", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
     let pulls = 0;
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         for (const descriptor of [0, 1]) {
@@ -113,9 +115,9 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
 
   for (const reason of [false, 0, "", null]) test(`public local observation cancellation preserves its exact reason: ${String(reason)}`, async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const fs = createMemoryFileSystem();
-    const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const fs = createMemoryFuseFileSystem();
+    const shell = new published.Shell({ fs: fs, extensions: [{
       name: "descriptor-observer", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "inspectfd", async execute(invocation) {
         const observer = invocation.input.observe(1);
@@ -132,6 +134,6 @@ describe("compiled descriptor observation", { skip: selected === undefined ? "Re
     const result = await shell.exec("inspectfd >out");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(99));
+    assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(99));
   });
 });

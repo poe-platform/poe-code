@@ -1,7 +1,9 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  Shell, createMemoryFileSystem, standardCommands,
+  Shell, createMemoryFuseFileSystem, standardCommands,
   createXzCommand, createXzCommands, xzCommands, type XzCommandsOptions,
 } from "../../src/index.js";
 
@@ -22,9 +24,9 @@ for (const registration of ["command", "collection", "plugin"]) {
     ["nested Infinity overriding quota", { maxDecodedBytes: 4, limits: { maxDecodedBytes: Infinity } }, true],
   ] satisfies [string, XzCommandsOptions | undefined, boolean][]) {
     test(`public XZ ${registration} honors ${label} in commands and substitutions`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/hello.xz", helloXz);
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/hello.xz", helloXz);
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       if (registration === "plugin") shell.use(xzCommands(options));
       else {
         const commands = registration === "command" ? [createXzCommand(options)] : createXzCommands(options);
@@ -44,30 +46,30 @@ for (const registration of ["command", "collection", "plugin"]) {
 }
 
 test("XZ plugin registers legacy aliases with their file and stdout defaults", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(xzCommands({ maxDecodedBytes: Infinity }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(xzCommands({ maxDecodedBytes: Infinity }));
   try {
-    await fs.writeFile("/hello.lzma", helloLzma);
+    await writeFuseFile(fs, "/hello.lzma", helloLzma);
     const cat = await shell.exec("lzcat /hello.lzma");
     assert.deepEqual(shell.commands.list().map(command => command.name), ["xz", "unxz", "xzcat", "lzma", "unlzma", "lzcat"]);
     assert.equal(cat.exitCode, 0, cat.stderr);
     assert.equal(cat.stdout, "hello");
-    assert.deepEqual(Buffer.from(await fs.readFile("/hello.lzma")), helloLzma);
-    await assert.rejects(fs.stat("/hello"), { code: "ENOENT" });
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/hello.lzma")), helloLzma);
+    await assert.rejects(statFusePath(fs, "/hello"), { code: "ENOENT" });
 
     const decoded = await shell.exec("unlzma /hello.lzma");
     assert.equal(decoded.exitCode, 0, decoded.stderr);
     assert.equal(decoded.stdout, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/hello")), "hello");
-    await assert.rejects(fs.stat("/hello.lzma"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/hello")), "hello");
+    await assert.rejects(statFusePath(fs, "/hello.lzma"), { code: "ENOENT" });
 
     const encoded = await shell.exec("lzma -0 /hello");
     assert.equal(encoded.exitCode, 0, encoded.stderr);
     assert.equal(encoded.stdout, "");
-    assert.deepEqual(Buffer.from(await fs.readFile("/hello.lzma")), helloLzma);
-    await assert.rejects(fs.stat("/hello"), { code: "ENOENT" });
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/hello.lzma")), helloLzma);
+    await assert.rejects(statFusePath(fs, "/hello"), { code: "ENOENT" });
 
-    await fs.writeFile("/hello.xz", helloXz);
+    await writeFuseFile(fs, "/hello.xz", helloXz);
     const overridden = await shell.exec("lzcat --format=xz /hello.xz");
     assert.equal(overridden.exitCode, 0, overridden.stderr);
     assert.equal(overridden.stdout, "hello");

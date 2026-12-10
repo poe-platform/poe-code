@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -78,7 +80,7 @@ describe("compiled generic execution checkpoints", { skip: selected === undefine
     for (const record of cases) {
       test(`${route}: ${record.name}`, async context => {
         const published = await import("poe-code/safe-bash");
-        const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+        const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
         const events: string[] = [];
         const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
         context.after(() => resources.shell?.dispose());
@@ -100,15 +102,15 @@ describe("compiled generic execution checkpoints", { skip: selected === undefine
             }],
           }),
         };
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const shell = new published.Shell({
-          fs: fs.fuse!,
+          fs: fs,
           extensions: [extension],
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
         });
         resources.shell = shell;
         shell.use(published.agentCommands());
-        if (route !== "inline") await fs.writeFile("/checkpoints.sh", new TextEncoder().encode(record.source));
+        if (route !== "inline") await writeFuseFile(fs, "/checkpoints.sh", new TextEncoder().encode(record.source));
         const source = route === "inline" ? record.source : `${route} /checkpoints.sh`;
         const result = await shell.exec(source, { env: { LC_ALL: "C" } });
         assert.equal(result.exitCode, record.status ?? 0, result.stderr);

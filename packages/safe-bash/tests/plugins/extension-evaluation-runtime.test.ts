@@ -8,9 +8,9 @@ describe("compiled extension evaluation exit ownership", { skip: selected === un
   for (const invocation of ["probe", "command probe", "builtin probe"]) {
     test(`callback exit unwinds before owned cleanup through ${invocation}`, async () => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const events: string[] = [];
-      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
+      const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
         name: "evaluation-exit", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "probe", async execute(context) {
           context.registerCleanup(() => { events.push("cleanup"); });
@@ -33,11 +33,11 @@ describe("compiled extension evaluation exit ownership", { skip: selected === un
 
   test("optional EXIT trap retains raw callback locals before deferred cleanup", async () => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
     type Extension = NonNullable<import("poe-code/safe-bash").ShellOptions["extensions"]>[number];
     const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as { trapExtension(): Extension };
     const events: string[] = [];
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [optional.trapExtension(), {
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), extensions: [optional.trapExtension(), {
       name: "evaluation-exit-locals", runtimeIdentity: published.commandRuntimeIdentity,
       create: () => ({ builtins: [{ name: "probe", async execute(context) {
         context.registerCleanup(() => { events.push("cleanup"); });

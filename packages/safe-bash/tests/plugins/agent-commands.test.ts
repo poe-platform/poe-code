@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNodeRegexProvider } from "../../src/node.js";
 import {
-  agentCommands, createAgentCommands, CommandRegistry, createMemoryFileSystem, Shell,
+  agentCommands, createAgentCommands, CommandRegistry, createMemoryFuseFileSystem, Shell,
   toByteSource, RegexExecutor,
   type AgentCommandsOptions, type CommandContext, type PluginHost, type ShellCapabilities,
 } from "../../src/index.js";
@@ -11,10 +13,10 @@ import { exiftoolCommands } from "../../src/commands/exiftool/index.js";
 
 test("default and configured agent commands run xan arithmetic from virtual files", async t => {
   for (const options of [{}, { xan: { limits: { maxRecords: 100 } } }]) {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands(options));
     t.after(() => shell.dispose());
-    await fs.writeFile("/scores.csv", new TextEncoder().encode("name,score\nalice,90\nbob,80\n"));
+    await writeFuseFile(fs, "/scores.csv", new TextEncoder().encode("name,score\nalice,90\nbob,80\n"));
     const result = await shell.exec("xan select -e 'name, score * 2 as double_score' /scores.csv");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "name,double_score\nalice,180\nbob,160\n");
@@ -26,11 +28,11 @@ import { wkhtmltopdfCommands, wkhtmltopdfLimits } from "../../src/commands/wkhtm
 for (const flags of ['-c', '--characters', '-sc', '--char']) {
   for (const pipe of [false, true]) {
     test(`default fold admits ${flags} through ${pipe ? 'a pipe' : 'a named file'}`, async t => {
-      const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(agentCommands());
       t.after(() => shell.dispose());
       const input = new TextEncoder().encode('ChangedAlpha Beta Gamma\r\n');
-      await fs.writeFile('/Changed fold.txt', input);
+      await writeFuseFile(fs, '/Changed fold.txt', input);
       const result = await shell.exec(pipe
         ? `cat '/Changed fold.txt' | fold ${flags} -w3`
         : `fold ${flags} -w3 '/Changed fold.txt'`);
@@ -39,7 +41,7 @@ for (const flags of ['-c', '--characters', '-sc', '--char']) {
       assert.equal(result.stdout, flags === '-sc'
         ? 'Cha\nnge\ndAl\npha\n \nBet\na \nGam\nma\r\n'
         : 'Cha\nnge\ndAl\npha\n Be\nta \nGam\nma\r\n');
-      assert.deepEqual(await fs.readFile('/Changed fold.txt'), input);
+      assert.deepEqual(await readFuseFile(fs, '/Changed fold.txt'), input);
     });
   }
 }
@@ -61,7 +63,7 @@ for (const configured of regexConfigurations) {
     const plugin = agentCommands({ regexExecutor: provider, ...(regex === undefined ? {} : { regex }) });
     if (regex) regex.requestTimeoutMs = 99;
     const errors: unknown[] = [];
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, onInternalError: error => { errors.push(error); } }).use(plugin);
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError: error => { errors.push(error); } }).use(plugin);
     t.after(() => shell.dispose());
     shell.register({ name: "regex-probe", async execute(context) {
       const capability = context.capabilities?.regex as ShellCapabilities["regex"];
@@ -96,7 +98,7 @@ test("agent regex capabilities still reject invalid explicit limits", () => {
 });
 
 test("default fold counting flags use the last requested mode in UTF-8", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: 'C.UTF-8' } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: 'C.UTF-8' } }).use(agentCommands());
   t.after(() => shell.dispose());
   for (const flags of ['-bc', '-b -c', '--bytes --characters']) {
     const result = await shell.exec(`printf 'ab\\rcd' | fold ${flags} -w2`);
@@ -125,7 +127,7 @@ async function direct(commands: CommandRegistry, command: string, args: readonly
     command, args, stdin: toByteSource(input), stdinIsDefault: false,
     stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
     stderr: { async write(chunk) { errors.push(chunk.slice()); } },
-    fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
   };
   const result = await commands.get(command)!.execute(context);
   return { ...result, stdout: Buffer.concat(chunks).toString(), stderr: Buffer.concat(errors).toString() };
@@ -205,7 +207,7 @@ test("custom fallback applies only without the shell invocation hook", async () 
   const commands = new CommandRegistry(createAgentCommands(options));
   assert.equal((await direct(commands, "env", ["sed", "s/a/A/"], "a")).exitCode, 17);
   assert.equal(calls, 1);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands(options));
   const invoked: string[] = [];
   shell.use(async (context, next) => { invoked.push(context.command); return next(); });
   try {
@@ -226,7 +228,7 @@ const limited: readonly [AgentCommandsOptions, string, string, RegExp][] = [
 ];
 for (const [options, source, stdin, diagnostic] of limited) {
   test(`aggregate forwards ${Object.keys(options)[0]} limits without rewriting them`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createNodeRegexProvider(), ...options }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createNodeRegexProvider(), ...options }));
     try {
       const result = await shell.exec(source, { stdin });
       assert.notEqual(result.exitCode, 0);
@@ -236,9 +238,9 @@ for (const [options, source, stdin, diagnostic] of limited) {
 }
 
 test("search defaultInput remains an explicit family override", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("match\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands({ regexExecutor: createNodeRegexProvider(), search: { defaultInput: "stdin" } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("match\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands({ regexExecutor: createNodeRegexProvider(), search: { defaultInput: "stdin" } }));
   try {
     const result = await shell.exec("rg match");
     assert.equal(result.exitCode, 1);
@@ -247,7 +249,7 @@ test("search defaultInput remains an explicit family override", async () => {
 });
 
 test("README aggregate example and binary pipelines use the actual shell", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'hello\\n' | sed 's/hello/world/' | awk '{print $1}'");
     assert.equal(result.stdout, "world\n");
@@ -260,22 +262,22 @@ test("README aggregate example and binary pipelines use the actual shell", async
 });
 
 test("aggregate tar streams binary archives through the actual VFS pipeline", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/input"); await fs.mkdir("/output");
-  await fs.writeFile("/input/bytes", Uint8Array.of(0, 255, 65, 10));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input"); await mkdirFusePath(fs, "/output");
+  await writeFuseFile(fs, "/input/bytes", Uint8Array.of(0, 255, 65, 10));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec("tar -cf - -C /input bytes | tar -xf - -C /output");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/output/bytes"), Uint8Array.of(0, 255, 65, 10));
-    assert.deepEqual(await fs.readFile("/input/bytes"), Uint8Array.of(0, 255, 65, 10));
+    assert.deepEqual(await readFuseFile(fs, "/output/bytes"), Uint8Array.of(0, 255, 65, 10));
+    assert.deepEqual(await readFuseFile(fs, "/input/bytes"), Uint8Array.of(0, 255, 65, 10));
     assert.equal(createAgentCommands().some(command => command.name === "curl" || command.name === "safejs"), false);
   } finally { await shell.dispose(); }
 });
 
 test("aggregate table-text composes with existing cut and virtual files", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     const result = await shell.exec("printf '1 alice\n2 bob\n' > names; printf '1 red\n2 blue\n' > colors; join names colors | cut -d ' ' -f2,3 | paste -sd, -");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -293,9 +295,9 @@ for (const [name, plugin, source, expected] of [
   ["wkhtmltopdf", wkhtmltopdfCommands({ limits: wkhtmltopdfLimits, replace: true }), "wkhtmltopdf --help", "Usage: wkhtmltopdf [options] [page|cover input|toc]... output\nBuilt-in PDF AST static renderer; trusted overrides are optional. Input/output '-' use stdin/stdout.\n"],
 ] as const) {
   test(`${name} default and replacement dispatch preserve middleware through pipes and VFS scripts`, async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
-    await fs.writeFile("/image.png", Uint8Array.of(137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,4,0,0,0,181,28,12,2,0,0,0,12,116,69,88,116,84,105,116,108,101,0,112,97,99,107,101,100,41,161,151,116,0,0,0,11,73,68,65,84,120,218,99,252,255,31,0,3,3,2,0,239,162,167,91,0,0,0,0,73,69,78,68,174,66,96,130));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
+    await writeFuseFile(fs, "/image.png", Uint8Array.of(137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,4,0,0,0,181,28,12,2,0,0,0,12,116,69,88,116,84,105,116,108,101,0,112,97,99,107,101,100,41,161,151,116,0,0,0,11,73,68,65,84,120,218,99,252,255,31,0,3,3,2,0,239,162,167,91,0,0,0,0,73,69,78,68,174,66,96,130));
     const seen: string[] = [];
     shell.use(async (context, next) => { seen.push(context.command); return next(); });
     try {
@@ -311,7 +313,7 @@ for (const [name, plugin, source, expected] of [
       assert.equal(direct.stdout, expected);
       assert.equal(direct.stderr, "");
       const installed = shell.commands.get(name);
-      await fs.writeFile("/command.sh", new TextEncoder().encode(source + " | cat\n"));
+      await writeFuseFile(fs, "/command.sh", new TextEncoder().encode(source + " | cat\n"));
       seen.length = 0;
       const result = await shell.exec("sh /command.sh");
       assert.deepEqual(result, { exitCode: 0, stdout: expected, stderr: "", stdoutBytes: new TextEncoder().encode(expected), stderrBytes: new Uint8Array() });
@@ -325,7 +327,7 @@ for (const [name, plugin, source, expected] of [
 
 for (const options of [{}, { text: {} }, { muscleMemory: true }]) {
   test(`portable command suite is available by default: ${JSON.stringify(options)}`, async t => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands(options));
     t.after(() => shell.dispose());
     const names = "yq bc sponge fd less more csvcut csvgrep csvlook csvstat csvjson csvsql in2csv sql2csv diff3 exiftool ffprobe ffmpeg htmlq magick convert identify mogrify montage composite mmdc op pandoc pdfimages pdfinfo pdftk pdftoppm pdftotext qpdf sips soffice libreoffice ssconvert unrtf wkhtmltopdf".split(" ");
     await shell.exec("true");
@@ -346,15 +348,14 @@ test("muscleMemory false preserves explicit opt-out and standard commands", () =
   for (const name of ["shuf", "numfmt", "yq", "pdfinfo"]) assert.ok(names.includes(name), name);
 });
 
-
 for (const factory of ["pair", "probe"] as const) {
   test(`configured ${factory} ffprobe retains limits and AST selection in command substitutions`, async t => {
     const { encodeWav } = await import("@poe-code/audio-ast");
     const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/index.js");
     for (const options of [{ limits: { maxInputBytes: 10 } }, { limits: { maxOutputBytes: 10 } }, { asts: [] }]) {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
-      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
+      const shell = new Shell({ fs: fs }).use(agentCommands());
       t.after(() => shell.dispose());
       if (factory === "pair") shell.use(ffmpegCommands({ ...options, replace: true }));
       else shell.use({ name: "configured-probe", setup(host) {
@@ -369,11 +370,11 @@ for (const factory of ["pair", "probe"] as const) {
   test(`configured ${factory} ffprobe invokes metrics in command substitutions`, async t => {
     const { encodeWav } = await import("@poe-code/audio-ast");
     const { ffmpegCommands, createFfprobeCommand } = await import("../../src/commands/ffmpeg/index.js");
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/tone.wav", encodeWav({ sampleRate: 8000, channels: [new Float64Array(800)] }));
     let calls = 0;
     const options = { onMetrics: () => { calls++; } };
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     t.after(() => shell.dispose());
     if (factory === "pair") shell.use(ffmpegCommands({ ...options, replace: true }));
     else shell.use({ name: "configured-probe", setup(host) {

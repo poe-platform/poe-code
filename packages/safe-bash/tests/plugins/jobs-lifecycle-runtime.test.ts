@@ -1,3 +1,5 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test, type TestContext } from "node:test";
 import { primaryJobReference } from "../shell/extensions/jobs/primary53-reference.js";
@@ -87,11 +89,11 @@ function gates(keys: readonly string[], marker: string | undefined) {
 
 async function setup(context: TestContext, keys: readonly string[] = [], marker?: string, withTrap = false) {
   const published = await import("poe-code/safe-bash");
-  const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
   const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
   const extensions = [optional.jobsExtension(), ...(withTrap ? [optional.trapExtension()] : [])];
-  const fs = createMemoryFileSystem();
-  const shell = new published.Shell({ fs: fs.fuse!, extensions, limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new published.Shell({ fs: fs, extensions, limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 } }).use(published.agentCommands());
   const controller = gates(keys, marker);
   context.after(async () => {
     controller.close();
@@ -167,8 +169,8 @@ describe("compiled jobs lifecycle adaptations", { skip: selected === undefined ?
     const expected = primaryJobReference(12);
     assert.equal(expected.requiresController, true);
     const subject = await setup(context, ["3"], "RELEASE");
-    await subject.fs.mkdir("/origin");
-    await subject.fs.mkdir("/private");
+    await mkdirFusePath(subject.fs, "/origin");
+    await mkdirFusePath(subject.fs, "/private");
     let source = adapt(expected.source, "IFS= read -r gate <&3", "review_gate 3");
     source = adapt(source, "snapshot; cd / || exit 90;", 'review_snapshot "$value" "$1"; snapshot; cd / || exit 90;');
     source = adapt(source, "snapshot; [[ $PWD == /private ]]", 'review_snapshot "$value" "$1"; snapshot; [[ $PWD == /private ]]');

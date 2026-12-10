@@ -1,3 +1,6 @@
+import { statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -8,39 +11,38 @@ describe("compiled public descriptor provider API", { skip: selected === undefin
   for (const name of ["poe-code/safe-fs", "poe-code/safe-fs/core"] as const) {
     test(`${name} exposes managed observation without granting read access`, async () => {
       const published = name === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
-      assert.equal(typeof published.openFileDescriptor, "function");
+      assert.equal(typeof published.createMemoryFuseFileSystem, "function");
       const resource = { closes: 0, writes: 0 };
-      const descriptor = await published.openFileDescriptor<typeof resource>("/device", { access: "write", truncate: true }, {
-        positionedRead: false, positionedWrite: false, truncate: false,
-        openTruncate: true, readObservation: true, synchronization: "none",
-      }, async () => ({
-        resource,
-        async probeRead(retained) { assert.equal(retained, resource); return "ready"; },
-        async stat() { return { type: "character", size: 0, mode: 0o020666, atimeMs: 0, mtimeMs: 0, ctimeMs: 0 }; },
-        async read() { assert.fail("Observation must not consume input"); },
-        async write(retained, bytes) { retained.writes++; return bytes.length; },
-        async truncate() { assert.fail("Open truncation must not call ftruncate"); },
-        async sync() { assert.fail("Synchronization is not advertised"); },
-        async close(retained) { retained.closes++; },
-      }));
+      const fs = published.createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/device", new Uint8Array());
+      const release = fs.release, write = fs.write!;
+      fs.probeRead = async (_ino, handle) => { assert.equal(handle, retained); return "ready"; };
+      fs.read = async () => { assert.fail("Observation must not consume input"); };
+      fs.write = async (...args) => { resource.writes++; return write(...args); };
+      fs.release = async (...args) => { resource.closes++; await release(...args); };
+      const open = fs.open;
+      let retained: Awaited<ReturnType<typeof open>>;
+      fs.open = async (...args) => { retained = await open(...args); return retained; };
+      delete fs.setattr;
+      const descriptor = await openCommandFile({ fs, signal: new AbortController().signal, outputBudget: "independent" }, "/device", { access: "write", flag: "r" });
       try {
         assert.equal(await descriptor.probeRead!(), "ready");
         assert.equal(resource.writes, 0);
-        await assert.rejects(descriptor.read(new Uint8Array(1), null), error => error instanceof published.FsError && error.code === "EBADF");
-        await assert.rejects(descriptor.truncate(0), error => error instanceof published.FsError && error.code === "ENOTSUP");
-        assert.equal(await descriptor.write(Uint8Array.of(0, 255), null), 2);
+        await assert.rejects(descriptor.read(0n, 1), error => error instanceof published.FsError && error.code === "EBADF");
+        await assert.rejects(descriptor.setattr({ size: 0n }), error => error instanceof published.FsError && error.code === "ENOTSUP");
+        assert.equal(await descriptor.write(0n, Uint8Array.of(0, 255)), 2);
         assert.equal(resource.writes, 1);
-      } finally { await descriptor.close(); }
-      await descriptor.close();
+      } finally { await descriptor.release(); }
+      await descriptor.release();
       assert.equal(resource.closes, 1);
       await assert.rejects(descriptor.probeRead!(), error => error instanceof published.FsError && error.code === "EBADF");
     });
 
     test(`${name} does not install devices in a fresh filesystem`, async () => {
       const published = name === "poe-code/safe-fs" ? await import("poe-code/safe-fs") : await import("poe-code/safe-fs/core");
-      const filesystem = published.createMemoryFileSystem();
+      const filesystem = published.createMemoryFuseFileSystem();
       for (const device of ["null", "zero", "random", "urandom"]) {
-        await assert.rejects(filesystem.stat(`/dev/${device}`), error => error instanceof published.FsError && error.code === "ENOENT");
+        await assert.rejects(statFusePath(filesystem, `/dev/${device}`), error => error instanceof published.FsError && error.code === "ENOENT");
       }
     });
   }

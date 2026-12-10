@@ -1,16 +1,18 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { Shell, createMemoryFileSystem, agentCommands } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, agentCommands } from "../../src/index.js";
 
 test("differential oracle parity: safe-bash bc vs /usr/bin/bc", async (t) => {
   if (!existsSync("/usr/bin/bc")) {
     t.skip("/usr/bin/bc not available on host");
     return;
   }
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
   const programs = [
     "scale=6; 355/113",
@@ -45,8 +47,8 @@ test("differential oracle parity: safe-bash xxd & od vs host /usr/bin/xxd & /bin
     t.skip("/usr/bin/xxd or /bin/bash not available on host");
     return;
   }
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
   const scripts = [
     "printf 'Hello, safe-bash!\\x00\\xff\\x7f\\n' | xxd",
@@ -68,8 +70,8 @@ test("differential oracle parity: bash extglob, case fallthrough, heredoc, here-
     t.skip("/bin/bash not available on host");
     return;
   }
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
   const scripts = [
     `shopt -s extglob
@@ -103,12 +105,12 @@ printf "%s-%s-%s\n" "$c" "$b" "$a"`,
 });
 
 test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd/od pipelines, and fd modifiers", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
-  await fs.mkdir("/repo/src/utils", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
+  await mkdirFusePath(fs, "/repo/src/utils", { recursive: true });
   const enc = new TextEncoder();
-  await fs.writeFile("/repo/src/utils/Readme.MD", enc.encode("header\n"));
-  await fs.writeFile("/repo/src/utils/helper.ts", enc.encode("export const x = 1;\n"));
+  await writeFuseFile(fs, "/repo/src/utils/Readme.MD", enc.encode("header\n"));
+  await writeFuseFile(fs, "/repo/src/utils/helper.ts", enc.encode("export const x = 1;\n"));
 
   const fdRes = await shell.exec("fd -C /repo --path-separator :: '(?i)^readme\\.md$'");
   assert.equal(fdRes.exitCode, 0, fdRes.stderr);
@@ -125,7 +127,7 @@ test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd
   for (let i = 0; i < 2000; i++) {
     lines.push(`group_${Math.floor(i / 4)}`);
   }
-  await fs.writeFile("/repo/groups.txt", enc.encode(lines.join("\n") + "\n"));
+  await writeFuseFile(fs, "/repo/groups.txt", enc.encode(lines.join("\n") + "\n"));
   const pipeRes = await shell.exec(
     "cat -n /repo/groups.txt | cut -f2 | uniq -c | base64 -w 76 | base64 -d | xxd -p | xxd -r -p | wc -l"
   );
@@ -140,8 +142,8 @@ test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd
     leftRows.push(`${k} left_${i}`);
     if (i % 2 === 0) rightRows.push(`${k} right_${i}`);
   }
-  await fs.writeFile("/repo/left.txt", enc.encode(leftRows.join("\n") + "\n"));
-  await fs.writeFile("/repo/right.txt", enc.encode(rightRows.join("\n") + "\n"));
+  await writeFuseFile(fs, "/repo/left.txt", enc.encode(leftRows.join("\n") + "\n"));
+  await writeFuseFile(fs, "/repo/right.txt", enc.encode(rightRows.join("\n") + "\n"));
   const tableRes = await shell.exec(
     "join /repo/left.txt /repo/right.txt | paste - - | expand -t 4 | unexpand -a | wc -l"
   );
@@ -151,7 +153,7 @@ test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd
   // seq + shuf + nl + rev + diff/patch + tsort + factor stress pipeline
   const rngBytes = new Uint8Array(8192);
   for (let i = 0; i < rngBytes.length; i++) rngBytes[i] = (i * 73 + 19) & 0xff;
-  await fs.writeFile("/repo/rng.bin", rngBytes);
+  await writeFuseFile(fs, "/repo/rng.bin", rngBytes);
   const seqShufRes = await shell.exec(
     "seq -w 1 1500 | shuf --random-source=/repo/rng.bin | nl -n rz -w 4 -s : | rev | rev | wc -l"
   );
@@ -165,7 +167,7 @@ test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd
 
   const dagEdges: string[] = [];
   for (let i = 0; i < 300; i++) dagEdges.push(`node_${i} node_${i + 1}`);
-  await fs.writeFile("/repo/dag.txt", enc.encode(dagEdges.join("\n") + "\n"));
+  await writeFuseFile(fs, "/repo/dag.txt", enc.encode(dagEdges.join("\n") + "\n"));
   const tsortFactorRes = await shell.exec(
     "tsort /repo/dag.txt | head -n 1 && seq 1000 1199 | factor | wc -l"
   );
@@ -174,8 +176,8 @@ test("stress & parity: sed/awk POSIX regexes, uniq chunked buffering, base64/xxd
 });
 
 test("differential oracle parity: safe-bash fold and diff3 vs host /usr/bin/fold and /usr/bin/diff3, plus 60KB fmt throughput", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(agentCommands({ muscleMemory: true }));
 
   if (existsSync("/usr/bin/fold") && existsSync("/usr/bin/diff3")) {
     const scripts = [
@@ -208,7 +210,7 @@ test("differential oracle parity: safe-bash fold and diff3 vs host /usr/bin/fold
   // High-throughput 60KB fmt stress test
   const enc = new TextEncoder();
   const text60k = ("hello world this is a test of paragraph formatting in fmt command with seventy five columns. ".repeat(40) + "\n\n").repeat(16);
-  await fs.writeFile("/fmt-input.txt", enc.encode(text60k));
+  await writeFuseFile(fs, "/fmt-input.txt", enc.encode(text60k));
   const fmtRes = await shell.exec("fmt -w 60 /fmt-input.txt | wc -l");
   assert.equal(fmtRes.exitCode, 0, fmtRes.stderr);
   assert.ok(Number(fmtRes.stdout.trim()) > 900);
@@ -218,7 +220,7 @@ test("differential oracle parity: safe-bash fold and diff3 vs host /usr/bin/fold
   for (let i = 1; i <= 5000; i++) {
     csvRows.push(`${i},"User, #${i}",dept_${i % 10},${50000 + i},"Note ${i}"`);
   }
-  await fs.writeFile("/employees.csv", enc.encode(csvRows.join("\n") + "\n"));
+  await writeFuseFile(fs, "/employees.csv", enc.encode(csvRows.join("\n") + "\n"));
   const csvRes = await shell.exec(
     "set -o pipefail; csvgrep -c department -r \"^dept_[246]$\" /employees.csv | csvcut -c name,salary,1 | wc -l"
   );

@@ -199,6 +199,20 @@ mod graphviz_unit_tests {
     use crate::vfs::MemoryVfs;
     fn gv_args(list: &[&str]) -> Vec<String> { list.iter().map(|s| s.to_string()).collect() }
     #[test]
+    fn graphviz_resolves_symlinks_before_parent_components() {
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/actual/child", &fuse_io::FuseMkdirPathOptions {
+            recursive: true, ..Default::default()
+        })).unwrap();
+        fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"/actual/child", b"/alias", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/actual/graph.dot", b"digraph { retained -> inode }", &Default::default())).unwrap();
+        let result = cmd_graphviz("dot", &gv_args(&["/alias/../graph.dot"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(result.stdout.contains("retained"));
+        assert!(result.stdout.contains("inode"));
+    }
+
+    #[test]
     fn graphviz_reports_output_failure_without_truncating_the_destination() {
         let storage = MemoryVfs::new();
         let fs = storage.fuse();

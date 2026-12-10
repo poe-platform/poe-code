@@ -655,6 +655,9 @@ pub(super) fn wkhtmltopdf(
         }
     };
     if out_arg == "-" {
+        if let Err(error) = input_files.iter_mut().try_for_each(|file| file.release(&Default::default())) {
+            return err_out(&format!("wkhtmltopdf: {error}\n"), 1);
+        }
         return ok_out(&crate::vfs::bytes_to_stream_string(&serialized));
     }
     let target = output_target.as_mut().unwrap();
@@ -667,7 +670,7 @@ pub(super) fn wkhtmltopdf(
             },
             expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
             mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
-            max_bytes: Some(budget.limits.max_output_bytes),
+            max_bytes: Some(budget.limits.max_output_bytes as u64),
             ..Default::default()
         };
         run_fuse_future(fs.publish(target.parent, &target.name,

@@ -649,7 +649,7 @@ fn read_media_file<'a>(
             return Err("Only regular VFS files are admitted".into());
         }
         let limit = budget.limits.max_input_bytes;
-        if stat.size as u64 > limit as u64 {
+        if stat.size > limit as u64 {
             return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
         }
         let mut bytes = Vec::new();
@@ -657,6 +657,7 @@ fn read_media_file<'a>(
             budget.check_cancelled()?;
             let chunk = fs.read(file.path.entry.ino, file.fh, bytes.len() as u64,
                 65536.min(limit.saturating_sub(bytes.len()).saturating_add(1)), &resolution.operation)?;
+            budget.check_cancelled()?;
             if chunk.is_empty() { break; }
             if chunk.len() > limit.saturating_sub(bytes.len()) {
                 return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
@@ -694,22 +695,40 @@ fn publish_media_output(
         expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
         mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
         preserve_identity: preserve_identity && target.entry.is_some(),
-        max_bytes: Some(budget.limits.max_output_bytes),
+        max_bytes: Some(budget.limits.max_output_bytes as u64),
         ..Default::default()
     };
     let result = run_fuse_future(fs.publish(target.parent, &target.name,
         Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
     let cleanup = target.forget();
-    result.and(cleanup).map(|_| ())
+    result.and(cleanup)
 }
 
 fn write_regular_output(fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, cwd: &str, name: &str, bytes: &[u8]) -> bool {
+    use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+    use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
     let path = crate::vfs::path::absolute_operand(cwd, name);
-    crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&path), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-        && !crate::commands::operand_stat(fs, budget, &path, false).map(|s| s.metadata).is_ok_and(|st| {
-            st.kind != crate::vfs::VfsEntryKind::File || st.mode & 0o170000 == 0o020000
-        })
-        && crate::commands::archive::publish_media_output(fs, budget, &path, bytes, true).is_ok()
+    (|| -> Result<(), String> {
+        let mut resolution = budget.fuse_path_options(&path)?;
+        resolution.follow_final = false;
+        let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)?;
+        if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
+            return Err("EINVAL: PDF output requires a regular file".into());
+        }
+        budget.add_output_bytes(bytes.len())?;
+        let options = FusePublicationOptions {
+            mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
+            expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
+            mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
+            max_bytes: Some(budget.limits.max_output_bytes as u64),
+            preserve_identity: target.entry.is_some(),
+            ..Default::default()
+        };
+        let result = run_fuse_future(fs.publish(target.parent, &target.name,
+            Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
+        let cleanup = target.forget();
+        result.and(cleanup)
+    })().is_ok()
 }
 
 fn write_copied_pdf(
@@ -6948,13 +6967,13 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 let options = FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
                     expected: target.entry.as_ref().and_then(|entry| entry.stat.revision.clone()),
-                    max_bytes: Some(budget.limits.max_output_bytes),
+                    max_bytes: Some(budget.limits.max_output_bytes as u64),
                     ..Default::default()
                 };
                 let result = run_fuse_future(fs.publish(target.parent, &target.name,
                     Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
                 let cleanup = target.forget();
-                result.and(cleanup).map(|_| ())
+                result.and(cleanup)
             })
             .map_err(|error| {
                 let code = error.split(':').next().unwrap_or(&error);
@@ -7559,7 +7578,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     };
 
     if input_remaining < budget.limits.max_input_bytes {
-        let mut remaining = input_remaining;
+        let mut remaining = input_remaining as u64;
         let mut seen = std::collections::BTreeSet::new();
         for path in primary_arg
             .iter()
@@ -8265,7 +8284,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             {
                 let limit = budget.limits.max_output_bytes;
                 if !edits.layers.is_empty() {
-                    let mut remaining = budget.limits.max_input_bytes;
+                    let mut remaining = budget.limits.max_input_bytes as u64;
                     let mut seen = std::collections::BTreeSet::new();
                     for name in primary_arg
                         .iter()
@@ -15665,12 +15684,12 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     let mut tags_from_file_err = None;
     if let Some(ref src_tag_file) = tags_from_file {
         let src_full = crate::vfs::path::absolute_operand(cwd, src_tag_file);
-        match acquire(&src_full) {
+        match acquire(&src_full).and_then(|(mut file, bytes)| file.release(&Default::default()).map(|_| bytes)) {
             Err(e) => tags_from_file_err = Some(e),
-            Ok((_, src_bytes)) if src_bytes.is_empty() => {
+            Ok(src_bytes) if src_bytes.is_empty() => {
                 tags_from_file_err = Some("Not a PNG file".into())
             }
-            Ok((_, src_bytes)) => {
+            Ok(src_bytes) => {
                 let mut src_tags = BTreeMap::new();
                 let mut order = Vec::new();
                 let mut collect = |k: &str, v: String| {
@@ -15732,13 +15751,13 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             budget.add_output_bytes(bytes.len())?;
             let options = FusePublicationOptions {
                 mutation: FuseMutationOptions { operation: resolution.operation, ancestors: &target.ancestors, ..Default::default() },
-                max_bytes: Some(budget.limits.max_output_bytes),
+                max_bytes: Some(budget.limits.max_output_bytes as u64),
                 ..Default::default()
             };
             let result = run_fuse_future(fs.publish(target.parent, &target.name,
                 Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
             let cleanup = target.forget();
-            result.and(cleanup).map(|_| ())
+            result.and(cleanup)
         };
         let mut updated = 0usize;
         let mut unchanged = 0usize;
@@ -15752,7 +15771,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                     continue;
                 }
             };
-            let original = &input.path.entry.stat.metadata;
+            let original = input.path.entry.stat.metadata.clone();
             if data.is_empty() {
                 err_out.push_str(&format!("Error: File is empty - {f}\n"));
                 continue;
@@ -15877,7 +15896,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
                         expected: Some(expected),
                         mode: Some(original.mode & 0o7777),
-                        max_bytes: Some(budget.limits.max_output_bytes),
+                        max_bytes: Some(budget.limits.max_output_bytes as u64),
                         preserve_identity: in_place,
                         backup: backup.as_ref().filter(|target| target.entry.is_none()).map(|target| FusePublicationBackup {
                             mutation: FuseMutationOptions { operation: resolution.operation.clone(), ancestors: &target.ancestors, ..Default::default() },
@@ -16018,7 +16037,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         let data = if f == "-" {
             Ok(crate::vfs::stream_string_to_bytes(stdin))
         } else {
-            acquire(&crate::vfs::path::absolute_operand(cwd, &f)).map(|(_, bytes)| bytes)
+            acquire(&crate::vfs::path::absolute_operand(cwd, &f)).and_then(|(mut file, bytes)| file.release(&Default::default()).map(|_| bytes))
         };
         match data {
             Err(e) => read_err_buf.push_str(&format!("Error: {e} - {f}\n")),

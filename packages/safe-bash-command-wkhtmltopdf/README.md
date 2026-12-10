@@ -9,6 +9,27 @@ HTML5 parsing excludes comments and preserves nested containers, list markers,
 and table cell content. The parser is bundled into the private command workspace
 along with its declarations in the Safe Bash artifact. Do not install it separately.
 
+Static CSS supports inline declarations and `<style>` rules with type, class, ID,
+universal, descendant and child selectors. The cascade honors specificity, source
+order and `!important`. Block boxes support `position: absolute` / `relative`,
+`top`, `left`, margins, padding, width, height and page breaks. Lengths accept
+`pt`, `px` (96 pixels per inch), `in`, `cm`, `mm`, `pc` and unitless zero.
+For example, `<div style="position:absolute;top:120pt;left:56pt">REVIEWED</div>`
+places the stamp's box 120 points below and 56 points right of the page's content
+origin, without advancing normal text flow. CLI margins establish that origin;
+a positioned ancestor establishes the origin for its absolute children.
+
+This is a limited block layout: margins add without collapsing, and typography
+and paint use the renderer's defaults. CSS properties outside the supported set
+reject rather than silently disappearing. Positioned and fixed-height flow boxes
+must fit on one page. Flex, grid, fixed/sticky positioning, transforms, right/bottom
+offsets, relative units, CSS functions, external stylesheets, at-rules and unsupported selectors fail
+explicitly. CSS layout within flattened table cells, list items, headings,
+preformatted or inline text content, and CSS sizing of SVG content also reject.
+PNG images accept CSS dimensions, preserving their aspect ratio when only one
+dimension is supplied. Failed rendering preserves an existing output
+file. Supply a renderer binding for richer CSS layout.
+
 | API | Use |
 | --- | --- |
 | `wkhtmltopdfCommands({ limits, renderer?, replace? })` | Register with `shell.use(...)`; omitted resource limits use `Infinity`; `limits.maxPages` bounds the final page count, including copies |

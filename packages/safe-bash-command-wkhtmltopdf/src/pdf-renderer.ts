@@ -1,4 +1,6 @@
 import { Parser, type DefaultTreeAdapterMap } from "parse5";
+import { collectCss, type CssBox } from "./css.js";
+import { WkhtmltopdfError } from "./errors.js";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import {
   PdfDocument,
@@ -33,17 +35,12 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
     "selectors",
     "css-units",
     "block-inline",
-    "font-shaping",
     "lists",
     "images",
-    "table-spans",
     "pagination",
     "break-rules",
-    "widows-orphans",
     "positioning",
     "page-furniture",
-    "flex",
-    "grid",
   ] as const),
 });
 
@@ -134,7 +131,8 @@ interface SvgPrimitive {
 }
 
 interface HtmlBlock {
-  kind: "heading" | "paragraph" | "blockquote" | "code" | "list" | "table" | "hr" | "image" | "svg" | "pagebreak";
+  kind: "heading" | "paragraph" | "blockquote" | "code" | "list" | "table" | "hr" | "image" | "svg" | "pagebreak" | "box-start" | "box-end";
+  css?: CssBox;
   level?: number;
   text?: string;
   items?: string[];
@@ -162,7 +160,7 @@ function attribute(node: HtmlElement, name: string): string {
 }
 
 const hiddenTags = new Set(["head", "script", "style", "template"]);
-const blockTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "ul", "ol", "dl", "table", "svg", "hr", "img", "blockquote", "div", "section", "article", "li", "dt", "dd", "tr"]);
+const blockTags = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "ul", "ol", "dl", "table", "svg", "hr", "img", "blockquote", "html", "body", "div", "section", "article", "li", "dt", "dd", "tr"]);
 
 function nodeText(node: HtmlNode): string {
   if (node.nodeName === "#text") return (node as DefaultTreeAdapterMap["textNode"]).value;
@@ -210,6 +208,30 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
     pending.push(...children(node).slice().reverse());
   }
   const blocks: HtmlBlock[] = [];
+  const resolveCss = yield* collectCss(parser.document, signal);
+  const styles = new WeakMap<HtmlElement, CssBox>();
+  const elements: HtmlNode[] = [parser.document];
+  while (elements.length) {
+    signal.throwIfAborted();
+    yield;
+    const node = elements.pop()!;
+    if (hiddenTags.has(node.nodeName)) continue;
+    if ("tagName" in node) {
+      const css = yield* resolveCss(node);
+      if (css) styles.set(node, css);
+    }
+    elements.push(...children(node).slice().reverse());
+  }
+  const checkFlattenedContent = (node: HtmlElement) => {
+    const descendants = [...children(node)];
+    while (descendants.length) {
+      const child = descendants.pop()!;
+      if ("tagName" in child && styles.has(child)) {
+        throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", `CSS layout inside <${node.tagName}> content is unsupported`);
+      }
+      descendants.push(...children(child));
+    }
+  };
 
   function* visit(nodes: HtmlNode[], depth = 0): Generator<void> {
     let inline: HtmlNode[] = [];
@@ -224,20 +246,19 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
       if (hiddenTags.has(node.nodeName) || node.nodeName === "#comment") continue;
       if (!("tagName" in node)) { inline.push(node); continue; }
       const tag = node.tagName;
-      if (!blockTags.has(tag)) {
+      const css = styles.get(node);
+      if (!blockTags.has(tag) && !css) {
         // Walk wrappers too: an unknown/custom element can contain block content.
         if (children(node).some(child => blockTags.has(child.nodeName))) {
           flush();
           yield* visit(children(node), depth);
-        } else inline.push(node);
+        } else { checkFlattenedContent(node); inline.push(node); }
         continue;
       }
       flush();
-      const style = new Map(attribute(node, "style").toLowerCase().split(";").map(declaration => {
-        const colon = declaration.indexOf(":");
-        return [declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim()];
-      }));
-      if (style.get("page-break-before") === "always" || attribute(node, "class").split(/\s+/).includes("page-break")) blocks.push({ kind: "pagebreak" });
+      if (css?.breakBefore || attribute(node, "class").split(/\s+/).includes("page-break")) blocks.push({ kind: "pagebreak" });
+      if (css) blocks.push({ kind: "box-start", css });
+      if (["h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "dl", "table", "svg"].includes(tag)) checkFlattenedContent(node);
       if (tag === "hr") blocks.push({ kind: "hr" });
       else if (tag === "img") {
         const src = attribute(node, "src");
@@ -246,8 +267,8 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
             const pngBytes = decodeBase64(src.slice("data:image/png;base64,".length));
             const bitmap = decodePng(pngBytes);
             blocks.push({ kind: "image", pngBytes,
-              displayWidth: Number(attribute(node, "width")) || Math.min(240, bitmap.width),
-              displayHeight: Number(attribute(node, "height")) || Math.min(180, bitmap.height) });
+              displayWidth: css?.width ?? (css?.height !== undefined ? css.height * bitmap.width / bitmap.height : Number(attribute(node, "width")) || Math.min(240, bitmap.width)),
+              displayHeight: css?.height ?? (css?.width !== undefined ? css.width * bitmap.height / bitmap.width : Number(attribute(node, "height")) || Math.min(180, bitmap.height)) });
           } catch { /* Ignore malformed data URL images. */ }
         }
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
@@ -305,6 +326,9 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
         }
         if (rows.length) blocks.push({ kind: "table", rows });
       } else if (tag === "svg") {
+        if (css?.width !== undefined || css?.height !== undefined) {
+          throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS sizing of SVG content is unsupported");
+        }
         const svgPrimitives: SvgPrimitive[] = [];
         const queue = [...children(node)].reverse();
         while (queue.length) {
@@ -316,13 +340,13 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
         }
         blocks.push({ kind: "svg", displayWidth: Number(attribute(node, "width")) || 200, displayHeight: Number(attribute(node, "height")) || 100, svgPrimitives });
       } else yield* visit(children(node), depth);
-      if (style.get("page-break-after") === "always") blocks.push({ kind: "pagebreak" });
+      if (css) blocks.push({ kind: "box-end" });
+      if (css?.breakAfter) blocks.push({ kind: "pagebreak" });
     }
     flush();
   }
   const htmlNode = children(parser.document).find(node => node.nodeName === "html");
-  const body = htmlNode && children(htmlNode).find(node => node.nodeName === "body");
-  if (body) yield* visit(children(body));
+  if (htmlNode) yield* visit([htmlNode]);
   return { title, blocks };
 }
 
@@ -366,7 +390,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     const footerReserve = settings.footer.left || settings.footer.center || settings.footer.right ? 24 : 0;
     const topY = box.height - box.marginTop - headerReserve;
     const bottomY = box.marginBottom + footerReserve;
-    const contentWidth = Math.max(72, box.width - box.marginLeft - box.marginRight);
+    let availableWidth = Math.max(0, box.width - box.marginLeft - box.marginRight);
+    let cursorX = box.marginLeft;
+    const boxes: { css: CssBox; x: number; y: number; width: number; contentTop: number; origin: { x: number; y: number } }[] = [];
     let cursorY = topY;
     const flushPage = () => {
         pages.push({ actions: currentActions, headings: currentHeadings });
@@ -375,7 +401,11 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         cursorY = topY;
     };
     const ensureHeight = (needed: number) => {
+        if (boxes.some(entry => entry.css.position === "absolute")) return;
         if (cursorY - needed < bottomY && currentActions.length > 0) {
+            if (boxes.some(entry => entry.css.position === "relative" || entry.css.height !== undefined)) {
+                throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS positioned or fixed-height boxes must fit on one page");
+            }
             flushPage();
         }
     };
@@ -386,7 +416,48 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         signal.throwIfAborted();
         if (++work % 64 === 0)
             signal.throwIfAborted();
+        if (block.kind === "box-start") {
+            const css = block.css!;
+            let parent = { x: box.marginLeft, y: topY };
+            for (let index = boxes.length - 1; index >= 0; index--) {
+                if (boxes[index]!.css.position !== "static") { parent = boxes[index]!.origin; break; }
+            }
+            const saved = { css, x: cursorX, y: cursorY, width: availableWidth, contentTop: 0, origin: { x: 0, y: 0 } };
+            if (css.position === "absolute") {
+                if (css.left !== undefined) cursorX = parent.x + css.left;
+                if (css.top !== undefined) cursorY = parent.y - css.top;
+            } else if (css.position === "relative") {
+                cursorX += css.left ?? 0;
+                cursorY -= css.top ?? 0;
+            }
+            cursorX += css.margin[3]!;
+            cursorY -= css.margin[0]!;
+            saved.origin = { x: cursorX, y: cursorY };
+            cursorX += css.padding[3]!;
+            cursorY -= css.padding[0]!;
+            availableWidth = css.width ?? Math.max(0, availableWidth - css.margin[1]! - css.margin[3]! - css.padding[1]! - css.padding[3]!);
+            saved.contentTop = cursorY;
+            boxes.push(saved);
+            continue;
+        }
+        if (block.kind === "box-end") {
+            const saved = boxes.pop()!;
+            if (saved.css.position === "absolute") cursorY = saved.y;
+            else {
+                if (saved.css.height !== undefined) cursorY = saved.contentTop - saved.css.height;
+                cursorY -= saved.css.padding[2]! + saved.css.margin[2]!;
+                if (saved.css.position === "relative") cursorY += saved.css.top ?? 0;
+            }
+            cursorX = saved.x;
+            availableWidth = saved.width;
+            continue;
+        }
+        const contentLeft = cursorX;
+        const contentWidth = availableWidth;
         if (block.kind === "pagebreak") {
+            if (boxes.some(entry => entry.css.position !== "static" || entry.css.height !== undefined)) {
+                throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS page breaks inside positioned or fixed-height boxes are unsupported");
+            }
             flushPage();
             continue;
         }
@@ -394,7 +465,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const level = block.level ?? 1;
             const fontSize = level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12;
             const lineHeight = fontSize * 1.35;
-            const maxChars = Math.max(15, Math.floor(contentWidth / (fontSize * 0.55)));
+            const maxChars = Math.max(1, Math.floor(contentWidth / (fontSize * 0.55)));
             const lines = wrapTextLines(block.text ?? "", maxChars);
             ensureHeight(lines.length * lineHeight + 10);
             if (block.text) {
@@ -406,7 +477,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const drawY = cursorY - fontSize;
-                const x = box.marginLeft;
+                const x = contentLeft;
                 currentActions.push((page, _doc, grayscale) => {
                     page.drawText(line, {
                         x,
@@ -426,7 +497,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         yield;
                     currentActions.push((page) => {
                         page.addLinkAnnotation({
-                            rect: [box.marginLeft, rectBottom, box.marginLeft + Math.min(contentWidth, 220), rectTop],
+                            rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
                             uri: link.href,
                         });
                     });
@@ -438,7 +509,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         if (block.kind === "paragraph") {
             const fontSize = 11;
             const lineHeight = 15;
-            const maxChars = Math.max(20, Math.floor(contentWidth / (fontSize * 0.52)));
+            const maxChars = Math.max(1, Math.floor(contentWidth / (fontSize * 0.52)));
             const lines = wrapTextLines(block.text ?? "", maxChars);
             ensureHeight(lines.length * lineHeight + 6);
             const blockTopY = cursorY;
@@ -446,7 +517,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const drawY = cursorY - fontSize;
-                const x = box.marginLeft;
+                const x = contentLeft;
                 const hasLink = (block.links?.length ?? 0) > 0;
                 currentActions.push((page, _doc, grayscale) => {
                     page.drawText(line, {
@@ -467,7 +538,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         yield;
                     currentActions.push((page) => {
                         page.addLinkAnnotation({
-                            rect: [box.marginLeft, rectBottom, box.marginLeft + Math.min(contentWidth, 220), rectTop],
+                            rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
                             uri: link.href,
                         });
                     });
@@ -486,7 +557,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const boxHeight = totalHeight - 4;
             currentActions.push((page, _doc, grayscale) => {
                 page.drawRect({
-                    x: box.marginLeft,
+                    x: contentLeft,
                     y: boxTop - boxHeight,
                     width: contentWidth,
                     height: boxHeight,
@@ -500,7 +571,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const drawY = cursorY - fontSize;
-                const x = box.marginLeft + 6;
+                const x = contentLeft + 6;
                 currentActions.push((page, _doc, grayscale) => {
                     page.drawText(rawLine, {
                         x,
@@ -530,7 +601,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     if (++cooperativeWork % 64 === 0)
                         yield;
                     const drawY = cursorY - fontSize;
-                    const x = box.marginLeft + indent + (lineIdx === 0 ? 10 : 22);
+                    const x = contentLeft + indent + (lineIdx === 0 ? 10 : 22);
                     const lineText = lines[lineIdx]!;
                     currentActions.push((page, _doc, grayscale) => {
                         page.drawText(lineText, {
@@ -558,9 +629,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const barBottom = cursorY - totalH + 4;
             currentActions.push((page, _doc, grayscale) => {
                 page.drawLine({
-                    x1: box.marginLeft + 4,
+                    x1: contentLeft + 4,
                     y1: barTop,
-                    x2: box.marginLeft + 4,
+                    x2: contentLeft + 4,
                     y2: barBottom,
                     stroke: rgbColor(0.45, 0.5, 0.6, grayscale),
                     strokeWidth: 2.2,
@@ -570,7 +641,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const drawY = cursorY - fontSize;
-                const x = box.marginLeft + 14;
+                const x = contentLeft + 14;
                 currentActions.push((page, _doc, grayscale) => {
                     page.drawText(line, {
                         x,
@@ -596,7 +667,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         const rw = p.w ?? 40;
                         const rh = p.h ?? 20;
                         page.drawRect({
-                            x: box.marginLeft + p.x,
+                            x: contentLeft + p.x,
                             y: topBoxY - p.y - rh,
                             width: rw,
                             height: rh,
@@ -607,7 +678,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     }
                     else if (p.kind === "text" && p.text) {
                         page.drawText(p.text, {
-                            x: box.marginLeft + p.x,
+                            x: contentLeft + p.x,
                             y: topBoxY - p.y,
                             size: 10,
                             font: "Helvetica",
@@ -637,7 +708,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     if (colCursor >= colCount)
                         break;
                     const span = Math.min(cell.colspan, colCount - colCursor);
-                    const cellX = box.marginLeft + colCursor * colWidth;
+                    const cellX = contentLeft + colCursor * colWidth;
                     const cellW = span * colWidth;
                     const cellText = cell.text;
                     const isHeader = row.header;
@@ -673,9 +744,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const lineY = cursorY - 6;
             currentActions.push((page, _doc, grayscale) => {
                 page.drawLine({
-                    x1: box.marginLeft,
+                    x1: contentLeft,
                     y1: lineY,
-                    x2: box.marginLeft + contentWidth,
+                    x2: contentLeft + contentWidth,
                     y2: lineY,
                     stroke: rgbColor(0.75, 0.75, 0.78, grayscale),
                     strokeWidth: 0.75,
@@ -693,7 +764,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             currentActions.push((page, doc) => {
                 const imgRef = doc.embedPng(pngBytes);
                 page.drawImage(imgRef, {
-                    x: box.marginLeft,
+                    x: contentLeft,
                     y: drawY,
                     width: w,
                     height: h,

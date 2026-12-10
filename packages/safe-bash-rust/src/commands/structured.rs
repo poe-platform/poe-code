@@ -1,3 +1,6 @@
+use crate::commands::{collect_operand, operand_stat, write_operand};
+use crate::vfs::fuse::FuseCreateFlag;
+use crate::ExecutionBudget;
 pub(super) use document_converter_rust::html::dom::{HtmlElement, HtmlNode, bounded_html_dom};
 use document_converter_rust::html::dom::{is_void_html_tag, parse_html_dom};
 mod csvkit_calendar;
@@ -407,7 +410,7 @@ fn extract_yaml_doc_meta(
 }
 
 use crate::shell::builtins::BuiltinOutcome;
-use crate::ExecutionBudget;
+
 use crate::vfs::{fuse::FuseFileSystem, resolve_posix_path};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -417,7 +420,8 @@ pub fn try_run_structured_command(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Option<BuiltinOutcome> {
     let expanded;
     let mut args = args;
@@ -796,7 +800,8 @@ fn mkdir_operand_directory(fs: &dyn FuseFileSystem, budget: &ExecutionBudget, pa
 }
 
 fn read_utf8_source(
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     file: Option<(&str, usize)>,
     remaining: &mut usize,
     mut consume: impl FnMut(&str) -> Result<(), String>,
@@ -841,7 +846,8 @@ fn read_utf8_source(
 }
 
 fn read_xml_operand(
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     file: Option<(&str, usize)>,
     stdin: &mut Option<super::CommandInput<'_>>,
     remaining: &mut usize,
@@ -851,7 +857,7 @@ fn read_xml_operand(
     let mut first = true;
     let mut encoding = None;
     let mut bytes = Vec::new();
-    let read = (|| {
+    let read = (|| -> Result<(), String> {
             let mut append = |chunk: &[u8]| {
                 *remaining = remaining
                     .checked_sub(chunk.len())
@@ -967,7 +973,7 @@ fn read_xml_operand(
 }
 
 fn read_stream_diag(full_path: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> String {
-    if crate::commands::operand_stat(fs, budget, full_path, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+    if operand_stat(fs, budget, full_path, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
         format!("EISDIR: illegal operation on a directory, readStream '{full_path}'")
     } else {
         format!("ENOENT: no such file or directory, readStream '{full_path}'")
@@ -1063,7 +1069,8 @@ pub(crate) fn cmd_jq_with_env(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     utf8_output(cmd_jq_core(
         args,
@@ -1082,7 +1089,8 @@ pub(super) fn cmd_jq(
     mut stdin: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> Result<BuiltinOutcome, super::CommandFailure> {
     if cmd == "xq" && args.iter().any(|a| crate::vfs::stream_utf8(a).is_err()) {
@@ -1131,7 +1139,8 @@ pub(super) fn cmd_xq(
     stdin: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     if args.iter().any(|a| crate::vfs::stream_utf8(a).is_err()) {
         return err_out("xq: filters and filenames require valid UTF-8\n", 2);
@@ -1152,7 +1161,8 @@ fn cmd_jq_core(
     stdin: jq_input::Source,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     yq: Option<&YqDocuments<'_>>,
     publish: Option<Box<jq_input::Publisher<'_>>>,
 ) -> BuiltinOutcome {
@@ -5188,7 +5198,8 @@ fn cmd_yq(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let command_mode = mike_command_mode(args);
     let mut raw_output = None;
@@ -5404,13 +5415,13 @@ fn cmd_yq(
 
     let read_yq_file = |filename: &str| -> Result<String, BuiltinOutcome> {
         let full = resolve_posix_path(cwd, filename);
-        if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+        if operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
             return Err(err_out(
                 &format!("Error: read {filename}: is a directory\n"),
                 1,
             ));
         }
-        match crate::commands::collect_operand(fs, budget, &full) {
+        match collect_operand(fs, budget, &full) {
             Ok(b) => Ok(String::from_utf8_lossy(&b).into_owned()),
             Err(_) => Err(err_out(
                 &format!("Error: open {filename}: no such file or directory\n"),
@@ -5446,7 +5457,7 @@ fn cmd_yq(
         let mut exists = false;
         if !null_input && !inplace && files.len() == 1 {
             let full = resolve_posix_path(cwd, &files[0]);
-            exists = !crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) && crate::commands::collect_operand(fs, budget, &full).is_ok();
+            exists = !operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) && collect_operand(fs, budget, &full).is_ok();
         }
         if !exists {
             filter = Some(files.remove(0));
@@ -5743,7 +5754,7 @@ fn cmd_yq(
         }
         if inplace && let Some(first_file) = files.first() {
             let full = resolve_posix_path(cwd, first_file);
-            let _ = crate::commands::write_operand(fs, budget, &full, outcome.stdout.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
+            let _ = write_operand(fs, budget, &full, outcome.stdout.as_bytes(), FuseCreateFlag::Write);
             return ok_out("");
         }
         return finish_output(outcome.stdout);
@@ -5806,7 +5817,17 @@ fn cmd_yq(
                     Err(error) => return err_out(&format!("Error: {error}\n"), 1),
                 };
                 if let Err(error) = mkdir_operand_directory(fs, budget, &crate::vfs::dirname_posix_path(&target_path))
-                    .and_then(|_| super::write_operand(fs, budget, &target_path, doc_str.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write))
+                    .and_then(|()| {
+                        let options = crate::vfs::fuse_runtime::OpenFuseOutputOptions {
+                            resolution: budget.fuse_path_options(&target_path)?,
+                            mode: 0o644,
+                            ..Default::default()
+                        };
+                        budget.add_output_bytes(doc_str.len())?;
+                        crate::vfs::fuse_runtime::run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
+                            fs, &crate::vfs::stream_string_to_bytes(&target_path), doc_str.as_bytes(), &options,
+                        ))
+                    })
                 {
                     return err_out(&format!("Error: {target_path}: {error}\n"), 1);
                 }
@@ -5978,7 +5999,7 @@ fn cmd_yq(
     }
     if inplace && let Some(first_file) = files.first() {
         let full = resolve_posix_path(cwd, first_file);
-        let _ = crate::commands::write_operand(fs, budget, &full, final_out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
+        let _ = write_operand(fs, budget, &full, final_out.as_bytes(), FuseCreateFlag::Write);
         return ok_out("");
     }
     finish_output(final_out)
@@ -10007,7 +10028,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         None | Some("-") => stdin.as_bytes().to_vec(),
         Some(f) => {
             let path = resolve_posix_path(cwd, f);
-            if let Ok(meta) = crate::commands::operand_stat(fs, budget, &path, true).map(|entry| entry.metadata)
+            if let Ok(meta) = operand_stat(fs, budget, &path, true).map(|entry| entry.metadata)
                 && meta.kind == crate::vfs::VfsEntryKind::Directory
             {
                 return err_out(
@@ -10017,11 +10038,11 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                     1,
                 );
             }
-            match crate::commands::collect_operand(fs, budget, &path) {
+            match collect_operand(fs, budget, &path) {
                 Ok(b) => b,
                 Err(_) => {
                     let fallback = format!("{path}.rtf");
-                    if let Ok(meta) = crate::commands::operand_stat(fs, budget, &fallback, true).map(|entry| entry.metadata)
+                    if let Ok(meta) = operand_stat(fs, budget, &fallback, true).map(|entry| entry.metadata)
                         && meta.kind == crate::vfs::VfsEntryKind::Directory
                     {
                         return err_out(
@@ -10031,7 +10052,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                             1,
                         );
                     }
-                    match crate::commands::collect_operand(fs, budget, &fallback) {
+                    match collect_operand(fs, budget, &fallback) {
                         Ok(b) => b,
                         Err(_) => {
                             return err_out(
@@ -10284,7 +10305,7 @@ fn resolve_csvkit_columns(
     selected
 }
 
-fn decompress_gzip_if_needed(bytes: Vec<u8>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> Result<Vec<u8>, String> {
+fn decompress_gzip_if_needed(bytes: Vec<u8>, budget: &ExecutionBudget) -> Result<Vec<u8>, String> {
     if bytes.starts_with(&[0x1f, 0x8b]) {
         return super::codecs::gzip_decompress_bounded(&bytes, budget.limits.max_input_bytes);
     }
@@ -10295,22 +10316,24 @@ fn read_csv_bytes_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     if files.is_empty() || files[0] == "-" {
-        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), fs, budget);
+        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), budget);
     }
     let full = resolve_posix_path(cwd, &files[0]);
-    let bytes = crate::commands::collect_operand(fs, budget, &full)
+    let bytes = collect_operand(fs, budget, &full)
         .map_err(|_| format!("{}: No such file or directory\n", files[0]))?;
-    decompress_gzip_if_needed(bytes, fs, budget)
+    decompress_gzip_if_needed(bytes, budget)
 }
 
 fn read_csv_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
     let bytes = read_csv_bytes_input(files, stdin, cwd, fs, budget)?;
     let s = String::from_utf8_lossy(&bytes).into_owned();
@@ -10321,31 +10344,33 @@ fn read_csvkit_bytes_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<Vec<u8>, String> {
     if files.is_empty() || files[0] == "-" {
-        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), fs, budget);
+        return decompress_gzip_if_needed(crate::vfs::stream_string_to_bytes(stdin), budget);
     }
     let raw_path = &files[0];
     let full = resolve_posix_path(cwd, raw_path);
-    if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+    if let Ok(meta) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
         && meta.kind == crate::vfs::VfsEntryKind::Directory
     {
         return Err(format!(
             "IsADirectoryError: [Errno 21] Is a directory: '{raw_path}'\n"
         ));
     }
-    let bytes = crate::commands::collect_operand(fs, budget, &full).map_err(|_| {
+    let bytes = collect_operand(fs, budget, &full).map_err(|_| {
         format!("FileNotFoundError: [Errno 2] No such file or directory: '{raw_path}'\n")
     })?;
-    decompress_gzip_if_needed(bytes, fs, budget)
+    decompress_gzip_if_needed(bytes, budget)
 }
 
 fn read_csvkit_input(
     files: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
     let bytes = read_csvkit_bytes_input(files, stdin, cwd, fs, budget)?;
     let s = String::from_utf8_lossy(&bytes).into_owned();
@@ -11757,7 +11782,7 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
     let match_set: Option<Vec<String>> = if let Some(ref mf) = match_file {
         let full = resolve_posix_path(cwd, mf);
-        match crate::commands::collect_operand(fs, budget, &full) {
+        match collect_operand(fs, budget, &full) {
             Ok(bytes) => {
                 let s = String::from_utf8_lossy(&bytes);
                 Some(s.lines().map(|l| l.trim_end().to_string()).collect())
@@ -13281,7 +13306,7 @@ fn cmd_in2csv(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             );
         };
         let full_schema = resolve_posix_path(cwd, spath);
-        let schema_bytes = match crate::commands::collect_operand(fs, budget, &full_schema) {
+        let schema_bytes = match collect_operand(fs, budget, &full_schema) {
             Ok(b) => b,
             Err(e) => return err_out(&format!("in2csv: {spath}: {e}\n"), 1),
         };
@@ -13851,7 +13876,8 @@ fn cmd_csvsql(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut query: Option<String> = None;
     let mut db_url: Option<String> = None;
@@ -13942,7 +13968,7 @@ fn cmd_csvsql(
     let resolve_sql_arg = |q: &str| -> String {
         if !q.contains(' ') && !q.contains('\n') {
             let full = resolve_posix_path(cwd, q);
-            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
+            if let Ok(bytes) = collect_operand(fs, budget, &full) {
                 return String::from_utf8_lossy(&bytes).into_owned();
             }
         }
@@ -13957,7 +13983,7 @@ fn cmd_csvsql(
                 stdin.to_string()
             } else {
                 let full = resolve_posix_path(cwd, first);
-                crate::commands::collect_operand(fs, budget, &full)
+                collect_operand(fs, budget, &full)
                     .map(|b| String::from_utf8_lossy(&b).into_owned())
                     .unwrap_or_else(|_| first.clone())
             }
@@ -14066,7 +14092,7 @@ fn cmd_csvsql(
         let mut indexes: Vec<String> = Vec::new();
         let mut user_version: i64 = 0;
         let mut application_id: i64 = 0;
-        if let Ok(existing) = crate::commands::collect_operand(fs, budget, &db_path)
+        if let Ok(existing) = collect_operand(fs, budget, &db_path)
             && let Err(error) = deserialize_sql_db(
                 &existing,
                 &mut tables,
@@ -14087,9 +14113,9 @@ fn cmd_csvsql(
                     user_version,
                     application_id,
                 );
-                let _ = crate::commands::write_operand(fs, budget, &db_path, &bytes, crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = write_operand(fs, budget, &db_path, &bytes, FuseCreateFlag::Write);
                 let _ = cmd_sqlite3(&[db_path.clone(), pre_sql.clone()], "", cwd, fs, budget);
-                if let Ok(updated) = crate::commands::collect_operand(fs, budget, &db_path)
+                if let Ok(updated) = collect_operand(fs, budget, &db_path)
                     && let Err(error) = deserialize_sql_db(
                         &updated,
                         &mut tables,
@@ -14137,10 +14163,10 @@ fn cmd_csvsql(
                 user_version,
                 application_id,
             );
-            let _ = crate::commands::write_operand(fs, budget, &db_path, &bytes, crate::vfs::fuse::FuseCreateFlag::Write);
+            let _ = write_operand(fs, budget, &db_path, &bytes, FuseCreateFlag::Write);
             if let Some(ref post_sql) = after_insert {
                 let _ = cmd_sqlite3(&[db_path.clone(), post_sql.clone()], "", cwd, fs, budget);
-                if let Ok(updated) = crate::commands::collect_operand(fs, budget, &db_path)
+                if let Ok(updated) = collect_operand(fs, budget, &db_path)
                     && let Err(error) = deserialize_sql_db(
                         &updated,
                         &mut tables,
@@ -15469,7 +15495,7 @@ fn validate_xan_args(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget
     for op in &operands {
         if op != "-" {
             let full = resolve_posix_path(cwd, op);
-            if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) || crate::commands::collect_operand(fs, budget, &full).is_err() {
+            if operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) || collect_operand(fs, budget, &full).is_err() {
                 return Some(err_out(
                     &format!("xan {final_cmd}: {}\n", read_stream_diag(&full, fs, budget)),
                     1,
@@ -15792,7 +15818,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             let (spec_str, files): (String, &[String]) = if let Some(ef) = eval_file {
                 let full = resolve_posix_path(cwd, &ef);
-                let s = crate::commands::collect_operand(fs, budget, &full)
+                let s = collect_operand(fs, budget, &full)
                     .map(|b| String::from_utf8_lossy(&b).trim().to_string())
                     .unwrap_or_default();
                 (s, &positional[..])
@@ -15849,7 +15875,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write);
                 return ok_out("");
             }
             ok_out(&out)
@@ -16088,7 +16114,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write);
                 return ok_out("");
             }
             ok_out(&out)
@@ -17564,7 +17590,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write);
                 return ok_out("");
             }
             ok_out(&out)
@@ -17835,7 +17861,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 for r in &data[start..(start + size).min(data.len())] {
                     chunk_out.push_str(&format_csv_row(r, ','));
                 }
-                let _ = crate::commands::write_operand(fs, budget, &fpath, chunk_out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = write_operand(fs, budget, &fpath, chunk_out.as_bytes(), FuseCreateFlag::Write);
                 start += size;
                 if data.is_empty() {
                     break;
@@ -18096,7 +18122,8 @@ pub(super) fn cmd_xmllint(
     args: &[String],
     stdin: super::CommandInput,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let invalid = || err_out("xmllint: XPath and filenames require valid UTF-8\n", 2);
     let mut xpath = None;
@@ -18226,7 +18253,7 @@ pub(super) fn cmd_xmllint(
         );
 
         let rendered = if let Some(xp) = &xpath {
-            let mut res = eval_xmllint_xpath(&dom, xp, available, fs, budget);
+            let mut res = eval_xmllint_xpath(&dom, xp, available, budget);
             if res.exit_code != 0 {
                 res.stderr.insert_str(0, &stderr);
                 return res;
@@ -18810,7 +18837,7 @@ fn eval_xmllint_xpath(
     dom: &[XmlNode],
     program: &[xpath::Query],
     available: usize,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut doc = XPathDocument {
         program,
@@ -19824,7 +19851,7 @@ fn sql_column_metadata(declaration: &str, strict: bool) -> SqlColumnMetadata {
 
 #[derive(Default, Clone)]
 struct SqlDatabase<'fs> {
-    budget: Option<&'fs crate::ExecutionBudget>,
+    budget: Option<&'fs ExecutionBudget>,
     fsdir: Option<std::rc::Rc<sqlite_fsdir::Context<'fs>>>,
     indirect_sql: std::cell::Cell<bool>,
     view_main_schema: std::cell::Cell<bool>,
@@ -22616,14 +22643,14 @@ fn check_sqlite_rollback_journal(path: &str, fs: &dyn FuseFileSystem, budget: &E
     let path = crate::vfs::bytes_to_stream_string(&target.canonical_path);
     target.forget().map_err(|_| failure)?;
     let journal = format!("{path}-journal");
-    match crate::commands::collect_operand(fs, budget, &journal) {
+    match collect_operand(fs, budget, &journal) {
         // SQLite invalidates PERSIST journals by zeroing the header. Empty
         // TRUNCATE journals also carry no recovery data. Reject other content
         // conservatively: this engine cannot recover it or inspect writer locks.
         Ok(bytes) if bytes.iter().take(28).any(|byte| *byte != 0) => Err(
             "Error: unsupported rollback journal; use SQLite to recover the database before importing\n",
         ),
-        Err(_) if crate::commands::operand_stat(fs, budget, &journal, true).is_ok() => Err("Error: unable to read database rollback journal\n"),
+        Err(_) if operand_stat(fs, budget, &journal, true).is_ok() => Err("Error: unable to read database rollback journal\n"),
         _ => Ok(()),
     }
 }
@@ -23661,7 +23688,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
             return err_out(error, 26);
         }
-        match crate::commands::collect_operand(fs, budget, &full) {
+        match collect_operand(fs, budget, &full) {
             Ok(bytes) => {
                 if let Err(error) = deserialize_sql_db(
                     &bytes,
@@ -23674,7 +23701,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     return err_out(error, 26);
                 }
             }
-            Err(_) if crate::commands::operand_stat(fs, budget, &full, true).is_ok() => {
+            Err(_) if operand_stat(fs, budget, &full, true).is_ok() => {
                 return err_out(
                     &format!(
                         "Error: unable to open database \"{db_path}\": unable to open database file\n"
@@ -23706,7 +23733,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             if let Some(rest) = trimmed.strip_prefix(".read") {
                 let rpath =
                     resolve_posix_path(cwd, rest.trim().trim_matches('\'').trim_matches('"'));
-                if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &rpath) {
+                if let Ok(bytes) = collect_operand(fs, budget, &rpath) {
                     expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, budget, out);
                 }
                 // The .read command finishes after its nested script, even when empty.
@@ -23725,7 +23752,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
     if let Some(init_f) = init_file {
         let full = resolve_posix_path(cwd, init_f);
-        if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
+        if let Ok(bytes) = collect_operand(fs, budget, &full) {
             expand_dot_reads(&String::from_utf8_lossy(&bytes), cwd, fs, budget, &mut cleaned_sql);
         }
     }
@@ -23753,9 +23780,9 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             };
             if let Some(op) = output_path {
                 let full = resolve_posix_path(cwd, op);
-                let mut existing = crate::commands::collect_operand(fs, budget, &full).unwrap_or_default();
+                let mut existing = collect_operand(fs, budget, &full).unwrap_or_default();
                 existing.extend_from_slice(&file_bytes());
-                let _ = crate::commands::write_operand(fs, budget, &full, &existing, crate::vfs::fuse::FuseCreateFlag::Write);
+                let _ = write_operand(fs, budget, &full, &existing, FuseCreateFlag::Write);
             } else {
                 out.push_str(&chunk);
             }
@@ -23923,7 +23950,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     user_version,
                     application_id,
                 );
-                if let Err(error) = crate::commands::write_operand(fs, budget, &resolve_posix_path(cwd, &db_path), &bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
+                if let Err(error) = write_operand(fs, budget, &resolve_posix_path(cwd, &db_path), &bytes, FuseCreateFlag::Write) {
                     errors.push_str(&format!(
                         "Error: unable to write database \"{db_path}\": {error}\n"
                     ));
@@ -23950,24 +23977,24 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             if db_path != ":memory:" {
                 let full = resolve_posix_path(cwd, &db_path);
                 let bytes = (|| {
-                    if crate::commands::operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+                    if operand_stat(fs, budget, &full, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                         return Err("unable to open database file".to_string());
                     }
-                    if reset_new && crate::commands::operand_stat(fs, budget, &full, true).is_ok() {
+                    if reset_new && operand_stat(fs, budget, &full, true).is_ok() {
                         use crate::vfs::fuse_runtime::{FuseRemovePathOptions, remove_fuse_path, run_fuse_future};
                         let options = FuseRemovePathOptions { resolution: budget.fuse_path_options(&full)?, ..Default::default() };
                         run_fuse_future(remove_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &options))?;
                     }
-                    if !crate::commands::operand_stat(fs, budget, &full, true).is_ok() {
+                    if !operand_stat(fs, budget, &full, true).is_ok() {
                         let parent = full.rsplit_once('/').map_or("/", |(parent, _)| {
                             if parent.is_empty() { "/" } else { parent }
                         });
-                        if readonly || if_exists || !crate::commands::operand_stat(fs, budget, parent, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
+                        if readonly || if_exists || !operand_stat(fs, budget, parent, true).is_ok_and(|entry| entry.metadata.kind == crate::vfs::VfsEntryKind::Directory) {
                             return Err("unable to open database file".to_string());
                         }
-                        crate::commands::write_operand(fs, budget, &full, &[], crate::vfs::fuse::FuseCreateFlag::Write)?;
+                        write_operand(fs, budget, &full, &[], FuseCreateFlag::Write)?;
                     }
-                    crate::commands::collect_operand(fs, budget, &full)
+                    collect_operand(fs, budget, &full)
                 })();
                 match bytes {
                     Ok(bytes) => {
@@ -24213,7 +24240,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             output_path = path;
             if let Some(path) = &output_path {
                 let full = resolve_posix_path(cwd, path);
-                if let Err(error) = crate::commands::write_operand(fs, budget, &full, b"", crate::vfs::fuse::FuseCreateFlag::Write) {
+                if let Err(error) = write_operand(fs, budget, &full, b"", FuseCreateFlag::Write) {
                     errors.push_str(&format!("Error: cannot open \"{target}\": {error}\n"));
                     output_path = None;
                     if bail {
@@ -24341,7 +24368,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
                     return err_out(error, 26);
                 }
-                if let Ok(existing) = crate::commands::collect_operand(fs, budget, &full)
+                if let Ok(existing) = collect_operand(fs, budget, &full)
                     && let Err(error) = check_sqlite_journal_mode(&existing)
                 {
                     return err_out(error, 26);
@@ -24353,7 +24380,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     user_version,
                     application_id,
                 );
-                if crate::commands::write_operand(fs, budget, &full, &bytes, crate::vfs::fuse::FuseCreateFlag::Write).is_err() {
+                if write_operand(fs, budget, &full, &bytes, FuseCreateFlag::Write).is_err() {
                     return err_out(&format!("Error: cannot open \"{target}\"\n"), 1);
                 }
             }
@@ -24367,7 +24394,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 if let Err(error) = check_sqlite_rollback_journal(&full, fs, budget) {
                     return err_out(error, 26);
                 }
-                if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
+                if let Ok(bytes) = collect_operand(fs, budget, &full) {
                     dirty = true;
                     if let Err(error) = deserialize_sql_db(
                         &bytes,
@@ -24464,7 +24491,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             if pos_parts.len() >= 2 {
                 let full = resolve_posix_path(cwd, pos_parts[0]);
                 let tname = resolve_sql_table_name(&tables, pos_parts[1]).to_owned();
-                if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) {
+                if let Ok(bytes) = collect_operand(fs, budget, &full) {
                     dirty = true;
                     let text = String::from_utf8_lossy(&bytes);
                     let rows = parse_csv_rows(&text, delimiter);
@@ -26194,7 +26221,7 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             user_version,
             application_id,
         );
-        if let Err(error) = crate::commands::write_operand(fs, budget, &full, &bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
+        if let Err(error) = write_operand(fs, budget, &full, &bytes, FuseCreateFlag::Write) {
             errors.push_str(&format!(
                 "Error: unable to write database \"{db_path}\": {error}\n"
             ));
@@ -36326,12 +36353,12 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     let html = match file.as_deref() {
         Some(f) if f != "-" => {
             let full = resolve_posix_path(cwd, f);
-            if let Ok(st) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+            if let Ok(st) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
                 && st.kind == crate::vfs::VfsEntryKind::Directory
             {
                 return err_out("htmlq: E_IO\n", 1);
             }
-            match crate::commands::collect_operand(fs, budget, &full) {
+            match collect_operand(fs, budget, &full) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
                 Err(_) => return err_out("htmlq: E_IO\n", 1),
             }
@@ -36402,7 +36429,7 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         && of != "-"
     {
         let full = resolve_posix_path(cwd, &of);
-        if let Ok(st) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+        if let Ok(st) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
             && st.kind == crate::vfs::VfsEntryKind::Directory
         {
             return err_out("htmlq: E_UNSUPPORTED\n", 1);
@@ -36411,11 +36438,11 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
             Some(0) | None => "/".to_string(),
             Some(idx) => full[..idx].to_string(),
         };
-        match crate::commands::operand_stat(fs, budget, &parent, true).map(|entry| entry.metadata) {
+        match operand_stat(fs, budget, &parent, true).map(|entry| entry.metadata) {
             Ok(st) if st.kind == crate::vfs::VfsEntryKind::Directory => {}
             _ => return err_out("htmlq: E_IO\n", 1),
         }
-        if crate::commands::write_operand(fs, budget, &full, out.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).is_err() {
+        if write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write).is_err() {
             return err_out("htmlq: E_IO\n", 1);
         }
         return ok_out("");
@@ -37181,7 +37208,8 @@ fn cmd_html_to_markdown(
     stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut literal = false;
     let mut files: Vec<String> = Vec::new();
@@ -37228,7 +37256,7 @@ fn cmd_html_to_markdown(
             }
         } else {
             let full = resolve_posix_path(cwd, f);
-            if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+            if let Ok(meta) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
                 && meta.kind == crate::vfs::VfsEntryKind::Directory
             {
                 return err_out(
@@ -37238,7 +37266,7 @@ fn cmd_html_to_markdown(
                     1,
                 );
             }
-            match crate::commands::collect_operand(fs, budget, &full) {
+            match collect_operand(fs, budget, &full) {
                 Ok(b) => String::from_utf8_lossy(&b).into_owned(),
                 Err(_) => {
                     return err_out(
@@ -37642,7 +37670,7 @@ fn is_valid_mmdc_theme(t: &str) -> bool {
     )
 }
 
-fn publish_structured_output(
+fn publish_mmdc_output(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     path: &str,
@@ -37880,7 +37908,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
                 1,
             )
         };
-        if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full_cfg, true).map(|entry| entry.metadata) {
+        if let Ok(meta) = operand_stat(fs, budget, &full_cfg, true).map(|entry| entry.metadata) {
             if meta.kind == crate::vfs::VfsEntryKind::Directory {
                 return err_out(
                     &format!(
@@ -37893,7 +37921,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
                 return too_large();
             }
         }
-        let Ok(raw_cfg) = crate::commands::collect_operand(fs, budget, &full_cfg) else {
+        let Ok(raw_cfg) = collect_operand(fs, budget, &full_cfg) else {
             return err_out(
                 &format!("mmdc: E_IO: ENOENT: no such file or directory, readFile '{full_cfg}'\n"),
                 1,
@@ -38010,7 +38038,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
             && (existing.stat.metadata.kind != crate::vfs::VfsEntryKind::File || existing.stat.metadata.mode & 0o170000 == 0o020000) {
             return Err("Output target must be a regular file".into());
         }
-        let source = input_path.map(|input_path| {
+        let source = input_path.map(|input_path| -> Result<_, String> {
             let resolution = budget.fuse_path_options(&input_path)?;
             let source = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&input_path), &resolution)?;
             let observed = source.entry.as_ref()
@@ -38032,7 +38060,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         stdin.to_string()
     } else {
         let full = resolve_posix_path(cwd, &input);
-        if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+        if let Ok(meta) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
             && meta.kind == crate::vfs::VfsEntryKind::Directory
         {
             return err_out(
@@ -38319,7 +38347,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
     let Some((target, source)) = publication.as_mut() else {
         return ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes));
     };
-    let publish = publish_structured_output(fs, budget, &output, target, source.as_ref(), &out_bytes);
+    let publish = publish_mmdc_output(fs, budget, &output, target, source.as_ref(), &out_bytes);
     let source_cleanup = source.as_mut().map_or(Ok(()), |source| source.forget());
     let outcome = publish.and(source_cleanup).and(target.forget());
     match outcome { Ok(()) => ok_out(""), Err(error) => io_error(error) }
@@ -41834,16 +41862,17 @@ fn load_workbook_from_file(
     cwd: &str,
     encoding: Option<&str>,
     import_type: Option<&str>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
     diagnostics: &mut String,
 ) -> Result<ssconvert::Workbook, String> {
     let full = resolve_posix_path(cwd, path);
-    if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+    if let Ok(meta) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
         && meta.kind == crate::vfs::VfsEntryKind::Directory
     {
         return Err(format!("E {full}: Is a directory\n"));
     }
-    let bytes = crate::commands::collect_operand(fs, budget, &full)
+    let bytes = collect_operand(fs, budget, &full)
         .map_err(|_| format!("E {full}: No such file or directory\n"))?;
     let fname = path.rsplit('/').next().unwrap_or(path);
     let lower = fname.to_ascii_lowercase();
@@ -41989,7 +42018,8 @@ fn write_workbook_to_file(
     workbook: &ssconvert::Workbook,
     options: &ssconvert::TextOptions,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<BuiltinOutcome, String> {
     if path.starts_with("fd://") && !matches!(path, "fd://1" | "fd://2") {
         return Err("ssconvert: unsupported output descriptor\n".into());
@@ -42000,7 +42030,7 @@ fn write_workbook_to_file(
         match path {
             "fd://1" => result.stdout = crate::vfs::bytes_to_stream_string(bytes),
             "fd://2" => result.stderr = crate::vfs::bytes_to_stream_string(bytes),
-            _ => crate::commands::write_operand(fs, budget, &full, bytes, crate::vfs::fuse::FuseCreateFlag::Write)
+            _ => write_operand(fs, budget, &full, bytes, FuseCreateFlag::Write)
                 .map_err(|e| format!("ssconvert: {path}: {e}\n"))?,
         }
         Ok(result)
@@ -42009,7 +42039,7 @@ fn write_workbook_to_file(
         "/",
         |(parent, _)| if parent.is_empty() { "/" } else { parent },
     );
-    if !path.starts_with("fd://") && crate::commands::operand_stat(fs, budget, parent, true).map(|entry| entry.metadata).is_err() {
+    if !path.starts_with("fd://") && operand_stat(fs, budget, parent, true).map(|entry| entry.metadata).is_err() {
         return Err(format!(
             "E Can't open '{}' for writing: {}/.gsf-save-000000: No such file or directory\n",
             ssconvert::uri(cwd, path),
@@ -42173,7 +42203,8 @@ fn cmd_ssconvert(
     _stdin: &str,
     cwd: &str,
     env: &BTreeMap<String, String>,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const SSCONVERT_HELP: &str = "Usage:\n  ssconvert [OPTION?] INFILE [OUTFILE]\n\nHelp Options:\n  -h, --help                         Show help options\n  --help-all                         Show all help options\n  --help-libspreadsheet              Show Gnumeric Options\n  --help-gtk                         Show GTK+ Options\n\nApplication Options:\n  --version                          Display program version\n  -v, --verbose                      Be somewhat more verbose during conversion\n  -E, --import-encoding=ENCODING     Optionally specify an encoding for imported content\n  -I, --import-type=ID               Optionally specify which importer to use\n  --list-importers                   List the available importers\n  -M, --merge-to=file                Merge listed files (all same format) to make this file\n  -T, --export-type=ID               Optionally specify which exporter to use\n  -O, --export-options=string        Detailed instructions for the chosen exporter\n  --list-exporters                   List the available exporters\n  -S, --export-file-per-sheet        Export a file for each sheet if the exporter only supports one sheet at a time\n  --export-graphs                    Export graphs\n  --list-image-formats               List the available image formats\n  --set                              Change the contents of a cell before writing --set A12=2\n  --recalc                           Recalculate all cells before writing the result\n  --display=DISPLAY                  X display to use\n\n";
     const SSCONVERT_HELP_ALL: &str = "Usage:\n  ssconvert [OPTION?] INFILE [OUTFILE]\n\nHelp Options:\n  -h, --help                         Show help options\n  --help-all                         Show all help options\n  --help-libspreadsheet              Show Gnumeric Options\n  --help-gtk                         Show GTK+ Options\n\nGnumeric Options\n  --libspreadsheet-version           Display Gnumeric's version\n  -L, --lib-dir=DIR                  Set the root library directory\n  -D, --data-dir=DIR                 Adjust the root data directory\n\nGTK+ Options\n  --class=CLASS                      Program class as used by the window manager\n  --name=NAME                        Program name as used by the window manager\n  --gtk-module=MODULES               Load additional GTK+ modules\n  --g-fatal-warnings                 Make all warnings fatal\n\nApplication Options:\n  --version                          Display program version\n  -v, --verbose                      Be somewhat more verbose during conversion\n  -E, --import-encoding=ENCODING     Optionally specify an encoding for imported content\n  -I, --import-type=ID               Optionally specify which importer to use\n  --list-importers                   List the available importers\n  -M, --merge-to=file                Merge listed files (all same format) to make this file\n  -T, --export-type=ID               Optionally specify which exporter to use\n  -O, --export-options=string        Detailed instructions for the chosen exporter\n  --list-exporters                   List the available exporters\n  -S, --export-file-per-sheet        Export a file for each sheet if the exporter only supports one sheet at a time\n  --export-graphs                    Export graphs\n  --list-image-formats               List the available image formats\n  --set                              Change the contents of a cell before writing --set A12=2\n  --recalc                           Recalculate all cells before writing the result\n  --display=DISPLAY                  X display to use\n\n";
@@ -45689,7 +45720,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 );
             }
             let mfull = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &mfull)
+            if let Ok(bytes) = collect_operand(fs, budget, &mfull)
                 && let Some(JVal::Object(obj)) = parse_json_stream(&String::from_utf8_lossy(&bytes))
                     .ok()
                     .and_then(|v| v.into_iter().next())
@@ -45709,7 +45740,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 );
             }
             let mfull = resolve_posix_path(cwd, mf);
-            if let Ok(bytes) = crate::commands::collect_operand(fs, budget, &mfull)
+            if let Ok(bytes) = collect_operand(fs, budget, &mfull)
                 && let Some(JVal::Object(obj)) = parse_json_stream(&String::from_utf8_lossy(&bytes))
                     .ok()
                     .and_then(|v| v.into_iter().next())
@@ -45723,19 +45754,19 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             i += 1;
         } else if (a == "-H" || a == "--include-in-header") && i + 1 < args.len() {
             let full = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
+            if let Ok(b) = collect_operand(fs, budget, &full) {
                 header_inc.push_str(&String::from_utf8_lossy(&b));
             }
             i += 2;
         } else if (a == "-B" || a == "--include-before-body") && i + 1 < args.len() {
             let full = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
+            if let Ok(b) = collect_operand(fs, budget, &full) {
                 before_inc.push_str(&String::from_utf8_lossy(&b));
             }
             i += 2;
         } else if (a == "-A" || a == "--include-after-body") && i + 1 < args.len() {
             let full = resolve_posix_path(cwd, &args[i + 1]);
-            if let Ok(b) = crate::commands::collect_operand(fs, budget, &full) {
+            if let Ok(b) = collect_operand(fs, budget, &full) {
                 after_inc.push_str(&String::from_utf8_lossy(&b));
             }
             i += 2;
@@ -46059,12 +46090,12 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 crate::vfs::stream_string_to_bytes(stdin)
             } else {
                 let full = resolve_posix_path(cwd, f);
-                if let Ok(meta) = crate::commands::operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
+                if let Ok(meta) = operand_stat(fs, budget, &full, true).map(|entry| entry.metadata)
                     && meta.kind == crate::vfs::VfsEntryKind::Directory
                 {
                     return err_out("E_IO: Capability failed\n", 9);
                 }
-                match crate::commands::collect_operand(fs, budget, &full) {
+                match collect_operand(fs, budget, &full) {
                     Ok(b) => b,
                     Err(_) => return err_out("E_IO: Capability failed\n", 9),
                 }
@@ -46157,7 +46188,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                     portable_html_nodes.extend(nodes);
                     Some(Vec::new())
                 } else {
-                    let limits = budget.limits;
+                    let limits = &budget.limits;
                     let notes = match document_ast_rust::cooperate::block_on(
                         document_converter_rust::html::html_notes(
                             &nodes,
@@ -46428,7 +46459,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             ("meta".into(), JVal::Object(source_metadata.clone())),
         ]);
         for path in &lua_filters {
-            let source = match crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)) {
+            let source = match collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path)) {
                 Ok(bytes) => bytes,
                 Err(_) => return err_out("E_IO: Capability failed\n", 9),
             };
@@ -46645,7 +46676,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 if input_from_html && shift_heading != 0 {
                     shift_html_headings(&mut document.blocks, shift_heading);
                 }
-                let limits = budget.limits;
+                let limits = &budget.limits;
                 let mut options = crate::document::pdf::PdfOptions {
                     line_height: 1.2,
                     ..Default::default()
@@ -46723,7 +46754,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         && p != "-"
     {
         let full = resolve_posix_path(cwd, p);
-        if let Err(e) = crate::commands::write_operand(fs, budget, &full, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write) {
+        if let Err(e) = write_operand(fs, budget, &full, &out_bytes, FuseCreateFlag::Write) {
             return err_out(&format!("pandoc: {p}: {e}\n"), 1);
         }
         return ok_out("");
@@ -46736,9 +46767,10 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
 fn portable_html_document(
     nodes: &[HtmlNode],
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> Result<crate::document::Document, String> {
-    let limits = budget.limits;
+    let limits = &budget.limits;
     let notes = document_ast_rust::cooperate::block_on(document_converter_rust::html::html_notes(
         nodes,
         &document_ast_rust::TextStyle::default(),
@@ -49915,7 +49947,8 @@ fn cmd_ast_grep(
     args: &[String],
     stdin: &str,
     cwd: &str,
-    fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut stdout = String::new();
     let mut run = || -> Result<i32, String> {
@@ -49931,10 +49964,10 @@ fn cmd_ast_grep(
                 None => "EFBIG: output exceeds maxBytes, collectBytes".into(),
             };
             let bytes = if let Some(p) = path {
-                if crate::commands::operand_stat(fs, budget, p, true).map(|entry| entry.metadata).is_ok_and(|st| st.size > *remaining as u64) {
+                if operand_stat(fs, budget, p, true).map(|entry| entry.metadata).is_ok_and(|st| st.size > *remaining as u64) {
                     return Err(too_large());
                 }
-                crate::commands::collect_operand(fs, budget, p).map_err(|e| {
+                collect_operand(fs, budget, p).map_err(|e| {
                     if e.starts_with("ENOENT:") {
                         format!("ENOENT: no such file or directory, readFile '{p}'")
                     } else if e.starts_with("EISDIR:") {
@@ -50024,7 +50057,7 @@ fn cmd_ast_grep(
                 if !seen.insert(path.clone()) {
                     continue;
                 }
-                match crate::commands::operand_stat(fs, budget, path, false).map(|entry| entry.metadata)?.kind {
+                match operand_stat(fs, budget, path, false).map(|entry| entry.metadata)?.kind {
                     crate::vfs::VfsEntryKind::Directory => {
                         let options = crate::vfs::fuse_runtime::FuseReadDirectoryOptions {
                             resolution: budget.fuse_path_options(path)?,
@@ -50149,7 +50182,7 @@ fn cmd_ast_grep(
                     remaining_output = remaining_output
                         .checked_sub(rewritten.len())
                         .ok_or("output byte limit exceeded")?;
-                    crate::commands::write_operand(fs, budget, path, rewritten.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write)?;
+                    write_operand(fs, budget, path, rewritten.as_bytes(), FuseCreateFlag::Write)?;
                 }
             }
         }
@@ -50255,7 +50288,7 @@ fn cmd_csvpy(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     }
 
     let full = resolve_posix_path(cwd, &raw_path);
-    let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
+    let Ok(bytes) = collect_operand(fs, budget, &full) else {
         return err_out(
             &format!("FileNotFoundError: [Errno 2] No such file or directory: '{raw_path}'\n"),
             1,
@@ -50433,7 +50466,7 @@ mod tests {
             input,
             "/",
             &BTreeMap::new(),
-            &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
+            &MemoryVfs::new().fuse(), &ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         assert_eq!(
@@ -50450,9 +50483,9 @@ mod tests {
                 let start = &start;
                 scope.spawn(move || {
                     let fs = MemoryVfs::new().fuse();
-                    crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
+                    write_operand(&fs, &ExecutionBudget::default(),
                         &format!("/{filename}"),
-                        ["1"; 512].join("\n---\n").as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
+                        ["1"; 512].join("\n---\n").as_bytes(), FuseCreateFlag::Write,
                     )
                     .unwrap();
                     start.wait();
@@ -50461,7 +50494,8 @@ mod tests {
                         "",
                         "/",
                         &BTreeMap::new(),
-                        &fs, &crate::ExecutionBudget::default(),
+                        &fs,
+                        &ExecutionBudget::default(),
                     );
                     assert_eq!(r.exit_code, 0, "{}", r.stderr);
                     let expected = format!("\"{filename}\"");
@@ -50488,7 +50522,7 @@ mod tests {
                     let fs = MemoryVfs::new().fuse();
                     start.wait();
                     let r =
-                        cmd_jq_with_env(&args(&["-r", "."]), &input, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default());
+                        cmd_jq_with_env(&args(&["-r", "."]), &input, "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
                     assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
                     assert_eq!(r.stdout.lines().count(), 1024);
                     assert!(r.stdout.lines().all(|line| line == value));
@@ -50503,7 +50537,7 @@ mod tests {
     #[test]
     fn csvstat_groups_iso_datetimes_by_instant_and_retains_first_offset() {
         let fs = MemoryVfs::new().fuse();
-        let run = |flag: &str, input: &str| cmd_csvstat(&args(&[flag]), input, "/", &fs, &crate::ExecutionBudget::default()).stdout;
+        let run = |flag: &str, input: &str| cmd_csvstat(&args(&[flag]), input, "/", &fs, &ExecutionBudget::default()).stdout;
         let data =
             "x\n2020-03-01T00:00Z\n2020-02-29T23:00:00-0100\n2020-02-29T23:59:59.9999999+00:00\n";
         assert_eq!(run("--type", data), "DateTime\n");
@@ -50522,7 +50556,7 @@ mod tests {
     #[test]
     fn csvstat_duration_statistics_use_signed_microseconds() {
         let fs = MemoryVfs::new().fuse();
-        let run = |flag: &str, data: &str| cmd_csvstat(&args(&[flag]), data, "/", &fs, &crate::ExecutionBudget::default());
+        let run = |flag: &str, data: &str| cmd_csvstat(&args(&[flag]), data, "/", &fs, &ExecutionBudget::default());
         let negative = "x\n-0.000001 seconds\n-0.000002 seconds\n";
         assert_eq!(run("--mean", negative).stdout, "-1 day, 23:59:59.999998\n");
         assert_eq!(run("--sum", "x\n-1.5h 2s\n1.5h 2s\n").stdout, "0:00:04\n");
@@ -50545,7 +50579,7 @@ mod tests {
     #[test]
     fn csvstat_preserves_record_boundaries_and_validates_table_width() {
         let fs = MemoryVfs::new().fuse();
-        let run = |flags: &[&str], input: &str| cmd_csvstat(&args(flags), input, "/", &fs, &crate::ExecutionBudget::default());
+        let run = |flags: &[&str], input: &str| cmd_csvstat(&args(flags), input, "/", &fs, &ExecutionBudget::default());
         assert_eq!(run(&["--count"], "").stdout, "-1\n");
         assert_eq!(run(&[], "").stdout, "Row count: 0\n");
         assert_eq!(run(&["--json"], "").stdout, "[]");
@@ -50569,7 +50603,7 @@ mod tests {
         let fs = MemoryVfs::new().fuse();
         let data = "x\n2\n";
         let run =
-            |options: &[&str], input: &str| cmd_csvstat(&args(options), input, "/", &fs, &crate::ExecutionBudget::default()).stdout;
+            |options: &[&str], input: &str| cmd_csvstat(&args(options), input, "/", &fs, &ExecutionBudget::default()).stdout;
         assert_eq!(
             run(&["--json"], data),
             r#"[{"column_id": 1, "column_name": "x", "type": "Number", "nulls": false, "nonnulls": 1, "unique": 1, "min": 2.0, "max": 2.0, "sum": 2.0, "mean": 2.0, "median": 2.0, "maxprecision": 0, "freq": [{"value": 2.0, "count": 1}]}]"#
@@ -50593,7 +50627,7 @@ mod tests {
     fn csvstat_ranks_typed_values_and_counts_nulls_without_losing_first_spelling() {
         let fs = MemoryVfs::new().fuse();
         let input = "n,b\n2.50,yes\nNULL,no\n2.5,1\nmissing,F\n4.25,NA\n";
-        let run = |op| cmd_csvstat(&args(&[op, "--null-value", "missing"]), input, "/", &fs, &crate::ExecutionBudget::default());
+        let run = |op| cmd_csvstat(&args(&[op, "--null-value", "missing"]), input, "/", &fs, &ExecutionBudget::default());
         assert_eq!(run("--non-nulls").stdout, "  1. n: 3\n  2. b: 4\n");
         assert_eq!(run("--type").stdout, "  1. n: Number\n  2. b: Boolean\n");
         assert_eq!(
@@ -50604,7 +50638,8 @@ mod tests {
             &args(&["--unique", "--blanks", "-I"]),
             "x\nNA\nnull\n",
             "/",
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "2\n");
     }
@@ -50620,21 +50655,23 @@ mod tests {
             (vec!["--stdev"], "785.419\n"),
             (vec!["--freq"], "{ \"1234.625\": 1, \"2345.375\": 1 }\n"),
         ] {
-            let r = cmd_csvstat(&args(&flags), data, "/", &fs, &crate::ExecutionBudget::default());
+            let r = cmd_csvstat(&args(&flags), data, "/", &fs, &ExecutionBudget::default());
             assert_eq!((r.exit_code, r.stdout.as_str()), (0, expected), "{flags:?}");
         }
         let r = cmd_csvstat(
             &args(&["--min", "--decimal-format", "#,##0.###"]),
             "n\n1.2345\n2\n",
             "/",
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(r.stdout, "1.234\n");
         let bad = cmd_csvstat(
             &args(&["--mean", "--decimal-format", "bad"]),
             data,
             "/",
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(bad.exit_code, 78);
         assert!(bad.stderr.contains("portable locale"));
@@ -50651,10 +50688,10 @@ mod tests {
             ("2.0000000000000000000000000001\n4.0", "0"),
         ] {
             let input = format!("n\n{rows}\n");
-            let result = cmd_csvstat(&args(&["--max-precision"]), &input, "/", &fs, &crate::ExecutionBudget::default());
+            let result = cmd_csvstat(&args(&["--max-precision"]), &input, "/", &fs, &ExecutionBudget::default());
             assert_eq!(result.stdout.trim_end(), expected, "{rows}");
         }
-        let report = cmd_csvstat(&[], "n\n1\n2\n", "/", &fs, &crate::ExecutionBudget::default());
+        let report = cmd_csvstat(&[], "n\n1\n2\n", "/", &fs, &ExecutionBudget::default());
         assert!(report.stdout.contains("\tMost decimal places:   0\n"));
     }
 
@@ -50668,7 +50705,8 @@ mod tests {
             r#"{"rows":[{"n":1.00}]}"#,
             "/",
             &env,
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -50681,7 +50719,8 @@ mod tests {
             "first;second\n1;2\n",
             "/",
             &env,
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -50693,8 +50732,8 @@ mod tests {
     #[test]
     fn in2csv_decodes_declared_input_encoding_before_parsing_json() {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/a", b"[{\"city\":\"Z\xfcrich\"}]", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        let run = |enc: &str| cmd_in2csv(&args(&["-f", "json", "-e", enc, "/a"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        write_operand(&fs, &ExecutionBudget::default(), "/a", b"[{\"city\":\"Z\xfcrich\"}]", FuseCreateFlag::Write).unwrap();
+        let run = |enc: &str| cmd_in2csv(&args(&["-f", "json", "-e", enc, "/a"]), "", "/", &fs, &ExecutionBudget::default());
         let r = run("latin1");
         assert_eq!((r.exit_code, r.stdout.as_str()), (0, "city\nZürich\n"));
         let r = run("utf-8");
@@ -50710,7 +50749,7 @@ mod tests {
         let fs = MemoryVfs::new().fuse();
         let raw =
             r#"[{"n":123456789012345678901234567890,"child":[1,2.50],"ok":true},{"n":3,"ok":2}]"#;
-        let r = cmd_in2csv(&args(&["-f", "json"]), raw, "/", &fs, &crate::ExecutionBudget::default());
+        let r = cmd_in2csv(&args(&["-f", "json"]), raw, "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (
@@ -50719,7 +50758,7 @@ mod tests {
                 ""
             )
         );
-        let r = cmd_in2csv(&args(&["-f", "ndjson"]), "{\"x\":2}\r\n\r\n", "/", &fs, &crate::ExecutionBudget::default());
+        let r = cmd_in2csv(&args(&["-f", "ndjson"]), "{\"x\":2}\r\n\r\n", "/", &fs, &ExecutionBudget::default());
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (
@@ -50772,15 +50811,15 @@ mod tests {
         }
         for (options, message) in cases {
             for output in [vec![], args(&["-o", "/result"])] {
-                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/result", b"existing output", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+                write_operand(&fs, &ExecutionBudget::default(), "/result", b"existing output", FuseCreateFlag::Write).unwrap();
                 let mut argv = args(&["-f", "gfm", "-t", "plain"]);
                 argv.extend(output);
                 argv.extend(options.clone());
-                let result = cmd_pandoc(&argv, "hello", "/", &fs, &crate::ExecutionBudget::default());
+                let result = cmd_pandoc(&argv, "hello", "/", &fs, &ExecutionBudget::default());
                 assert_eq!(result.exit_code, 6);
                 assert_eq!(result.stdout, "");
                 assert_eq!(result.stderr, message);
-                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/result").unwrap(), b"existing output");
+                assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/result").unwrap(), b"existing output");
             }
         }
     }
@@ -50814,14 +50853,14 @@ mod tests {
                 })
                 .collect::<Vec<_>>();
             let fs = MemoryVfs::new().fuse();
-            let result = cmd_sqlite3(&argv, text("input"), "/", &fs, &crate::ExecutionBudget::default());
+            let result = cmd_sqlite3(&argv, text("input"), "/", &fs, &ExecutionBudget::default());
             assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
             assert_eq!(result.stderr, text("stderr"), "{}", text("name"));
             if let Some((_, JVal::Object(files))) = fields.iter().find(|(key, _)| key == "files") {
                 for (path, content) in files {
                     assert_eq!(
                         JVal::Str(
-                            String::from_utf8(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &format!("/{path}")).unwrap()).unwrap()
+                            String::from_utf8(collect_operand(&fs, &ExecutionBudget::default(), &format!("/{path}")).unwrap()).unwrap()
                         ),
                         *content,
                         "{}: {path}",
@@ -50855,7 +50894,7 @@ mod tests {
                 JVal::Str(value) => value.as_str(),
                 _ => panic!("fixture string"),
             };
-            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default());
+            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new().fuse(), &ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
         }
@@ -50878,7 +50917,7 @@ mod tests {
                 JVal::Str(value) => value.as_str(),
                 _ => panic!("fixture string"),
             };
-            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default());
+            let result = cmd_sqlite3(&args(&[":memory:"]), text("input"), "/", &MemoryVfs::new().fuse(), &ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}: {}", text("name"), result.stderr);
             assert_eq!(result.stdout, text("stdout"), "{}", text("name"));
         }
@@ -50887,7 +50926,7 @@ mod tests {
                 &args(&[":memory:", &format!("SELECT {expression};")]),
                 "",
                 "/",
-                &MemoryVfs::new().fuse(), &crate::ExecutionBudget::default(),
+                &MemoryVfs::new().fuse(), &ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{expression}");
             assert!(result.stderr.contains("wrong number of arguments to function unhex()"));
@@ -50921,11 +50960,11 @@ mod tests {
             } else {
                 args(&["/db"])
             };
-            let result = cmd_sqlite3(&argv, if argument { "" } else { sql }, "/", &fs, &crate::ExecutionBudget::default());
+            let result = cmd_sqlite3(&argv, if argument { "" } else { sql }, "/", &fs, &ExecutionBudget::default());
             assert_ne!(result.exit_code, 0, "{name}");
             assert_eq!(result.stdout, text("stdout"), "{name}");
             assert!(!result.stderr.is_empty(), "{name}");
-            let saved = cmd_sqlite3(&args(&["/db", "SELECT n FROM t ORDER BY n;"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            let saved = cmd_sqlite3(&args(&["/db", "SELECT n FROM t ORDER BY n;"]), "", "/", &fs, &ExecutionBudget::default());
             assert_eq!(saved.exit_code, 0, "{name}: {}", saved.stderr);
             assert_eq!(saved.stdout, text("rows"), "{name}");
         }
@@ -50934,7 +50973,8 @@ mod tests {
             &args(&[":memory:"]),
             "SELECT * FROM missing; SELECT 99;\nSELECT 2;\n",
             "/",
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert_eq!(result.stdout, "2\n");
@@ -50948,7 +50988,7 @@ mod tests {
                 "ROLLBACK TO SAVEPOINT nonexistent",
             ] {
                 let fs = MemoryVfs::new().fuse();
-                let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs, &crate::ExecutionBudget::default());
+                let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs, &ExecutionBudget::default());
                 let setup = run(
                     "CREATE TABLE t(id INTEGER PRIMARY KEY,k INT UNIQUE,v INT CHECK(v>=0)); INSERT INTO t VALUES(1,1,10),(2,2,20),(3,3,30);",
                 );
@@ -50986,7 +51026,8 @@ mod tests {
                 &args(&["ledger.db", "CREATE TABLE t(id); INSERT INTO t VALUES(1);"]),
                 "",
                 "/",
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
             let argv = if bail {
@@ -50998,14 +51039,15 @@ mod tests {
                 &argv,
                 "BEGIN;\nDELETE FROM t;\nROLLBACK TO nonexistent;\nCOMMIT;\n",
                 "/",
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(failed.exit_code, 1);
             assert_eq!(
                 failed.stderr,
                 "Error: stepping, no such savepoint: nonexistent\n"
             );
-            let reopened = cmd_sqlite3(&args(&["ledger.db", "SELECT id FROM t"]), "", "/", &fs, &crate::ExecutionBudget::default());
+            let reopened = cmd_sqlite3(&args(&["ledger.db", "SELECT id FROM t"]), "", "/", &fs, &ExecutionBudget::default());
             assert_eq!(reopened.exit_code, 0, "{}", reopened.stderr);
             assert_eq!(reopened.stdout, if bail { "1\n" } else { "" });
         }
@@ -51014,7 +51056,7 @@ mod tests {
     #[test]
     fn sqlite_valid_rollback_savepoint_can_commit_after_rollback() {
         let fs = MemoryVfs::new().fuse();
-        let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs, &crate::ExecutionBudget::default());
+        let run = |sql: &str| cmd_sqlite3(&args(&["ledger.db", sql]), "", "/", &fs, &ExecutionBudget::default());
         let setup = run("CREATE TABLE t(id); INSERT INTO t VALUES(1),(2);");
         assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
         let result = run(
@@ -51113,21 +51155,21 @@ mod tests {
     #[test]
     fn sqlite_cli_checks_options_before_opening_and_preserves_readonly_databases() {
         let fs = MemoryVfs::new().fuse();
-        let run = |argv: &[&str]| cmd_sqlite3(&args(argv), "", "/", &fs, &crate::ExecutionBudget::default());
+        let run = |argv: &[&str]| cmd_sqlite3(&args(argv), "", "/", &fs, &ExecutionBudget::default());
         let bad = run(&["--bad", "/db", "CREATE TABLE t(x)"]);
         assert_eq!(
             (bad.exit_code, bad.stderr.as_str()),
             (1, "sqlite3: Error: unknown option: --bad\n")
         );
-        assert!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/db", true).map(|stat| stat.metadata).is_err());
+        assert!(operand_stat(&fs, &ExecutionBudget::default(), "/db", true).map(|stat| stat.metadata).is_err());
         assert_eq!(run(&["--readonly", "/missing", "SELECT 1"]).stdout, "1\n");
-        assert!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/missing", true).map(|stat| stat.metadata).is_err());
+        assert!(operand_stat(&fs, &ExecutionBudget::default(), "/missing", true).map(|stat| stat.metadata).is_err());
         assert_eq!(
             run(&["/db", "CREATE TABLE t(x); INSERT INTO t VALUES(1)"]).exit_code,
             0
         );
         run_fuse_future(setattr_fuse_path(&fs, b"/db", &FuseAttributes { mtime_ns: Some(123_000_000), ..Default::default() }, &Default::default())).unwrap();
-        let before = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/db").unwrap();
+        let before = collect_operand(&fs, &ExecutionBudget::default(), "/db").unwrap();
         for sql in [
             "/*comment*/ INSERT INTO t VALUES(2)",
             "WITH s AS (SELECT 2) INSERT INTO t SELECT * FROM s",
@@ -51146,8 +51188,8 @@ mod tests {
             run(&["--header", "--csv", "/db", "SELECT * FROM t"]).stdout,
             "x\n1\n"
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/db").unwrap(), before);
-        assert_eq!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/db", true).map(|stat| stat.metadata).unwrap().mtime_ms, 123.);
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/db").unwrap(), before);
+        assert_eq!(operand_stat(&fs, &ExecutionBudget::default(), "/db", true).map(|stat| stat.metadata).unwrap().mtime_ms, 123.);
     }
 
     #[test]
@@ -51202,12 +51244,12 @@ mod tests {
     fn sqlite_import_positive_tail_and_negative_skip() {
         let fs = MemoryVfs::new().fuse();
         let input: String = (0..40).map(|i| format!("\"é😀\",{i}\r\n")).collect();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input", input.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/input", input.as_bytes(), FuseCreateFlag::Write).unwrap();
         for skip in [0, 29, -11] {
             let script = format!(
                 "CREATE TABLE t(x,y);\n.import --csv --skip {skip} /input t\nSELECT * FROM t;"
             );
-            let result = cmd_sqlite3(&args(&[":memory:", &script]), "", "/", &fs, &crate::ExecutionBudget::default());
+            let result = cmd_sqlite3(&args(&[":memory:", &script]), "", "/", &fs, &ExecutionBudget::default());
             let expected: String = (skip.max(0)..40).map(|i| format!("é😀|{i}\n")).collect();
             assert_eq!(result.exit_code, 0, "skip {skip}: {}", result.stderr);
             assert_eq!(result.stderr, "");
@@ -51218,7 +51260,7 @@ mod tests {
     #[test]
     fn sqlite_binary_format3_header_and_btree_roundtrip() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/db").unwrap();
         let out1 = cmd_sqlite3(
             &args(&[
                 "/db/test.sqlite",
@@ -51226,11 +51268,12 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(out1.exit_code, 0, "stderr: {}", out1.stderr);
 
-        let raw = crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/db/test.sqlite").unwrap();
+        let raw = collect_operand(&vfs, &ExecutionBudget::default(), "/db/test.sqlite").unwrap();
         assert_eq!(&raw[..16], b"SQLite format 3\0");
         assert_eq!(raw.len() % 4096, 0);
         assert!(raw.len() >= 8192);
@@ -51245,7 +51288,8 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(out2.exit_code, 0);
         assert_eq!(out2.stdout, "bolt|50\nnut|120\n");
@@ -51254,16 +51298,16 @@ mod tests {
     #[test]
     fn sqlite_multipage_btree_persistence_over_120_rows() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/db").unwrap();
         let mut sql = String::from("CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);");
         for i in 1..=120 {
             sql.push_str(&format!(
                 "INSERT INTO logs VALUES ({i}, 'payload-entry-number-{i:04}-padding-text');"
             ));
         }
-        let init = cmd_sqlite3(&args(&["/db/multi.db", &sql]), "", "/db", &vfs, &crate::ExecutionBudget::default());
+        let init = cmd_sqlite3(&args(&["/db/multi.db", &sql]), "", "/db", &vfs, &ExecutionBudget::default());
         assert_eq!(init.exit_code, 0);
-        let bytes = crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/db/multi.db").unwrap();
+        let bytes = collect_operand(&vfs, &ExecutionBudget::default(), "/db/multi.db").unwrap();
         assert_eq!(bytes.len() % 4096, 0);
         assert!(
             bytes.len() >= 12288,
@@ -51278,7 +51322,8 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(check.exit_code, 0);
         assert_eq!(check.stdout.trim(), "120|1|120");
@@ -51287,7 +51332,7 @@ mod tests {
     #[test]
     fn sqlite_cte_window_functions_group_by_and_triggers() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/db").unwrap();
         let setup = cmd_sqlite3(
             &args(&[
                 "/db/win.db",
@@ -51300,7 +51345,8 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(setup.exit_code, 0);
 
@@ -51315,7 +51361,8 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(query.exit_code, 0);
         assert_eq!(
@@ -51327,24 +51374,26 @@ mod tests {
     #[test]
     fn jq_yq_and_csvpy_unit_verification() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
         let jq_out = cmd_jq_with_env(
             &args(&["-r", ".items | map(select(.v > 10)) | .[0].name"]),
             r#"{"items":[{"name":"low","v":5},{"name":"high","v":42}]}"#,
             "/work",
             &BTreeMap::new(),
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(jq_out.exit_code, 0);
         assert_eq!(jq_out.stdout.trim(), "high");
 
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/data.csv", b"id,name\n1,alice\n2,bob\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/data.csv", b"id,name\n1,alice\n2,bob\n", FuseCreateFlag::Write)
             .unwrap();
         let py_out = cmd_csvpy(
             &args(&["/work/data.csv"]),
             "list(reader)\nexit()\n",
             "/work",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(py_out.exit_code, 0);
         assert!(py_out.stderr.contains("agate.csv.reader"));
@@ -51354,19 +51403,20 @@ mod tests {
             &args(&["--dict", "/work/data.csv"]),
             "len(list(reader))\nexit()\n",
             "/work",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(py_dict_len.exit_code, 0);
         assert!(py_dict_len.stdout.contains("2\n>>> "));
 
-        let py_stdin_err = cmd_csvpy(&args(&[]), "a,b\n1,2\n", "/work", &vfs, &crate::ExecutionBudget::default());
+        let py_stdin_err = cmd_csvpy(&args(&[]), "a,b\n1,2\n", "/work", &vfs, &ExecutionBudget::default());
         assert_eq!(py_stdin_err.exit_code, 2);
     }
 
     #[test]
     fn unit_sqlite_json_csv_line_modes_and_with_cte_insert_update() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/db").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/db").unwrap();
         let init = cmd_sqlite3(
             &args(&[
                 "/db/cte.db",
@@ -51379,7 +51429,8 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(init.exit_code, 0, "stderr: {}", init.stderr);
 
@@ -51391,14 +51442,15 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(
             json_out.stdout,
             "[{\"n\":1,\"label\":\"item-1\"},\n{\"n\":2,\"label\":\"item-2-updated\"},\n{\"n\":3,\"label\":\"item-3\"}]\n"
         );
 
-        let tbls = cmd_sqlite3(&args(&["/db/cte.db", ".tables"]), "", "/db", &vfs, &crate::ExecutionBudget::default());
+        let tbls = cmd_sqlite3(&args(&["/db/cte.db", ".tables"]), "", "/db", &vfs, &ExecutionBudget::default());
         assert_eq!(tbls.stdout.trim(), "nums");
 
         let uidx = cmd_sqlite3(
@@ -51408,14 +51460,16 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(uidx.exit_code, 0);
         let dup_ins = cmd_sqlite3(
             &args(&["/db/cte.db", "INSERT INTO nums VALUES (9, 'item-1');"]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(dup_ins.exit_code, 19);
         assert!(
@@ -51430,7 +51484,8 @@ mod tests {
             ]),
             "",
             "/db",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(drop_idx.exit_code, 0);
     }
@@ -51470,7 +51525,8 @@ mod tests {
                 &args(&["-f", format, "-t", "plain", "--wrap=none"]),
                 input,
                 "/",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout, expected, "{format}: {input}");
@@ -51479,20 +51535,21 @@ mod tests {
 
     #[test]
     fn pandoc_plain_table_padding_obeys_output_limit_before_replacing_a_file() {
-        let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
+        let fs = std::sync::Arc::new(crate::MemoryVfs::new().fuse());
+        let mut shell = crate::shell::Shell::new(fs.clone(), Default::default());
         shell.set_limits(crate::budget::ShellLimits {
             max_output_bytes: 2048,
             ..Default::default()
         });
         let input = format!("a,b\n{},z\n{}", "x".repeat(256), "y,z\n".repeat(30));
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.csv", input.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt", b"original", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(fs.as_ref(), &ExecutionBudget::default(), "/input.csv", input.as_bytes(), FuseCreateFlag::Write).unwrap();
+        write_operand(fs.as_ref(), &ExecutionBudget::default(), "/out.txt", b"original", FuseCreateFlag::Write).unwrap();
         let error = shell
             .exec("pandoc -f csv -t plain -o /out.txt /input.csv")
             .err()
             .unwrap();
         assert!(error.contains("maxOutputBytes"), "{error}");
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.txt").unwrap(), b"original");
+        assert_eq!(collect_operand(fs.as_ref(), &ExecutionBudget::default(), "/out.txt").unwrap(), b"original");
     }
 
     #[test]
@@ -51522,7 +51579,8 @@ mod tests {
                 &args(&["-f", format, "-t", "plain", "--wrap=none"]),
                 input,
                 "/",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout, expected, "{format}: {input}");
@@ -51533,12 +51591,13 @@ mod tests {
     fn pandoc_markdown_round_trip_keeps_literal_pipes_and_column_alignment() {
         let vfs = MemoryVfs::new().fuse();
         let input = "a | b\n--- | ---:\nx\\|y | z\n";
-        let written = cmd_pandoc(&args(&["-f", "gfm", "-t", "gfm"]), input, "/", &vfs, &crate::ExecutionBudget::default());
+        let written = cmd_pandoc(&args(&["-f", "gfm", "-t", "gfm"]), input, "/", &vfs, &ExecutionBudget::default());
         let result = cmd_pandoc(
             &args(&["-f", "gfm", "-t", "plain"]),
             &written.stdout,
             "/",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(result.stdout, "  a       b\n  ----- ---\n  x|y     z\n");
     }
@@ -51552,7 +51611,7 @@ mod tests {
             "\n"
         );
         let run =
-            |from, to, input| cmd_pandoc(&args(&["-f", from, "-t", to]), input, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
+            |from, to, input| cmd_pandoc(&args(&["-f", from, "-t", to]), input, "/", &vfs, &ExecutionBudget::default()).stdout;
         assert_eq!(run("commonmark", "json", source), wire);
         let attributed = wire.replace(
             r#"["",["foo"],[]]"#,
@@ -51578,7 +51637,7 @@ mod tests {
             ("First\nSecond\n", "SoftBreak"),
             ("First   \r\nSecond\r\n", "LineBreak"),
         ] {
-            let result = cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs, &crate::ExecutionBudget::default());
+            let result = cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs, &ExecutionBudget::default());
             assert_eq!(result.exit_code, 0);
             assert!(
                 result.stdout.contains(&format!(
@@ -51588,7 +51647,7 @@ mod tests {
                 result.stdout
             );
             let run =
-                |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), &result.stdout, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
+                |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), &result.stdout, "/", &vfs, &ExecutionBudget::default()).stdout;
             assert_eq!(run("json"), result.stdout);
             assert_eq!(
                 run("html"),
@@ -51621,7 +51680,7 @@ mod tests {
     fn pandoc_breaks_in_containers_and_literals() {
         let vfs = MemoryVfs::new().fuse();
         let run =
-            |source| cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
+            |source| cmd_pandoc(&args(&["-f", "markdown", "-t", "json"]), source, "/", &vfs, &ExecutionBudget::default()).stdout;
         let inlines = r#"[{"t":"Emph","c":[{"t":"Str","c":"First"},{"t":"LineBreak"},{"t":"Str","c":"Second"},{"t":"SoftBreak"},{"t":"Str","c":"Third"}]}]"#;
         assert!(
             run("*First  \nSecond\nThird*\n")
@@ -51639,7 +51698,8 @@ mod tests {
             &args(&["-f", "markdown", "-t", "markdown"]),
             escaped,
             "/",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .stdout;
         assert_eq!(run(&markdown), run(escaped));
@@ -51664,7 +51724,7 @@ mod tests {
             "\n"
         );
         let vfs = MemoryVfs::new().fuse();
-        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
+        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs, &ExecutionBudget::default()).stdout;
         assert_eq!(run("json"), wire);
         assert_eq!(run("html"), "<p><br><br>x\n</p>\n");
         assert_eq!(run("plain"), "\n\nx \n");
@@ -51678,7 +51738,7 @@ mod tests {
             "\n"
         );
         let vfs = MemoryVfs::new().fuse();
-        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
+        let run = |to| cmd_pandoc(&args(&["-f", "json", "-t", to]), wire, "/", &vfs, &ExecutionBudget::default()).stdout;
         assert_eq!(run("json"), wire);
         assert_eq!(
             run("html"),
@@ -51703,7 +51763,8 @@ mod tests {
                 &args(&["-f", from, "-t", to, "--wrap=none"]),
                 input,
                 "/",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             )
             .stdout
         };
@@ -51744,15 +51805,16 @@ mod tests {
             "]]}".repeat(100)
         );
         for (from, source) in [("commonmark", markdown), ("json", json)] {
-            crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/result", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&vfs, &ExecutionBudget::default(), "/result", b"previous", FuseCreateFlag::Write).unwrap();
             let result = cmd_pandoc(
                 &args(&["-f", from, "-t", "plain", "-o", "/result"]),
                 &source,
                 "/",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             );
             assert_ne!(result.exit_code, 0, "{from}");
-            assert_eq!(crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/result").unwrap(), b"previous");
+            assert_eq!(collect_operand(&vfs, &ExecutionBudget::default(), "/result").unwrap(), b"previous");
         }
     }
 
@@ -51764,7 +51826,8 @@ mod tests {
                 &args(&["-f", from, "-t", to, "--wrap=none"]),
                 input,
                 "/",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             )
             .stdout
         };
@@ -51789,7 +51852,8 @@ mod tests {
                 &args(&["-f", from, "-t", to, "--wrap=none"]),
                 input,
                 "/",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             )
             .stdout
         };
@@ -51799,7 +51863,7 @@ mod tests {
                 "<ul>\n<li>[x] task</li>\n</ul>\n"
             );
             assert!(
-                cmd_pandoc(&args(&["--list-extensions", name]), "", "/", &vfs)
+                cmd_pandoc(&args(&["--list-extensions", name]), "", "/", &vfs, &ExecutionBudget::default())
                     .stdout
                     .lines()
                     .any(|s| s == "-task_lists")
@@ -51810,7 +51874,8 @@ mod tests {
                     &args(&["-f", &enabled, "-t", "html"]),
                     "- [x] task",
                     "/",
-                    &vfs
+                    &vfs,
+                    &ExecutionBudget::default(),
                 )
                 .stdout
                 .contains("type=\"checkbox\"")
@@ -51890,7 +51955,7 @@ mod tests {
     fn pandoc_markdown_writer_preserves_separate_lists_and_selected_task_syntax() {
         let vfs = MemoryVfs::new().fuse();
         let source = "- before\n- [X]\n- [ ] after\n1. first\n2) second\n";
-        let run = |to| cmd_pandoc(&args(&["-f", "gfm", "-t", to]), source, "/", &vfs, &crate::ExecutionBudget::default()).stdout;
+        let run = |to| cmd_pandoc(&args(&["-f", "gfm", "-t", to]), source, "/", &vfs, &ExecutionBudget::default()).stdout;
         for (to, check, empty) in [
             ("gfm", "[ ]", "[x]"),
             ("commonmark+task_lists", "[ ]", "[x]"),
@@ -51922,12 +51987,13 @@ mod tests {
             ("word/styles.xml", styles),
             ("word/document.xml", xml.as_bytes()),
         ]);
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/input.docx", &zip, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/input.docx", &zip, FuseCreateFlag::Write).unwrap();
         let result = cmd_pandoc(
             &args(&["/input.docx", "-t", "html", "--wrap=none"]),
             "",
             "/",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(
@@ -51949,7 +52015,7 @@ mod tests {
             ("commonmark+pipe_tables-pipe_tables", true),
             ("gfm-pipe_tables+pipe_tables", true),
         ] {
-            let result = cmd_pandoc(&args(&["-f", format, "-t", "html"]), input, "/", &vfs, &crate::ExecutionBudget::default());
+            let result = cmd_pandoc(&args(&["-f", format, "-t", "html"]), input, "/", &vfs, &ExecutionBudget::default());
             assert_eq!(result.exit_code, 0);
             assert_eq!(
                 result.stdout.contains("<table"),
@@ -51969,13 +52035,13 @@ mod tests {
         let env = BTreeMap::new();
         let md = "# Title\n\n- item1\n- item2\n";
         let mdq_out =
-            try_run_structured_command("mdq", &args(&["# Title"]), md, "/", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
+            try_run_structured_command("mdq", &args(&["# Title"]), md, "/", &env, &vfs, &ExecutionBudget::default()).unwrap();
         assert_eq!(mdq_out.exit_code, 0);
         assert!(mdq_out.stdout.contains("Title"));
 
         let html = "<h1>Doc</h1><p>Hello <strong>world</strong></p>";
         let h2m =
-            try_run_structured_command("html-to-markdown", &[], html, "/", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
+            try_run_structured_command("html-to-markdown", &[], html, "/", &env, &vfs, &ExecutionBudget::default()).unwrap();
         assert_eq!(h2m.exit_code, 0);
         assert!(h2m.stdout.contains("**world**"));
 
@@ -51985,7 +52051,8 @@ mod tests {
             "# Hi\n\nparagraph\n",
             "/",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pandoc.exit_code, 0);
@@ -52001,7 +52068,8 @@ mod tests {
             "{\"repo\":\"acme/app\",\"runs\":2}\n",
             "/",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(yq_out.exit_code, 0);
@@ -52016,7 +52084,7 @@ SELECT
   CASE WHEN json_extract(value, '$.pinned') THEN 1 ELSE 0 END
 FROM json_each('[{\"id\":1,\"owner\":\"alice\",\"pinned\":true},{\"id\":2,\"owner\":\"bob\",\"pinned\":false},{\"id\":3,\"owner\":\"alice\",\"pinned\":false}]');
 SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY owner) FROM items ORDER BY id;";
-        let sq_out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs, &crate::ExecutionBudget::default());
+        let sq_out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs, &ExecutionBudget::default());
         assert_eq!(sq_out.exit_code, 0);
         assert_eq!(sq_out.stdout, "1:alice:1:2\n2:bob:0:1\n3:alice:0:2\n");
     }
@@ -52025,7 +52093,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn unit_sqlite3_quote_typeof_json_quote_null_and_string_literals_parity() {
         let vfs = MemoryVfs::new().fuse();
         let sql = "SELECT QUOTE(NULL), TYPEOF(NULL), JSON_QUOTE(NULL), QUOTE('NULL'), TYPEOF('NULL'), QUOTE('null'), TYPEOF('null'), QUOTE(''), TYPEOF('');";
-        let out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs, &crate::ExecutionBudget::default());
+        let out = cmd_sqlite3(&args(&[":memory:", sql]), "", "/", &vfs, &ExecutionBudget::default());
         assert_eq!(out.exit_code, 0);
         assert_eq!(
             out.stdout,
@@ -52036,7 +52104,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_jq_reduce_foreach_yq_toml_xq_xmllint_htmlq_csvsql_xan_and_sg() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
         let jq = try_run_structured_command(
@@ -52048,7 +52116,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "[1,2,3,4]\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(jq.exit_code, 0);
@@ -52060,15 +52129,16 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "[pkg]\nname = \"safe-bash\"\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(yq.exit_code, 0);
         assert_eq!(yq.stdout, "\"safe-bash\"\n");
 
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(),
+        write_operand(&vfs, &ExecutionBudget::default(),
             "/work/n.xml",
-            b"<root><item id=\"a\">10</item><item id=\"b\">20</item></root>", crate::vfs::fuse::FuseCreateFlag::Write,
+            b"<root><item id=\"a\">10</item><item id=\"b\">20</item></root>", FuseCreateFlag::Write,
         )
         .unwrap();
         let xl = try_run_structured_command(
@@ -52077,7 +52147,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xl.exit_code, 0);
@@ -52089,7 +52160,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "<div><span class=\"hi\">hello</span></div>",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(hq.exit_code, 0);
@@ -52101,7 +52173,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "metric,q1,q2\nrev,10,20\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xn.exit_code, 0);
@@ -52111,7 +52184,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_sqlite_fts5_returning_generated_columns_views_and_foreign_keys() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
         let fts = try_run_structured_command(
@@ -52123,7 +52196,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(fts.exit_code, 0);
@@ -52138,7 +52212,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(adv.exit_code, 0);
@@ -52153,7 +52228,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_ne!(fk.exit_code, 0);
@@ -52163,7 +52239,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn unit_sqlite_fts5_validation_rejects_invalid_modules_options_ordinary_match_and_binary_persistence()
      {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
         let bad_mod = try_run_structured_command(
@@ -52172,7 +52248,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_mod.exit_code, 1);
@@ -52187,7 +52264,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_opt.exit_code, 1);
@@ -52202,7 +52280,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_match.exit_code, 1);
@@ -52214,7 +52293,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(bad_persist.exit_code, 1);
@@ -52228,7 +52308,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn mmdc_svg_matches_library_typography_and_shadow_layers() {
         let fs = MemoryVfs::new().fuse();
-        let output = cmd_mmdc(&args(&["-i", "-", "-o", "-"]), "flowchart LR; A[Readable labels] --> B", "/", &fs, &crate::ExecutionBudget::default());
+        let output = cmd_mmdc(&args(&["-i", "-", "-o", "-"]), "flowchart LR; A[Readable labels] --> B", "/", &fs, &ExecutionBudget::default());
         assert_eq!(output.exit_code, 0, "{}", output.stderr);
         assert!(output.stdout.contains("textLength="));
         assert!(output.stdout.contains("font-weight=\"400\""));
@@ -52238,10 +52318,31 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     }
 
     #[test]
+    fn mmdc_refuses_publication_after_an_observed_file_changes() {
+        use crate::vfs::fuse_runtime::resolve_fuse_publication_target;
+
+        for changed in ["/input", "/output"] {
+            let fs = MemoryVfs::new().fuse();
+            let budget = ExecutionBudget::default();
+            write_operand(&fs, &budget, "/input", b"original graph", FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &budget, "/output", b"original diagram", FuseCreateFlag::Write).unwrap();
+            let mut input = resolve_fuse_publication_target(&fs, b"/input", &Default::default()).unwrap();
+            let mut output = resolve_fuse_publication_target(&fs, b"/output", &Default::default()).unwrap();
+
+            write_operand(&fs, &budget, changed, b"concurrent edit", FuseCreateFlag::Write).unwrap();
+            assert!(publish_mmdc_output(&fs, &budget, "/output", &output, Some(&input), b"stale diagram").is_err());
+            let expected = if changed == "/output" { &b"concurrent edit"[..] } else { &b"original diagram"[..] };
+            assert_eq!(collect_operand(&fs, &budget, "/output").unwrap(), expected);
+            input.forget().unwrap();
+            output.forget().unwrap();
+        }
+    }
+
+    #[test]
     fn mmdc_preserves_existing_modes_and_rejects_aliases() {
         let fs = MemoryVfs::new().fuse();
         let source = b"graph TD; A-->B;";
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/flow.mmd", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/flow.mmd", source, FuseCreateFlag::Write).unwrap();
         run_fuse_future(symlink_fuse_path(&fs, b"/flow.mmd", b"/link.svg", &Default::default())).unwrap();
         run_fuse_future(link_fuse_path(&fs, b"/flow.mmd", b"/alias.svg", false, &Default::default())).unwrap();
         let run = |out| {
@@ -52251,7 +52352,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap()
         };
@@ -52263,12 +52365,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             run("alias.svg").stderr,
             "mmdc: E_IO: Input and output VFS entries must not alias the same file\n"
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/flow.mmd").unwrap(), source);
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/flow.mmd").unwrap(), source);
         assert_eq!(run("out.svg").exit_code, 0);
-        assert_eq!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/out.svg", true).map(|stat| stat.metadata).unwrap().mode & 0o777, 0o666);
+        assert_eq!(operand_stat(&fs, &ExecutionBudget::default(), "/out.svg", true).map(|stat| stat.metadata).unwrap().mode & 0o777, 0o666);
         run_fuse_future(setattr_fuse_path(&fs, b"/out.svg", &FuseAttributes { mode: Some(0o600), ..Default::default() }, &Default::default())).unwrap();
         assert_eq!(run("out.svg").exit_code, 0);
-        assert_eq!(crate::commands::operand_stat(&fs, &crate::ExecutionBudget::default(), "/out.svg", true).map(|stat| stat.metadata).unwrap().mode & 0o777, 0o600);
+        assert_eq!(operand_stat(&fs, &ExecutionBudget::default(), "/out.svg", true).map(|stat| stat.metadata).unwrap().mode & 0o777, 0o600);
     }
 
     #[test]
@@ -52306,34 +52408,36 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "8b85c70cb3ef8bfb350c4d2588c8cd3eacff9142e96b0ded671af09cf62f28f7",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.json", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/c.json", config.as_bytes(), FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-c", "/c.json", "-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
             assert_eq!(
-                crate::commands::archive::sha256_bytes(&crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap())
+                crate::commands::archive::sha256_bytes(&collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap())
                     .iter()
                     .map(|b| format!("{b:02x}"))
                     .collect::<String>(),
                 hash
             );
         }
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.json", br#"{"rankGap":1}"#, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/c.json", br#"{"rankGap":1}"#, FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "mmdc",
             &args(&["-c", "/c.json", "-i", "-", "-o", "/d.svg"]),
             "flowchart TD; A-->B-->C",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 1);
@@ -52341,13 +52445,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r.stderr,
             "mmdc: E_LIMIT: Scene geometry verification failed: Invariant 1 (node clearance): nodes 'A' and 'B' have clearance 1.00px (< 24px)\n"
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
     }
 
     #[test]
     fn mmdc_bounds_narrow_wrapping_before_replacing_output() {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/config.json", br#"{"flowchart":{"wrappingWidth":1}}"#, crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&fs, &ExecutionBudget::default(), "/config.json", br#"{"flowchart":{"wrappingWidth":1}}"#, FuseCreateFlag::Write)
             .unwrap();
         let targets = (0..80)
             .map(|n| format!("B{n}"))
@@ -52357,19 +52461,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             format!("flowchart TD; A[{}]", "W".repeat(70_000)),
             format!("flowchart TD; A -->|{}| {targets}", "W".repeat(900)),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-c", "/config.json", "-i", "-", "-o", "/d.svg"]),
                 &source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.stderr, "mmdc: E_LIMIT: Render work budget exceeded\n");
             assert_eq!(r.exit_code, 1);
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
@@ -52826,7 +52931,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 let mut argv = args(&["-i", "-", "-o", "-"]);
                 argv.extend(args(extra));
                 let out =
-                    try_run_structured_command("mmdc", &argv, source, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default())
+                    try_run_structured_command("mmdc", &argv, source, "/", &BTreeMap::new(), &fs, &ExecutionBudget::default())
                         .unwrap();
                 assert_eq!(out.exit_code, 0, "{}", out.stderr);
                 out.stdout
@@ -52916,18 +53021,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "mmdc: E_CONFIG: Unknown theme token 'unknown'\n",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/c", config.as_bytes(), FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/chart.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-c", "/c", "-o", "/chart.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg").unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), "/chart.svg").unwrap();
             if expected.starts_with("mmdc:") {
                 assert_eq!(r.stderr, expected, "{config}");
                 assert_eq!(
@@ -53048,15 +53154,16 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 r#"{{"theme":{{"light":{{"{key}":"{}red"}}}}}}"#,
                 " ".repeat(40_000)
             );
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/cfg", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/cfg", config.as_bytes(), FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/chart.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let result = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/chart.svg", "-c", "/cfg"]),
                 &slices,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, status, "{key}: {}", result.stderr);
@@ -53065,7 +53172,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     result.stderr,
                     "mmdc: E_LIMIT: Render work budget exceeded\n"
                 );
-                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/chart.svg").unwrap(), b"previous");
+                assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/chart.svg").unwrap(), b"previous");
             }
         }
     }
@@ -54716,15 +54823,16 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
     #[test]
     fn mmdc_keeps_existing_files_when_graph_rendering_exceeds_the_budget() {
-        let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
+        let fs = std::sync::Arc::new(crate::MemoryVfs::new().fuse());
+        let mut shell = crate::shell::Shell::new(fs.clone(), Default::default());
         shell.set_limits(crate::budget::ShellLimits {
             max_input_bytes: 1200,
             ..Default::default()
         });
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/chart.mmd", b"flowchart TD; A; B; C; D; E", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(fs.as_ref(), &ExecutionBudget::default(), "/chart.mmd", b"flowchart TD; A; B; C; D; E", FuseCreateFlag::Write)
             .unwrap();
         for path in ["/output.svg", "/output.png", "/output.pdf"] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(fs.as_ref(), &ExecutionBudget::default(), path, b"previous", FuseCreateFlag::Write).unwrap();
             let result = shell
                 .exec(&format!("mmdc -i /chart.mmd -o {path}"))
                 .unwrap();
@@ -54733,7 +54841,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 result.stderr,
                 "mmdc: E_LIMIT: Render work budget exceeded\n"
             );
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
+            assert_eq!(collect_operand(fs.as_ref(), &ExecutionBudget::default(), path).unwrap(), b"previous");
         }
     }
 
@@ -54741,17 +54849,18 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let fs = MemoryVfs::new().fuse();
         for &(source, format, expected) in cases {
             let path = format!("/chart.{format}");
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), &path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), &path, b"previous", FuseCreateFlag::Write).unwrap();
             let result = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", &path]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &path).unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), &path).unwrap();
             if expected.starts_with("mmdc:") {
                 assert_eq!(result.stderr, expected, "{source}");
                 assert_eq!(
@@ -54822,18 +54931,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "mmdc: E_SYNTAX (line 1, column 1): Diagram source is empty\n",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, status, "{}", r.stderr);
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap();
             if status == 0 {
                 assert_eq!(
                     crate::commands::archive::sha256_bytes(&bytes)
@@ -54875,18 +54985,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 (file, format!("{directives}\n{chart}")),
                 (expected, chart.to_owned()),
             ] {
-                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+                write_operand(&fs, &ExecutionBudget::default(), "/c", config.as_bytes(), FuseCreateFlag::Write).unwrap();
                 let r = try_run_structured_command(
                     "mmdc",
                     &args(&["-i", "-", "-c", "/c", "-o", "/d.svg"]),
                     &source,
                     "/",
                     &BTreeMap::new(),
-                    &fs, &crate::ExecutionBudget::default(),
+                    &fs,
+                    &ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(r.exit_code, 0, "{}", r.stderr);
-                outputs.push(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap());
+                outputs.push(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap());
             }
             assert_eq!(outputs[0], outputs[1], "{directives}");
         }
@@ -54898,19 +55009,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "Flow sequence in block collection must be sufficiently indented and end with a ] at line 1, column 9:\n\n { a: [ }\n        ^\n",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 &format!("%%{{init: {yaml}}}%%\n{chart}"),
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 2);
             assert_eq!(r.stderr, format!("mmdc: E_CONFIG: {message}\n"));
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
@@ -54939,23 +55051,24 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "E_ARGUMENT: Viewport height must be a positive integer",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c", config.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/c", config.as_bytes(), FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-c", "/c", "-o", "/d.svg"]),
                 "flowchart TD; A-->B",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!((r.exit_code, r.stderr), (2, format!("mmdc: {message}\n")));
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
+        write_operand(&fs, &ExecutionBudget::default(),
             "/c",
-            "\u{feff}{\"width\":4294967296,\"themeVariables\":null,\"flowchart\":null}".as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
+            "\u{feff}{\"width\":4294967296,\"themeVariables\":null,\"flowchart\":null}".as_bytes(), FuseCreateFlag::Write,
         )
         .unwrap();
         let r = try_run_structured_command(
@@ -54964,7 +55077,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "flowchart TD; A-->B",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
@@ -55003,9 +55117,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "85e5a9fb66d8f673059432a511cebac6ca640a7e5ebbf81865e2393d5006635d",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
+            write_operand(&fs, &ExecutionBudget::default(),
                 "/config.json",
-                format!(r#"{{"padding":{padding}}}"#).as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
+                format!(r#"{{"padding":{padding}}}"#).as_bytes(), FuseCreateFlag::Write,
             )
             .unwrap();
             let r = try_run_structured_command(
@@ -55014,11 +55128,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), path).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55027,16 +55142,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 expected
             );
         }
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/config.json", br#"{"padding":17.25}"#, crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&fs, &ExecutionBudget::default(), "/config.json", br#"{"padding":17.25}"#, FuseCreateFlag::Write)
             .unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "mmdc",
             &args(&["-c", "/config.json", "-i", "-", "-o", "/d.svg"]),
             "flowchart TD; title Some longer chart title; A-->B",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 1);
@@ -55044,7 +55160,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r.stderr,
             "mmdc: E_LIMIT: Scene geometry verification failed: Invariant 1 (node clearance): nodes 'B' and 'mmdc_title' have clearance 18.00px (< 24px)\n"
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
     }
 
     #[test]
@@ -55070,9 +55186,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "d2649f25f64b8f3f68ade5133340ffffcad116c982427b8d4dea2de950e6a5a1",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(),
+            write_operand(&fs, &ExecutionBudget::default(),
                 "/config.json",
-                format!(r#"{{"flowchart":{{"wrappingWidth":{width}}}}}"#).as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write,
+                format!(r#"{{"flowchart":{{"wrappingWidth":{width}}}}}"#).as_bytes(), FuseCreateFlag::Write,
             )
             .unwrap();
             let r = try_run_structured_command(
@@ -55081,11 +55197,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), path).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55167,11 +55284,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), path).unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55188,9 +55306,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         for source in ["flowchart LR; n0_0{Choice?}; n1_0[([Store])]; n1_1{Choice?}; n1_2[([Store])]; n0_0-->n1_0; n0_0-->n1_1; n0_0-->n1_3",
             "flowchart LR; n2_2((OK)); n0_0-->n1_2; n0_0-->n1_3; n1_0-->n2_0; n1_1-->n2_2; n1_3-->n2_0; n1_3-->n2_1; n2_0-->n3_1; n2_1-->n3_1; n2_2-->n3_0"] {
             for path in ["/d.svg", "/d.png", "/d.pdf"] {
-                let r = try_run_structured_command("mmdc", &args(&["-i", "-", "-o", path]), source, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default()).unwrap();
+                let r = try_run_structured_command("mmdc", &args(&["-i", "-", "-o", path]), source, "/", &BTreeMap::new(), &fs, &ExecutionBudget::default()).unwrap();
                 assert_eq!(r.exit_code, 0, "{source}: {}", r.stderr);
-                assert!(!crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap().is_empty());
+                assert!(!collect_operand(&fs, &ExecutionBudget::default(), path).unwrap().is_empty());
             }
         }
     }
@@ -55218,14 +55336,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
         ] {
             for path in ["/d.svg", "/d.png", "/d.pdf"] {
-                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+                write_operand(&fs, &ExecutionBudget::default(), path, b"previous", FuseCreateFlag::Write).unwrap();
                 let r = try_run_structured_command(
                     "mmdc",
                     &args(&["-i", "-", "-o", path]),
                     source,
                     "/",
                     &BTreeMap::new(),
-                    &fs, &crate::ExecutionBudget::default(),
+                    &fs,
+                    &ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(r.exit_code, 1);
@@ -55233,7 +55352,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     r.stderr,
                     format!("mmdc: E_LIMIT: Scene geometry verification failed: {message}\n")
                 );
-                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
+                assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), path).unwrap(), b"previous");
             }
         }
     }
@@ -55242,14 +55361,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn malformed_flowchart_preserves_raster_and_pdf_destinations() {
         let fs = MemoryVfs::new().fuse();
         for path in ["/chart.png", "/chart.pdf"] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), path, b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", path]),
                 "flowchart TD; A-->|bad",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
@@ -55257,7 +55377,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 r.stderr,
                 "mmdc: E_SYNTAX (line 1, column 16): Unclosed edge label pipe '|'\n"
             );
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), path).unwrap(), b"previous");
         }
     }
 
@@ -55272,11 +55392,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             source,
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0);
-        let svg = String::from_utf8(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap()).unwrap();
+        let svg = String::from_utf8(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap()).unwrap();
         assert!(svg.contains("<title>G report</title>"));
         assert!(svg.contains("<desc>group report</desc>"));
     }
@@ -55286,14 +55407,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let fs = MemoryVfs::new().fuse();
         let group = vec!["A"; 256].join(" & ");
         let source = format!("flowchart TD; {group} --> {group}");
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
         let result = try_run_structured_command(
             "mmdc",
             &args(&["-i", "-", "-o", "/d.svg"]),
             &source,
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 1);
@@ -55301,7 +55423,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             result.stderr,
             "mmdc: E_LIMIT: Render work budget exceeded\n"
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
     }
 
     #[test]
@@ -55334,19 +55456,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
         ] {
             for path in ["/d.svg", "/d.png", "/d.pdf"] {
-                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+                write_operand(&fs, &ExecutionBudget::default(), path, b"previous", FuseCreateFlag::Write).unwrap();
                 let result = try_run_structured_command(
                     "mmdc",
                     &args(&["-i", "-", "-o", path, "-b", color]),
                     source,
                     "/",
                     &BTreeMap::new(),
-                    &fs, &crate::ExecutionBudget::default(),
+                    &fs,
+                    &ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(result.exit_code, status);
                 assert_eq!(result.stderr, format!("mmdc: {message}\n"));
-                assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), path).unwrap(), b"previous");
+                assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), path).unwrap(), b"previous");
             }
         }
         let result = try_run_structured_command(
@@ -55355,11 +55478,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "flowchart LR; A-->B",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0);
-        let pixels = crate::commands::archive::sha256_bytes(&crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.png").unwrap());
+        let pixels = crate::commands::archive::sha256_bytes(&collect_operand(&fs, &ExecutionBudget::default(), "/d.png").unwrap());
         assert_eq!(
             pixels
                 .iter()
@@ -55399,19 +55523,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "E_CONFIG: Invalid hex color '#xyz'",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let result = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, status);
             assert_eq!(result.stderr, format!("mmdc: {message}\n"));
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
@@ -55496,19 +55621,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "E_SYNTAX (line 1, column 15): Unterminated quoted string in diagram source",
             ),
         ] {
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg", b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/d.svg", b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", "/d.svg"]),
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
             assert_eq!(r.stderr, format!("mmdc: {message}\n"));
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/d.svg").unwrap(), b"previous");
         }
     }
 
@@ -55517,14 +55643,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let fs = MemoryVfs::new().fuse();
         for ext in ["svg", "png", "pdf"] {
             let path = format!("/pie.{ext}");
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), &path, b"previous", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), &path, b"previous", FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "mmdc",
                 &args(&["-i", "-", "-o", &path]),
                 "pie\n   \"X\": -1",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 1);
@@ -55532,7 +55659,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 r.stderr,
                 "mmdc: E_SYNTAX (line 2, column 4): Pie values must be finite nonnegative numbers\n"
             );
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &path).unwrap(), b"previous");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), &path).unwrap(), b"previous");
         }
         let r = try_run_structured_command(
             "mmdc",
@@ -55540,11 +55667,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "pie showData title Split\n\"big\":3\n\"small\":1",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let svg = String::from_utf8(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/pie.svg").unwrap()).unwrap();
+        let svg = String::from_utf8(collect_operand(&fs, &ExecutionBudget::default(), "/pie.svg").unwrap()).unwrap();
         assert_eq!(svg.matches("class=\"mmdc-pie-slice\"").count(), 2);
         assert!(svg.contains(">big [3] (75.0%)</text>") && svg.contains("<title>Split</title>"));
     }
@@ -55716,11 +55844,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
-            let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/a.svg").unwrap();
+            let bytes = collect_operand(&fs, &ExecutionBudget::default(), "/a.svg").unwrap();
             assert_eq!(
                 crate::commands::archive::sha256_bytes(&bytes)
                     .iter()
@@ -55750,7 +55879,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn ssconvert_exports_to_streams_without_creating_descriptor_paths() {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.csv", b"4,99\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/c.csv", b"4,99\n", FuseCreateFlag::Write).unwrap();
         let before = read_fuse_directory(&fs, b"/", &Default::default()).unwrap();
         for (descriptor, stdout, stderr) in [("fd://1", "4,99\n", ""), ("fd://2", "", "4,99\n")] {
             let r = cmd_ssconvert(
@@ -55758,7 +55887,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -55770,7 +55900,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         );
         assert_ne!(bad.exit_code, 0);
         assert!(bad.stdout.is_empty());
@@ -55779,7 +55910,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
         let bytes = crate::vfs::stream_string_to_bytes(&r.stdout);
@@ -55795,7 +55927,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn ssconvert_writes_typed_cells_and_the_complete_ods_package() {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.csv", b"id,name\n1,alpha\n2,beta\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&fs, &ExecutionBudget::default(), "/c.csv", b"id,name\n1,alpha\n2,beta\n", FuseCreateFlag::Write)
             .unwrap();
         let r = try_run_structured_command(
             "ssconvert",
@@ -55803,11 +55935,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.ods").unwrap();
+        let bytes = collect_operand(&fs, &ExecutionBudget::default(), "/out.ods").unwrap();
         let parts = read_office_archive(&bytes);
         let sheet = std::str::from_utf8(&parts["content.xml"]).unwrap();
         assert!(
@@ -55826,7 +55959,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn ssconvert_writes_typed_cells_and_the_complete_xlsx_package() {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/c.csv", b"id,name\n1,alpha\n2,beta\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&fs, &ExecutionBudget::default(), "/c.csv", b"id,name\n1,alpha\n2,beta\n", FuseCreateFlag::Write)
             .unwrap();
         let r = try_run_structured_command(
             "ssconvert",
@@ -55834,11 +55967,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        let bytes = crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/out.xlsx").unwrap();
+        let bytes = collect_operand(&fs, &ExecutionBudget::default(), "/out.xlsx").unwrap();
         let parts = read_office_archive(&bytes);
         let sheet = std::str::from_utf8(&parts["xl/worksheets/sheet1.xml"]).unwrap();
         assert!(sheet.contains(r#"<c r="A2"><v>1</v></c>"#), "{sheet}");
@@ -55855,7 +55989,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn ast_grep_counts_rewrite_previews_and_file_bytes_against_the_same_limit() {
         let fs = MemoryVfs::new().fuse();
         let source = b"f;f;f;";
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/a.js", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/a.js", source, FuseCreateFlag::Write).unwrap();
         let replacement = "x".repeat(3 * 1024 * 1024);
         let r = try_run_structured_command(
             "sg",
@@ -55863,7 +55997,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -55875,22 +56010,23 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r.stdout.len(),
             "a.js:1:f;f;f;\n".len() + 3 * (replacement.len() + 1) + 1
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/a.js").unwrap(), source);
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/a.js").unwrap(), source);
     }
 
     #[test]
     fn ast_grep_match_limit_skips_the_file_that_exceeds_it() {
         let fs = MemoryVfs::new().fuse();
         let source = "f;\n".repeat(10_000);
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/first.js", b"f;", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/rest.js", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/first.js", b"f;", FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/rest.js", source.as_bytes(), FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&["-p", "f", "-r", "g", "-U", "first.js", "rest.js"]),
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -55898,17 +56034,17 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             (2, "sg: match limit exceeded\n")
         );
         assert_eq!(r.stdout, "first.js:1:f;\ng;\n");
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/first.js").unwrap(), b"g;");
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/rest.js").unwrap(), source.as_bytes());
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/first.js").unwrap(), b"g;");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/rest.js").unwrap(), source.as_bytes());
     }
 
     #[test]
     fn ast_grep_wildcards_only_cross_directory_boundaries_for_globstar() {
         let fs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/src/nested").unwrap();
+        mkdir_operand_directory(&fs, &ExecutionBudget::default(), "/src/nested").unwrap();
         for (glob, deep) in [("src/*.js", b"f(1);"), ("./src/**/*.js", b"g(1);")] {
             for path in ["/src/a.js", "/src/nested/b.js"] {
-                crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), path, b"f(1);", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+                write_operand(&fs, &ExecutionBudget::default(), path, b"f(1);", FuseCreateFlag::Write).unwrap();
             }
             let r = try_run_structured_command(
                 "sg",
@@ -55916,22 +56052,23 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/src/a.js").unwrap(), b"g(1);", "{glob}");
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/src/nested/b.js").unwrap(), deep, "{glob}");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/src/a.js").unwrap(), b"g(1);", "{glob}");
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/src/nested/b.js").unwrap(), deep, "{glob}");
         }
     }
 
     #[test]
     fn ast_grep_excludes_sibling_paths_from_rewrites_relative_to_cwd() {
         let fs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/work/lib").unwrap();
-        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/work/lib2").unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/work/lib2/a.js", b"f(a);", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/work/b.js", b"f(b);", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        mkdir_operand_directory(&fs, &ExecutionBudget::default(), "/work/lib").unwrap();
+        mkdir_operand_directory(&fs, &ExecutionBudget::default(), "/work/lib2").unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/work/lib2/a.js", b"f(a);", FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/work/b.js", b"f(b);", FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&[
@@ -55949,12 +56086,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work/lib",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/work/lib2/a.js").unwrap(), b"f(a);");
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/work/b.js").unwrap(), b"g(b);");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/work/lib2/a.js").unwrap(), b"f(a);");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/work/b.js").unwrap(), b"g(b);");
         assert!(r.stdout.contains(r#""file":"../b.js""#));
     }
 
@@ -55962,8 +56100,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn ast_grep_checks_input_bytes_before_decoding_or_rewriting() {
         let fs = MemoryVfs::new().fuse();
         let bad = b"f(a);\xff";
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/bad.js", bad, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/rule.yml", bad, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/bad.js", bad, FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/rule.yml", bad, FuseCreateFlag::Write).unwrap();
         let stdin = crate::vfs::bytes_to_stream_string(bad);
         for (argv, stdout) in [
             (
@@ -55977,7 +56115,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             ),
         ] {
             let r =
-                try_run_structured_command("sg", &args(&argv), &stdin, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default())
+                try_run_structured_command("sg", &args(&argv), &stdin, "/", &BTreeMap::new(), &fs, &ExecutionBudget::default())
                     .unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
@@ -55988,9 +56126,9 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 )
             );
         }
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/bad.js").unwrap(), bad);
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/bad.js").unwrap(), bad);
         // The inline rule also consumes the command's 8 MiB allowance.
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/large.js", &vec![0xff; 8 * 1024 * 1024], crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&fs, &ExecutionBudget::default(), "/large.js", &vec![0xff; 8 * 1024 * 1024], FuseCreateFlag::Write)
             .unwrap();
         let r = try_run_structured_command(
             "sg",
@@ -56003,7 +56141,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
@@ -56025,7 +56164,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 source,
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(r.exit_code, 0, "{}", r.stderr);
@@ -56039,7 +56179,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn ast_grep_rejects_invalid_nested_patterns_before_matching_kind() {
         let fs = MemoryVfs::new().fuse();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.js", b"f(a);\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/input.js", b"f(a);\n", FuseCreateFlag::Write).unwrap();
         let rule = "id: nested\nlanguage: js\nrule:\n  kind: ClassBody\n  has:\n    pattern: f($X +)\nfix: gone";
         let r = try_run_structured_command(
             "sg",
@@ -56054,14 +56194,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (2, "[", "sg: Invalid javascript pattern: f($X +)\n")
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/input.js").unwrap(), b"f(a);\n");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/input.js").unwrap(), b"f(a);\n");
     }
 
     #[test]
@@ -56069,21 +56210,22 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let fs = MemoryVfs::new().fuse();
         for (head, tail) in [("if (x) ", ""), ("while (x) {", "}")] {
             let source = format!("{}f(a);{}", head.repeat(1024), tail.repeat(1024));
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/deep.js", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/deep.js", source.as_bytes(), FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "sg",
                 &args(&["-p", "f($X)", "-r", "g", "-U", "deep.js"]),
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(
                 (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
                 (2, "", "sg: statement nesting limit exceeded\n")
             );
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/deep.js").unwrap(), source.as_bytes());
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/deep.js").unwrap(), source.as_bytes());
         }
     }
 
@@ -56091,19 +56233,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn ast_grep_matches_calls_inside_conditionals_and_while_loops() {
         let fs = MemoryVfs::new().fuse();
         let source = b"if (f(a)) while (b) f(c); else if (d) { f(e); } f(last);";
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.js", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/input.js", source, FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&["-p", "f($X)", "-r", "g($X)", "-U", "input.js"]),
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
         assert_eq!(
-            crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/input.js").unwrap(),
+            collect_operand(&fs, &ExecutionBudget::default(), "/input.js").unwrap(),
             b"if (g(a)) while (b) g(c); else if (d) { g(e); } g(last);"
         );
     }
@@ -56112,19 +56255,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn ast_grep_matches_decorators_and_calls_in_class_method_bodies() {
         let fs = MemoryVfs::new().fuse();
         let source = "@memo(1)\nclass A extends Base { @memo(2) static m(v: T) { return memo(v); } } memo(3);";
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/input.ts", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/input.ts", source.as_bytes(), FuseCreateFlag::Write).unwrap();
         let r = try_run_structured_command(
             "sg",
             &args(&["-p", "memo($V)", "-r", "g($V)", "-U", "/input.ts"]),
             "",
             "/",
             &BTreeMap::new(),
-            &fs, &crate::ExecutionBudget::default(),
+            &fs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""));
         assert_eq!(
-            crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/input.ts").unwrap(),
+            collect_operand(&fs, &ExecutionBudget::default(), "/input.ts").unwrap(),
             b"@g(1)\nclass A extends Base { @g(2) static m(v: T) { return g(v); } } g(3);"
         );
     }
@@ -56135,19 +56279,20 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         for ext in ["ts", "tsx"] {
             let file = format!("/input.{ext}");
             let source = "const x = id<Map<string, number>>(a); id<T[]>(b); id(c); wrap(id<U>(v));";
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), &file, source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), &file, source.as_bytes(), FuseCreateFlag::Write).unwrap();
             let r = try_run_structured_command(
                 "sg",
                 &args(&["-p", "id<$T>($V)", "-r", "copy<$T>($V)", "-U", &file]),
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{ext}");
             assert_eq!(
-                crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), &file).unwrap(),
+                collect_operand(&fs, &ExecutionBudget::default(), &file).unwrap(),
                 b"const x = copy<Map<string, number>>(a); copy<T[]>(b); id(c); wrap(copy<U>(v));"
             );
         }
@@ -56156,21 +56301,21 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn ast_grep_visits_regular_files_in_order_and_preserves_output_on_failure() {
         let fs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&fs, &crate::ExecutionBudget::default(), "/dir").unwrap();
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/dir/a.js", b"f(a);\n", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        mkdir_operand_directory(&fs, &ExecutionBudget::default(), "/dir").unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/dir/a.js", b"f(a);\n", FuseCreateFlag::Write).unwrap();
         run_fuse_future(symlink_fuse_path(&fs, b"/dir/a.js", b"/link.js", &Default::default())).unwrap();
         run_fuse_future(symlink_fuse_path(&fs, b"/dir", b"/linked", &Default::default())).unwrap();
         let run = |paths: &[&str]| {
             let mut argv = args(&["-p", "f($X)", "-r", "g($X)", "-U", "--json=compact"]);
             argv.extend(args(paths));
-            try_run_structured_command("sg", &argv, "", "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default()).unwrap()
+            try_run_structured_command("sg", &argv, "", "/", &BTreeMap::new(), &fs, &ExecutionBudget::default()).unwrap()
         };
         let r = run(&["link.js", "linked"]);
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
             (1, "[]\n", "")
         );
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/dir/a.js").unwrap(), b"f(a);\n");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/dir/a.js").unwrap(), b"f(a);\n");
         let r = run(&["dir", "missing.js"]);
         assert_eq!(r.exit_code, 2);
         assert_eq!(
@@ -56178,14 +56323,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "sg: ENOENT: no such file or directory, lstat '/missing.js'\n"
         );
         assert!(r.stdout.starts_with("[{") && r.stdout.ends_with("}"));
-        assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/dir/a.js").unwrap(), b"g(a);\n");
+        assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/dir/a.js").unwrap(), b"g(a);\n");
     }
 
     #[test]
     fn ast_grep_rejects_partial_patterns_before_updating_the_file() {
         let fs = MemoryVfs::new().fuse();
         let source = b"f(a); f(b); a;\n";
-        crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/code.js", source, crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&fs, &ExecutionBudget::default(), "/code.js", source, FuseCreateFlag::Write).unwrap();
         for pattern in ["$X ===", "f($X +)", "$X !@", "f($X foo)", "$X ? x :"] {
             let result = try_run_structured_command(
                 "sg",
@@ -56193,7 +56338,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 2, "{pattern}");
@@ -56201,7 +56347,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 result.stderr,
                 format!("sg: Invalid javascript pattern: {pattern}\n")
             );
-            assert_eq!(crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/code.js").unwrap(), source);
+            assert_eq!(collect_operand(&fs, &ExecutionBudget::default(), "/code.js").unwrap(), source);
         }
     }
 
@@ -56211,7 +56357,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         for op in ["===", "!==", "==", "!="] {
             let source =
                 format!("a {op} a; a {op} b; obj.x {op} obj.x; (a + b * c) {op} (a + b * c);\n");
-            crate::commands::write_operand(&fs, &crate::ExecutionBudget::default(), "/code.js", source.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+            write_operand(&fs, &ExecutionBudget::default(), "/code.js", source.as_bytes(), FuseCreateFlag::Write).unwrap();
             let pattern = format!("$X {op} $X");
             let result = try_run_structured_command(
                 "sg",
@@ -56219,12 +56365,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 "",
                 "/",
                 &BTreeMap::new(),
-                &fs, &crate::ExecutionBudget::default(),
+                &fs,
+                &ExecutionBudget::default(),
             )
             .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(
-                crate::commands::collect_operand(&fs, &crate::ExecutionBudget::default(), "/code.js").unwrap(),
+                collect_operand(&fs, &ExecutionBudget::default(), "/code.js").unwrap(),
                 format!("same(a); a {op} b; same(obj.x); same((a + b * c));\n").as_bytes()
             );
         }
@@ -56233,10 +56380,10 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_ast_grep_ssconvert_pandoc_mdq_html_to_markdown_unrtf_and_mmdc() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
         let env = BTreeMap::new();
 
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/code.ts", b"check(x + 1, x + 1); check(x, y);\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/code.ts", b"check(x + 1, x + 1); check(x, y);\n", FuseCreateFlag::Write)
             .unwrap();
         let sg = try_run_structured_command(
             "ast-grep",
@@ -56244,13 +56391,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sg.exit_code, 0);
         assert!(sg.stdout.contains("check(x + 1, x + 1)"));
 
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/sheet.csv", b"item,q1,q2,sum\napi,10,20,=B2+C2\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/sheet.csv", b"item,q1,q2,sum\napi,10,20,=B2+C2\n", FuseCreateFlag::Write)
             .unwrap();
         let ssc1 = try_run_structured_command(
             "ssconvert",
@@ -56258,7 +56406,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ssc1.exit_code, 0);
@@ -56268,11 +56417,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ssc2.exit_code, 0);
-        let out_csv = String::from_utf8(crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/out.csv").unwrap()).unwrap();
+        let out_csv = String::from_utf8(collect_operand(&vfs, &ExecutionBudget::default(), "/work/out.csv").unwrap()).unwrap();
         assert!(out_csv.contains("api,10,20,30"));
 
         let pd = try_run_structured_command(
@@ -56281,7 +56431,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "# Title\n\nHello **bold** world.\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pd.exit_code, 0);
@@ -56293,15 +56444,16 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "<h1>Doc</h1><p>Use <strong>Rust</strong>.</p>",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(h2m.exit_code, 0);
         assert!(h2m.stdout.contains("**Rust**"));
 
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(),
+        write_operand(&vfs, &ExecutionBudget::default(),
             "/work/guide.md",
-            b"# Guide\n\n## Steps\n\n- Step One\n- Step Two\n", crate::vfs::fuse::FuseCreateFlag::Write,
+            b"# Guide\n\n## Steps\n\n- Step One\n- Step Two\n", FuseCreateFlag::Write,
         )
         .unwrap();
         let mdq_res = try_run_structured_command(
@@ -56310,7 +56462,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mdq_res.exit_code, 0);
@@ -56322,13 +56475,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             r"{\rtf1\ansi Hello {\b World}\par}",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(urtf.exit_code, 0);
         assert_eq!(urtf.stdout.trim(), "Hello World");
 
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/d.mmd", b"flowchart LR\n  A --> B\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/d.mmd", b"flowchart LR\n  A --> B\n", FuseCreateFlag::Write)
             .unwrap();
         let mmdc_res = try_run_structured_command(
             "mmdc",
@@ -56343,23 +56497,24 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mmdc_res.exit_code, 0);
-        let svg_str = String::from_utf8(crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/d.svg").unwrap()).unwrap();
+        let svg_str = String::from_utf8(collect_operand(&vfs, &ExecutionBudget::default(), "/work/d.svg").unwrap()).unwrap();
         assert!(svg_str.contains("id=\"test-svg\""));
     }
 
     #[test]
     fn test_xan_diagnostics_and_count_execution_options_unit() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/data.csv", b"a,b\n1,2\n3,4\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/data.csv", b"a,b\n1,2\n3,4\n", FuseCreateFlag::Write)
             .unwrap();
         let env = BTreeMap::new();
 
-        let empty = try_run_structured_command("xan", &[], "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
+        let empty = try_run_structured_command("xan", &[], "", "/work", &env, &vfs, &ExecutionBudget::default()).unwrap();
         assert_eq!(empty.exit_code, 1);
         assert_eq!(
             empty.stderr,
@@ -56367,7 +56522,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let unknown =
-            try_run_structured_command("xan", &args(&["bogus"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
+            try_run_structured_command("xan", &args(&["bogus"]), "", "/work", &env, &vfs, &ExecutionBudget::default()).unwrap();
         assert_eq!(unknown.exit_code, 1);
         assert_eq!(
             unknown.stderr,
@@ -56380,7 +56535,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(hdr_no.exit_code, 1);
@@ -56392,7 +56548,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(par_ok.exit_code, 0);
@@ -56405,7 +56562,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "a,b\n1,2\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(par_stdin.exit_code, 1);
@@ -56420,7 +56578,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(par_align.exit_code, 1);
@@ -56435,7 +56594,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(zero_threads.exit_code, 1);
@@ -56448,10 +56608,10 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_xmllint_multiple_inputs_are_separate_documents() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", FuseCreateFlag::Write)
             .unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", FuseCreateFlag::Write)
             .unwrap();
         for (options, expected) in [
             (args(&["--noout", "a.xml", "b.xml"]), ""),
@@ -56483,7 +56643,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     file: None,
                 },
                 "/work",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{options:?}: {}", result.stderr);
             assert_eq!(result.stdout, expected, "{options:?}");
@@ -56494,12 +56655,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_xmllint_multiple_inputs_continue_after_errors() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work/directory").unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work/directory").unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", FuseCreateFlag::Write)
             .unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", FuseCreateFlag::Write)
             .unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/bad.xml", b"<root>", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/bad.xml", b"<root>", FuseCreateFlag::Write).unwrap();
         for bad in ["bad.xml", "missing.xml", "directory"] {
             let result = cmd_xmllint(
                 &args(&["--xpath", "//item/text()", "a.xml", bad, "b.xml"]),
@@ -56508,7 +56669,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     file: None,
                 },
                 "/work",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 1, "{bad}");
             assert_eq!(result.stdout, "A\nB\n", "{bad}");
@@ -56521,7 +56683,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 file: None,
             },
             "/work",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert!(result.stdout.is_empty());
@@ -56531,12 +56694,12 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn unit_xmllint_multiple_inputs_replace_output_per_document() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work").unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work").unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/a.xml", b"<root><item>A</item></root>", FuseCreateFlag::Write)
             .unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", crate::vfs::fuse::FuseCreateFlag::Write)
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", FuseCreateFlag::Write)
             .unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/bad.xml", b"<root>", crate::vfs::fuse::FuseCreateFlag::Write).unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/bad.xml", b"<root>", FuseCreateFlag::Write).unwrap();
         for output_flag in ["-o", "--output"] {
             let result = cmd_xmllint(
                 &args(&["--c14n", output_flag, "out.xml", "a.xml", "b.xml"]),
@@ -56545,12 +56708,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                     file: None,
                 },
                 "/work",
-                &vfs, &crate::ExecutionBudget::default(),
+                &vfs,
+                &ExecutionBudget::default(),
             );
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert!(result.stdout.is_empty());
             assert_eq!(
-                crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/out.xml").unwrap(),
+                collect_operand(&vfs, &ExecutionBudget::default(), "/work/out.xml").unwrap(),
                 b"<root><item>B</item></root>"
             );
         }
@@ -56561,12 +56725,13 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 file: None,
             },
             "/work",
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 1);
         assert!(result.stdout.is_empty());
         assert_eq!(
-            crate::commands::collect_operand(&vfs, &crate::ExecutionBudget::default(), "/work/out.xml").unwrap(),
+            collect_operand(&vfs, &ExecutionBudget::default(), "/work/out.xml").unwrap(),
             b"<root><item>A</item></root>"
         );
     }
@@ -56574,33 +56739,33 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     #[test]
     fn test_structured_jq_xq_yq_xmllint_htmlq_mdq_diagnostics() {
         let vfs = MemoryVfs::new().fuse();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work/sub").unwrap();
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work/sub").unwrap();
         let env = BTreeMap::new();
 
         let jq_bad =
-            try_run_structured_command("jq", &args(&["--bogus"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
+            try_run_structured_command("jq", &args(&["--bogus"]), "", "/work", &env, &vfs, &ExecutionBudget::default()).unwrap();
         assert_eq!(jq_bad.exit_code, 2);
         assert_eq!(jq_bad.stderr, "jq: unsupported option --bogus\n");
 
         let jq_e_empty =
-            try_run_structured_command("jq", &args(&["-e", "empty"]), "{}", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("jq", &args(&["-e", "empty"]), "{}", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(jq_e_empty.exit_code, 4);
 
         let xq_ver =
-            try_run_structured_command("xq", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("xq", &args(&["--version"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(xq_ver.exit_code, 0);
         assert_eq!(xq_ver.stdout, "jq-1.7.1\n");
 
         let xq_bad_xml =
-            try_run_structured_command("xq", &args(&["."]), "<a></b>", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("xq", &args(&["."]), "<a></b>", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(xq_bad_xml.exit_code, 1);
         assert!(xq_bad_xml.stderr.starts_with("jq: Invalid XML:"));
 
         let yq_bad =
-            try_run_structured_command("yq", &args(&["--bogus"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default()).unwrap();
+            try_run_structured_command("yq", &args(&["--bogus"]), "", "/work", &env, &vfs, &ExecutionBudget::default()).unwrap();
         assert_eq!(yq_bad.exit_code, 1);
         assert!(yq_bad.stderr.contains("Error: unknown flag: --bogus"));
 
@@ -56610,7 +56775,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "<r/>",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(xml_empty_xp.exit_code, 10);
@@ -56620,7 +56786,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let htmlq_ver =
-            try_run_structured_command("htmlq", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("htmlq", &args(&["--version"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(htmlq_ver.exit_code, 0);
         assert_eq!(
@@ -56629,19 +56795,19 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let htmlq_bad =
-            try_run_structured_command("htmlq", &args(&["--bogus"]), "<p/>", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("htmlq", &args(&["--bogus"]), "<p/>", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(htmlq_bad.exit_code, 2);
         assert_eq!(htmlq_bad.stderr, "htmlq: E_ARGUMENT\n");
 
         let htmlq_sel =
-            try_run_structured_command("htmlq", &args(&["["]), "<p/>", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("htmlq", &args(&["["]), "<p/>", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(htmlq_sel.exit_code, 1);
         assert_eq!(htmlq_sel.stderr, "htmlq: E_SELECTOR\n");
 
         let mdq_ver =
-            try_run_structured_command("mdq", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("mdq", &args(&["--version"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(mdq_ver.exit_code, 0);
         assert_eq!(mdq_ver.stdout, "mdq 0.10.0\n");
@@ -56652,7 +56818,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "# hi\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mdq_bad.exit_code, 2);
@@ -56663,7 +56830,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let mdq_dir =
-            try_run_structured_command("mdq", &args(&["#", "/work/sub"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("mdq", &args(&["#", "/work/sub"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(mdq_dir.exit_code, 1);
         assert_eq!(
@@ -56676,8 +56843,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     fn test_structured_html2md_unrtf_mmdc_ssconvert_pandoc_astgrep_csvkit_diagnostics() {
         let vfs = MemoryVfs::new().fuse();
         let env = BTreeMap::new();
-        mkdir_operand_directory(&vfs, &crate::ExecutionBudget::default(), "/work/sub").unwrap();
-        crate::commands::write_operand(&vfs, &crate::ExecutionBudget::default(), "/work/a.csv", b"id,name\n1,Ada\n2,Grace\n", crate::vfs::fuse::FuseCreateFlag::Write)
+        mkdir_operand_directory(&vfs, &ExecutionBudget::default(), "/work/sub").unwrap();
+        write_operand(&vfs, &ExecutionBudget::default(), "/work/a.csv", b"id,name\n1,Ada\n2,Grace\n", FuseCreateFlag::Write)
             .unwrap();
 
         let h2m_missing = try_run_structured_command(
@@ -56686,7 +56853,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(h2m_missing.exit_code, 1);
@@ -56696,7 +56864,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let unrtf_missing =
-            try_run_structured_command("unrtf", &args(&["missing"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("unrtf", &args(&["missing"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(unrtf_missing.exit_code, 1);
         assert_eq!(
@@ -56710,7 +56878,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "graph TD; A-->B;",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(mmdc_width.exit_code, 2);
@@ -56725,14 +56894,15 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(ss_libver.exit_code, 0);
         assert!(ss_libver.stdout.contains("gnumeric version '1.12.61'"));
 
         let ss_single =
-            try_run_structured_command("ssconvert", &args(&["in.csv"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("ssconvert", &args(&["in.csv"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(ss_single.exit_code, 1);
         assert!(
@@ -56747,7 +56917,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(pandoc_alias.exit_code, 9);
@@ -56759,20 +56930,21 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "x = 1\n",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(sg_json.exit_code, 2);
         assert_eq!(sg_json.stderr, "ast-grep: invalid JSON format\n");
 
         let csv_ver =
-            try_run_structured_command("csvcut", &args(&["--version"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("csvcut", &args(&["--version"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(csv_ver.exit_code, 0);
         assert_eq!(csv_ver.stdout, "csvcut 2.2.0\n");
 
         let csv_grep_col =
-            try_run_structured_command("csvgrep", &args(&["/work/a.csv"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("csvgrep", &args(&["/work/a.csv"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(csv_grep_col.exit_code, 2);
         assert!(
@@ -56787,7 +56959,8 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             "",
             "/work",
             &env,
-            &vfs, &crate::ExecutionBudget::default(),
+            &vfs,
+            &ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(csv_grep_req.exit_code, 2);
@@ -56798,7 +56971,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         );
 
         let csv_join_single =
-            try_run_structured_command("csvjoin", &args(&["/work/a.csv"]), "", "/work", &env, &vfs, &crate::ExecutionBudget::default())
+            try_run_structured_command("csvjoin", &args(&["/work/a.csv"]), "", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(csv_join_single.exit_code, 0);
         assert_eq!(csv_join_single.stdout, "id,name\n1,Ada\n2,Grace\n");

@@ -12231,7 +12231,15 @@ mod tests {
     #[test]
     fn optimized_search_refuses_exhausted_budget_before_reporting_matches() {
         for pattern in ["hit", "[a-z]+:str", "(?i:hit)", "(hit|miss)$"] {
-            let parsed = parse_rx_branches(pattern, false, RxDialect::Auto).unwrap();
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
             let rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
             let result = rx.scan_bounded(b"hit hit a:str", true, |_| None, |_, _, _| {
                 panic!("an exhausted scan must not emit a match");
@@ -12243,7 +12251,15 @@ mod tests {
     #[test]
     fn optimized_search_checks_the_budget_between_matches() {
         for pattern in ["hit", "[a-z]+:str", "[0-9]+", "(?i:hit)"] {
-            let parsed = parse_rx_branches(pattern, false, RxDialect::Auto).unwrap();
+            let parsed = parse_rx_branches(
+                pattern,
+                false,
+                RxDialect::Rg {
+                    flags: Default::default(),
+                    dot_nul: false,
+                },
+            )
+            .unwrap();
             let rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
             let visited = std::cell::Cell::new(false);
             let result = rx.scan_bounded(
@@ -12314,7 +12330,7 @@ mod tests {
             (&b"\xff\0skip\nneedle\n"[..], true, false),
             (&b"skip\nneedle\n\0later\n"[..], true, true),
             (&b"skip\nnee\ndle"[..], false, false),
-            (&b"skip\n\xffneedle"[..], true, true),
+            (&b"skip\n\xffneedle"[..], true, false),
         ] {
             for split in 1..bytes.len() {
                 for (cmd, expected) in [

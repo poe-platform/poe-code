@@ -96,7 +96,7 @@ it.each([false, true])("preserves quota open's request context during provider r
   await client.putObject({ Bucket: "bucket", Key: "file", Body: new Uint8Array([1]) });
   const backing = createS3FuseFileSystem({ transport: client, bucket: "bucket" });
   const open = backing.open, fileName = new TextEncoder().encode("file");
-  // A provider may revalidate metadata before acquiring its response body.
+  // Revalidation checks HEAD and the sibling prefix before acquiring the response body.
   backing.open = async (ino, options) => {
     const checked = await backing.lookup(backing.root, fileName, options);
     await backing.forget(checked.ino, 1);
@@ -105,18 +105,18 @@ it.each([false, true])("preserves quota open's request context during provider r
   const quota = createQuotaFuseFileSystem(backing, { maxOpenFiles: 1 });
   let charges = 0;
   const failure = new Error("acquisition request limit");
-  const scoped = scopeFuseFileSystem(quota, () => { if (++charges > 1 && limited) throw failure; }, new AbortController().signal);
+  const scoped = scopeFuseFileSystem(quota, () => { if (++charges > 2 && limited) throw failure; }, new AbortController().signal);
   try {
     const file = await scoped.lookup(scoped.root, fileName);
     charges = 0;
     const before = client.requests.length;
     if (limited) {
       await expect(scoped.open(file.ino)).rejects.toBe(failure);
-      expect(client.requests.length - before).toBe(1);
+      expect(client.requests.length - before).toBe(2);
     } else {
       const fh = await scoped.open(file.ino);
-      expect(client.requests.length - before).toBe(2);
-      expect(charges).toBe(2);
+      expect(client.requests.length - before).toBe(3);
+      expect(charges).toBe(3);
       await scoped.release(file.ino, fh);
     }
   } finally { await scoped.destroy(); await quota.destroy(); await backing.destroy(); }

@@ -202,7 +202,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
       }
       if (++pages > (options.maxListEntries ?? Infinity) || contents.length + prefixes.length > (options.maxListEntries ?? Infinity)) throw new FsError('EFBIG');
       if (inspection !== 'first' && typeof page.IsTruncated !== 'boolean') throw new FsError('EIO');
-      if (inspection === 'first' || !page.IsTruncated
+      if (inspection === 'first' && contents.length + prefixes.length > 0 || !page.IsTruncated
         || inspection === 'empty' && (contents.some(item => item.Key !== key) || prefixes.length)) break;
       token = page.NextContinuationToken;
       if (!token || seen.has(token)) throw new FsError('EIO');
@@ -212,9 +212,21 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
   };
   const lookup = async (key: string, controls: FsOptions): Promise<{ key: string; type: Node['type']; metadata: S3HeadOutput; implicit?: boolean }> => {
     const file = await head(key, controls);
-    if (file) return { key, type: 'file', metadata: file };
-    const directory = key + '/', marker = await head(directory, controls);
-    if (marker) return { key: directory, type: 'directory', metadata: marker };
+    const directory = key + '/';
+    if (new TextEncoder().encode(directory).length > 1024) {
+      if (file) return { key, type: 'file', metadata: file };
+      throw new FsError('ENOENT');
+    }
+    if (file) {
+      const children = await listing(directory, controls, '/', 'first');
+      if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+      return { key, type: 'file', metadata: file };
+    }
+    const marker = await head(directory, controls);
+    if (marker) {
+      if (marker.ContentLength !== 0) throw new FsError('ENOTSUP');
+      return { key: directory, type: 'directory', metadata: marker };
+    }
     const children = await listing(directory, controls, '/', 'first');
     if (children.contents.length || children.prefixes.length) return { key: directory, type: 'directory', metadata: {}, implicit: true };
     throw new FsError('ENOENT');
@@ -587,12 +599,12 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
         const found = await lookup(key, controls);
         if (found.type !== 'directory') throw new FsError('ENOTDIR');
         const objects = new Map((await listing(found.key, controls)).contents.map(item => [item.Key!, item]));
-        for (const key of objects.keys()) {
+        for (const [key, item] of objects) {
           const parts = (key.endsWith('/') ? key.slice(0, -1) : key).split('/');
           const encoded = new TextEncoder().encode(key);
           if (encoded.length > 1024 || new TextDecoder().decode(encoded) !== key
             || parts.some(part => !part || part === '.' || part === '..')) throw new FsError('ENOTSUP');
-          if (key.endsWith('/') && objects.has(key.slice(0, -1))) throw new FsError('ENOTSUP');
+          if (key.endsWith('/') && (item.Size !== 0 || objects.has(key.slice(0, -1)))) throw new FsError('ENOTSUP');
           parts.pop();
           while (parts.length) {
             if (objects.has(parts.join('/'))) throw new FsError('ENOTSUP');

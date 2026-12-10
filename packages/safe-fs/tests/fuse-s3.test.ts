@@ -1,9 +1,9 @@
-import { mkdirFusePath } from '../src/fs/fuse-path-mutations.js';
+import { mkdirFusePath, rmdirFusePath, removeFusePath } from '../src/fs/fuse-path-mutations.js';
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { createS3FuseFileSystem } from '../src/fs/s3/fuse.js';
 import { MockS3Client } from '../src/fs/s3/mock.js';
-import { readFuseFile, writeFuseFile, readFuseDirectory, openFuseFile } from '../src/fs/fuse-runtime.js';
+import { readFuseFile, writeFuseFile, readFuseDirectory, openFuseFile, statFusePath } from '../src/fs/fuse-runtime.js';
 import { toByteSource } from '../src/contracts/io.js';
 const bytes = (value: string) => new TextEncoder().encode(value);
 function fixture(options = {}) {
@@ -328,4 +328,81 @@ test('raw S3 guarded resize pins the exact root object and conditional flush rej
     await core.release(entry.ino, fh);
     assert.deepEqual(await readFuseFile(fs, '/file', { maxBytes: 100 }), bytes('replacement'));
     await core.destroy();
+});
+
+test('raw S3 namespace lookup follows empty truncated existence pages', async () => {
+    const { fs, client } = fixture({ prefix: 'mount' });
+    await client.putObject({ Bucket: 'bucket', Key: 'mount/implicit/child', Body: bytes('child') });
+    const list = client.listObjectsV2.bind(client);
+    let pages = 0;
+    client.listObjectsV2 = async (input, options) => {
+        if (input.Prefix === 'mount/implicit/') {
+            pages++;
+            if (!input.ContinuationToken) return { Contents: [], IsTruncated: true, NextContinuationToken: 'empty-first' };
+            if (input.ContinuationToken === 'empty-first') {
+                const next = { ...input };
+                delete next.ContinuationToken;
+                return list(next, options);
+            }
+        }
+        return list(input, options);
+    };
+    try {
+        assert.equal((await statFusePath(fs, '/implicit')).type, 'directory');
+        assert.equal(pages, 2);
+        assert.deepEqual(await readFuseFile(fs, '/implicit/child'), bytes('child'));
+    } finally { await fs.destroy(); }
+});
+
+for (const suffix of ['/', '/child']) test('raw S3 namespace rejects file/prefix collision ' + suffix, async () => {
+    const { fs, client } = fixture({ prefix: 'mount' });
+    await client.putObject({ Bucket: 'bucket', Key: 'mount/collision', Body: bytes('file') });
+    await client.putObject({ Bucket: 'bucket', Key: 'mount/collision' + suffix, Body: suffix === '/' ? new Uint8Array() : bytes('child') });
+    try {
+        await assert.rejects(statFusePath(fs, '/collision'), { code: 'ENOTSUP' });
+        await assert.rejects(readFuseFile(fs, '/collision/child'), { code: 'ENOTSUP' });
+        await assert.rejects(removeFusePath(fs, '/collision', { recursive: true }), { code: 'ENOTSUP' });
+        assert.equal(client.requests.some(request => request.operation === 'deleteObject'), false);
+        assert.deepEqual((await client.getObject({ Bucket: 'bucket', Key: 'mount/collision' })).Body, bytes('file'));
+    } finally { await fs.destroy(); }
+});
+
+test('raw S3 namespace refuses a directory marker containing bytes', async () => {
+    const { fs, client } = fixture();
+    await client.putObject({ Bucket: 'bucket', Key: 'directory/', Body: bytes('keep') });
+    try {
+        await assert.rejects(statFusePath(fs, '/directory'), { code: 'ENOTSUP' });
+        await assert.rejects(rmdirFusePath(fs, '/directory'), { code: 'ENOTSUP' });
+        assert.equal(client.requests.some(request => request.operation === 'deleteObject'), false);
+        assert.deepEqual((await client.getObject({ Bucket: 'bucket', Key: 'directory/' })).Body, bytes('keep'));
+    } finally { await fs.destroy(); }
+});
+
+test('raw S3 namespace preflights nonempty nested markers before recursive deletion', async () => {
+    const { fs, client } = fixture();
+    for (const [Key, value] of [['tree/', ''], ['tree/first', 'first'], ['tree/nonempty/', 'keep']] as const) {
+        await client.putObject({ Bucket: 'bucket', Key, Body: bytes(value) });
+    }
+    try {
+        await assert.rejects(removeFusePath(fs, '/tree', { recursive: true }), { code: 'ENOTSUP' });
+        assert.equal(client.requests.some(request => request.operation === 'deleteObject'), false);
+        assert.deepEqual((await client.getObject({ Bucket: 'bucket', Key: 'tree/nonempty/' })).Body, bytes('keep'));
+        assert.deepEqual((await client.getObject({ Bucket: 'bucket', Key: 'tree/first' })).Body, bytes('first'));
+    } finally { await fs.destroy(); }
+});
+
+test('raw S3 namespace admits a file at the 1024-byte object-key boundary', async () => {
+    const { fs, client } = fixture({ prefix: 'mount' });
+    const directory = '/' + ['a'.repeat(255), 'b'.repeat(255), 'c'.repeat(255)].join('/');
+    const filename = directory + '/' + 'z'.repeat(250);
+    assert.equal(bytes('mount' + filename).length, 1024);
+    try {
+        await mkdirFusePath(fs, directory, { recursive: true });
+        await writeFuseFile(fs, filename, bytes('boundary'));
+        assert.deepEqual(await readFuseFile(fs, filename), bytes('boundary'));
+        for (const { input } of client.requests) {
+            if ('Key' in input) assert.ok(bytes(input.Key).length <= 1024);
+            if ('Prefix' in input && input.Prefix !== undefined) assert.ok(bytes(input.Prefix).length <= 1024);
+        }
+    } finally { await fs.destroy(); }
 });

@@ -220,6 +220,13 @@ pub(crate) fn dispatch<'source>(
             acquire(&mut resources.lock().unwrap().files, (ino, fh))?;
             out.fh(fh);
         }
+        "openSnapshot" => {
+            let ino = r.ino()?;
+            r.end()?;
+            let fh = run_fuse_future(fs.open_snapshot(ino, &controls))?;
+            acquire(&mut resources.lock().unwrap().files, (ino, fh))?;
+            out.fh(fh);
+        }
         "fileInfo" => {
             let ino = r.ino()?;
             let fh = r.fh()?;

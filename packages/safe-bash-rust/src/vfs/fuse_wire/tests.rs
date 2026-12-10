@@ -355,3 +355,98 @@ fn backup_wire_displaces_for_all_publications_and_links() {
         frame.0.push(end);
     }
 }
+
+#[test]
+fn snapshot_wire_retains_content_and_file_handle_ownership() {
+    let fs = MemoryVfs::new().fuse();
+    run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
+        &fs,
+        b"/file",
+        b"before",
+        &Default::default(),
+    ))
+    .unwrap();
+    let inode = fs
+        .lookup(fs.root(), b"file", &Default::default())
+        .unwrap()
+        .ino;
+    let resources = Mutex::default();
+    let token = CancellationToken::new();
+    let mut open = Output::default();
+    open.bytes(b"openSnapshot").unwrap();
+    open.ino(inode);
+    let handle = Input(&dispatch(&fs, &resources, &open.0, &token, |_| unreachable!()).unwrap())
+        .fh()
+        .unwrap();
+    run_fuse_future(crate::vfs::fuse_runtime::write_fuse_file(
+        &fs,
+        b"/file",
+        b"changed contents",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut read = Output::default();
+    read.bytes(b"read").unwrap();
+    read.ino(inode);
+    read.fh(handle);
+    read.u64(0);
+    read.u32(32);
+    assert_eq!(
+        dispatch(&fs, &resources, &read.0, &token, |_| unreachable!()).unwrap(),
+        b"before"
+    );
+    assert!(
+        dispatch(&fs, &Mutex::default(), &read.0, &token, |_| unreachable!())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    let mut end = Output::default();
+    end.bytes(b"seekEnd").unwrap();
+    end.ino(inode);
+    end.fh(handle);
+    assert_eq!(
+        Input(&dispatch(&fs, &resources, &end.0, &token, |_| unreachable!()).unwrap())
+            .u64()
+            .unwrap(),
+        6
+    );
+    let mut close = Output::default();
+    close.bytes(b"release").unwrap();
+    close.ino(inode);
+    close.fh(handle);
+    close.flag(false);
+    dispatch(&fs, &resources, &close.0, &token, |_| unreachable!()).unwrap();
+    assert!(
+        dispatch(&fs, &resources, &read.0, &token, |_| unreachable!())
+            .unwrap_err()
+            .starts_with("EBADF:")
+    );
+    assert!(resources.lock().unwrap().files.is_empty());
+    fs.forget(inode, 1).unwrap();
+}
+
+#[test]
+fn snapshot_wire_destroy_and_cancel_use_existing_handle_retirement() {
+    let fs = MemoryVfs::new().fuse();
+    let made = run_fuse_future(fs.create(fs.root(), b"file", &Default::default())).unwrap();
+    fs.release(made.entry.ino, made.fh, &Default::default())
+        .unwrap();
+    let mut open = Output::default();
+    open.bytes(b"openSnapshot").unwrap();
+    open.ino(made.entry.ino);
+    let resources = Mutex::default();
+    let token = CancellationToken::new();
+    let handle = Input(&dispatch(&fs, &resources, &open.0, &token, |_| unreachable!()).unwrap())
+        .fh()
+        .unwrap();
+    run_fuse_future(resources.into_inner().unwrap().destroy(&fs)).unwrap();
+    assert!(
+        fs.file_info(made.entry.ino, handle, &Default::default())
+            .is_err()
+    );
+    let resources = Mutex::default();
+    token.cancel();
+    assert!(dispatch(&fs, &resources, &open.0, &token, |_| unreachable!()).is_err());
+    assert!(resources.lock().unwrap().files.is_empty());
+    fs.forget(made.entry.ino, 1).unwrap();
+}

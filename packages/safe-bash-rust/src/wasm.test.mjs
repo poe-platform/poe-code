@@ -3022,7 +3022,7 @@ for (const extended of [false, true]) test(`unzip update and freshen compare ${e
   try {
     await mkdirFusePath(ref, "/nested");
     for(const name of ["rounded","old","new","nested/missing"]){
-      await writeFuseFile(ref, "/"+name,Uint8Array.of(65));await setattrFusePath(ref, "/"+name,{atimeNs:BigInt(Math.round((base) * 1e6)), mtimeNs:BigInt(Math.round((base) * 1e6))});
+      await writeFuseFile(ref, "/"+name,Uint8Array.of(65));await setattrFusePath(ref, "/"+name,{atimeNs:BigInt(base) * 1000000n, mtimeNs:BigInt(base) * 1000000n});
     }
     const zip=await js.exec("zip -0q"+(extended?"":"X")+" seed.zip rounded old new nested/missing");assert.equal(zip.exitCode,0,zip.stderr);
     await writeFuseFile(rust.fs, "/seed.zip",await readFuseFile(ref, "/seed.zip"));
@@ -3030,7 +3030,7 @@ for (const extended of [false, true]) test(`unzip update and freshen compare ${e
       const dest="/"+flags;
       await mkdirFusePath(fs, dest);
       for(const [name,delta] of [["rounded",-1],["old",-2000],["new",2000]]) {
-        await writeFuseFile(fs, dest+"/"+name,Uint8Array.of(66));await setattrFusePath(fs, dest+"/"+name,{atimeNs:BigInt(Math.round((base+delta) * 1e6)), mtimeNs:BigInt(Math.round((base+delta) * 1e6))});
+        await writeFuseFile(fs, dest+"/"+name,Uint8Array.of(66));await setattrFusePath(fs, dest+"/"+name,{atimeNs:BigInt(base+delta) * 1000000n, mtimeNs:BigInt(base+delta) * 1000000n});
       }
       const result=await sh.exec("unzip -q"+flags+" -d "+flags+" seed.zip",{stdin:(extended?"r\nrounded-copy\n":"")+"r\nrenamed\n"});
       assert.equal(result.exitCode,0,result.stderr);
@@ -3087,7 +3087,7 @@ test("ZIP update and freshen select newer members and leave a current archive un
   try {
     const run=async (sh,fs) => {
       const results=[], base=1700000000000;
-      const file=async (path,byte,time) => {await writeFuseFile(fs, path,Uint8Array.of(byte));await setattrFusePath(fs, path,{atimeNs:BigInt(Math.round((time) * 1e6)), mtimeNs:BigInt(Math.round((time) * 1e6))});};
+      const file=async (path,byte,time) => {await writeFuseFile(fs, path,Uint8Array.of(byte));await setattrFusePath(fs, path,{atimeNs:BigInt(time) * 1000000n, mtimeNs:BigInt(time) * 1000000n});};
       const zip=async args=>{const r=await sh.exec("zip "+args);results.push([r.exitCode,r.stdout,r.stderr]);};
       await file("/member",65,base);
       await zip("-q out.zip member");
@@ -14689,7 +14689,7 @@ test("grep validates plain ASCII searches record by record and preserves earlier
   try {
     for (const invalid of [0,255]) {
       const data=Uint8Array.of(97,195,169,10,97,invalid,10,97,10);
-      await writeFuseFile(fs, "/blob",data); rs.writeFile("/blob",data);
+      await writeFuseFile(fs, "/blob",data); await writeFuseFile(rs.fs, "/blob",data);
       for (const [cmd,code,expected] of [
         ["grep a /blob",2,data.slice(0,4)], ["cat /blob | grep '^a'",2,data.slice(0,4)],
         ["grep -E a /blob",0,data], ["grep -a a /blob",0,data],
@@ -14751,7 +14751,7 @@ test("rg whole-word matching follows the matcher selected for each record batch"
       ["x.\né\n","-wq --json 'x.'"], ["x.\0é\n","-w 'x.'"], ["ééaé\n","-w é"],
       ["x.\né\n","-wx 'x.'"], ["x.\né\n","-aw -o '.*'"],
     ]) {
-      await writeFuseFile(fs, "/f",new TextEncoder().encode(data)); rs.writeFile("/f",data);
+      await writeFuseFile(fs, "/f",new TextEncoder().encode(data)); await writeFuseFile(rs.fs, "/f",new TextEncoder().encode(data));
       const cmd="rg "+options+" /f";
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd+" on "+JSON.stringify(data));
@@ -14765,7 +14765,7 @@ test("grep validates bounded regex batches before emitting matches, counts or fi
   const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
     for (const [file,data] of [["good",[97,10]],["bad",[97,10,255,97,10]],["nul",[97,10,0,10]]]) {
-      const bytes=Uint8Array.from(data); await writeFuseFile(fs, "/"+file,bytes); rs.writeFile("/"+file,bytes);
+      const bytes=Uint8Array.from(data); await writeFuseFile(fs, "/"+file,bytes); await writeFuseFile(rs.fs, "/"+file,bytes);
     }
     for (const cmd of [
       "grep -ob . bad","cat bad | grep -ob .","grep -n . good bad","grep -cs . bad good",
@@ -14804,7 +14804,7 @@ test("grep preserves bytes and precedence of pattern files and argument patterns
   try {
     for(const [file,bytes] of [["f",[195,169,10,195,131,194,169,10,97,13,10,97,97,10]],
       ["p",[233,10]],["cr",[97,13,10]],["short",[97,10]],["empty",[]]]) {
-      const data=Uint8Array.from(bytes); await writeFuseFile(fs, "/"+file,data); rs.writeFile("/"+file,data);
+      const data=Uint8Array.from(bytes); await writeFuseFile(fs, "/"+file,data); await writeFuseFile(rs.fs, "/"+file,data);
     }
     for(const cmd of ["grep -aob é f","grep -aFob é f","grep -Fob é f","grep -Eob '(?i:é)' f",
       "grep -aof p f","grep -ao --file=p f","cat p | grep -ao -f - f","grep -Fof cr f",
@@ -19215,7 +19215,7 @@ test("unzip update and freshen compare timestamps at stored precision before pro
   try {
     await mkdirFusePath(ref, "/nested");
     for(const name of ["rounded","old","new","nested/missing"]){
-      await writeFuseFile(ref, "/"+name,Uint8Array.of(65));await setattrFusePath(ref, "/"+name,{atimeNs:BigInt(Math.round((base) * 1e6)), mtimeNs:BigInt(Math.round((base) * 1e6))});
+      await writeFuseFile(ref, "/"+name,Uint8Array.of(65));await setattrFusePath(ref, "/"+name,{atimeNs:BigInt(base) * 1000000n, mtimeNs:BigInt(base) * 1000000n});
     }
     const zip=await js.exec("zip -0q seed.zip rounded old new nested/missing");assert.equal(zip.exitCode,0,zip.stderr);
     const seed=Buffer.from(await readFuseFile(ref, "/seed.zip"));
@@ -19236,7 +19236,7 @@ test("unzip update and freshen compare timestamps at stored precision before pro
         const dest="/"+flags+extended;
         await mkdirFusePath(fs, dest);
         for(const [name,delta] of [["rounded",-1],["old",-2000],["new",2000]]) {
-          await writeFuseFile(fs, dest+"/"+name,Uint8Array.of(66));await setattrFusePath(fs, dest+"/"+name,{atimeNs:BigInt(Math.round((base+delta) * 1e6)), mtimeNs:BigInt(Math.round((base+delta) * 1e6))});
+          await writeFuseFile(fs, dest+"/"+name,Uint8Array.of(66));await setattrFusePath(fs, dest+"/"+name,{atimeNs:BigInt(base+delta) * 1000000n, mtimeNs:BigInt(base+delta) * 1000000n});
         }
         const result=await sh.exec("unzip -q"+flags+" -d "+dest+" seed.zip",{stdin:(extended?"n\n":"")+"r\nrenamed\n"});
         assert.equal(result.exitCode,0,result.stderr);
@@ -19258,14 +19258,14 @@ test("unzip honors signed extended timestamps when listing and updating files",a
   try {
     for(const stamp of [-2147483648,-1,0,2147483647]) {
       await writeFuseFile(fs, "/file",Buffer.from("archive"));
-      await setattrFusePath(fs, "/file",{atimeNs:BigInt(Math.round((stamp*1000) * 1e6)), mtimeNs:BigInt(Math.round((stamp*1000) * 1e6))});
+      await setattrFusePath(fs, "/file",{atimeNs:BigInt(stamp*1000) * 1000000n, mtimeNs:BigInt(stamp*1000) * 1000000n});
       const seed=await js.exec("zip -0q - file");
       assert.equal(seed.exitCode,0,seed.stderr);
       for(const view of [fs,rust.fs]) await writeFuseFile(view, "/seed.zip",seed.stdoutBytes);
       for(const delta of [-1000,-1,0,1000]) {
         for(const view of [fs,rust.fs]) {
           await writeFuseFile(view, "/file",Buffer.from("keep"));
-          await setattrFusePath(view, "/file",{atimeNs:BigInt(Math.round((stamp*1000+delta) * 1e6)), mtimeNs:BigInt(Math.round((stamp*1000+delta) * 1e6))});
+          await setattrFusePath(view, "/file",{atimeNs:BigInt(stamp*1000+delta) * 1000000n, mtimeNs:BigInt(stamp*1000+delta) * 1000000n});
         }
         for(const cmd of ["unzip -l seed.zip","unzip -uoq seed.zip"]) {
           const a=await js.exec(cmd),b=await rust.exec(cmd);
@@ -20400,7 +20400,7 @@ test("VPlayer detection, probing and conversion match native FFmpeg", async () =
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.txt", sample.input);
+      await writeFuseFile(bash.fs, "/input.txt", Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20425,7 +20425,7 @@ test("Spruce STL and SubViewer v1 match native decoding and probing", async () =
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.txt", sample.input);
+      await writeFuseFile(bash.fs, "/input.txt", Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20456,7 +20456,7 @@ test("VPlayer container conversion and rejection match native FFmpeg", async () 
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.txt", sample.input);
+      await writeFuseFile(bash.fs, "/input.txt", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -20478,7 +20478,7 @@ test("STL and SubViewer v1 container conversion matches native FFmpeg", async ()
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.txt", sample.input);
+      await writeFuseFile(bash.fs, "/input.txt", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -20500,7 +20500,7 @@ test("PJS and MPL2 match native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.txt", sample.input);
+      await writeFuseFile(bash.fs, "/input.txt", Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20531,7 +20531,7 @@ test("ASS and SSA match native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.ass", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.ass", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20548,7 +20548,7 @@ test("SubViewer 2.0 matches native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.sub", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.sub", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20565,7 +20565,7 @@ test("AQTitle matches native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.aqt", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.aqt", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20582,7 +20582,7 @@ test("MicroDVD matches native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.sub", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.sub", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20599,7 +20599,7 @@ test("RealText matches native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.rt", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.rt", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20644,7 +20644,7 @@ test("JACOsub matches native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.jss", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.jss", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20662,7 +20662,7 @@ test("JACOsub container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.jss", sample.input);
+      await writeFuseFile(bash.fs, "/input.jss", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -20686,7 +20686,7 @@ test("TTML output matches native text, timing and container conversion", async (
   try {
     for (const sample of fixture.cases) {
       const path = "/" + sample.args[sample.args.indexOf("-i") + 1];
-      await writeFuseFile(bash.fs, path, sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, path, sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = ["ffmpeg", ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20750,7 +20750,7 @@ test("SAMI matches native decoding and probing", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.smi", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : sample.input);
+      await writeFuseFile(bash.fs, "/input.smi", sample.inputHex ? Uint8Array.from(Buffer.from(sample.inputHex, "hex")) : Buffer.from(sample.input));
       const command = [sample.command, ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -20765,8 +20765,8 @@ test("SAMI bounds allocations and preserves output on decoder failure", async ()
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const input of [
-      "<SAMI><HEAD>" + "x".repeat(128) + "</HEAD>",
-      "<SAMI>" + "<SYNC Start=1000><P>Text".repeat(8),
+      Buffer.from("<SAMI><HEAD>" + "x".repeat(128) + "</HEAD>"),
+      Buffer.from("<SAMI>" + "<SYNC Start=1000><P>Text".repeat(8)),
       Buffer.from('\ufeff<SAMI><SYNC Start=1000><P>Text', "utf16le")
     ]) {
       await writeFuseFile(bash.fs, "/input.smi", input);
@@ -20802,8 +20802,8 @@ test("RealText bounds headers and packets and preserves rejected outputs", async
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const input of [
-      '<window title="' + "x".repeat(128) + '">',
-      '<window>' + '<time begin="1" end="2">Text'.repeat(8) + '</window>',
+      Buffer.from('<window title="' + "x".repeat(128) + '">'),
+      Buffer.from('<window>' + '<time begin="1" end="2">Text'.repeat(8) + '</window>'),
       Buffer.from('\ufeff<window><time begin="1" end="2">Text</window>', "utf16le")
     ]) {
       await writeFuseFile(bash.fs, "/input.rt", input);
@@ -20920,7 +20920,7 @@ test("PJS and MPL2 container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.txt", sample.input);
+      await writeFuseFile(bash.fs, "/input.txt", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -20942,7 +20942,7 @@ test("ASS container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.ass", sample.input);
+      await writeFuseFile(bash.fs, "/input.ass", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -20964,7 +20964,7 @@ test("SubViewer container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.sub", sample.input);
+      await writeFuseFile(bash.fs, "/input.sub", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -20986,7 +20986,7 @@ test("AQTitle container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.aqt", sample.input);
+      await writeFuseFile(bash.fs, "/input.aqt", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -21008,7 +21008,7 @@ test("MicroDVD container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.sub", sample.input);
+      await writeFuseFile(bash.fs, "/input.sub", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -21030,7 +21030,7 @@ test("RealText container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.rt", sample.input);
+      await writeFuseFile(bash.fs, "/input.rt", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -21052,7 +21052,7 @@ test("SAMI container conversion matches native FFmpeg", async () => {
   const bash = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.smi", sample.input);
+      await writeFuseFile(bash.fs, "/input.smi", Buffer.from(sample.input));
       const destination = "/" + sample.args.at(-1);
       await writeFuseFile(bash.fs, destination, Buffer.from("previous output"));
       const result = await bash.exec(["ffmpeg", ...sample.args].join(" "));
@@ -21093,7 +21093,7 @@ test("LRC container output matches native codecs, subtitle packets and rejection
   const bash = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const sample of fixture.cases) {
-      await writeFuseFile(bash.fs, "/input.lrc", sample.input);
+      await writeFuseFile(bash.fs, "/input.lrc", Buffer.from(sample.input));
       await writeFuseFile(bash.fs, "/output", Buffer.from("previous output"));
       const command = ["ffmpeg", ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
@@ -21175,7 +21175,7 @@ test("LRC input matches native subtitle conversion, copying and seeking", async 
   const bash = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const sample of cases) {
-      await writeFuseFile(bash.fs, "/input.lrc", sample.input);
+      await writeFuseFile(bash.fs, "/input.lrc", Buffer.from(sample.input));
       const command = ["ffmpeg", ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -21219,7 +21219,7 @@ test("LRC output matches native rounding, text encoding and ordered metadata", a
   const bash = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const sample of cases) {
-      await writeFuseFile(bash.fs, "/input", sample.inputHex ? Buffer.from(sample.inputHex, "hex") : sample.input);
+      await writeFuseFile(bash.fs, "/input", sample.inputHex ? Buffer.from(sample.inputHex, "hex") : Buffer.from(sample.input));
       const command = ["ffmpeg", ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, sample.exitCode, `${sample.name}: ${result.stderr}`);
@@ -21254,7 +21254,7 @@ test("LRC probing matches native timestamps, metadata, packets and subtitle fram
   const bash = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const sample of cases) {
-      await writeFuseFile(bash.fs, "/input.lrc", sample.input);
+      await writeFuseFile(bash.fs, "/input.lrc", Buffer.from(sample.input));
       const command = ["ffprobe", ...sample.args].map(s => "'" + s.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await bash.exec(command);
       assert.equal(result.exitCode, 0, `${sample.name}: ${result.stderr}`);

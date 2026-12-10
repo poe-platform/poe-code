@@ -108,7 +108,7 @@ test('concurrent async resolutions retain independent callbacks and reuse comple
 test('rooted async canonical paths and overlays match SDK results, reads and failures',async(t)=>{
  const {resolvePromptDocument}=await import('../dist/index.js'),{resolvePromptDocument:sdk}=await import('../../config-extends/dist/index.js');
  const cases=[
-  {cwd:'/work',filePath:'job.md'},
+  {cwd:'/work',filePath:'job.md',variables:{name:'World'}},
   {cwd:'/work',filePath:'missing.md',optional:true,baseDocuments:[{filePath:'/bases/missing.md',content:'Base {{name}}'}],variables:{name:'World'}},
   {cwd:'/work',filePath:'job.md',content:'---\nextends: ../outside/base.md\n---\nBody'},
   {cwd:'/work',filePath:'../outside/job.md',content:'Body'},
@@ -122,13 +122,20 @@ test('rooted async canonical paths and overlays match SDK results, reads and fai
    const calls=[],fs=await memory(t,{[canonical+'/job.md']:'File {{name}}',[canonical+'/snippet.md']:'Partial {{name}}','/outside/base.md':'Outside'});
    if(canonical==='/canonical')await symlinkFusePath(fs,canonical,'/work');
    if(canonical==='/outside'){await mkdirFusePath(fs,'/work');for(const name of ['job.md','snippet.md'])await symlinkFusePath(fs,canonical+'/'+name,'/work/'+name);}
-   const read=fs.read.bind(fs);fs.read=async(...args)=>{calls.push(new TextDecoder().decode((await fs.getpath(args[0])).bytes()));return read(...args);};
+   const paths=new Map(),lookup=fs.lookup.bind(fs),read=fs.read.bind(fs);
+   fs.lookup=async(parent,name,options)=>{
+    const entry=await lookup(parent,name,options);
+    if(entry.attr.type==='file')paths.set(entry.ino,new TextDecoder().decode((await fs.getpath(parent)).bytes())+'/'+new TextDecoder().decode(name));
+    return entry;
+   };
+   fs.read=async(...args)=>{calls.push(paths.get(args[0]));return read(...args);};
    return {calls,fs};
   }
   const first=await fixture(),second=await fixture();let result,expected;
   try{result=await resolvePromptDocument({...options,fs:first.fs});}catch(error){result={error:error.message};}
   try{expected=await sdk({...options,fs:second.fs});}catch(error){expected={error:error.message};}
   assert.deepEqual(result,expected,JSON.stringify({canonical,options}));assert.deepEqual(first.calls,second.calls);
+  if(options===cases[0]&&canonical!=='/outside'){assert.equal(result.prompt,'File World');assert.ok(first.calls.length);assert.ok(first.calls.every(file=>file===canonical+'/job.md'));}
  }
 });
 

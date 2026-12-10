@@ -267,6 +267,20 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
         result
     }
 
+    pub(crate) fn flush(&mut self) -> Result<(), String> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        let controls = &self.options.resolution.operation;
+        let result = controls.check().and_then(|()| {
+            self.file.fs.flush(self.file.path.entry.ino, self.file.fh, controls)
+        });
+        if let Err(error) = &result {
+            self.failure = Some(error.clone());
+        }
+        result
+    }
+
     pub(crate) async fn finish(mut self, result: Result<(), String>) -> Result<(), String> {
         let result = self.failure.take().map_or(result, Err);
         finish_output(&mut self.file, self.offset, result, &self.options).await

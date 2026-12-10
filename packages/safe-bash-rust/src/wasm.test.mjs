@@ -25030,7 +25030,7 @@ test("concat preserves native timelines, PCM and H.264 auto-conversion", async (
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases){
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       const result=await sh.exec("ffmpeg -y "+c.args.join(" "));
       if(result.exitCode){failures.push(c.name+": "+result.stderr);continue;}
       if(c.name==="option-repeat-2" || c.name==="option-repeat-3")assert.ok(result.stderr.includes("Unused options for"),c.name);
@@ -25058,7 +25058,7 @@ test("concat preserves native timelines, PCM and H.264 auto-conversion", async (
     }
     assert.deepEqual(failures,[]);
     for(const [name,hex] of Object.entries(fixture.inputs))assert.equal(Buffer.from(await readFuseFile(sh.fs, "/"+name)).toString("hex"),hex,name+": original input changed");
-    await writeFuseFile(sh.fs, "/list",fixture.cases.find(c=>c.name==="option-repeat-3").list);
+    await writeFuseFile(sh.fs, "/list",Buffer.from(fixture.cases.find(c=>c.name==="option-repeat-3").list));
     const quiet=await sh.exec("ffmpeg -y -v error -f concat -safe 0 -i list -c copy out.mp4");
     assert.equal(quiet.exitCode,0,quiet.stderr);
     assert.equal(quiet.stderr,"");
@@ -25671,7 +25671,7 @@ test("concat chapters survive container output and match native probe writers", 
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases) {
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       await writeFuseFile(sh.fs, "/native",Buffer.from(c.native,"hex"));
       const result=await sh.exec("ffmpeg "+c.args.join(" "));
       if(result.exitCode!==0){failures.push({name:c.name,stderr:result.stderr});continue;}
@@ -25701,7 +25701,7 @@ test("concat chapters match native metadata, copied audio and validation", async
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases) {
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       await writeFuseFile(sh.fs, "/output",Buffer.from("keep"));
       const result=await sh.exec("ffmpeg "+c.args.join(" "));
       const output=Buffer.from(await readFuseFile(sh.fs, "/output"));
@@ -25729,7 +25729,7 @@ test("concat manifests match native filename syntax, timing and validation", asy
     await sh.exec("mkdir /sub");
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, "/"+name,Buffer.from(hex,"hex"));
     for(const c of fixture.cases) {
-      await writeFuseFile(sh.fs, "/list",c.list);
+      await writeFuseFile(sh.fs, "/list",Buffer.from(c.list));
       await writeFuseFile(sh.fs, "/out.pcm",Buffer.from("keep"));
       const result=await sh.exec(`ffmpeg -y -f concat -safe ${c.safe} -i list -c:a pcm_s16le -f s16le out.pcm`);
       const output=Buffer.from(await readFuseFile(sh.fs, "/out.pcm"));

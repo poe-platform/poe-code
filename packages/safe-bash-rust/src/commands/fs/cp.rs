@@ -261,6 +261,7 @@ fn change_metadata(
     changes: FuseAttributes,
     entries: &[FuseEntryBinding],
     ancestors: &[FuseAncestorBinding],
+    observations: &[crate::vfs::fuse::FuseAtomicObservation],
     controls: &FuseOptions<'_>,
 ) -> Result<(), String> {
     if changes == FuseAttributes::default() {
@@ -285,7 +286,7 @@ fn change_metadata(
                 operation: controls.clone(),
                 entries: if atomic { entries } else { &[] },
                 ancestors: if atomic { ancestors } else { &[] },
-                ..Default::default()
+                observations: if atomic { observations } else { &[] },
             },
         },
     ))?;
@@ -426,13 +427,24 @@ fn copy_leaf(
         .as_ref()
         .ok_or("ENOENT: copy source vanished")?;
     let st = &entry.stat;
-    let mut entries = vec![source.entry_binding()?, link.entry_binding()?];
-    let mut ancestors = source.ancestors.clone();
-    ancestors.extend_from_slice(&link.ancestors);
-    ancestors.extend_from_slice(parent_bindings(target));
-    if let Some(prior) = previous {
-        entries.push(prior.entry_binding()?);
-        ancestors.extend_from_slice(&prior.ancestors);
+    let mut entries = Vec::new();
+    let mut ancestors = parent_bindings(target).to_vec();
+    let mut observations = Vec::new();
+    let original_link = (!std::ptr::eq(source, link)).then_some(link);
+    for held in std::iter::once(source).chain(original_link).chain(previous) {
+        let binding = held.entry_binding()?;
+        let mut boundaries = Vec::new();
+        match source_observations(fs, &binding, &held.ancestors, &mut boundaries) {
+            Ok(mut guard) => {
+                observations.append(&mut guard);
+                ancestors.append(&mut boundaries);
+            }
+            Err(error) if error.starts_with("ENOTSUP:") => {
+                entries.push(binding);
+                ancestors.extend_from_slice(&held.ancestors);
+            }
+            Err(error) => return Err(error),
+        }
     }
     if let Some(backup) = backup {
         ancestors.extend_from_slice(parent_bindings(backup));
@@ -441,7 +453,7 @@ fn copy_leaf(
         operation: controls.clone(),
         entries: &entries,
         ancestors: &ancestors,
-        ..Default::default()
+        observations: &observations,
     };
     let existing = target.entry.as_ref();
     let owner = fs.getattr(target.parent, None, controls)?;
@@ -539,6 +551,7 @@ fn copy_leaf(
             attrs,
             &metadata_entries,
             &ancestors,
+            &observations,
             controls,
         )?;
         let updated = fs.lookup(target.parent, &target.name, controls)?;
@@ -821,10 +834,6 @@ fn copy_entry<'a>(
             let atomic = fs
                 .getattr(target.parent, None, controls)?
                 .atomic_publication;
-            let entries = [source.entry_binding()?, link.entry_binding()?];
-            let mut guards = source.ancestors.clone();
-            guards.extend_from_slice(&link.ancestors);
-            guards.extend_from_slice(parent_bindings(&target));
             Some(
                 run_fuse_future(fs.mkdir(
                     target.parent,
@@ -833,8 +842,11 @@ fn copy_entry<'a>(
                     &FuseMkdirOptions {
                         mutation: FuseMutationOptions {
                             operation: controls.clone(),
-                            entries: if atomic { &entries } else { &[] },
-                            ancestors: if atomic { &guards } else { &[] },
+                            ancestors: if atomic {
+                                parent_bindings(&target)
+                            } else {
+                                &[]
+                            },
                             ..Default::default()
                         },
                         expected: FuseExpected::Absent,
@@ -927,6 +939,7 @@ fn copy_entry<'a>(
                         attrs,
                         &entries,
                         &current.ancestors,
+                        &[],
                         controls,
                     )?;
                 }

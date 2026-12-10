@@ -1,11 +1,12 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { filesystemCommands } from "../../../../../src/commands/filesystem.js";
 import { FsError } from "../../../../../src/contracts/errors.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { toByteSource } from "../../../../../src/contracts/io.js";
-import { MemoryFileSystem } from "../../../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../../../src/fs/mount/index.js";
+import { createMemoryFuseFileSystem } from "../../../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../../../src/fs/mount/index.js";
 import { bytes } from "./support.js";
 
 async function run(name: "cp" | "mv", args: string[], filesystem: FuseFileSystem) {
@@ -20,11 +21,11 @@ async function run(name: "cp" | "mv", args: string[], filesystem: FuseFileSystem
 }
 
 test("current core cp -P: unscoped source symlink across two aliases is never unlinked", async () => {
-  const base = new MemoryFileSystem();
-  await base.writeFile("/data", bytes("preserved binary\u0000"));
-  await base.symlink("data", "/link");
-  const mounted = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/first": base, "/second": base } });
-  const observed = mounted.fuse!;
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, "/data", bytes("preserved binary\u0000"));
+  await symlinkFusePath(base, "data", "/link");
+  const mounted = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/first",core:base,readOnly:false},{path:"/second",core:base,readOnly:false}]);
+  const observed = mounted;
   const mutations: string[] = [];
   observed.unlink = async () => { mutations.push("unlink"); assert.fail("must preserve alias"); };
   observed.symlink = async () => { mutations.push("symlink"); assert.fail("must preserve alias"); };
@@ -32,17 +33,17 @@ test("current core cp -P: unscoped source symlink across two aliases is never un
   assert.equal(result.exitCode, 1);
   assert.notEqual(result.stderr, "");
   assert.deepEqual(mutations, []);
-  assert.equal(await base.readlink("/link"), "data");
-  assert.deepEqual(await base.readFile("/data"), bytes("preserved binary\u0000"));
-  assert.deepEqual((await base.readdir("/")).map(entry => entry.name).sort(), ["data", "link"]);
+  assert.equal(await readlinkFusePath(base, "/link"), "data");
+  assert.deepEqual(await readFuseFile(base, "/data"), bytes("preserved binary\u0000"));
+  assert.deepEqual((await readFuseDirectory(base, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["data", "link"]);
 });
 
 test("current core EXDEV mv: a known hardlink alias returns GNU status1 without copy or unlink", async () => {
-  const base = new MemoryFileSystem();
-  await base.writeFile("/source", bytes("alias sentinel\u0000"));
-  await base.link("/source", "/target");
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, "/source", bytes("alias sentinel\u0000"));
+  await linkFusePath(base, "/source", "/target");
   const effects: string[] = [];
-  const filesystem = base.fuse!;
+  const filesystem = base;
   filesystem.rename = async () => { effects.push("rename:EXDEV"); throw new FsError("EXDEV"); };
   filesystem.publish = async () => { effects.push("copy"); assert.fail("must preserve alias"); };
   filesystem.unlink = async () => { effects.push("remove"); assert.fail("must preserve alias"); };
@@ -50,19 +51,19 @@ test("current core EXDEV mv: a known hardlink alias returns GNU status1 without 
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /same file/u);
   assert.deepEqual(effects, []);
-  assert.deepEqual(await base.readFile("/source"), bytes("alias sentinel\u0000"));
-  assert.deepEqual(await base.readFile("/target"), bytes("alias sentinel\u0000"));
-  assert.deepEqual((await base.readdir("/")).map(entry => entry.name), ["source", "target"]);
+  assert.deepEqual(await readFuseFile(base, "/source"), bytes("alias sentinel\u0000"));
+  assert.deepEqual(await readFuseFile(base, "/target"), bytes("alias sentinel\u0000"));
+  assert.deepEqual((await readFuseDirectory(base, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source", "target"]);
 });
 
 for (const publication of ["success", "partial-failure", "unknown"] as const) {
   for (const existing of [false, true]) test(`native EXDEV mv ${publication}, existing=${existing}: removal follows guarded publication`, async () => {
-    const base = new MemoryFileSystem();
-    await base.writeFile("/source", bytes("source sentinel"));
-    if (existing) await base.writeFile("/target", bytes("target sentinel"));
-    await base.writeFile("/keep", bytes("keep sentinel"));
+    const base = createMemoryFuseFileSystem();
+    await writeFuseFile(base, "/source", bytes("source sentinel"));
+    if (existing) await writeFuseFile(base, "/target", bytes("target sentinel"));
+    await writeFuseFile(base, "/keep", bytes("keep sentinel"));
     const events: string[] = [];
-    const filesystem = base.fuse!;
+    const filesystem = base;
     const publish = filesystem.publish!.bind(filesystem), unlink = filesystem.unlink!.bind(filesystem);
     filesystem.rename = async () => { events.push("EXDEV"); throw new FsError("EXDEV"); };
     filesystem.publish = async (parent, name, source, options) => {
@@ -95,17 +96,17 @@ for (const publication of ["success", "partial-failure", "unknown"] as const) {
     if (publication === "success") {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(events, ["EXDEV", "copy:start", "copy:complete", "remove:/source"]);
-      await assert.rejects(base.lstat("/source"), { code: "ENOENT" });
-      assert.deepEqual(await base.readFile("/target"), bytes("source sentinel"));
+      await assert.rejects(statFusePath(base, "/source", {followFinal:false}), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(base, "/target"), bytes("source sentinel"));
     } else {
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, publication === "unknown" ? /conditional removal receipt/u : /EIO/u);
       assert.deepEqual(events, publication === "unknown" ? ["EXDEV"] : ["EXDEV", "copy:start", "copy:failed"]);
-      assert.deepEqual(await base.readFile("/source"), bytes("source sentinel"));
-      if (existing) assert.deepEqual(await base.readFile("/target"), bytes("target sentinel"));
-      else await assert.rejects(base.lstat("/target"), { code: "ENOENT" });
+      assert.deepEqual(await readFuseFile(base, "/source"), bytes("source sentinel"));
+      if (existing) assert.deepEqual(await readFuseFile(base, "/target"), bytes("target sentinel"));
+      else await assert.rejects(statFusePath(base, "/target", {followFinal:false}), { code: "ENOENT" });
     }
-    assert.deepEqual(await base.readFile("/keep"), bytes("keep sentinel"));
-    assert.deepEqual((await base.readdir("/")).map(entry => entry.name), publication === "success" ? ["keep", "target"] : existing ? ["keep", "source", "target"] : ["keep", "source"]);
+    assert.deepEqual(await readFuseFile(base, "/keep"), bytes("keep sentinel"));
+    assert.deepEqual((await readFuseDirectory(base, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), publication === "success" ? ["keep", "target"] : existing ? ["keep", "source", "target"] : ["keep", "source"]);
   });
 }

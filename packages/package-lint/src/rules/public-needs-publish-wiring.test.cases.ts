@@ -72,6 +72,28 @@ describe("public-needs-publish-wiring", () => {
     expect(publicNeedsPublishWiring.run(model)).toHaveLength(0);
   });
 
+  it.each([
+    ["publishing", "./.github/workflows/package-github.yml", true, "safe-bash-node-libraries", 0],
+    ["checking only", "./.github/workflows/package-github.yml", false, "safe-bash-node-libraries", 1],
+    ["missing publish input", "./.github/workflows/package-github.yml", undefined, "safe-bash-node-libraries", 1],
+    ["dynamic package", "./.github/workflows/package-github.yml", true, "${{ inputs.package }}", 1],
+    ["package outside workspace", "./.github/workflows/package-github.yml", true, "../safe-bash-node-libraries", 1],
+    ["unrecognized workflow", "./.github/workflows/check-package.yml", true, "safe-bash-node-libraries", 1]
+  ] as const)("recognizes reusable package publication: %s", async (_label, uses, publish, packageDir, warnings) => {
+    const model = await makeWorkspace({
+      "/repo/package.json": pkgJson({ name: "root" }),
+      "/repo/packages/safe-bash-node-libraries/package.json": pkgJson({
+        name: "@poe-platform/safe-bash-node-libraries",
+        repository: { directory: "packages/safe-bash-node-libraries" }
+      }),
+      "/repo/.github/workflows/release-safe-node-libraries.yml": JSON.stringify({
+        jobs: { publish: { uses, with: { package: packageDir, publish } } }
+      })
+    });
+
+    expect(publicNeedsPublishWiring.run(model)).toHaveLength(warnings);
+  });
+
   it("loads release workflows with the .yaml extension", async () => {
     const model = await makeWorkspace({
       "/repo/package.json": pkgJson({ name: "root" }),

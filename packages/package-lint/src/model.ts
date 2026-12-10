@@ -100,6 +100,8 @@ export interface ReleaseWorkflow {
   name: string;
   /** Package dirs this workflow publishes, posix-style. "." for the root. */
   targetDirs: string[];
+  /** Targets whose maintained pack step creates a public publication manifest. */
+  preparedManifestDirs?: string[];
   /** Package groups whose versions and intra-group dependencies are prepared together. */
   lockstepGroups: LockstepGroup[];
 }
@@ -421,6 +423,8 @@ interface WorkflowStep {
 }
 
 interface WorkflowJob {
+  uses?: unknown;
+  with?: Record<string, unknown>;
   defaults?: {
     run?: {
       "working-directory"?: unknown;
@@ -474,12 +478,24 @@ function parseReleaseWorkflow(file: string, raw: string): ReleaseWorkflow {
   }
   const name = typeof doc?.name === "string" ? doc.name : file;
   const targetDirs = new Set<string>();
+  const preparedManifestDirs = new Set<string>();
+  const directPublishDirs = new Set<string>();
   const lockstepGroups: LockstepGroup[] = [];
   const jobs =
     doc?.jobs && typeof doc.jobs === "object" ? (doc.jobs as Record<string, unknown>) : {};
 
   for (const job of Object.values(jobs)) {
     const workflowJob = job && typeof job === "object" ? (job as WorkflowJob) : {};
+    const packageDir = workflowJob.with?.package;
+    if (
+      workflowJob.uses === "./.github/workflows/package-github.yml" &&
+      workflowJob.with?.publish === true &&
+      typeof packageDir === "string" &&
+      /^[a-z0-9][a-z0-9._-]*$/.test(packageDir)
+    ) {
+      targetDirs.add(`packages/${packageDir}`);
+      preparedManifestDirs.add(`packages/${packageDir}`);
+    }
     const activeLockstepGroups: LockstepGroup[] = [];
     const steps = Array.isArray(workflowJob.steps) ? (workflowJob.steps as WorkflowStep[]) : [];
     const defaultWorkingDir =
@@ -497,6 +513,7 @@ function parseReleaseWorkflow(file: string, raw: string): ReleaseWorkflow {
       if (hasPublishRun(run)) {
         const targetDir = wd ?? ".";
         targetDirs.add(targetDir);
+        directPublishDirs.add(targetDir);
         for (const group of activeLockstepGroups) {
           if (group.dirs.includes(targetDir)) group.publishedDirs.push(targetDir);
         }
@@ -515,7 +532,12 @@ function parseReleaseWorkflow(file: string, raw: string): ReleaseWorkflow {
       }
     }
   }
-  return { file, name, targetDirs: [...targetDirs].sort(), lockstepGroups };
+  return {
+    file, name, targetDirs: [...targetDirs].sort(), lockstepGroups,
+    ...(preparedManifestDirs.size > 0 ? {
+      preparedManifestDirs: [...preparedManifestDirs].filter(dir => !directPublishDirs.has(dir)).sort()
+    } : {})
+  };
 }
 
 async function loadReleaseWorkflows(fs: LintFs, rootDir: string): Promise<ReleaseWorkflow[]> {

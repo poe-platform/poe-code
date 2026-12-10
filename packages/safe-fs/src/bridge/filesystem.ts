@@ -389,17 +389,20 @@ export class FileSystemBridge<Binary extends Uint8Array> {
     if (mode !== 0 && mode !== 1) unsupported("copyFile mode");
     await this.#call([source, destination], async (signal, resolved, fs) => {
       if (!fs.write || !fs.setattr) unsupported('copyFile');
-      const input = await openFuseFile(fs, resolved[0]!, { ...signal, flag: 'r' });
+      const input = await openFuseFile(fs, resolved[0]!, { ...signal, flag: 'r' }).catch(async error => {
+        if (!(error instanceof FsError && error.code === 'EISDIR')
+          || (await statFusePath(fs, resolved[0]!, signal)).type !== 'directory') throw error;
+      });
       let output: Awaited<ReturnType<typeof openFuseFile>> | undefined;
       let failed = false;
       try {
-        if (input.attr.type !== 'file' && input.attr.type !== 'directory') throw new FsError('EINVAL');
+        if (input !== undefined && input.attr.type !== 'file' && input.attr.type !== 'directory') throw new FsError('EINVAL');
         if (resolved[1]!.endsWith('/')) {
           const parent = await statFusePath(fs, this.#primitives.paths.dirname(resolved[1]!), signal);
           if (parent.type !== 'directory') throw new FsError('ENOTDIR');
           throw new FsError('EISDIR');
         }
-        if (input.attr.type === 'directory') {
+        if (input === undefined || input.attr.type === 'directory') {
           const target = await resolveFusePublicationTarget(fs, resolved[1]!, { ...signal, followFinal: mode !== 1 });
           try { throw new FsError(mode === 1 && target.entry ? 'EEXIST' : 'EISDIR'); }
           finally { await finishCleanup(target.forget, true); }
@@ -428,7 +431,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       } catch (error) { failed = true; throw error; }
       finally {
         await finishCleanup(async () => {
-          const results = await Promise.allSettled([input.release(), output?.release()]);
+          const results = await Promise.allSettled([input?.release(), output?.release()]);
           const failure = results.find(result => result.status === 'rejected');
           if (failure?.status === 'rejected') throw failure.reason;
         }, failed);

@@ -112,14 +112,11 @@ impl OverlayFuse {
                 self.observations(&guards)?;
                 let added: usize = [origin_whiteout.as_ref(), target_whiteout.as_ref()].into_iter().flatten().map(|(_, bytes)| *bytes).sum();
                 {
-                    let mut state = self.shared.state.lock().unwrap();
+                    let state = self.shared.state.lock().unwrap();
                     let before = Self::child_path(&state, parent.id, name); let after = Self::child_path(&state, destination.id, new_name);
                     let reclaimed: usize = if directory { state.whiteouts.iter().filter(|(path, _)| path.len() > before.len() && path.starts_with(&before) || path.len() > after.len() && path.starts_with(&after)).map(|(_, bytes)| *bytes).sum() } else { 0 };
                     if added > removal::MAX_WHITEOUT_BYTES.saturating_sub(state.whiteout_bytes - reclaimed) { return Err("ENOSPC: overlay whiteout metadata limit".into()); }
-                    state.removing = vec![before, after];
-                    state.generation = state.generation.wrapping_add(1);
                 }
-                let changing = removal::Removing(self);
                 // A lower source is staged directly at the destination. Failed or
                 // cancelled rename must not leave an upper copy hiding its writer.
                 let source = if source_node.upper.is_none() && entry.stat.metadata.kind == VfsEntryKind::File {
@@ -136,10 +133,18 @@ impl OverlayFuse {
                     Some(self.shared.layers[1].readlink(source_node.lower.unwrap(), &controls)?)
                 } else { None };
                 let (upper_target, _) = self.copy_up(destination.id, &controls, &guards).await?;
+                let upper_origin = if source_node.upper.is_some() {
+                    Some(self.copy_up(parent.id, &controls, &guards).await?.0)
+                } else { None };
                 let observations = self.observations(&guards)?;
+                {
+                    let mut state = self.shared.state.lock().unwrap();
+                    state.removing = vec![Self::child_path(&state, parent.id, name), Self::child_path(&state, destination.id, new_name)];
+                    state.generation = state.generation.wrapping_add(1);
+                }
+                let changing = removal::Removing(self);
                 let upper_source = if let Some(upper_source) = source_node.upper {
-                    let (upper_origin, _) = self.copy_up(parent.id, &controls, &guards).await?;
-                    let observations = self.observations(&guards)?;
+                    let upper_origin = upper_origin.unwrap();
                     let ancestors = [FuseAncestorBinding { parent: upper_origin, name: name.to_vec(), ino: upper_source }];
                     let entries = [FuseEntryBinding { parent: upper_target, name: new_name.to_vec(), expected: replaced_upper.and(expected) }];
                     self.shared.layers[0].rename(upper_origin, name, upper_target, new_name, &FuseRenameOptions {

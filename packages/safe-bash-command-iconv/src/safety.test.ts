@@ -26,7 +26,7 @@ for (const reason of [false, 0, "", null]) {
     await assert.rejects(run(args, undefined, {}, { signal: controller.signal, stdin: { [Symbol.asyncIterator]: () => iterator } }), error => error === reason);
     assert.deepEqual({ doneReads, valueReads, nextCalls, returns }, { doneReads: property === "next" ? 0 : 1, valueReads: property === "value" ? 1 : 0, nextCalls: property === "next" ? 0 : 1, returns: 1 });
   });
-  for (const property of ["cwd", "type", "open", "read"] as const) test(`abort before VFS admission from ${property}: ${JSON.stringify(reason)}`, async () => {
+  for (const property of ["cwd", "type", "openSnapshot", "read"] as const) test(`abort before VFS admission from ${property}: ${JSON.stringify(reason)}`, async () => {
     const controller = new AbortController();
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/input", Uint8Array.of(65));
@@ -37,7 +37,7 @@ for (const reason of [false, 0, "", null]) {
         const entry = await core.lookup(...params);
         return { ...entry, attr: { ...entry.attr, get type() { if (property === "type") controller.abort(reason); return entry.attr.type; } } };
       };
-      if (key === property && (property === "open" || property === "read")) {
+      if (key === property && (property === "openSnapshot" || property === "read")) {
         controller.abort(reason);
         return () => { forbidden++; throw new Error("must not dispatch after getter abort"); };
       }

@@ -92,7 +92,7 @@ test("date reference files take priority and only ENOENT permits epoch fallback"
   const expected = `${mtimeNs! / 1_000_000_000n}\n`;
   assert.equal((await run(["-r", "1700000000", "+%s"], fs)).stdout, expected);
   assert.equal((await run(["--reference", "1700000001", "+%s"], fs)).exitCode, 1);
-  const denied = { ...fs, async getattr() { throw new FsError("EACCES"); } };
+  const denied = { ...fs, async lookup() { throw new FsError("EACCES"); } };
   assert.equal((await run(["-r", "1700000001"], denied)).exitCode, 1);
   for (const value of ["1e3", "1.", "NaN", " 100", "missing"]) assert.equal((await run(["-r", value])).exitCode, 1);
   for (const value of ["+1q", "1.5d", "32d", "13m", "24H", "60M", "60S", "7w", "99999999999999999y", ""]) {

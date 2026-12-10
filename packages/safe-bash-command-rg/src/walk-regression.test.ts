@@ -107,6 +107,7 @@ test('recursive source scans use directory entries to avoid probing absent ignor
       return entry;
     },
     async open(...args: Parameters<typeof core.open>) { reads.push(paths.get(args[0])!); return core.open(...args); },
+    async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) { reads.push(paths.get(args[0])!); return core.openSnapshot!(...args); },
     async opendir(...args: Parameters<typeof core.opendir>) { listings.push(paths.get(args[0])!); return core.opendir(...args); },
   };
   const values = createCommandArguments(['-n', 'throw_syntax_error', 'packages', '-g', '*.rs', '-g', '!unicode_categories.rs']);

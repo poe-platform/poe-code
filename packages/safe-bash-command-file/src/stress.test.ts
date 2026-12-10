@@ -157,7 +157,7 @@ test("ENOENT after a successful lookup remains a processing failure", async () =
   const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", Buffer.from("hello"));
   const failure = new FsError("ENOENT", { message: "processing failed" });
   for (const overrides of [
-    { async open() { throw failure; } },
+    { async open() { throw failure; }, async openSnapshot() { throw failure; } },
     { async read(_ino: unknown, _fh: unknown, offset: bigint) { if (offset === 0n) return Buffer.from("x"); throw failure; } },
     { async release(...args: Parameters<typeof memory["release"]>) { await memory.release(...args); throw failure; } },
   ]) {
@@ -251,7 +251,10 @@ test("sink backpressure blocks next operand; rejection and abort retain their id
   const backing = createMemoryFuseFileSystem(); const fs = backing; await writeFuseFile(backing, "/one", Buffer.from("hello")); await writeFuseFile(backing, "/two", Buffer.from("world"));
   const started = deferred(), controller = new AbortController(), reason = new FsError("EIO", { message: "abort sink" });
   let inspected = 0, rejectWrite!: (reason: unknown) => void;
-  const proxy = proxyFs(fs, { async open(...args: Parameters<typeof fs.open>) { inspected++; return fs.open(...args); } });
+  const proxy = proxyFs(fs, {
+    async open(...args: Parameters<typeof fs.open>) { inspected++; return fs.open(...args); },
+    async openSnapshot(...args: Parameters<NonNullable<typeof fs.openSnapshot>>) { inspected++; return fs.openSnapshot!(...args); },
+  });
   const running = run(["one", "two"], {}, { fs: proxy, signal: controller.signal, stdout: { write() {
     started.resolve(); return new Promise((_resolve, reject) => { rejectWrite = reject; });
   } } });

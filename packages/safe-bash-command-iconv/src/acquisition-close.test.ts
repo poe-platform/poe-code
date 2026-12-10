@@ -22,6 +22,12 @@ for (const origin of ["caller", "registered-close"] as const) for (const held of
         else { assert.ok(close); closure = Promise.resolve(close()); }
         return handle;
       },
+      async openSnapshot(...args) {
+        const handle = await core.openSnapshot!(...args); acquisitions++;
+        if (origin === "caller") caller.abort(false);
+        else { assert.ok(close); closure = Promise.resolve(close()); }
+        return handle;
+      },
       async read() { reads++; assert.fail("closed input must never advance"); },
       async release(...args) { releases++; if (held) await draining; await core.release(...args); },
     };

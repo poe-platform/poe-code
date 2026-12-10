@@ -1698,7 +1698,7 @@ describe("scoped safe package artifacts", () => {
         "commands/node/types", "commands/node/values", "commands/node/worker-main",
         "commands/node/worker-provider", "commands/node/worker-types", "commands/safejs/io",
         "commands/safejs/options", "commands/safejs/render", "commands/safejs/runtime", "commands/safejs/types",
-        "integrations/safejs/filesystem", "integrations/safejs/shell", "integrations/safejs/values",
+        "integrations/safejs/shell", "integrations/safejs/values",
       ]],
       ["safe-bash-command-fold", ["index", "family"]],
       ["safe-bash-command-dos2unix", ["index"]],

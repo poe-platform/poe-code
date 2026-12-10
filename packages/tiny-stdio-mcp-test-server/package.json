@@ -40,7 +40,7 @@
     "server"
   ],
   "dependencies": {
-    "tiny-stdio-mcp-server": "^0.1.0",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.29",
     "commander": "^13.1.0"
   },
   "devDependencies": {

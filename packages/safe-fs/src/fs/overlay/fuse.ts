@@ -1,3 +1,4 @@
+import { copyFuseStat } from "../fuse-stat.js";
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
 import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
 import type { ByteSource } from "../../contracts/io.js";
@@ -175,7 +176,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     try { return await side.core.lookup(side.ino, name, options); }
     catch (error) { if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR")) return undefined; throw error; }
   };
-  const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
+  const qualify = (entry: Node, side: Side, source: FuseStat): FuseStat => {
+    const stat = copyFuseStat(source);
     const upperStat = side.core === upper ? stat : fuseAtomicInspections.get(upper)?.getattr(upper.root);
     const admission = { treeRemoval: false, recursiveRemoval: false, snapshotRmdir: false,
       conditionalRemoval: stat.type === "directory" && upperStat?.conditionalRemoval === true

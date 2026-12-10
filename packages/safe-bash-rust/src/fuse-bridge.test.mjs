@@ -16,6 +16,15 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
   await mkdirFusePath(backing, "/dev", {});
   await writeFuseFile(backing, "/dev/null", Uint8Array.of(1));
   await writeFuseFile(backing, "/dev/zero", Uint8Array.of(2));
+  const sourceName = Uint8Array.of(255), destinationName = Uint8Array.of(254);
+  let admissions = 0;
+  backing.checkLink = async (sourceParent, source, destinationParent, destination) => {
+    assert.equal(sourceParent, backing.root);
+    assert.equal(destinationParent, backing.root);
+    assert.deepEqual(source, sourceName);
+    assert.deepEqual(destination, destinationName);
+    admissions++;
+  };
   const memory = new WebAssembly.Memory({ initial: 4 });
   const table = new WebAssembly.Table({ initial: 0, element: "anyfunc" });
   const adapter = new WebAssembly.Module(adapterBytes);
@@ -56,6 +65,8 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
   };
   const fs = await createFuseFileSystem(request);
   try {
+    await fs.checkLink(fs.root, sourceName, fs.root, destinationName);
+    assert.equal(admissions, 1);
     assert.equal((await statFusePath(fs, "/dev/null")).type, "character");
     assert.deepEqual(await readFuseFile(fs, "/dev/zero"), Uint8Array.of(2));
     await writeFuseFile(fs, "/dev/sibling", Uint8Array.of(3));

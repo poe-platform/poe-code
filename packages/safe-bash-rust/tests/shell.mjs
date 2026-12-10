@@ -9,6 +9,8 @@ async function test() {
   try {
     if (shell.instance.exports.memory === other.instance.exports.memory) throw new Error("shared shell memory");
     const previous = other.fs;
+    const name = value => new TextEncoder().encode(value);
+    await previous.checkLink(previous.root, name("future-source"), previous.root, name("future-target"));
     const entry = await previous.lookup(previous.root, new TextEncoder().encode("pinned"));
     const fh = await previous.open(entry.ino, { access: "read" });
     other.mountDevices();

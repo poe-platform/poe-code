@@ -348,6 +348,7 @@ const operations = {
   rename: [[inode, bytes, inode, bytes, record([["noReplace", bool, false], ...guardFields])], empty],
   symlink: [[inode, bytes, bytes, record(guardFields)], entry],
   link: [[inode, inode, bytes, record([["expected", expected], ...guardFields])], entry],
+  checkLink: [[inode, bytes, inode, bytes], empty],
   unlink: [[inode, bytes, remove], receipt], rmdir: [[inode, bytes, remove], receipt],
   checkEntries: [[record(guardFields)], empty],
   publish: [[inode, bytes, u32, publication], published],

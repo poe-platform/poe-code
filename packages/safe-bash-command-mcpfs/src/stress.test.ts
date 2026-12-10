@@ -7,6 +7,18 @@ import { fixture } from "./fixture.js";
 const server = { name: "a", url: "https://a/mcp" };
 const decode = (bytes: Uint8Array | undefined) => bytes && new TextDecoder().decode(bytes);
 
+it("searches each requested namespace once even when control input repeats it", async () => {
+  const f = fixture();
+  const fs = createMcpFileSystem({ servers: [{ ...server, tools: [{ name: "echo", inputSchema: { type: "object" } }] }],
+    fetch: f.fetch, limits: { maxOutputBytes: 11 } });
+  const search = await openFuseFile(fs, "/search", { flag: "r" });
+  try {
+    const input = new TextEncoder().encode(JSON.stringify({ query: "echo", kinds: Array(1000).fill("tools") }));
+    expect(decode(await fs.ioctl!(search.ino, search.fh, "mcpfs/search", input))).toBe("tools/echo\n");
+    expect(f.calls).toEqual([]);
+  } finally { await search.release(); await fs.destroy(); }
+});
+
 it("stops search when its output limit is exceeded before discovering another namespace", async () => {
   const f = fixture();
   const fs = createMcpFileSystem({ servers: [{ ...server, tools: ["echo", "second"].map(name => ({ name, inputSchema: { type: "object" } })) }],

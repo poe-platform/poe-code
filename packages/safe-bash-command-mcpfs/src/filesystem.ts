@@ -408,7 +408,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
           if (typeof params.query !== "string" || !Array.isArray(params.kinds) || !params.kinds.every(kind => namespaces.includes(kind))) fail("EINVAL");
           const matches: string[] = [], query = params.query.toLowerCase();
           let outputBytes = 0;
-          for (const namespace of params.kinds as string[]) {
+          for (const namespace of new Set(params.kinds as string[])) {
             const directory = node.search === "all" ? root.children!.get(namespace)! : named.get(node.search)!.get(namespace)!;
             await directory.load?.(signal);
             if (node.search === "all" && namespace !== "tools") for (const branch of directory.children!.values()) await branch.load?.(signal);

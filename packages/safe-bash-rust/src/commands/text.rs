@@ -10987,6 +10987,35 @@ mod tests {
     }
 
     #[test]
+    fn awk_redirect_keeps_the_open_file_after_rename_and_flush() {
+        let storage = MemoryVfs::new();
+        let session = storage.fuse();
+        let mut replaced = false;
+        let result = cmd_awk(
+            &args(&[r#"BEGIN { print "one" > "/out"; print "replace"; fflush(); print "two" > "/out" }"#]),
+            super::super::CommandInput { text: &mut String::new(), file: None },
+            "/",
+            &BTreeMap::new(),
+            &session,
+            &ExecutionBudget::default(),
+            &mut |fd, chunk, output| {
+                if fd == 1 && chunk.contains("replace") && !replaced {
+                    replaced = true;
+                    run_fuse_future(crate::vfs::fuse_runtime::rename_fuse_path(
+                        &session, b"/out", b"/old", false, &Default::default(),
+                    )).unwrap();
+                    seed_file(&storage, "/out", b"replacement").unwrap();
+                }
+                super::super::capture_write(fd, chunk, output)
+            },
+        );
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(replaced);
+        assert_eq!(contents(&storage, "/out").unwrap(), b"replacement");
+        assert_eq!(contents(&storage, "/old").unwrap(), b"one\ntwo\n");
+    }
+
+    #[test]
     fn awk_getline_resolves_targets_before_reading_and_preserves_eof_values() {
         let budget = crate::ExecutionBudget::new(Default::default(), None);
         for (program, input, expected) in [

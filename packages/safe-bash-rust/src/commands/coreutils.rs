@@ -24508,6 +24508,7 @@ mod tests {
     #[test]
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn sort_honors_locale_precedence_case_order_and_invalid_utf8() {
+        let budget = ExecutionBudget::default();
         let fs = MemoryVfs::new();
         let session = fs.fuse();
         seed_file(&fs, "/x", b"z\n\xc3\xa4\nA\na\n\xff\n").unwrap();

@@ -57,6 +57,7 @@ test("sequential descriptor streams ignore regular-file size metadata and requir
             async access() { }, async open() {
                 let position = 0n;
                 return {
+                    getattr: this.getattr,
                     async fileInfo() { return { seekable: false }; },
                     async read(offset, size) {
                         assert.equal(offset, position);

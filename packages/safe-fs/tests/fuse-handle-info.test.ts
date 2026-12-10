@@ -67,6 +67,7 @@ test("descriptor streams report their acquired handle semantics independently of
     const source = { identity: {}, async getattr() { return { type: "file" as const, size: 42n }; },
         async access() { }, async open() {
             return {
+                getattr: this.getattr,
                 async fileInfo() { return { seekable: false }; },
                 async probeRead() { return readiness; },
                 async read() { reads++; return bytes("x"); }, async release() { },
@@ -92,7 +93,7 @@ test("descriptor streams report their acquired handle semantics independently of
 test("descriptor observation preserves missing provider support", async () => {
     const memory = createMemoryFuseFileSystem();
     const source = { identity: {}, async getattr() { return { type: "file" as const, size: 0n }; },
-        async access() { }, async open() { return { async read() { throw new Error("must not consume"); }, async release() { } }; },
+        async access() { }, async open() { return { getattr: this.getattr, async read() { throw new Error("must not consume"); }, async release() { } }; },
     };
     const core = createDeviceFuseFileSystem(memory, { get: () => source, keys: () => [0] });
     try {

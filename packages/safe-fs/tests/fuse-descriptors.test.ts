@@ -143,7 +143,7 @@ it("keeps a descriptor inode while a concurrent metadata acquisition fails", asy
                 }>(resolve => { resolveSecond = resolve; });
             return { type: "character" as const, size: 0n };
         },
-        async access() { }, async open() { return { async read() { return new Uint8Array(); }, async release() { } }; },
+        async access() { }, async open() { return { getattr: this.getattr, async read() { return new Uint8Array(); }, async release() { } }; },
     };
     const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem(), { get: () => source, keys: () => [0, 1, 2] });
     const dev = await fs.lookup(fs.root, bytes("dev"));

@@ -93,6 +93,7 @@ test("descriptor device preserves each actual append receipt when another writer
         async getattr() { return entry.attr; }, async access() { },
         async open() {
             return {
+                getattr: this.getattr,
                 async read() { throw new Error("write only"); }, async release() { },
                 async append(value: Uint8Array) {
                     const receipt = await backing.append!(entry.ino, fh, value);

@@ -839,3 +839,17 @@ support from import-only smoke tests or substitute APIs.
   build. Workerd additionally passes virtual Yauzl ZIP64 reading with all prior
   probes (18,900,229 JS bytes, 5,984,146 compressed, five WASM modules).
   Package CI remains pending. No npm publication or deployed-worker acceptance.
+
+- Yauzl virtual ZIP readers are verified on remote main as 01d6941993. Broadened
+  baseline PptxGenJS tests now verify combo and pie charts, embedded editable XLSX
+  data read independently with native ExcelJS, master-layout text, speaker notes
+  and hyperlinks. React-icon SVG bytes survive direct embedding unchanged.
+- Compared SVG embedding with native PptxGenJS: its Node implementation uses a
+  broken-image PNG preview even while retaining the SVG. This is a library
+  limitation, documented alongside the already-tested rsvg-convert PNG workflow.
+  PptxGenJS emits packages; these checks do not claim slide rendering support.
+- All 62 integrations and scoped lint/typecheck pass. The workerd probe also
+  generates combo charts and independently reopens the embedded workbook with
+  guest ExcelJS, alongside previous library cases (18,901,758 JS bytes, 5,984,566
+  compressed, five WASM modules). No runtime code changed in this checkpoint.
+  Package CI remains pending. No npm publication or deployed-worker acceptance.

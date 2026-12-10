@@ -60,6 +60,7 @@ in its virtual filesystem using `standardFontDataUrl` and `cMapUrl`; these asset
 are not included in the JavaScript bundle. PDF.js canvas rendering and guest WASM, ReactDOM's Node-specific
 `renderToPipeableStream` and DOM rendering, and native Sharp are not supported.
 The prepared ReactDOM edge renderer supports `renderToReadableStream`, including
-cancellation and asynchronous Suspense content. SVG icons can be converted using
-the shell's `rsvg-convert` command. All libraries remain subject to the Node
+cancellation and asynchronous Suspense content. PptxGenJS supports editable charts
+with embedded XLSX data. Its Node SVG embedding uses a placeholder PNG preview;
+convert icons with the shell's `rsvg-convert` command when a real PNG is needed. All libraries remain subject to the Node
 command's configured memory, source, file, output, operation and time limits.

@@ -1,0 +1,21 @@
+import { build } from "esbuild";
+import { createContext, runInContext } from "node:vm";
+import { it } from "node:test";
+import assert from "node:assert/strict";
+import { wasmVmFixture } from "../../../scripts/wasm-vm.fixture.js";
+
+it("imports yq without Node builtins or globals", async () => {
+  const wasm = wasmVmFixture();
+  const output = await build({
+    entryPoints: [new URL("./index.ts", import.meta.url).pathname],
+    bundle: true, platform: "browser", conditions: ["workerd"], minify: true,
+    format: "iife", globalName: "commands", write: false, logLevel: "silent", plugins: [wasm.plugin],
+
+  });
+  const context = createContext({ TextEncoder, TextDecoder, Uint8Array, ReadableStream, WritableStream,
+    AbortController, AbortSignal, setTimeout, clearTimeout, crypto: globalThis.crypto, DOMException, btoa, atob, performance, wasmModules: wasm.wasmModules },
+    {codeGeneration: {strings: false, wasm: false}});
+  runInContext(output.outputFiles[0]!.text, context);
+  assert.equal(runInContext("typeof commands.yqCommands", context), "function");
+  assert.equal(runInContext('"Buffer" in globalThis || "process" in globalThis', context), false);
+});

@@ -689,9 +689,13 @@ const released: readonly (readonly [string, string | null, string, string])[] = 
 const context: CapabilityContext = { signal: new AbortController().signal,
   environment: { env: {}, locale: "C", timezone: "UTC" },
   limits: { inputBytes: 10000, outputBytes: 10000, cells: 100, sheets: 2, operations: 100, workbookWork: 10000 }, own() {} };
-it("covers exactly the five stable released plugin inventories and descriptor contracts", () => {
+it("covers exactly the five stable released plugin inventories plus supported compatibility entries", () => {
   const groups = new Set(["fn-database", "fn-info", "fn-logical", "fn-lookup", "fn-string"]);
-  expect(Object.keys(functionDescriptors).filter(name => groups.has(functionDescriptors[name]!.group)).sort()).toEqual(released.map(([name]) => name).sort());
+  // Microsoft SORT has its own contract outside the captured native inventory.
+  expect(Object.keys(functionDescriptors).filter(name => groups.has(functionDescriptors[name]!.group)).sort()).toEqual([...released.map(([name]) => name), "EXCEL.SORT"].sort());
+  expect(functionDescriptors["EXCEL.SORT"]).toEqual({
+    signature: "A|ffb", flags: "GNM_FUNC_RETURNS_NON_SCALAR", group: "fn-lookup"
+  });
   for (const [name, signature, flags, group] of released) expect(functionDescriptors[name]).toEqual({ signature, flags, group });
 });
 it.each(released.filter((row): row is readonly [string, string, string, string] => row[1] !== null))(

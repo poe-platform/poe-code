@@ -1,6 +1,7 @@
 import { recalculateWorkbook } from "./evaluator.js";
 import { expect, it } from "vitest";
 import { dateFinanceFunctionDescriptors } from "./date-finance-function-descriptors.js";
+import { functionDescriptors } from "./function-descriptors.js";
 import { dateFunctions } from "./functions/dates.js";
 import { calendarFunctions } from "./functions/calendars.js";
 import { financialFunctions, financialSpecialForms } from "./functions/financial.js";
@@ -643,11 +644,15 @@ const released = [
     "fn-hebrew-date"
   ]
 ] as const;
-it("retains all released signatures and implementations", () => {
+it("retains all released signatures and implementations plus supported compatibility entries", () => {
   const implementation = { ...dateFunctions, ...calendarFunctions, ...financialFunctions, ...financialSpecialForms, ...derivativeFunctions };
   const names = [...released.map(row => row[0]), "WORKDAY.INTL", "NETWORKDAYS.INTL"].sort();
   expect(Object.keys(dateFinanceFunctionDescriptors).sort()).toEqual(names);
-  expect(Object.keys(implementation).sort()).toEqual(names);
+  // OpenFormula PDURATION is a supported addition to the native inventory.
+  expect(Object.keys(implementation).sort()).toEqual([...names, "ODF.PDURATION"].sort());
+  expect(functionDescriptors["ODF.PDURATION"]).toEqual({
+    signature: "fff", flags: "GNM_FUNC_SIMPLE", group: "fn-financial"
+  });
   for (const [name, signature, group] of released) expect(dateFinanceFunctionDescriptors[name]).toMatchObject({ signature, group });
 });
 

@@ -1,5 +1,5 @@
 export const pythonRuntimeRelocation = `
-import sys, zipimport, importlib.machinery
+import sys, site, zipimport, importlib.machinery
 
 def _rebase_runtime_path(value):
  return _safe_runtime_mount + value if isinstance(value, str) and (value == '/lib' or value.startswith('/lib/')) else value
@@ -14,6 +14,9 @@ def _rebase_runtime_loader(loader):
   if path != loader.path:
    return type(loader)(loader.name, path)
  return loader
+for _attribute in ('prefix', 'exec_prefix', 'base_prefix', 'base_exec_prefix'):
+ setattr(sys, _attribute, _safe_runtime_mount + getattr(sys, _attribute).rstrip('/'))
+site.PREFIXES = [sys.prefix, sys.exec_prefix]
 sys.path[:] = [_rebase_runtime_path(value) for value in sys.path]
 for _module in list(sys.modules.values()):
  if _module is None:

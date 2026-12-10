@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import * as source from './runtime-scripts.js';
 import {loadPythonRuntimePrograms} from './runtime-programs.js';
 
@@ -8,4 +9,27 @@ test('packed runtime bootstrap preserves every Python program exactly', async()=
  const [first,second]=await Promise.all([loadPythonRuntimePrograms(),loadPythonRuntimePrograms()]);
  assert.deepEqual(first,{...source,pythonMetadataDiscovery:readFileSync(new URL('./metadata-discovery.py',import.meta.url),'utf8')});
  assert.equal(first,second);
+});
+
+test('runtime relocation keeps installation prefixes and site directories with bundled libraries',()=>{
+ const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
+import json,sys,site,types
+program=json.load(sys.stdin)
+sys.prefix=sys.exec_prefix=sys.base_prefix=sys.base_exec_prefix='/'
+site.PREFIXES=['/','/']
+fixture=types.ModuleType('bundled_fixture')
+fixture.__file__='/lib/example.py'
+sys.modules[fixture.__name__]=fixture
+caller=types.ModuleType('caller_fixture')
+caller.__file__='/work/example.py'
+sys.modules[caller.__name__]=caller
+exec(program,{'_safe_runtime_mount':'/.runtime'})
+assert sys.prefix==sys.exec_prefix==sys.base_prefix==sys.base_exec_prefix=='/.runtime'
+assert site.PREFIXES==['/.runtime','/.runtime']
+assert all(path.startswith('/.runtime/') for path in site.getsitepackages())
+assert fixture.__file__=='/.runtime/lib/example.py'
+assert caller.__file__=='/work/example.py'
+`],{input:JSON.stringify(source.pythonRuntimeRelocation),encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);
+ assert.equal(result.status,0,result.stdout+result.stderr);
 });

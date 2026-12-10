@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Volume } from "memfs";
 import { SaxesParser } from "saxes";
-import { createZipCodec } from "../../../office-package/src/zip.js";
+import { createZipCodec } from "@poe-code/office-package/zip";
 import { createDocumentFixture, technicalBitmap, fixtureLimits } from "./documents.js";
 
 const decoder = new TextDecoder();

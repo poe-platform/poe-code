@@ -1,9 +1,9 @@
 import { Volume } from "memfs";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { compiledPublicRuntime } from "../tests/compiled-public-runtime.js";
+import { compiledPublicRuntime } from "../../../safe-bash-docx-engine/tests/compiled-public-runtime.js";
 import { nativeRepeatTemplate } from "../tests/native-repeat-template.js";
-import { textContext, textFixture } from "../tests/fixtures/text.js";
-import { readPackage } from "../tests/assertions.js";
+import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
 
 const api = await compiledPublicRuntime;
 const execute = nativeRepeatTemplate();

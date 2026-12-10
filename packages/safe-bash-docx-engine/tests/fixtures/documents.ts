@@ -1,4 +1,4 @@
-import { createZipCodec, type ZipLimits } from "../../../office-package/src/zip.js";
+import { createZipCodec, type ZipLimits } from "@poe-code/office-package/zip";
 
 export const fixtureLimits: ZipLimits = {
   maxArchiveBytes: 32768,

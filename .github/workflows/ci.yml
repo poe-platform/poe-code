@@ -29,7 +29,6 @@ on:
       - packages/safe-bash-command-soxi/**
       - packages/safe-bash-command-ssconvert/**
       - packages/safe-bash-command-svgo/**
-      - packages/safe-bash-docx-engine/**
       - packages/safe-bash-e2e/**
       - packages/safe-bash-graphviz-engine/**
       - packages/safe-bash-playground/**

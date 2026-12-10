@@ -1,6 +1,6 @@
 import { Volume } from "memfs";
 import { expect, it, onTestFinished } from "vitest";
-import { nativeRepeatTemplate } from "../../../safe-bash-docx-engine/tests/native-repeat-template.js";
+import { nativeRepeatTemplate } from "../tests/native-repeat-template.js";
 import { Shell } from "@poe-platform/safe-bash";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";

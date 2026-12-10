@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { Document, DocumentBudget, applyStyleModelBatch, createDocxInspectionCommandEngine, extractDocumentText, decodeLocation } from "../../src/sdk.js";
 import { textFixture, textContext } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
-import { nativeRepeatTemplate } from "../../../safe-bash-docx-engine/tests/native-repeat-template.js";
+import { nativeRepeatTemplate } from "../tests/native-repeat-template.js";
 import { deepCarrierInput } from "../../../safe-bash-docx-engine/tests/fixtures/deep-carrier-input.js";
 type CarrierRequest = { strict: boolean; route?: string; action?: string; input: string; limits: typeof textContext.limits };
 const executeCarrier = nativeRepeatTemplate<CarrierRequest>(new URL("../tests/fixtures/deep-carrier-worker.ts", import.meta.url));

@@ -1,12 +1,12 @@
 import { SaxesParser } from "saxes";
 import { Volume } from "memfs";
 import { beforeAll, describe, expect, it } from "vitest";
-import * as api from "./index.js";
-import { textContext, textFixture } from "../tests/fixtures/text.js";
-import { readPackage } from "../tests/assertions.js";
-import { mainThreadFixture } from "../tests/main-thread.js";
+import * as api from "safe-bash-docx-engine";
+import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
+import { mainThreadFixture } from "../../../safe-bash-docx-engine/tests/main-thread.js";
 
-const executeNative = mainThreadFixture(new URL("../../safe-bash-command-docx/tests/tests/fixtures/tracked-cli-review-views-native.mjs", import.meta.url));
+const executeNative = mainThreadFixture(new URL("../tests/fixtures/tracked-cli-review-views-native.mjs", import.meta.url));
 
 const generated = new Map<string, Uint8Array>();
 

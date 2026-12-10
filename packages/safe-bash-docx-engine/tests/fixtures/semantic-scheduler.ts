@@ -1,14 +1,18 @@
 import { vi } from "vitest";
 
 // These fixtures exercise archive contents, not host timer scheduling.
-vi.mock("../../../office-package/src/runtime.js", async importOriginal => {
-  const runtime = await importOriginal<typeof import("../../../office-package/src/runtime.js")>();
-  return { ...runtime, defaultRuntime: { ...runtime.defaultRuntime,
-    async yieldTurn(signal: AbortSignal) {
-      signal.throwIfAborted();
-      await Promise.resolve();
-      signal.throwIfAborted();
-    }
+vi.mock("@poe-code/office-package", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-code/office-package")>();
+  return { ...actual, createZipCodec(...[runtime, profile]: Parameters<typeof actual.createZipCodec>) {
+    return actual.createZipCodec(runtime ?? {
+      compression: actual.createCompressionCodec(),
+      fail(message: string): never { throw new actual.CodecError(message); },
+      async yieldTurn(signal: AbortSignal) {
+        signal.throwIfAborted();
+        await Promise.resolve();
+        signal.throwIfAborted();
+      }
+    }, profile);
   } };
 });
 

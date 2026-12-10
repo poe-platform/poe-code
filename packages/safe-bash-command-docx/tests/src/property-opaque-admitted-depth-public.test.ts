@@ -1,8 +1,8 @@
 import { Volume } from "memfs";
 import { expect, it } from "vitest";
-import { DocumentXmlEditor, writeArchive } from "./index.js";
-import { textContext, textFixture } from "../tests/fixtures/text.js";
-import { readPackage } from "../tests/assertions.js";
+import { DocumentXmlEditor, writeArchive } from "safe-bash-docx-engine";
+import { textContext, textFixture } from "../../../safe-bash-docx-engine/tests/fixtures/text.js";
+import { readPackage } from "../../../safe-bash-docx-engine/tests/assertions.js";
 import { nativeRepeatTemplate } from "../tests/native-repeat-template.js";
 
 const executeNative = nativeRepeatTemplate<{
@@ -13,7 +13,7 @@ const executeNative = nativeRepeatTemplate<{
   readonly route: string;
   readonly depth: number;
   readonly strict: boolean;
-}>(new URL("../../safe-bash-command-docx/tests/tests/fixtures/property-opaque-native.mjs", import.meta.url));
+}>(new URL("../tests/fixtures/property-opaque-native.mjs", import.meta.url));
 
 for (const strict of [false, true]) for (const kind of ["docx", "dotx"] as const)
 for (const group of ["core", "extended", "custom"] as const)

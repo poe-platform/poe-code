@@ -3765,6 +3765,7 @@ test("plugin rename, symlink, and unlink validate entry paths before changing th
   for (const limit of [2,3,4,5,6,100]) {
     const fs = createMemoryFuseFileSystem(), js = new Shell({fs,cwd:"/"}), rust = new RustWasmBash({cwd:"/"});
     const expected = await run(js,fs,limit);
+    if (limit === 2) assert.deepEqual(expected,["maxFileSystemOperations",["ENAMETOOLONG","maxFileSystemOperations","EBADF","EBADF","EBADF","EBADF"],[[1],[2],null,null]]);
     if (limit === 100) assert.deepEqual(expected,[[0,""],["ENAMETOOLONG","EEXIST","ok","ok","ok","ok"],[null,[1],null,null]]);
     assert.deepEqual(await run(rust,rust.fs,limit),expected,"quota "+limit);
   }

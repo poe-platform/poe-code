@@ -228,7 +228,11 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
           const chargeFs = () => {
             check();
             if (code === -3) throw new ShellLimitError("maxOutputBytes");
-            if (fsOps >= remainingFsOps) { code = -5; throw new ShellLimitError("maxFileSystemOperations"); }
+            if (fsOps >= remainingFsOps) {
+              code = -5;
+              void destroyCommandFs().catch(()=>{});
+              throw new ShellLimitError("maxFileSystemOperations");
+            }
             fsOps++;
           };
           const creationMask = 0o777 & ~directoryMode;

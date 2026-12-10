@@ -192,7 +192,7 @@ fn real_exiftool_output_is_exclusive_and_guarded_edits_never_fall_back() {
             &budget,
         );
         assert_ne!(result.exit_code, 0);
-        assert!(result.stderr.contains("EAGAIN:"), "{}", result.stderr);
+        assert!(result.stderr.contains("EEXIST:"), "{}", result.stderr);
         assert_eq!(std::fs::read(tree.0.join("output.pdf")).unwrap(), output);
     }
     let result = cmd_exiftool(

@@ -9968,11 +9968,12 @@ test("exiftool refuses link operands and unsupported writers without changing th
   const doc = PdfDocument.create();
   doc.addPage();
   const bytes = doc.save();
-  for (const [setup, args] of [
+  for (const [setup, args, nativeError] of [
     ["ln -s f.pdf link", "-Title=x link"], ["ln -s absent link", "-PageCount link"],
     ["ln -s f.pdf link", "-tagsFromFile link f.pdf"], ["ln f.pdf other", "-Title=x f.pdf"],
     ["chmod 400 f.pdf", "-Title=x f.pdf"], ["", "-Title=x text"], ["", "-Title=x data.docx"],
-    ["chmod 000 f.pdf", "-Title=x f.pdf"], ["chmod 000 f.pdf", "-PageCount f.pdf"],
+    ["chmod 000 f.pdf", "-Title=x f.pdf", "EACCES: open access denied"],
+    ["chmod 000 f.pdf", "-PageCount f.pdf", "EACCES: open access denied"],
   ]) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(agentCommands()).use(exiftoolCommands({ replace: true }));
@@ -9987,7 +9988,8 @@ test("exiftool refuses link operands and unsupported writers without changing th
       const script = "exiftool " + args;
       const expected = await shell.exec(script), actual = await wasm.exec(script);
       assert.equal(expected.exitCode, 1, script);
-      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], script);
+      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr],
+        [expected.exitCode, expected.stdout, nativeError ? `Error: ${nativeError} - f.pdf\n` : expected.stderr], script);
       for (const backend of [fs, wasm.fs]) await setattrFusePath(backend, "/f.pdf", {mode:0o644});
       for (const path of ["/f.pdf", "/text", "/data.docx", "/f.pdf_original", "/link_original", "/text_original", "/data.docx_original"])
         assert.deepEqual(await readFuseFile(wasm.fs, path).catch(() => undefined), await readFuseFile(fs, path).catch(() => undefined), path);
@@ -10003,10 +10005,10 @@ test("exiftool creates named outputs and backups without overwriting occupied na
   const doc = PdfDocument.create();
   doc.addPage();
   const bytes = doc.save();
-  for (const [setup, args] of [
-    ["", "-o dest"], ["echo keep >dest", "-o dest"], ["ln -s absent dest", "-o dest"],
-    ["ln f.pdf dest", "-o dest"], ["", "-o f.pdf"], ["mkdir dest", "-o dest"],
-    ["", "-o missing/out"], ["mkdir dir; chmod 555 dir", "-o dir/out"],
+  for (const [setup, args, nativeError] of [
+    ["", "-o dest"], ["echo keep >dest", "-o dest", "EEXIST: output entry exists"], ["ln -s absent dest", "-o dest", "EEXIST: output entry exists"],
+    ["ln f.pdf dest", "-o dest", "EEXIST: output entry exists"], ["", "-o f.pdf", "EEXIST: output entry exists"], ["mkdir dest", "-o dest", "EEXIST: output entry exists"],
+    ["", "-o missing/out", "ENOENT: missing entry"], ["mkdir dir; chmod 555 dir", "-o dir/out", "EACCES: parent mutation denied"],
     ["ln -s absent f.pdf_original", ""], ["ln -s other f.pdf_original", ""],
     ["echo keep >f.pdf_original", ""], ["ln -s / dir", "-o dir/dest"],
   ]) {
@@ -10022,7 +10024,8 @@ test("exiftool creates named outputs and backups without overwriting occupied na
       const script = "exiftool -Title=x " + args + " f.pdf";
       const expected = await shell.exec(script), actual = await wasm.exec(script);
       const label = setup + "; " + script;
-      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], label);
+      assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr],
+        [expected.exitCode, expected.stdout, nativeError ? `Error: ${nativeError} - f.pdf\n` : expected.stderr], label);
       for (const path of ["/f.pdf", "/other", "/f.pdf_original", "/dest", "/absent", "/missing/out", "/dir/out"]) {
         const snapshot = async backend => {
           const st = await statFusePath(backend, path, {followFinal:false}).catch(() => undefined);

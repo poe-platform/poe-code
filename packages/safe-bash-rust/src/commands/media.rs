@@ -726,7 +726,8 @@ fn publish_media_output(
         ..Default::default()
     };
     let result = run_fuse_future(fs.publish(target.parent, &target.name,
-        Box::new(crate::commands::FuseBytesSource::new(bytes)), &options));
+        Box::new(crate::commands::FuseBytesSource::new(bytes)), &options))
+        .and_then(|published| fs.forget(published.entry.ino, 1));
     let cleanup = target.forget();
     result.and(cleanup)
 }
@@ -16022,16 +16023,6 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     }
     if writing_mode {
         let mut created = 0usize;
-        let create = |path: &str, bytes: &[u8]| -> Result<(), String> {
-            crate::commands::write_operand(fs, budget, path, bytes, crate::vfs::fuse::FuseCreateFlag::WriteExclusive)
-                .map_err(|error| {
-                    if error.starts_with("EEXIST:") {
-                        format!("EAGAIN: resource temporarily unavailable, fileStaging '{path}'")
-                    } else {
-                        error
-                    }
-                })
-        };
         let mut updated = 0usize;
         let mut unchanged = 0usize;
         let mut err_out = String::new();
@@ -16125,7 +16116,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             if out_path.is_none() {
                 if original.mode & 0o200 == 0 {
                     err_out.push_str(&format!(
-                        "Error: EACCES: permission denied, access '{full}' - {f}\n"
+                        "Error: EACCES: permission denied, access - {f}\n"
                     ));
                     continue;
                 }
@@ -16143,7 +16134,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                     ));
                     continue;
                 }
-                match create(&crate::vfs::path::absolute_operand(cwd, path), &edited) {
+                match crate::commands::write_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd, path), &edited, crate::vfs::fuse::FuseCreateFlag::WriteExclusive) {
                     Ok(()) => created += 1,
                     Err(e) => err_out.push_str(&format!("Error: {e} - {f}\n")),
                 }
@@ -16182,7 +16173,8 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         ..Default::default()
                     };
                     let result = run_fuse_future(fs.publish(target.parent, &target.name,
-                        Box::new(crate::commands::FuseBytesSource::new(&edited)), &options));
+                        Box::new(crate::commands::FuseBytesSource::new(&edited)), &options))
+                        .and_then(|published| fs.forget(published.entry.ino, 1));
                     let cleanup = target.forget();
                     let backup_cleanup = backup.as_mut().map_or(Ok(()), |target| target.forget());
                     result.and(cleanup).and(backup_cleanup)?;
@@ -16264,6 +16256,8 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         if full.to_ascii_lowercase().ends_with(".pdf") || data.starts_with(b"%PDF-") {
             let pdf = PdfDoc::parse(data);
             insert("FileTypeExtension", "pdf".into());
+            insert("FileType", "PDF".into());
+            insert("MIMEType", "application/pdf".into());
             insert("PDFVersion", pdf.version);
             insert("PageCount", pdf.pages.len().to_string());
             let mut info: BTreeMap<_, _> = pdf.info.into_iter().collect();
@@ -16459,7 +16453,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                     if group_mode && !absent {
                         let group = match k.as_str() {
                             "FileName" | "Directory" | "FileSize" => "System",
-                            "FileTypeExtension" => "File",
+                            "FileTypeExtension" | "FileType" | "MIMEType" => "File",
                             _ => map
                                 .get("FileType")
                                 .and_then(|v| v.last())
@@ -24868,6 +24862,73 @@ mod media_unit_tests {
         let listing = cmd_media_doc("pdftotext", &media_args(&["-listenc"]), "", "/", &fs, &crate::ExecutionBudget::default());
         assert!(listing.stdout.contains("\nUTF-16\n"));
         assert!(!listing.stdout.contains("UCS-2"));
+    }
+
+    #[test]
+    fn exiftool_pdf_system_tags_are_present_and_grouped_as_file_metadata() {
+        let fs = MemoryVfs::new().fuse();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 40 80] /Resources << >> >>",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.bin", pdf.as_bytes(), &Default::default())).unwrap();
+        for input in ["input.bin", "-"] {
+            let result = cmd_media_doc("exiftool", &media_args(&["-G1", "-s3", "-FileType", "-MIMEType", "-FileTypeExtension", input]),
+                &pdf, "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            assert_eq!(result.stdout, "[File]          PDF\n[File]          application/pdf\n[File]          pdf\n");
+        }
+    }
+
+    #[test]
+    fn exiftool_named_output_uses_exclusive_publication() {
+        let fs = MemoryVfs::new().fuse();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 40 80] /Resources << >> >>",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.pdf", b"keep", &Default::default())).unwrap();
+        let result = cmd_media_doc("exiftool", &media_args(&["-Title=changed", "-o", "output.pdf", "input.pdf"]),
+            "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!((result.exit_code, result.stdout.as_str()), (1, ""));
+        assert!(result.stderr.starts_with("Error: EEXIST:"), "{}", result.stderr);
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.pdf", &Default::default())).unwrap(), b"keep");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/input.pdf", &Default::default())).unwrap(), pdf.as_bytes());
+    }
+
+    #[test]
+    fn media_publication_releases_native_lookup_references() {
+        let fs = MemoryVfs::new().fuse();
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 40 80] /Resources << >> >>",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/nested", &Default::default())).unwrap();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/nested/input.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        for args in [
+            vec!["-Title=changed", "-o", "nested/output.pdf", "nested/input.pdf"],
+            vec!["-Title=changed", "-overwrite_original", "nested/input.pdf"],
+            vec!["-Title=inplace", "-overwrite_original_in_place", "nested/input.pdf"],
+        ] {
+            let result = cmd_media_doc("exiftool", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            for path in [b"/nested/input.pdf".as_slice(), b"/nested/output.pdf"] {
+                let mut file = fuse_io::resolve_fuse_path(&fs, path, &Default::default()).unwrap();
+                let ino = file.entry.ino;
+                file.forget().unwrap();
+                assert!(fs.getattr(ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"), "{args:?}");
+            }
+        }
+        publish_media_output(&fs, &crate::ExecutionBudget::default(), "/nested/image", b"pixels", false).unwrap();
+        let mut file = fuse_io::resolve_fuse_path(&fs, b"/nested/image", &Default::default()).unwrap();
+        let ino = file.entry.ino;
+        file.forget().unwrap();
+        assert!(fs.getattr(ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/nested/image", &Default::default())).unwrap(), b"pixels");
     }
 
     #[test]

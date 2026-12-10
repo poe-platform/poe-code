@@ -8,6 +8,7 @@ import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/index.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { MockS3Client } from "../src/fs/s3/mock.js";
+import { createS3Transport, type S3Transport } from "../src/fs/s3/transport.js";
 import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
@@ -47,8 +48,13 @@ for (const wrap of ["mount", "device", "scope", "readonly", "quota", "overlay"] 
             await other.destroy();
         }
     });
-test("independent remote cores retain unknown identity even when their resources alias", async () => {
-    const transport = new MockS3Client({ buckets: ["bucket"] });
+test("independent remote cores retain unknown identity without owned HEAD proof", async () => {
+    const service = new MockS3Client({ buckets: ["bucket"] });
+    const backing = createS3Transport(service, service.capabilities);
+    const transport: S3Transport = {
+        ...backing,
+        async headObject(...args) { return { ...await backing.headObject(...args) }; },
+    };
     const first = createS3FuseFileSystem({ bucket: "bucket", transport }), alias = createS3FuseFileSystem({ bucket: "bucket", transport });
     await writeFuseFile(first, "/file", Uint8Array.of(1));
     const fs = createMountFuseFileSystem([

@@ -120,8 +120,9 @@ export class MockS3Client implements S3Transport {
 
   async headObject(input: S3ObjectInput, options?: S3RequestOptions): Promise<S3HeadOutput> {
     await this.begin("headObject", input, options);
-    const output = this.head(this.object(input));
-    recordOwnedS3Head(output, input, this.bucket(input.Bucket));
+    const object = this.object(input);
+    const output = this.head(object);
+    recordOwnedS3Head(output, input, this.bucket(input.Bucket), object);
     return output;
   }
 

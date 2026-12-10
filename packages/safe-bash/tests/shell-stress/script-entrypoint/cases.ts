@@ -3,12 +3,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { FsError, toByteSource } from "../../../src/contracts/index.js";
 import { ShellLimitError } from "../../../src/shell/index.js";
 import { setup } from "../../shell/helpers.js";
+import { accessFusePath, mkdirFusePath, readFuseFile, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 type Fixture = ReturnType<typeof setup>;
 const encoder = new TextEncoder();
 
 async function script(fixture: Fixture, path: string, body: string): Promise<void> {
-  await fixture.fs.writeFile(path, encoder.encode(body), { mode: 0o755 });
+  await writeFuseFile(fixture.fs, path, encoder.encode(body), { mode: 0o755 });
 }
 
 function limitIs(limit: string): (error: unknown) => boolean {
@@ -55,7 +56,7 @@ export const cases: Record<string, () => Promise<void>> = {
 
   async "descriptor-cursor-across-nested-scripts"() {
     const fixture = setup();
-    await fixture.fs.writeFile("/input", encoder.encode("first\nsecond\nthird\n"));
+    await writeFuseFile(fixture.fs, "/input", encoder.encode("first\nsecond\nthird\n"));
     await script(fixture, "/inner", '#!/bin/bash\nread -r value <&3; args "$value"; : 3<&-');
     await script(fixture, "/outer", '#!/bin/bash\nbash inner; read -r value <&3; args "$value"');
     const result = await fixture.shell.exec('{ ./outer; read -r value <&3; args "$value"; } 3<input');
@@ -83,33 +84,33 @@ export const cases: Record<string, () => Promise<void>> = {
 
   async "completed-units-before-later-parse-errors-with-caller-redirections"() {
     const fixture = setup();
-    await fixture.fs.writeFile("/caller", encoder.encode("old"));
+    await writeFuseFile(fixture.fs, "/caller", encoder.encode("old"));
     await script(fixture, "/bad", '#!/bin/bash\nsay bad >body\nfor item in one; do\n');
     const result = await fixture.shell.exec('bash bad >caller 2>diagnostic; args "$?"');
     assert.equal(result.stdout, '["2"]');
     assert.equal(result.stderr, "");
-    assert.equal((await fixture.fs.readFile("/caller")).byteLength, 0);
-    assert.equal(new TextDecoder().decode(await fixture.fs.readFile("/body")), "bad\n");
-    assert.match(new TextDecoder().decode(await fixture.fs.readFile("/diagnostic")), /bad: line \d+: syntax error:/u);
+    assert.equal((await readFuseFile(fixture.fs, "/caller")).byteLength, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fixture.fs, "/body")), "bad\n");
+    assert.match(new TextDecoder().decode(await readFuseFile(fixture.fs, "/diagnostic")), /bad: line \d+: syntax error:/u);
   },
 
   async "vfs-traversal-and-symlink-permission-boundary"() {
     const fixture = setup();
-    await fixture.fs.mkdir("/work");
+    await mkdirFusePath(fixture.fs, "/work");
     await script(fixture, "/program", '#!/bin/bash\nargs "$0" "$PWD"');
-    await fixture.fs.symlink("../../program", "/work/link");
+    await symlinkFusePath(fixture.fs, "../../program", "/work/link");
     const result = await fixture.shell.exec('cd /work; ../../program; ./link');
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, '["../../program","/work"]["./link","/work"]');
-    await fixture.fs.chmod("/program", 0o000);
-    await assert.rejects(fixture.fs.access("/work/link", 4), error => error instanceof FsError && error.code === "EACCES");
+    await setattrFusePath(fixture.fs, "/program", { mode: 0o000 });
+    await assert.rejects(accessFusePath(fixture.fs, "/work/link", 4), error => error instanceof FsError && error.code === "EACCES");
     for (const entry of ["./link", "bash ./link"]) {
       const denied = await fixture.shell.exec(entry, { cwd: "/work" });
       assert.equal(denied.exitCode, 126);
       assert.equal(denied.stdout, "");
       assert.match(denied.stderr, /link.*Permission denied/u);
     }
-    await fixture.fs.symlink("/etc/passwd", "/escape");
+    await symlinkFusePath(fixture.fs, "/etc/passwd", "/escape");
     const absent = await fixture.shell.exec("../../escape");
     assert.equal(absent.exitCode, 127);
     assert.equal(absent.stdout, "");
@@ -120,7 +121,7 @@ export const cases: Record<string, () => Promise<void>> = {
     const fixture = setup();
     const prefix = encoder.encode("#!/bin/bash\nsay forbidden\n");
     for (const tail of [[0xc0, 0xaf], [0xed, 0xa0, 0x80], [0xe2, 0x82]]) {
-      await fixture.fs.writeFile("/invalid", Uint8Array.from([...prefix, ...tail]), { mode: 0o755 });
+      await writeFuseFile(fixture.fs, "/invalid", Uint8Array.from([...prefix, ...tail]), { mode: 0o755 });
       for (const entry of ["./invalid", "bash invalid"]) {
         const result = await fixture.shell.exec(entry);
         assert.equal(result.exitCode, 126);
@@ -188,9 +189,9 @@ export const cases: Record<string, () => Promise<void>> = {
     const reason = new FsError("ENOENT", { path: "/caller-abort" });
     await script(fixture, "/program", '#!/bin/bash\nsay forbidden');
     let reads = 0;
-    const readFile = fixture.fs.readFile.bind(fixture.fs);
-    fixture.fs.readFile = async (...args) => { reads++; return readFile(...args); };
-    fixture.fs.access = async (_path, _mode, options) => {
+    const read = fixture.fs.read.bind(fixture.fs);
+    fixture.fs.read = async (...args) => { reads++; return read(...args); };
+    fixture.fs.access = async (_ino, _mode, options) => {
       assert.ok(options?.signal);
       controller.abort(reason);
       await delay(20);
@@ -205,27 +206,27 @@ export const cases: Record<string, () => Promise<void>> = {
     const fixture = setup();
     await script(fixture, "/program", '#!/bin/bash\nsay forbidden');
     const reason = new ShellLimitError("maxSourceBytes");
-    fixture.fs.readFile = async () => { throw reason; };
+    fixture.fs.read = async () => { throw reason; };
     await assert.rejects(fixture.shell.exec("bash program"), error => error === reason);
   },
 
   async "abort-wins-successful-stat-and-read"() {
-    for (const boundary of ["stat", "readFile"] as const) {
+    for (const boundary of ["lookup", "read"] as const) {
       const fixture = setup();
       const controller = new AbortController();
       const reason = new FsError("ENOENT", { path: `/${boundary}-abort` });
       await script(fixture, "/program", '#!/bin/bash\nsay forbidden');
-      if (boundary === "stat") {
-        const stat = fixture.fs.stat.bind(fixture.fs);
-        fixture.fs.stat = async (path, options) => {
-          const result = await stat(path, options);
-          controller.abort(reason);
+      if (boundary === "lookup") {
+        const lookup = fixture.fs.lookup.bind(fixture.fs);
+        fixture.fs.lookup = async (...args) => {
+          const result = await lookup(...args);
+          if (Buffer.from(args[1]).equals(encoder.encode("program"))) controller.abort(reason);
           return result;
         };
       } else {
-        const readFile = fixture.fs.readFile.bind(fixture.fs);
-        fixture.fs.readFile = async (path, options) => {
-          const result = await readFile(path, options);
+        const read = fixture.fs.read.bind(fixture.fs);
+        fixture.fs.read = async (...args) => {
+          const result = await read(...args);
           controller.abort(reason);
           return result;
         };
@@ -255,8 +256,8 @@ export const cases: Record<string, () => Promise<void>> = {
     const fixture = setup();
     await script(fixture, "/program", '#!/bin/bash\nsay forbidden');
     const reason = new FsError("ENOENT", { path: "/program" });
-    fixture.fs.readFile = async () => { throw reason; };
-    await assert.rejects(fixture.fs.readFile("/program"), error => error === reason);
+    fixture.fs.read = async () => { throw reason; };
+    await assert.rejects(readFuseFile(fixture.fs, "/program"), error => error === reason);
     for (const entry of ["./program", "bash program"]) {
       const result = await fixture.shell.exec(entry);
       assert.equal(result.exitCode, 127);

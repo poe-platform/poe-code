@@ -294,3 +294,61 @@ fn snapshot_host_sends_only_inode_and_checks_cancellation_before_admission() {
     );
     assert_eq!(CALLS.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn range_host_preserves_exact_optional_bounds_and_pre_admission_cancellation() {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    unsafe extern "C" fn range(request: *const Request, reply: *mut Reply, _: u32) -> i32 {
+        let call = CALLS.fetch_add(1, Ordering::SeqCst);
+        let data = unsafe { &(*request).data };
+        let mut input = Input(unsafe { std::slice::from_raw_parts(data.ptr, data.len) });
+        assert_eq!(input.text().unwrap(), "openReadRange");
+        assert_eq!(input.ino().unwrap(), FuseInode { scope: 1, id: 1 });
+        assert_eq!(input.u64().unwrap(), u64::MAX - 1);
+        assert_eq!(
+            input.optional(Input::u64).unwrap(),
+            if call == 0 { None } else { Some(u64::MAX) }
+        );
+        input.end().unwrap();
+        let mut out = Output::default();
+        out.fh(FuseFileHandle {
+            scope: 1,
+            id: u64::MAX,
+        });
+        let len = out.0.len();
+        unsafe {
+            reply.write(Reply {
+                ptr: Box::into_raw(out.0.into_boxed_slice()).cast::<u8>(),
+                len,
+            });
+        }
+        0
+    }
+    let mut fs = host();
+    fs.call = range;
+    let token = CancellationToken::new();
+    token.cancel();
+    let options = FuseOptions {
+        cancel: Some(&token),
+        ..Default::default()
+    };
+    assert!(
+        run_fuse_future(fs.open_read_range(fs.root(), 0, None, &options))
+            .unwrap_err()
+            .starts_with("ECANCELED:")
+    );
+    assert_eq!(CALLS.load(Ordering::SeqCst), 0);
+    for end in [None, Some(u64::MAX)] {
+        let handle =
+            run_fuse_future(fs.open_read_range(fs.root(), u64::MAX - 1, end, &Default::default()))
+                .unwrap();
+        assert_eq!(
+            handle,
+            FuseFileHandle {
+                scope: 1,
+                id: u64::MAX
+            }
+        );
+    }
+    assert_eq!(CALLS.load(Ordering::SeqCst), 2);
+}

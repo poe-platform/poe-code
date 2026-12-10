@@ -227,6 +227,15 @@ pub(crate) fn dispatch<'source>(
             acquire(&mut resources.lock().unwrap().files, (ino, fh))?;
             out.fh(fh);
         }
+        "openReadRange" => {
+            let ino = r.ino()?;
+            let start = r.u64()?;
+            let end_exclusive = r.optional(Input::u64)?;
+            r.end()?;
+            let fh = run_fuse_future(fs.open_read_range(ino, start, end_exclusive, &controls))?;
+            acquire(&mut resources.lock().unwrap().files, (ino, fh))?;
+            out.fh(fh);
+        }
         "fileInfo" => {
             let ino = r.ino()?;
             let fh = r.fh()?;

@@ -13802,7 +13802,7 @@ test("rg multiline anchors and inline flags follow the scope of each group", asy
       [String.raw`-Uni '(?-i:A)\n(?i:b)'`, "4:A\n5:B\n"],
       ["-Un '(?s:^a.b$)'", "2:a\n3:b\n"],
       ["-Un --multiline-dotall '(?-s:^a.b$)'", "", 1],
-      ["-Un '(?i:é)'", "", 1],
+      ["-Un '(?i:é)'", "6:É\n"],
       ["-Un '(?i-:x)'", "", 2, "rg: empty inline regular expression flags\n"],
     ]) {
       const cmd = "printf 'z\\na\\nb\\nA\\nB\\nÉ\\nb' | rg " + args;
@@ -13850,7 +13850,7 @@ test("rg visits UTF-8 byte offsets for empty matches and preserves split replace
       ["echo é | rg -ob '()'", "0:\n1:\n2:\n"],
       ["printf 🦊a | rg -ob ''", "0:\n1:\n2:\n3:\n4:\n"],
       ["echo 🦊a | rg -ob 'a*'", "0:\n1:\n2:\n3:\n4:a\n"],
-      [String.raw`echo 🦊a | rg -ob '\B'`, "0:\n1:\n2:\n3:\n"],
+      [String.raw`echo 🦊a | rg -ob '\B'`, "0:\n"],
       ["echo 🦊a | rg -ob '(.|)'", "0:🦊\n4:a\n"],
       ["echo é | rg -o '()' -r '<$1>'", "<>\n<>\n<>\n"],
       ["echo é | rg '()' -r X", Uint8Array.of(88,195,88,169,88,10)],

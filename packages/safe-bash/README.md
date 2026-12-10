@@ -856,8 +856,8 @@ archive in memory; codec workspace, parsed entries, filesystem storage and other
 requests need additional headroom. Configure other command-family buffers at no
 more than 8 MiB and bound concurrent requests at the host. Create a separate
 `Shell`, environment object, and quota-wrapped filesystem view for each tenant or
-request. Never reuse tenant state across requests; import `withFileSystemQuota`
-from `poe-code/safe-fs` to bound cumulative writes, including command-initiated
+request. Never reuse tenant state across requests; import `createQuotaFuseFileSystem`
+from `@poe-platform/safe-fs/core` to bound cumulative writes, including command-initiated
 copies and streaming output. Admission control and rate limiting remain host
 responsibilities.
 

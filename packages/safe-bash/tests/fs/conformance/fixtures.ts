@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import type { TestContext } from "node:test";
 import { FsError } from "../../../src/contracts/errors.js";
 import type { ErrnoCode } from "../../../src/contracts/errors.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
-import { MockS3Client, S3FileSystem } from "../../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
-import type { WebDavFileSystemOptions, WebDavFetch } from "../../../src/fs/webdav/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { openRealFuseFileSystem } from "../../../src/fs/real/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "../../../src/fs/s3/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
+import type { WebDavFuseOptions, WebDavFetch } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "../webdav/mock.js";
 
 export const binary = Uint8Array.from({ length: 4099 }, (_, index) => index % 256);
@@ -38,7 +38,7 @@ export function deferred<Value>() {
   return { promise, resolve };
 }
 
-export async function loopbackDav(context: TestContext, options: Partial<Omit<WebDavFileSystemOptions, "baseUrl" | "fetch">> = {}) {
+export async function loopbackDav(context: TestContext, options: Partial<Omit<WebDavFuseOptions, "baseUrl" | "fetch">> = {}) {
   const mock = new MockDav();
   const errors: unknown[] = [];
   const handlers = new Set<Promise<void>>();
@@ -107,25 +107,31 @@ export async function loopbackDav(context: TestContext, options: Partial<Omit<We
   const address = server.address();
   assert.ok(address && typeof address !== "string");
   const baseUrl = `http://127.0.0.1:${address.port}/dav/`;
-  const fs = new WebDavFileSystem({ baseUrl, fetch: globalThis.fetch, ...options });
+  const fs = createWebDavFuseFileSystem({ baseUrl, fetch: globalThis.fetch, ...options });
   return { fs, mock, fixture, baseUrl };
 }
 
 export interface AdapterFixture {
-  fs: FileSystem;
+  fs: FuseFileSystem;
   root?: string;
 }
 
 export const adapters = [
-  { name: "memory", async create(): Promise<AdapterFixture> { return { fs: new MemoryFileSystem() }; } },
+  { name: "memory", async create(): Promise<AdapterFixture> { return { fs: createMemoryFuseFileSystem() }; } },
   { name: "real", async create(context: TestContext): Promise<AdapterFixture> {
     const root = await mkdtemp(join(tmpdir(), "virtual-bash-conformance-"));
-    context.after(() => rm(root, { recursive: true, force: true }));
-    return { fs: await createRealFileSystem({ root }), root };
+    const fs = await openRealFuseFileSystem(root).catch(async error => {
+      await rm(root, { recursive: true, force: true });
+      throw error;
+    });
+    context.after(async () => {
+      try { await fs.destroy(); } finally { await rm(root, { recursive: true, force: true }); }
+    });
+    return { fs, root };
   } },
   { name: "s3", async create(): Promise<AdapterFixture> {
     const transport = new MockS3Client({ buckets: ["conformance"], pageSize: 7 });
-    return { fs: new S3FileSystem({ transport, bucket: "conformance", prefix: "isolated", pageSize: 11, allowNonAtomicRename: true }) };
+    return { fs: createS3FuseFileSystem({ transport, bucket: "conformance", prefix: "isolated", pageSize: 11, allowNonAtomicRename: true }) };
   } },
   { name: "webdav", async create(context: TestContext): Promise<AdapterFixture> {
     return loopbackDav(context);

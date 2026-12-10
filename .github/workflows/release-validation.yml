@@ -329,9 +329,10 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.packages) }}
     uses: ./.github/workflows/check-package.yml
     with:
-      workspace: ${{ matrix.workspace }}
       archive-sha256: ${{ needs.build.outputs.archive-sha256 }}
       cold_cache: ${{ inputs.cold_cache }}
+      group: ${{ matrix.group }}
+      workspaces: ${{ toJSON(matrix.workspaces) }}
   safe-packages:
     needs:
       - plan
@@ -343,6 +344,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.safe) }}
     uses: ./.github/workflows/check-package.yml
     with:
-      workspace: ${{ matrix.workspace }}
       archive-sha256: ${{ needs.build.outputs.archive-sha256 }}
       cold_cache: ${{ inputs.cold_cache }}
+      group: ${{ matrix.group }}
+      workspaces: ${{ toJSON(matrix.workspaces) }}

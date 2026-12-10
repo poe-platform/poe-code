@@ -22,12 +22,29 @@ function selected(changedFiles: string[]) {
 }
 
 describe("change-based unit scope", () => {
+  it("batches every selected task once and keeps cache groups stable across selections", () => {
+    const root = path.resolve(import.meta.dirname, "..");
+    const plan = createWorkspaceTestPlan(root);
+    const full = packageChecks(plan, null);
+    const groups = [...full.packages, ...full.safe];
+    const expected = [".", ...plan.workspaces.filter(workspace => workspace.manifest.scripts?.["test:unit"] && workspace.name !== "@poe-platform/safe-bash").map(workspace => workspace.name)];
+    expect(groups.flatMap(group => group.workspaces).sort()).toEqual(expected.sort());
+    expect(groups.length).toBeLessThanOrEqual(17);
+    expect(groups.find(group => group.workspaces.includes("."))?.workspaces).toEqual(["."]);
+    expect(full.bash).toBe(true);
+    const focused = packageChecks(plan, ["packages/safe-bash-docx-engine/src/fields.test.ts"]);
+    for (const group of [...focused.packages, ...focused.safe]) {
+      const original = groups.find(candidate => candidate.group === group.group)!;
+      expect(group.workspaces.every(workspace => original.workspaces.includes(workspace))).toBe(true);
+    }
+  });
+
   it("selects package checks without a per-package Node version policy", () => {
     const plan = createWorkspaceTestPlan("/repo", fixture());
-    expect(packageChecks(plan, ["packages/safe-bash-docx-engine/src/fields.ts"])).toEqual({
-      packages: [{ workspace: "." }, { workspace: "consumer" }],
-      safe: [{ workspace: "safe-bash-docx-engine" }], bash: false, audit: false
-    });
+    const checks = packageChecks(plan, ["packages/safe-bash-docx-engine/src/fields.ts"]);
+    expect(checks.packages.flatMap(group => group.workspaces).sort()).toEqual([".", "consumer"]);
+    expect(checks.safe.flatMap(group => group.workspaces)).toEqual(["safe-bash-docx-engine"]);
+    expect(checks).toMatchObject({ bash: false, audit: false });
   });
 
   it("retains actual Bash DOCX integration consumers for source changes only", () => {

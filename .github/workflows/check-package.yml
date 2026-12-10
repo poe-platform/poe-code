@@ -2,21 +2,24 @@ name: Package checks
 on:
   workflow_call:
     inputs:
-      workspace:
-        type: string
-        required: true
       archive-sha256:
         type: string
         required: true
       cold_cache:
         type: boolean
         default: false
+      group:
+        type: string
+        required: true
+      workspaces:
+        type: string
+        required: true
 permissions:
   actions: read
   contents: read
 jobs:
   test:
-    name: ${{ inputs.workspace == '.' && 'poe-code (root)' || inputs.workspace }}
+    name: ${{ inputs.group }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -81,30 +84,34 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes zsh
           test -x /bin/zsh
-        if: inputs.workspace == '.' || contains(fromJSON('["@poe-code/agent-spawn","toolcraft-design","safe-bash-command-op"]'), inputs.workspace)
+        if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), '@poe-code/agent-spawn') || contains(fromJSON(inputs.workspaces), 'toolcraft-design') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-op')
       - uses: ./.github/actions/setup-ffmpeg-oracle
-        if: inputs.workspace == '.' || contains(fromJSON('["@poe-code/mp4-ast","safe-bash-command-ffmpeg","safe-bash-command-imagemagick","safe-bash-media-engine"]'), inputs.workspace)
+        if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), '@poe-code/mp4-ast') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-ffmpeg') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-imagemagick') || contains(fromJSON(inputs.workspaces), 'safe-bash-media-engine')
       - uses: ./.github/actions/setup-imagemagick-oracle
-        if: inputs.workspace == '.' || inputs.workspace == 'safe-bash-command-imagemagick'
+        if: contains(fromJSON(inputs.workspaces), '.') || contains(fromJSON(inputs.workspaces), 'safe-bash-command-imagemagick')
       - name: Restore package check cache
         id: package-cache
         uses: actions/cache/restore@v6.1.0
         with:
           path: .turbo/ci-cache/checks-v1
-          key: ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-${{ runner.arch }}-package-group-v1-${{ inputs.group }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-
-            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ steps.node.outputs.node-version }}-
+            ${{ runner.os }}-${{ runner.arch }}-package-group-v1-${{ inputs.group }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-${{ runner.arch }}-package-group-v1-${{ inputs.group }}-node${{ steps.node.outputs.node-version }}-
       - name: Install Linux FUSE build headers
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
-      - name: Test selected package
+      - name: Test selected packages once
         env:
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
           TURBO_FORCE: ${{ inputs.cold_cache && 'true' || 'false' }}
-          WORKSPACE: ${{ inputs.workspace }}
-        run: npm run test:workspaces -- --workspace="$WORKSPACE"
+          WORKSPACES: ${{ inputs.workspaces }}
+        run: |
+          mapfile -t workspaces < <(jq -r '.[]' <<< "$WORKSPACES")
+          args=()
+          for workspace in "${workspaces[@]}"; do args+=("--workspace=$workspace"); done
+          npm test -- "${args[@]}"
       - name: Save package check cache
         if: always() && steps.package-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0

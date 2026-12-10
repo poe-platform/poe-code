@@ -244,7 +244,7 @@ it("keeps root-domain device symlinks through Mount while retaining narrower mou
     }
 });
 
-it.each(["forget", "destroy"])("retains each synthetic-directory symlink parent until %s", async (release) => {
+it.each(["forget", "destroy"])("retains each backing device-directory symlink parent until %s", async (release) => {
     const memory = createMemoryFuseFileSystem();
     await mkdirFusePath(memory, "/dev");
     await symlinkFusePath(memory, "null", "/dev/rel");
@@ -272,8 +272,66 @@ it.each(["forget", "destroy"])("retains each synthetic-directory symlink parent 
     await mkdirFusePath(memory, "/dev");
     await writeFuseFile(memory, "/dev/regular", bytes("replacement"));
     await symlinkFusePath(memory, "regular", "/dev/rel");
-    const current = await core.lookup(directory.ino, bytes("rel"));
+    const currentDirectory = await core.lookup(core.root, bytes("dev"));
+    const current = await core.lookup(currentDirectory.ino, bytes("rel"));
+    const retained = await core.lookup(directory.ino, bytes("rel"));
+    expect(await core.sameInode!(first.ino, retained.ino)).toBe(true);
+    await core.forget(retained.ino, 1);
     const newParent = await mount.lookup(mount.root, bytes("dev"));
+    await mount.forget(newParent.ino, 1);
+    expect(await core.sameInode!(first.ino, current.ino)).toBe(false);
+    expect(await readFuseFile(core, "/dev/rel")).toEqual(bytes("replacement"));
+    const confirm = vi.spyOn(mount, "confirmFollow");
+    for (const [entry, parent, target, held] of [[first, oldParent, "null", directory], [repeated, oldParent, "null", directory], [current, newParent, "regular", currentDirectory]] as const) {
+        await core.confirmFollow!({
+            root: core.root, link: { parent: held.ino, name: bytes("rel"), ino: entry.ino },
+            operand: bytes("/dev/rel"), canonical: bytes(`/dev/${target}`),
+            confined: true, followFinal: true, allowMissing: false,
+        });
+        expect(confirm.mock.lastCall![0].link.parent).toBe(parent.ino);
+        expect(await mount.getattr(parent.ino)).toMatchObject({ type: "directory" });
+    }
+    await core.forget(directory.ino, 1);
+    await core.forget(currentDirectory.ino, 1);
+    if (release === "forget")
+        for (const entry of [first, repeated, current]) await core.forget(entry.ino, 1);
+    await core.destroy();
+    expect([...references.values()].every(count => count === 0)).toBe(true);
+    for (const parent of [oldParent, newParent])
+        await expect(mount.getattr(parent.ino)).rejects.toMatchObject({ code: "EBADF" });
+});
+
+it.each(["forget", "destroy"])("retains each symlink-backed synthetic-directory parent until %s", async (release) => {
+    const memory = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, "/devices");
+    await symlinkFusePath(memory, "/devices", "/dev");
+    await symlinkFusePath(memory, "null", "/devices/rel");
+    const mount = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }]);
+    const core = createDeviceFuseFileSystem(mount);
+    onTestFinished(async () => { await core.destroy(); await mount.destroy(); await memory.destroy(); });
+    const references = new Map<FuseInode, number>();
+    const lookup = mount.lookup.bind(mount), forget = mount.forget.bind(mount);
+    vi.spyOn(mount, "lookup").mockImplementation(async (...args) => {
+        const entry = await lookup(...args);
+        references.set(entry.ino, (references.get(entry.ino) ?? 0) + 1);
+        return entry;
+    });
+    vi.spyOn(mount, "forget").mockImplementation(async (ino, count) => {
+        references.set(ino, (references.get(ino) ?? 0) - count);
+        await forget(ino, count);
+    });
+    const directory = await core.lookup(core.root, bytes("dev"));
+    const first = await core.lookup(directory.ino, bytes("rel"));
+    const repeated = await core.lookup(directory.ino, bytes("rel"));
+    expect(await core.sameInode!(first.ino, repeated.ino)).toBe(true);
+    const oldParent = await mount.lookup(mount.root, bytes("devices"));
+    await mount.forget(oldParent.ino, 1);
+    await renameFusePath(memory, "/devices", "/old");
+    await mkdirFusePath(memory, "/devices");
+    await writeFuseFile(memory, "/devices/regular", bytes("replacement"));
+    await symlinkFusePath(memory, "regular", "/devices/rel");
+    const current = await core.lookup(directory.ino, bytes("rel"));
+    const newParent = await mount.lookup(mount.root, bytes("devices"));
     await mount.forget(newParent.ino, 1);
     expect(await core.sameInode!(first.ino, current.ino)).toBe(false);
     expect(await readFuseFile(core, "/dev/rel")).toEqual(bytes("replacement"));

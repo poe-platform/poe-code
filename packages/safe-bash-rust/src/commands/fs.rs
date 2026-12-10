@@ -3080,19 +3080,23 @@ fn cmd_ln(
                         let canonical = canonicalize_posix_path(&operand, 'm', false, fs, budget)?;
                         relative_posix_path(&crate::vfs::dirname_posix_path(&bytes_to_stream_string(&target.canonical_path)), &canonical)
                     } else { src_op.clone() };
-                    let create = |vacant: bool| -> Result<(), String> {
-                        let expected = if vacant { None } else { expected_revision(target.entry.as_ref())? };
+                    let create = |slot: Option<&FusePublicationTarget<'_>>| -> Result<(), String> {
+                        let expected = expected_revision(target.entry.as_ref())?;
+                        let backup = slot.map(|slot| Ok::<_, String>(crate::vfs::fuse::FusePublicationBackup {
+                            mutation: FuseMutationOptions { operation: controls.clone(), ancestors: parent_bindings(slot), ..Default::default() },
+                            parent: slot.parent, name: slot.name.clone(), expected: expected_revision(slot.entry.as_ref())?, rename: true,
+                        })).transpose()?;
                         let mutation = FuseMutationOptions { operation: controls.clone(), ancestors: if replace { parent_bindings(target) } else { &[] }, ..Default::default() };
                         let entry = if symbolic {
                             let text = stream_string_to_bytes(&stored);
                             if replace {
                                 run_fuse_future(fs.publish_symlink(target.parent, &target.name, &text, &FusePublicationOptions {
-                                    expected, mutation, ..Default::default()
+                                    expected, mutation, backup, ..Default::default()
                                 }))?
                             } else { run_fuse_future(fs.symlink(target.parent, &target.name, &text, &mutation))? }
                         } else {
                             run_fuse_future(fs.link(source_entry.unwrap().ino, target.parent, &target.name, &FuseLinkOptions {
-                                expected: expected.map_or(FuseExpected::Absent, FuseExpected::Revision), mutation,
+                                expected: expected.map_or(FuseExpected::Absent, FuseExpected::Revision), mutation, backup,
                             })).map_err(|error| hard_link_error(&error, &operand, &destination))?
                         };
                         fs.forget(entry.ino, 1)
@@ -3107,9 +3111,14 @@ fn cmd_ln(
                             if let (Some(src), Some(backup)) = (source_entry, &slot.entry) && !symbolic && fs.same_inode(src.ino, backup.ino, controls)? != Some(false) {
                                 return Err(format!("EINVAL: backup would overwrite source '{path}'"));
                             }
-                            with_rename_backup(fs, controls, target, slot, || create(true))
+                            if same_binding(fs, target, slot, controls)? || slot.entry.as_ref()
+                                .map(|other| fs.same_inode(target.entry.as_ref().unwrap().ino, other.ino, controls))
+                                .transpose()?.is_some_and(|same| same != Some(false)) {
+                                return Err(format!("EEXIST: backup aliases the destination '{path}'"));
+                            }
+                            create(Some(slot))
                         })?;
-                    } else { create(false)?; }
+                    } else { create(None)?; }
                     if verbose { stdout.push_str(&format!("{} {} {}\n", display_operand(&display), if symbolic { "->" } else { "=>" }, display_operand(&stored))); }
                     Ok(())
                 })();

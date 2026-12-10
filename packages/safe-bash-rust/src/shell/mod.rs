@@ -265,6 +265,7 @@ impl Shell {
             stdin.unwrap_or(""),
             options.timeout_ms,
             fs.as_ref(),
+            &crate::CancellationToken::new(),
         )?;
         Ok(ExecOutput {
             stdout: res.stdout,

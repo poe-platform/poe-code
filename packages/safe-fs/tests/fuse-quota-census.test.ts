@@ -26,6 +26,24 @@ test("quota memory admissions do not dispatch a lookup for every existing file",
   } finally { await file.release(); await quota.destroy(); await raw.destroy(); }
 });
 
+test("quota memory admissions do not re-encode every stored filename", async () => {
+  const raw = createMemoryFuseFileSystem();
+  const content = bytes("data");
+  for (let index = 0; index < 64; index++) await writeFuseFile(raw, "/résumé" + index, content);
+  const quota = createQuotaFuseFileSystem(raw, { maxBytes: 1024 });
+  const file = await openFuseFile(quota, "/résumé0", { flag: "r", access: "readwrite" });
+  const encode = TextEncoder.prototype.encode;
+  let encodings = 0;
+  TextEncoder.prototype.encode = function (input) { encodings++; return encode.call(this, input); };
+  try {
+    for (let index = 0; index < 16; index++) await quota.write!(file.ino, file.fh, 0n, content);
+    assert.ok(encodings <= 32, `repeated namespace encoding performed ${encodings} conversions`);
+  } finally {
+    TextEncoder.prototype.encode = encode;
+    await file.release(); await quota.destroy(); await raw.destroy();
+  }
+});
+
 test("quota memory census preserves permission refusal and releases directory reservations", async () => {
   const raw = createMemoryFuseFileSystem({ maxMetadataUnits: 8 });
   await mkdirFusePath(raw, "/dir");

@@ -1577,7 +1577,6 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
             }
             if (--remaining < 0) return fail("EFBIG", "readdir");
             const [name, node] = next.value;
-            component(encoder.encode(name), "lookup");
             this.permission(directory.node, 1, "lookup", name);
             if (node.type === "directory") enter(node);
             else {

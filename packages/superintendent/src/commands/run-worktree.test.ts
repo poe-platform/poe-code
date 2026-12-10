@@ -1,6 +1,7 @@
 import { mkdirFusePath, rmdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs } from "../../testing/filesystem.js";
+import { FsError } from "@poe-code/safe-fs/contracts";
 import type { CreateWorktreeOptions } from "@poe-code/worktree";
 
 const worktreeMocks = vi.hoisted(() => ({
@@ -187,7 +188,7 @@ describe("superintendent run worktree mode", () => {
     await expect(statFusePath(fs, lockPath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("lets the shared spawn boundary choose failed-run cleanup mode", async () => {
+  it.each(["ENOENT", "EACCES", "EIO"] as const)("verifies failed-run cleanup conservatively when storage reports %s", async (code) => {
     const fs = await createFs({
       "/repo/docs/plans/superintendent.md": createDoc("codex"),
       "/repo/.poe-code/worktrees/sup-wt/docs/plans/superintendent.md": createDoc("codex")
@@ -207,6 +208,7 @@ describe("superintendent run worktree mode", () => {
         throw new Error(`Unexpected command: ${command}`);
       })
     };
+    vi.spyOn(worktreeDeps.fs, "lookup").mockRejectedValue(new FsError(code));
     const runLoop = vi.fn(async () => {
       throw new Error("loop failed");
     });
@@ -238,6 +240,12 @@ describe("superintendent run worktree mode", () => {
       })
     );
     expect(spawnMock.mock.calls[0]![1]).not.toHaveProperty("mode");
+    const update = worktreeMocks.updateWorktreeEntry.mock.calls.at(-1)![2];
+    const entry = await worktreeMocks.createWorktree.mock.results[0]!.value;
+    expect(update(entry).reconciliation).toMatchObject({
+      removed: code === "ENOENT",
+      cleanup: code === "ENOENT" ? "removed_by_agent" : "failed"
+    });
   });
 
   it("preserves the worktree when a queued follow-up fails", async () => {

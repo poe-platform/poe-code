@@ -1,5 +1,6 @@
 import type { SuperintendentCommandRuntime } from "../filesystem.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { isFsError } from "@poe-code/safe-fs/contracts";
 import { openDefaultFileSystem } from "#superintendent-filesystem";
 import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { Dashboard, DashboardOptions } from "toolcraft-design";
@@ -1309,8 +1310,8 @@ async function managedWorktreeExists(
   try {
     await statFusePath(deps.fs, worktree.path, { followFinal: false });
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    return !isFsError(error, "ENOENT");
   }
 }
 

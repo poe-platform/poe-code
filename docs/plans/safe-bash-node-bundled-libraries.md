@@ -1089,3 +1089,30 @@ support from import-only smoke tests or substitute APIs.
   all 1,024 retained file handles release. A persistent shell also passes 1,024
   Unicode pipelines with nested Node dispatch and ZIP verification, releasing
   all 2,048 file handles. Longer direct/shell endurance checks remain in flight.
+
+- Both endurance audits completed without correctness failures: 16,384 direct
+  invocations over 2,062 seconds (2,048 each of PDF, DOCX, PPTX, React, ZIP,
+  guest failure, deadline and cancellation) and 8,192 persistent-shell pipelines
+  over 908 seconds. All 28,655 direct and 16,384 shell retained handles released.
+  Post-GC host memory samples fluctuate rather than growing per invocation;
+  this is an observed run, not a proof of a general RSS bound.
+- Resource-edge probes reject a 64 MiB JSZip expansion at the guest heap limit,
+  native decompression at its output budget and malformed PDF input in both
+  parsers. Each releases retained handles and a following invocation succeeds.
+  CPU-bound regex/JSON/string/BigInt probes terminate at engine/deadline limits.
+- PDF form verification is on remote main as f380ee5ab6: edit text, checkbox and
+  dropdown values, preserve a binary attachment with a Japanese filename, then
+  flatten. Native pdf-lib reads field values; guest PDF.js independently extracts
+  flattened text and exact attachment bytes through its current Map/content API.
+- Exposed existing bounded timer functions through timers/node:timers, including
+  ESM named imports and process.getBuiltinModule. Failing-first tests verify
+  shared identity, cancellation, nested asynchronous file writes and callback
+  rejections. Numeric timer handles and existing scheduling behavior are unchanged.
+  Full Jimp Node entry is still unqualified: PNG output requires an unsupported
+  zlib strategy, and the JPEG file-read workflow reaches a missing tty import.
+  Its prepared browser build remains the verified explicit-byte workflow.
+- Timer verification passes 334 unit cases, 81 integrations, 14 public export
+  boundary cases, scoped lint/typechecking and the maintained workspace build.
+  Actual local workerd verifies timer imports alongside the selected standalone
+  document bundle, virtual filesystem/shell and TypeScript compiler workflow.
+  Neither an npm publication nor deployed-worker activation is claimed.

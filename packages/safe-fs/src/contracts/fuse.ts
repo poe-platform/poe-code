@@ -313,6 +313,8 @@ export interface FuseFileSystem {
    * completed destruction cannot be reopened by accessing root or the parent view.
    */
   destroy(): Promise<void>;
+  /** Enforce current parent search authority; a nondirectory parent rejects ENOTDIR.
+   * Callers do not need to observe parent metadata before looking up a child. */
   lookup(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<FuseEntry>;
   /** Ownership transfers on admitted cleanup. Rejection need not mean no effect;
    * callers must not restore counts or blindly replay cleanup after an error.

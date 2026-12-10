@@ -421,7 +421,10 @@ class WebDavTransport {
       root: root.ino,
       async destroy() {},
       async lookup(parent, input, options = {}) {
-        const path = child(inode(parent), component(input)); validatePath(path, options.pathLimits);
+        const directory = inode(parent), name = component(input);
+        if (!directory.stat) update(directory, await inspect(directory.path, options));
+        options.signal?.throwIfAborted();
+        const path = child(directory, name); validatePath(path, options.pathLimits);
         const node = retain(path, await inspect(path, options)); return { ino: node.ino, attr: describe(node) };
       },
       async forget(ino, count) {

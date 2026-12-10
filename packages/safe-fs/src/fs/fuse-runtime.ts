@@ -175,7 +175,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   admitPath(fs, pathUnits, pathComponents, options);
   let requireDirectory = bytes[bytes.length - 1] === 47;
   const root = retainedRoot ?? fs.root;
-  const chain: FuseEntry[] = [];
+  const chain: (Omit<FuseEntry, "attr"> & { attr?: FuseStat })[] = [{ ino: root }];
   const names: Uint8Array[] = [];
   let boundary: FuseInode | undefined;
   let boundaryIndex = -1;
@@ -207,10 +207,6 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   let boundaryDenied = false;
   const expansions: { ino: FuseInode; parent: FuseInode; remaining: number }[] = [];
   try {
-    const getattr = fs.getattr;
-    signal?.throwIfAborted();
-    chain.push({ ino: root, attr: await getattr.call(fs, root, undefined, controls) });
-    signal?.throwIfAborted();
     while (pending.length) {
       while (expansions.length && pending.length <= expansions[expansions.length - 1]!.remaining) expansions.pop();
       signal?.throwIfAborted();
@@ -221,8 +217,16 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         continue;
       }
       const parent = chain[chain.length - 1]!;
-      if (parent.attr.type !== "directory") fail("ENOTDIR", "resolve");
-      if (name[0] === 46 && (name.length === 1 || (name.length === 2 && name[1] === 46))) {
+      const dot = name[0] === 46 && (name.length === 1 || (name.length === 2 && name[1] === 46));
+      if (dot && !parent.attr) {
+        const getattr = fs.getattr;
+        signal?.throwIfAborted();
+        parent.attr = await getattr.call(fs, parent.ino, undefined, controls);
+        signal?.throwIfAborted();
+      }
+      // Lookup checks the parent's type and search authority for ordinary names.
+      if (parent.attr && parent.attr.type !== "directory") fail("ENOTDIR", "resolve");
+      if (dot) {
         const access = fs.access;
         signal?.throwIfAborted();
         await access.call(fs, parent.ino, 1, controls);
@@ -305,7 +309,14 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       }
     }
     if (missingDirectory) throw missingDirectory;
-    const entry = chain[chain.length - 1]!;
+    const last = chain[chain.length - 1]!;
+    if (!last.attr) {
+      const getattr = fs.getattr;
+      signal?.throwIfAborted();
+      last.attr = await getattr.call(fs, last.ino, undefined, controls);
+      signal?.throwIfAborted();
+    }
+    const entry: FuseEntry = { ...last, attr: last.attr };
     if (requireDirectory) {
       if (entry.attr.type !== "directory") fail("ENOTDIR", "resolve");
       const access = fs.access;

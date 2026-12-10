@@ -25,14 +25,14 @@ for (const snapshot of [false, true])
         };
         if (!snapshot) delete view.openSnapshot;
         const scoped = scopeFuseFileSystem(view, () => {
-            if (++charges > 7) throw new Error("filesystem operation limit");
+            if (++charges > 6) throw new Error("filesystem operation limit");
         }, new AbortController().signal);
         const stream = readFuseFileStream(scoped, "/file", { chunkSize: 2, start: 1, endExclusive: 6 });
         try {
             assert.deepEqual((await stream.next()).value, Uint8Array.of(255, 2));
             assert.deepEqual((await stream.next()).value, Uint8Array.of(3, 4));
             await stream.return(undefined);
-            assert.deepEqual([charges, reads, releases], [7, 2, 1]);
+            assert.deepEqual([charges, reads, releases], [6, 2, 1]);
         }
         finally {
             await stream.return(undefined);

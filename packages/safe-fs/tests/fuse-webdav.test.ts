@@ -6,6 +6,18 @@ import { openFuseFile, readFuseFile, writeFuseFile } from "../src/fs/fuse-runtim
 import { MockDav, multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 const text = (value: Uint8Array) => new TextDecoder().decode(value);
+test("WebDAV lookup validates an unobserved root before traversing a child", async () => {
+    const requested: string[] = [];
+    const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async url => {
+        const path = new URL(url).pathname;
+        requested.push(path);
+        return xmlResponse(multistatus(resource(path, false, 1)));
+    } });
+    try {
+        await assert.rejects(fs.lookup(fs.root, bytes("child")), { code: "ENOTDIR" });
+        assert.deepEqual(requested, ["/dav/"]);
+    } finally { await fs.destroy(); }
+});
 test("WebDAV FUSE reads an unversioned acquired response without reopening its URL", async () => {
     let gets = 0, current = "first";
     const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: async (url, init) => {

@@ -5,6 +5,7 @@ import { fileStreamsSource } from './file-streams.js';
 import { stdioSource } from './stdio.js';
 import { fileDescriptorsSource } from './file-descriptors.js';
 import { zlibSource } from './zlib.js';
+import { zlibStreamsSource } from './zlib-streams.js';
 
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
@@ -219,6 +220,7 @@ function __setup(config, platformSource) {
   ${fileDescriptorsSource}
   ${fileStreamsSource}
   ${zlibSource}
+  ${zlibStreamsSource}
   const cache = new Map();
   const load = base => name => {
     if (typeof name !== 'string') throw new TypeError('Module name must be a string');

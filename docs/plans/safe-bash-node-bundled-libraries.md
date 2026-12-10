@@ -505,3 +505,17 @@ support from import-only smoke tests or substitute APIs.
   in crc32-stream after this fix; streaming compression is the next gap.
   The standalone package PR remains open/ready with passing checks, not merged
   or published. Six new streaming-codec regressions fail before implementation.
+- util.inherits was pushed as 5946902f46. Added bounded streaming compression
+  constructors/factories backed by retained WASM codecs. Pulling output pauses
+  at readable backpressure; destruction, errors and invocation completion close
+  codecs. Input/output totals independently share the per-codec fileBytes cap.
+  Tests cover subclasses, split concatenated gzip members, invalid/truncated
+  streams, empty streams, trailing raw-deflate data, aborts, paused destruction,
+  pending callbacks, and fatal cumulative input/expansion limits.
+- Streaming verification passes 197 unit tests, 37 integrations, scoped
+  lint/typecheck and maintained build. An actual shell stdin/gzip/stdout redirect
+  roundtrip is independently decoded with native Node; workerd runs streaming
+  codecs with the standalone document bundles (3,909,973 compressed bytes, five
+  WASM modules). ExcelJS advances to missing Buffer.writeUInt32LE in unzipper.
+  Explicit codec flush/reset controls, dictionaries and custom window sizes
+  remain unsupported. Prior CI was superseded by newer main activity.

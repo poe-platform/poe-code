@@ -1,11 +1,12 @@
 /** Compression stays in the bounded WASM codec; inputs and results are guest bytes. */
 export const zlibSource = String.raw`
 const zlib = {};
-for (const [name, direction, format] of [
+const zlibFormats = [
   ['deflate','encode','zlib'],['inflate','decode','zlib'],
   ['deflateRaw','encode','raw'],['inflateRaw','decode','raw'],
   ['gzip','encode','gzip'],['gunzip','decode','gzip'],['unzip','decode','zlib-or-gzip'],
-]) {
+];
+for (const [name, direction, format] of zlibFormats) {
   const argumentsFor = (input, options = {}) => {
     options ??= {};
     if (typeof options !== 'object') throw new TypeError('Expected compression options');

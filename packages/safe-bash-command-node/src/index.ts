@@ -66,6 +66,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const nextTicks: QuickJSHandle[] = [];
     const textDecoders = new Map<number, TextDecoder>();
     const hashes = new Map<number, RustHash>();
+    const codecs = new Map<number, { codec: ReturnType<typeof createByteCodec>; iterator?: Generator<Uint8Array>; input: number; output: number }>();
+    let codecId = 0;
     const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; readable: boolean; writable: boolean; append: boolean; position: bigint | undefined; bytes: number; flushed: boolean }>();
     let fileId = 2;
     let failed = false;
@@ -129,6 +131,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         textDecoders.clear();
         for (const hash of hashes.values()) hash.destroy();
         hashes.clear();
+        for (const entry of codecs.values()) { try { entry.iterator?.return(undefined); } finally { entry.codec.close(); } }
+        codecs.clear();
         callbackError?.dispose();
         if (vm?.alive) vm.dispose();
       } catch (error) { if (!failed) { failed = true; throw error; } }
@@ -315,6 +319,44 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               await fs.flush?.(entry.file.ino, entry.file.fh, { signal }); entry.flushed = true; break;
             }
             case 'fileClose': await closeFile(Number(values[0]), values[1] === true); break;
+            case 'zlibOpen': {
+              const [direction, format, level, chunkSize] = values;
+              if ((direction !== 'encode' && direction !== 'decode') ||
+                (format !== 'raw' && format !== 'zlib' && format !== 'gzip' && format !== 'zlib-or-gzip') ||
+                typeof level !== 'number' || !Number.isInteger(level) || level < -1 || level > 9 ||
+                typeof chunkSize !== 'number' || !Number.isSafeInteger(chunkSize) || chunkSize < 64) throw new TypeError('Invalid compression arguments');
+              const codec = createByteCodec({ direction, format, level, chunkSize });
+              value = ++codecId; codecs.set(codecId, { codec, input: 0, output: 0 }); break;
+            }
+            case 'zlibPush': {
+              const entry = codecs.get(Number(values[0])), data = values[1];
+              if (!entry) throw new Error('Invalid compression handle');
+              if (entry.iterator) throw new Error('Compression output is still pending');
+              if (!Array.isArray(data) || data.length > 65536 || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255) || typeof values[2] !== 'boolean') throw new TypeError('Expected bounded compression input');
+              entry.input += data.length; bound(entry.input, limits.fileBytes, 'compression');
+              if (!entry.codec.complete) entry.iterator = entry.codec.push(new Uint8Array(data), values[2]);
+              break;
+            }
+            case 'zlibNext': {
+              const entry = codecs.get(Number(values[0]));
+              if (!entry) throw new Error('Invalid compression handle');
+              try {
+                const next = entry.iterator?.next();
+                if (!next || next.done) { delete entry.iterator; value = null; break; }
+                entry.output += next.value.length; bound(entry.output, limits.fileBytes, 'compression');
+                value = Array.from(next.value);
+              } catch (error) {
+                try { entry.iterator?.return(undefined); } finally { entry.codec.close(); codecs.delete(Number(values[0])); }
+                if (error instanceof ByteCodecError) throw Object.assign(new Error(error.message), { code: error.code === 'truncated' ? 'Z_BUF_ERROR' : 'Z_DATA_ERROR' });
+                throw error;
+              }
+              break;
+            }
+            case 'zlibClose': {
+              const id = Number(values[0]), entry = codecs.get(id);
+              if (entry) { try { entry.iterator?.return(undefined); } finally { entry.codec.close(); codecs.delete(id); } }
+              break;
+            }
             case 'zlibSync': {
               const [direction, format, data, level, chunkSize, maxOutputLength] = values;
               if ((direction !== 'encode' && direction !== 'decode') ||

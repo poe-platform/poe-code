@@ -1,6 +1,7 @@
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../safe-bash/src/shell/shell.js';
 import { standardCommands } from '../../safe-bash/src/commands/index.js';
@@ -53,6 +54,19 @@ test('binary stdin and stdout survive shell pipelines and redirects', async () =
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await readFuseFile(fs, '/output'), bytes);
   } finally { await shell.dispose(); }
+});
+
+test('streaming zlib preserves binary shell input through compression and filesystem redirects',async t=>{
+  const fs=createMemoryFuseFileSystem(),bytes=Uint8Array.from({length:150000},(_,i)=>i%251);
+  await writeFuseFile(fs,'/input',bytes);
+  const shell=new Shell({fs}).use(standardCommands()).use(nodeCommands());
+  t.after(async()=>{await shell.dispose();await fs.destroy();});
+  const encoded=await shell.exec(`cat /input | node -e 'process.stdin.pipe(require("zlib").createGzip()).pipe(process.stdout)' | cat > /archive.gz`);
+  assert.equal(encoded.exitCode,0,encoded.stderr);
+  assert.deepEqual(new Uint8Array(gunzipSync(await readFuseFile(fs,'/archive.gz'))),bytes);
+  const decoded=await shell.exec(`cat /archive.gz | node -e 'process.stdin.pipe(require("zlib").createGunzip()).pipe(process.stdout)' | cat > /roundtrip`);
+  assert.equal(decoded.exitCode,0,decoded.stderr);
+  assert.deepEqual(await readFuseFile(fs,'/roundtrip'),bytes);
 });
 
 test('a DOCX generator reads piped JSON and streams its binary document through shell redirects', async () => {

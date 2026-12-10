@@ -157,3 +157,20 @@ test("batch publication routes interleaved pulls and closes by source index", as
   assert.deepEqual(await publication.step({ tag: 2 }, 1), { tag: 2, value: [] });
   assert.deepEqual(chunks, [Uint8Array.of(7), Uint8Array.of(8)]);
 });
+
+test("abort releases a publication while a generator queues return behind its blocked pull", async () => {
+  const abort = new AbortController();
+  let unblock, finished = false;
+  const blocked = new Promise(resolve => { unblock = resolve; });
+  const source = guestSource((async function* () {
+    try { await blocked; yield Uint8Array.of(1); } finally { finished = true; }
+  })(), abort.signal);
+  const read = source.next();
+  abort.abort(null);
+  await assert.rejects(read, reason => reason === null);
+  await source.close();
+  assert.equal(finished, false);
+  unblock();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(finished, true);
+});

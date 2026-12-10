@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { readBiff } from "./biff.js";
 
-const original = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/44010-SingleChart.xls", import.meta.url));
+const original = readFileSync(new URL("./fixtures/safe-bash-command-soffice/44010-SingleChart.xls", import.meta.url));
 
 it.each([0, 1, 2])("marks BIFF chart sheets as unrepresented even without a diagnostic callback (visibility %i)", async visibility => {
   const input = new Uint8Array(original);

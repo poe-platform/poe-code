@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { readCachedBiff, type CachedBiffOptions } from "./cached.js";
-import reference from "../../../docs/csvkit/workbook-stress-reference.json" with { type: "json" };
+import reference from "./fixtures/workbook-stress-reference.json" with { type: "json" };
 
 const options: CachedBiffOptions = {
   signal: new AbortController().signal,

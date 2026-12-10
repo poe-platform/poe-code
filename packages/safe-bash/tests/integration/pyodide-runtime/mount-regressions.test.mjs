@@ -30,7 +30,7 @@ async function run(context, script, afterOperation, configure) {
       else if (op === 'stdin') result = [];
       else {
         result = await service.dispatch({ op, args });
-        if (['stat', 'lstat', 'fstat'].includes(op)) result = metadata.translate(result);
+        if (['stat', 'lstat', 'fstat', 'directoryLookup'].includes(op)) result = metadata.translate(result);
         if (result instanceof Uint8Array) result = Array.from(result);
       }
       await afterOperation?.(fs, op, args);
@@ -54,6 +54,65 @@ async function run(context, script, afterOperation, configure) {
 
 test('mount retains fstat identity after pathname is replaced', { timeout: 15000 }, async context => {
   await run(context, `import os, pathlib\nf = open('/work/original', 'w+b')\nf.write(b'old'); f.flush()\nos.unlink('/work/original')\npathlib.Path('/work/original').write_bytes(b'replacement')\nassert os.fstat(f.fileno()).st_size == 3, 'fstat followed replacement pathname'\nf.close()\n`);
+});
+
+for (const cached of [false, true]) for (const replacement of [false, true]) {
+  test(`scandir retains inode after unlink: cached=${cached}, replacement=${replacement}`, { timeout: 15000 }, async context => {
+    await run(context, `import os, pathlib
+for root in ['/work', b'/work']:
+ p = pathlib.Path('/work/data ü')
+ p.write_bytes(b'payload')
+ before = p.stat().st_ino
+ with os.scandir(root) as cursor:
+  entry = next(item for item in cursor if os.fsdecode(item.name) == p.name)
+  assert isinstance(entry.name, type(root)) and isinstance(entry.path, type(root))
+  ${cached ? 'assert entry.inode() == before' : 'pass'}
+  p.unlink()
+  ${replacement ? "p.write_bytes(b'replacement')" : 'pass'}
+  assert entry.inode() == before, (entry.inode(), before)
+  ${replacement ? 'assert entry.stat(follow_symlinks=False).st_ino != before' : `try:
+   entry.stat(follow_symlinks=False)
+  except FileNotFoundError:
+   pass
+  else:
+   raise AssertionError('inode() must not populate the stat cache')`}
+ assert entry.inode() == before
+ if p.exists(): p.unlink()
+`);
+  });
+}
+
+test('scandir inode agrees with unchanged files, directories and symlinks', { timeout: 15000 }, async context => {
+  await run(context, `import os, pathlib
+pathlib.Path('/work/data').write_bytes(b'payload')
+pathlib.Path('/work/directory').mkdir()
+os.symlink('/work/data', '/work/link')
+for root in ['/work', b'/work']:
+ with os.scandir(root) as cursor:
+  for entry in cursor:
+   assert entry.inode() == os.lstat(entry.path).st_ino
+   assert entry.inode() == entry.stat(follow_symlinks=False).st_ino
+   if entry.is_symlink(): assert entry.inode() != entry.stat().st_ino
+`);
+});
+
+test('scandir captures inode through its retained directory after the root is replaced', { timeout: 15000 }, async context => {
+  await run(context, `import os, pathlib
+root = pathlib.Path('/work/original'); root.mkdir()
+(root / 'data').write_bytes(b'original')
+before = (root / 'data').stat().st_ino
+with os.scandir(root) as cursor:
+ root.rename('/work/moved')
+ root.mkdir(); (root / 'data').write_bytes(b'replacement')
+ entry = next(cursor)
+ assert entry.inode() == before
+ assert entry.stat().st_ino != before
+ cached = entry.stat()
+ (root / 'data').unlink()
+ assert entry.stat() is cached
+ assert list(cursor) == []
+assert entry.inode() == before
+`);
 });
 
 test('read-only canonical wrapper rejects Python writes without changing content', { timeout: 15000 }, async context => {

@@ -228,10 +228,10 @@ export async function runPythonWorker(options: {
           ctimeMs:value.ctimeMs ?? value.ctime.getTime(), blocks:value.blocks, blksize:value.blksize, rdev:value.rdev});
       } catch (error) { return JSON.stringify({errno:(error as {errno?:number}).errno ?? errno.EIO}); }
     });
-    runtime.globals.set('_safe_directory_cursor', (operation:string,value:string|number) => {
+    runtime.globals.set('_safe_directory_cursor', (operation:string,...args:(string|number)[]) => {
       try {
-        if(!['directoryOpen','directoryNext','close'].includes(operation))throw new runtime.FS.ErrnoError(errno.EINVAL);
-        return JSON.stringify({value:request(operation,value)});
+        if(!['directoryOpen','directoryNext','directoryLookup','close'].includes(operation))throw new runtime.FS.ErrnoError(errno.EINVAL);
+        return JSON.stringify({value:request(operation,...args)});
       }
       catch(error) { return JSON.stringify({errno:(error as {errno?:number}).errno ?? errno.EIO}); }
     });

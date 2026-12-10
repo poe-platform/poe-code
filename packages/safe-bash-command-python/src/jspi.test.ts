@@ -47,6 +47,7 @@ test('JSPI schedules native syscalls behind suspended import metadata',async con
   const started=new Promise<void>(resolve=>{entered=resolve;});
   const held=new Promise<void>(resolve=>{release=resolve;});
   const memory=new Uint8Array(4096);
+  let payload='["stat","/input",true]';
   const executor=createPythonJspiExecutor({trampoline:{},nativeCall:{},statResult:{},async loadRuntime(configuration){
     configuration.bindImports({env:{fd_read:()=>0,fd_write:()=>0,__syscall_openat:()=>3,__syscall_getcwd:()=>2}});
     configuration.bindInstance({exports:{syscall_syncify:()=>0}});
@@ -57,7 +58,7 @@ test('JSPI schedules native syscalls behind suspended import metadata',async con
         _malloc:()=>16,_free(){},addFunction:()=>1,removeFunction(){},
         _PyImport_AddModule:()=>1,_PyCFunction_NewEx:()=>1,_PyModule_AddObject:()=>0,
         _PyObject_GetAttrString:()=>1,_Py_DecRef(){},_Py_FinalizeEx:()=>0,
-        UTF8ToString:()=> '["stat","/input",true]'},
+        UTF8ToString:()=>payload},
       runPython:(source:string)=>source.includes('errno')?'{}':0,
       async runPythonAsync(source:string){
         if(source.includes('_safe_execution_code')){
@@ -68,12 +69,19 @@ test('JSPI schedules native syscalls behind suspended import metadata',async con
           await metadata;
           assert.equal(await cwd,2);
           assert.deepEqual(memory.slice(2048,2050),new Uint8Array([47,0]));
+          payload='["cursor","directoryLookup",7,"entry ü"]';
+          const reply=await send(0);
+          assert.deepEqual(JSON.parse(new TextDecoder().decode(memory.subarray(reply,memory.indexOf(0,reply)))),{value:{ino:42}});
         }
         return 0;
       },
     };
   }});
   assert.equal(await executor.run({...start(),dispatch:async request=>{
+    if(request.op==='directoryLookup'){
+      assert.deepEqual(request.args,[7,'entry ü']);
+      return {ino:42};
+    }
     assert.equal(request.op,'stat');entered();await held;
     return {type:'file',mode:0o644,size:0};
   }}),0);

@@ -18,7 +18,8 @@ def cursor(operation,value):
  if operation=='close':
   closed+=1;del handles[value];return json.dumps({})
  raise AssertionError(operation)
-def callback(operation,value):
+def callback(operation,value,*args):
+ if operation=='directoryLookup':return json.dumps({'value':{'ino':int(args[0].split('-')[1])+1}})
  result=json.loads(cursor(operation,value))
  if operation=='directoryNext' and result.get('value') is not None:result['value']={'name':'entry-'+str(result['value']),'type':'file'}
  return json.dumps(result)
@@ -56,7 +57,8 @@ import errno,json,os,stat,sys
 program=json.load(sys.stdin)
 types=['file','directory','symlink','character','fifo','socket']
 pending=iter(types);calls=[]
-def cursor(operation,value):
+def cursor(operation,value,*args):
+ if operation=='directoryLookup':return json.dumps({'value':{'ino':types.index(args[0])+1}})
  if operation=='directoryOpen':return json.dumps({'value':1})
  if operation=='directoryNext':
   kind=next(pending,None)
@@ -79,6 +81,9 @@ for kind,entry in entries.items():
  if kind!='symlink':
   assert entry.is_file()==(kind=='file')
   assert entry.is_dir()==(kind=='directory')
+assert calls==[],calls
+for index,kind in enumerate(types):
+ assert entries[kind].inode()==index+1
 assert calls==[],calls
 link=entries['symlink']
 assert link.is_dir() and not link.is_file()
@@ -104,7 +109,41 @@ assert link.is_dir()
 os.listdir=lambda path:['item']
 before=len(calls)
 with os.scandir('/runtime') as scan:entry=next(scan)
-assert entry.is_dir() and len(calls)==before+1
+assert entry.inode()==9 and len(calls)==before+1
+assert entry.is_dir() and len(calls)==before+2
+`],{input:JSON.stringify(pythonStatProjection),encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
+});
+
+test('Python scandir skips vanished entries and closes cursors when inode lookup fails',()=>{
+ const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
+import errno,json,os,sys
+program=json.load(sys.stdin)
+pending=iter(['vanished','kept']);closed=[];failure=None
+def cursor(operation,*args):
+ if operation=='directoryOpen':return json.dumps({'value':1})
+ if operation=='directoryNext':
+  name=next(pending,None)
+  return json.dumps({'value':None if name is None else {'name':name,'type':'file'}})
+ if operation=='directoryLookup':
+  assert args[0]==1
+  if args[1]=='vanished':return json.dumps({'errno':errno.ENOENT})
+  if failure:return json.dumps({'errno':failure})
+  return json.dumps({'value':{'ino':42}})
+ if operation=='close':closed.append(args[0]);return '{}'
+ raise AssertionError(operation)
+exec(program,{'_safe_stat_projection':None,'_safe_directory_cursor':cursor,'_safe_runtime_mount':'/runtime'})
+with os.scandir('/data') as scan:
+ entry=next(scan)
+ assert entry.name=='kept' and entry.inode()==42
+ assert list(scan)==[]
+assert closed==[1]
+pending=iter(['kept']);failure=errno.EACCES
+scan=os.scandir('/data')
+try:next(scan)
+except PermissionError:pass
+else:raise AssertionError('inode lookup failure hidden')
+assert closed==[1,1] and list(scan)==[]
 `],{input:JSON.stringify(pythonStatProjection),encoding:'utf8',timeout:5000});
  assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
 });

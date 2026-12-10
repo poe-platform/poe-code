@@ -116,10 +116,11 @@ os.lstat = _safe_lstat
 os.fstat = _safe_fstat
 import stat as _safe_stat_module
 class _SafeDirEntry:
- def __init__(self, root, name, kind):
+ def __init__(self, root, name, kind, ino):
   self.name = name
   self.path = os.path.join(root, name)
   self._type = kind
+  self._ino = ino
   self._cache = {}
  def __fspath__(self):
   return self.path
@@ -128,7 +129,7 @@ class _SafeDirEntry:
    self._cache[follow_symlinks] = os.stat(self.path, follow_symlinks=follow_symlinks)
   return self._cache[follow_symlinks]
  def inode(self):
-  return self.stat(follow_symlinks=False).st_ino
+  return self._ino
  def is_dir(self, *, follow_symlinks=True):
   if self._type is not None and (self._type != 'symlink' or not follow_symlinks):
    return self._type == 'directory'
@@ -150,8 +151,8 @@ class _SafeDirEntry:
   except FileNotFoundError:
    return False
 _safe_cursor_callback = _safe_directory_cursor
-def _safe_cursor(operation, value, path=None):
- result = json.loads(_safe_cursor_callback(operation, value))
+def _safe_cursor(operation, *args, path=None):
+ result = json.loads(_safe_cursor_callback(operation, *args))
  if 'errno' in result:
   raise OSError(result['errno'], 'directory enumeration failed', path)
  return result.get('value')
@@ -166,7 +167,7 @@ class _SafeScandir:
   if absolute == _safe_runtime_mount or absolute.startswith(_safe_runtime_mount + '/'):
    self._entries = iter(os.listdir(path))
   else:
-   self._handle = _safe_cursor('directoryOpen', absolute, path)
+   self._handle = _safe_cursor('directoryOpen', absolute, path=path)
  def __iter__(self):
   return self
  def __next__(self):
@@ -174,13 +175,20 @@ class _SafeScandir:
    if self._handle is None:
     name = next(self._entries)
     kind = None
+    ino = os.lstat(os.path.join(self._path, name)).st_ino
    else:
-    entry = _safe_cursor('directoryNext', self._handle)
-    if entry is None:
-     raise StopIteration
+    while True:
+     entry = _safe_cursor('directoryNext', self._handle)
+     if entry is None:
+      raise StopIteration
+     try:
+      ino = _safe_cursor('directoryLookup', self._handle, entry['name'])['ino']
+      break
+     except FileNotFoundError:
+      continue
     name, kind = entry['name'], entry['type']
     if isinstance(self._path, bytes):name = os.fsencode(name)
-   return _SafeDirEntry(self._path, name, kind)
+   return _SafeDirEntry(self._path, name, kind, ino)
   except BaseException:
    self.close()
    raise

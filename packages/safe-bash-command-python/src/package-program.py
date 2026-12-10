@@ -125,10 +125,11 @@ class _SafeNames(_SafeMutableSet):
 
  def ordered(self, key=None):
   import heapq, json, os, tempfile
-  root = tempfile.mkdtemp(dir=self.root, prefix='.sort-')
+  root = None
   serial = 0
   def save(values):
-   nonlocal serial
+   nonlocal root, serial
+   if root is None:root = tempfile.mkdtemp(dir=self.root, prefix='.sort-')
    path = os.path.join(root, str(serial))
    serial += 1
    with open(path, 'w', encoding='utf-8') as output:
@@ -136,10 +137,14 @@ class _SafeNames(_SafeMutableSet):
   try:
    chunk = []
    for ordinal, name in enumerate(self):
-    chunk.append((key(name), ordinal, name) if key else name)
     if len(chunk) == 64:
      save(sorted(chunk))
      chunk.clear()
+    chunk.append((key(name), ordinal, name) if key else name)
+   if root is None:
+    chunk.sort()
+    for value in chunk:yield value[2] if key else value
+    return
    if chunk:save(sorted(chunk))
    chunk.clear()
    current = 0
@@ -156,10 +161,11 @@ class _SafeNames(_SafeMutableSet):
       value = json.loads(line)
       yield value[2] if key else value
   finally:
-   for index in range(serial):
-    try:os.unlink(os.path.join(root, str(index)))
-    except FileNotFoundError:pass
-   os.rmdir(root)
+   if root is not None:
+    for index in range(serial):
+     try:os.unlink(os.path.join(root, str(index)))
+     except FileNotFoundError:pass
+    os.rmdir(root)
 
 class _SafeValues(_SafeNames):
  files = ('value',)

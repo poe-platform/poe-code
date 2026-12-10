@@ -268,9 +268,29 @@ with contextlib.ExitStack() as stack:
   entry_failure=close_failure=None
   assert not live_files
   batch.close();assert not files and directories=={'/owned'}
- for size in (0,1,65,129):
+ for size in (0,1,63,64,65,129):
   names=namespace['_SafeNames'](str(i) for i in range(size))
-  with patch('builtins.sorted',bounded_sorted):assert list(names.ordered())==native_sorted(names)
+  before_sort=serial
+  with patch('builtins.sorted',bounded_sorted):
+   assert list(names.ordered())==native_sorted(names)
+   assert list(names.ordered(key=len))==native_sorted(names,key=len)
+  if size<=64:assert serial==before_sort,'bounded package sort created scratch directories'
+  else:assert serial==before_sort+2,'large package sort did not use caller storage'
+  before_files=set(files);before_directories=set(directories)
+  ordered=names.ordered(key=len);next(ordered,None);ordered.close()
+  assert set(files)==before_files and directories==before_directories
+  assert live_files=={names.index},'package sort leaked a reader'
+  if size:
+   failure=PermissionError('sort key failed')
+   def failing_key(name):
+    if name==str(size-1):raise failure
+    return len(name)
+   before_failure=serial
+   try:list(names.ordered(key=failing_key))
+   except PermissionError as error:assert error is failure
+   else:raise AssertionError('sort key failure swallowed')
+   assert set(files)==before_files and directories==before_directories
+   if size>64:assert serial==before_failure+1,'sort failure did not exercise spill cleanup'
   names.close()
  values=namespace['_SafeValues']()
  values.put('extras',['feature','other']);values.put('version','1');values.put('version','2');values.put('null',None)

@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { seedFiles, readText } from "../../test/native-files.js";
 
 const { runHarness } = await import("../runner/run-harness.js");
 const { Budget } = await import("../interp/budget.js");
@@ -16,8 +12,9 @@ const lintModule = await import("../lint.js");
 const { createSink } = await import("../../test/sinks.js");
 
 describe("HI-002 original Markdown offsets", () => {
-  beforeEach(() => vol.reset());
-  afterEach(() => vi.restoreAllMocks());
+  let adapter: ReturnType<typeof createMemoryFuseFileSystem>;
+  beforeEach(() => { adapter = createMemoryFuseFileSystem(); });
+  afterEach(async () => { vi.restoreAllMocks(); await adapter.destroy(); });
 
   const lintLines = [
     "---",
@@ -45,9 +42,9 @@ describe("HI-002 original Markdown offsets", () => {
     const filepath = "/repo/original-offset.md";
     const markdown = lintLines.join("\n");
     expect(markdown.indexOf("missingTotal")).toBe(214);
-    vol.fromJSON({ [filepath]: markdown });
+    await seedFiles(adapter, { [filepath]: markdown });
 
-    await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+    await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
       diagnostics: expect.arrayContaining([
         expect.objectContaining({
           code: "AS003",
@@ -68,9 +65,9 @@ describe("HI-002 original Markdown offsets", () => {
       const filepath = "/repo/lint-offset.md";
       const markdown = bom + lintLines.join(newline);
       const offset = markdown.indexOf("missingTotal");
-      vol.fromJSON({ [filepath]: markdown });
+      await seedFiles(adapter, { [filepath]: markdown });
 
-      await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+      await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
         diagnostics: expect.arrayContaining([
           expect.objectContaining({
             code: "AS003",
@@ -110,10 +107,11 @@ describe("HI-002 original Markdown offsets", () => {
         ].join(newline);
       const offset = markdown.indexOf("throw Error(message)");
       expect(offset).toBe((newline === "\r\n" ? 164 : 151) + bom.length);
-      vol.fromJSON({ [filepath]: markdown });
+      await seedFiles(adapter, { [filepath]: markdown });
 
       expect(
         await runHarness(filepath, {
+          adapter,
           budget: new Budget({ maxSteps: 1000 }),
           modulesFor: () => ({})
         })
@@ -146,9 +144,9 @@ describe("HI-002 original Markdown offsets", () => {
       "return missingThird;",
       "```"
     ].join("\r\n");
-    vol.fromJSON({ [filepath]: markdown });
+    await seedFiles(adapter, { [filepath]: markdown });
 
-    await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+    await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
       diagnostics: expect.arrayContaining(
         (
           [
@@ -176,9 +174,9 @@ describe("HI-002 original Markdown offsets", () => {
   it("preserves frontmatter offsets in the whole-body fallback", async () => {
     const filepath = "/repo/fallback.md";
     const markdown = "---\r\nkind: demo\r\n---\r\nreturn missingTotal;";
-    vol.fromJSON({ [filepath]: markdown });
+    await seedFiles(adapter, { [filepath]: markdown });
 
-    await expect(runHarness(filepath, { modulesFor: () => ({}) })).rejects.toMatchObject({
+    await expect(runHarness(filepath, { adapter, modulesFor: () => ({}) })).rejects.toMatchObject({
       diagnostics: expect.arrayContaining([
         expect.objectContaining({
           code: "AS003",
@@ -198,11 +196,12 @@ describe("HI-002 original Markdown offsets", () => {
     );
     const snapshot = await dump(await run("\n\n\n\n\nreturn 42;\n"));
     const checkpoint = "/repo/old-prefix.json";
-    vol.fromJSON({ [filepath]: markdown, [checkpoint]: snapshot });
+    await seedFiles(adapter, { [filepath]: markdown, [checkpoint]: snapshot });
     const stdout = createSink();
     const stderr = createSink();
 
     const exitCode = await runCli(["--restore", checkpoint, filepath], {
+      adapter,
       modulesFor: () => ({}),
       stdout,
       stderr
@@ -218,15 +217,15 @@ describe("HI-002 original Markdown offsets", () => {
     async (entryPoint) => {
       const filepath = "/repo/entry-offset.md";
       const markdown = "\uFEFF" + lintLines.join("\r\n");
-      vol.fromJSON({ [filepath]: markdown });
+      await seedFiles(adapter, { [filepath]: markdown });
       const lintSpy = vi.spyOn(lintModule, "lint");
       const stdout = createSink();
       const stderr = createSink();
 
       const exitCode =
         entryPoint === "cli"
-          ? await runCli([filepath], { stdout, stderr, modulesFor: () => ({}) })
-          : await runExampleFile(filepath, { stdout, stderr });
+          ? await runCli([filepath], { adapter, stdout, stderr, modulesFor: () => ({}) })
+          : await runExampleFile(filepath, { adapter, stdout, stderr });
 
       expect(exitCode).not.toBe(0);
       expect(stdout.output()).toBe("");
@@ -269,19 +268,19 @@ describe("HI-002 original Markdown offsets", () => {
           "~~~",
           "Trailing 🧪"
         ].join(newline);
-      vol.fromJSON({ [filepath]: markdown });
+      await seedFiles(adapter, { [filepath]: markdown });
       const stdout = createSink();
       const stderr = createSink();
 
       const exitCode =
         entryPoint === "cli"
-          ? await runCli(["--fix", filepath], { stdout, stderr, modulesFor: () => ({}) })
-          : await runExampleFile(filepath, { fix: true, stdout, stderr });
+          ? await runCli(["--fix", filepath], { adapter, stdout, stderr, modulesFor: () => ({}) })
+          : await runExampleFile(filepath, { adapter, fix: true, stdout, stderr });
 
       expect(stderr.output()).toBe("");
       expect(exitCode).toBe(0);
       expect(JSON.parse(stdout.output())).toMatchObject({ ok: true, returnValue: "before" });
-      expect(vol.readFileSync(filepath, "utf8")).toBe(
+      expect(await readText(adapter, filepath)).toBe(
         markdown.replace('`${"before"}`', 'String("before")').replace("`${value}`", "String(value)")
       );
     }

@@ -2016,12 +2016,7 @@ impl FuseFileSystem for MemoryFuse {
 // round-trip, matching the shared TypeScript provider instead of rounding it.
 fn timestamp_ms(value: i128) -> Result<f64, String> {
     let milliseconds = (value / 1_000_000) as f64 + (value % 1_000_000) as f64 / 1_000_000.0;
-    let roundtrip = (milliseconds.trunc() as i128)
-        .checked_mul(1_000_000)
-        .and_then(|whole| {
-            whole.checked_add((milliseconds.fract() * 1_000_000.0 + 0.5).floor() as i128)
-        });
-    if !milliseconds.is_finite() || roundtrip != Some(value) {
+    if crate::vfs::fuse::milliseconds_to_nanoseconds(milliseconds) != Some(value) {
         return Err("ENOTSUP: timestamp precision unavailable".into());
     }
     Ok(milliseconds)

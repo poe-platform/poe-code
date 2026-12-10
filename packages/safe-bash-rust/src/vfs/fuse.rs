@@ -155,6 +155,17 @@ pub struct FuseStat {
     pub permissions: bool,
 }
 
+pub(crate) fn milliseconds_to_nanoseconds(milliseconds: f64) -> Option<i128> {
+    if !milliseconds.is_finite() {
+        return None;
+    }
+    (milliseconds.trunc() as i128)
+        .checked_mul(1_000_000)
+        .and_then(|whole| {
+            whole.checked_add((milliseconds.fract() * 1_000_000.0 + 0.5).floor() as i128)
+        })
+}
+
 impl FuseStat {
     /// Providers supply their own qualification domain. Display metadata alone
     /// never substitutes for this receipt when checking a conditional mutation.
@@ -170,21 +181,11 @@ impl FuseStat {
                     version,
                     backing: None,
                 });
-        let nanoseconds = |milliseconds: f64| {
-            if !milliseconds.is_finite() {
-                return None;
-            }
-            (milliseconds.trunc() as i128)
-                .checked_mul(1_000_000)
-                .and_then(|whole| {
-                    whole.checked_add((milliseconds.fract() * 1_000_000.0 + 0.5).floor() as i128)
-                })
-        };
         Self {
-            atime_ns: nanoseconds(metadata.atime_ms),
-            mtime_ns: nanoseconds(metadata.mtime_ms),
-            ctime_ns: metadata.ctime_ms.and_then(nanoseconds),
-            birthtime_ns: metadata.birthtime_ms.and_then(nanoseconds),
+            atime_ns: milliseconds_to_nanoseconds(metadata.atime_ms),
+            mtime_ns: milliseconds_to_nanoseconds(metadata.mtime_ms),
+            ctime_ns: metadata.ctime_ms.and_then(milliseconds_to_nanoseconds),
+            birthtime_ns: metadata.birthtime_ms.and_then(milliseconds_to_nanoseconds),
             metadata,
             rdev_major: None,
             rdev_minor: None,

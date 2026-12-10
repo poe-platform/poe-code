@@ -28,7 +28,14 @@ options.runtimeModule.SYSCALLS.writeStat = (pointer: number, stat: any) => {
   try { return writePythonStat(options.runtimeModule.HEAPU8, pointer, stat); }
   catch { throw new FS.ErrnoError(errno.EOVERFLOW); }
 };
-function path(node: any): string { return node.parent === node ? "/" : `${path(node.parent) === '/' ? '' : path(node.parent)}/${node.name}`; }
+function path(node: any): string {
+  const names: string[] = [];
+  while (node.parent !== node) {
+    names.push(node.name);
+    node = node.parent;
+  }
+  return '/' + names.reverse().join('/');
+}
 function attr(stat: any) {
   return { [canonicalStat]: true, dev: stat.dev, ino: stat.ino, mode: stat.mode | (stat.type === 'directory' ? 16384 : stat.type === 'symlink' ? 40960 : stat.type === 'character' ? 8192 : 32768), nlink: stat.nlink, uid: stat.uid, gid: stat.gid, rdev: stat.type === 'character' ? stat.rdev : 0, size: stat.size, atime: new Date(stat.atimeMs), mtime: new Date(stat.mtimeMs), ctime: new Date(stat.ctimeMs), atimeMs: stat.atimeMs, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, blksize: stat.ioBlockSize ?? stat.preferredIoBlockSize, blocks: stat.allocatedBytes === undefined ? undefined : Math.ceil(stat.allocatedBytes / 512) };
 }

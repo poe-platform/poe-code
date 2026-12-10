@@ -2,6 +2,31 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Python mount reconstructs deep node paths with bounded parent traversal', () => {
+ const FS: Record<string, any> = {root:{},cwd:()=>'/work',
+  createNode:(parent:any,name:string,mode:number)=>({parent,name,mode}),mount(){}};
+ for (const method of ['chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write']) FS[method]=()=>{};
+ const request=vi.fn((operation:string,path:string)=>operation==='realpath'?path:{type:'directory',mode:0o755});
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule:{SYSCALLS:{writeStat(){}}}});
+ const root:any={name:'/'};
+ root.parent=root;
+ let parent=root,reads=0;
+ const names=Array.from({length:64},(_,index)=>'directory-'+index);
+ for(const name of names){
+  const ancestor=parent;
+  parent={name,get parent(){assert.ok(++reads<=256,'parent chain traversed repeatedly');return ancestor;}};
+ }
+ const leaf=FS.mkdir('/placeholder');
+ leaf.name='résumé.txt';leaf.parent=parent;
+ request.mockClear();
+ leaf.node_ops.getattr(leaf);
+ assert.deepEqual(request.mock.calls,[['lstat','/'+[...names,'résumé.txt'].join('/')]]);
+ // Reconstruct from the current nodes after a rename, without cached paths.
+ reads=0;parent.name='renamed';
+ leaf.node_ops.getattr(leaf);
+ assert.equal(request.mock.calls[1]![1],'/'+[...names.slice(0,-1),'renamed','résumé.txt'].join('/'));
+});
+
 test('Node Python open forwards O_NOFOLLOW to the authoritative filesystem', () => {
  const FS: Record<string, any> = {root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream,
   ErrnoError:class extends Error {constructor(readonly errno:number){super(String(errno));}}};

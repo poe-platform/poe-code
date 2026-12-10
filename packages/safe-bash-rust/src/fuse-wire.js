@@ -151,9 +151,10 @@ function record(fields) {
     },
     get(r, refs) {
       const result = {};
-      for (const [name, type] of fields) {
+      for (const [name, type, fallback] of fields) {
         const value = type.get(r, refs);
-        if (value !== undefined) result[name] = value;
+        if (value === undefined || (Array.isArray(fallback) && value.length === 0)) continue;
+        result[name] = value;
       }
       return result;
     },

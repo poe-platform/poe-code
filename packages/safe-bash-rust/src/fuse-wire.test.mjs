@@ -259,3 +259,23 @@ test("snapshot acquisition carries only its inode and returns a typed file handl
   assert.throws(() => decodeRequest(frame.subarray(0, -1), references));
   assert.throws(() => decodeRequest(Uint8Array.from([...frame, 0]), references));
 });
+
+test("empty optional guard lists stay absent while required arrays and explicit options survive", () => {
+  const name = Uint8Array.of(255);
+  for (const guards of [{}, { entries: [], ancestors: [] }]) {
+    const options = { materialize: true, ownCleanup: false, expected: null, ...guards };
+    const decoded = decodeRequest(encodeRequest("mkdir", [handle, name, undefined, options], refs), refs).args[3];
+    assert.deepEqual(decoded, { materialize: true, ownCleanup: false, expected: null });
+    const publication = decodeRequest(encodeRequest("publish", [handle, name, 1,
+      { expected: null, remove: [], ...guards }], refs), refs).args[3];
+    assert.deepEqual(publication, { expected: null, ownCleanup: false, preserveIdentity: false });
+  }
+  const guards = {
+    entries: [{ parent: handle, name, expected: null }, { parent: handle, name, expected: rev }],
+    ancestors: [{ parent: handle, name, ino: handle }],
+  };
+  assert.deepEqual(decodeRequest(encodeRequest("checkEntries", [guards], refs), refs).args, [guards]);
+  const result = { entries: [], eof: false };
+  assert.deepEqual(decodeResult("readdir", encodeResult("readdir", result, refs), refs), result);
+  assert.deepEqual(decodeRequest(encodeRequest("publishBatch", [[], {}], refs), refs).args, [[], {}]);
+});

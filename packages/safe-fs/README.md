@@ -80,7 +80,7 @@ Matching SafeJS and Safe Bash releases share these types and runtime constructor
 
 `compareFuseInodes(leftFs, leftIno, rightFs, rightIno, options)` returns `true`, `false`, or `undefined` when identity is unproven. References must remain live in their owning view. Independent remote cores can return `undefined` even for the same resource. Paths, copied stats, and diagnostic inode numbers do not grant authority.
 
-Trusted adapters can register live ownership with `registerFuseIdentity(core, resolver)` from `/core`. The resolver must validate the retained inode and return stable private `{ domain, node }` tokens. Use `isolated: true` only for storage that cannot alias another domain.
+Trusted adapters can register live ownership with `registerFuseIdentity(core, resolver)` from `/core`. The resolver must validate the retained inode and return stable private `{ domain, node }` tokens. Use `isolated: true` only for storage that cannot alias another domain. Wrappers can forward a backing provider’s validated identity with `resolveFuseIdentity(backing, ino, options)` from `/runtime-core`.
 
 ## Supported operations
 

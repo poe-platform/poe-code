@@ -12,7 +12,7 @@ import { createS3FuseFileSystem } from "../src/fs/s3/fuse.js";
 import { createDeviceFuseFileSystem } from "../src/fs/devices/fuse.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
-import { compareFuseInodes, registerFuseIdentity } from "../src/runtime-core.js";
+import { compareFuseInodes, registerFuseIdentity, resolveFuseIdentity } from "../src/runtime-core.js";
 for (const wrap of ["mount", "device", "scope", "readonly", "quota", "overlay"] as const)
     test(`native ${wrap} compares retained aliases without confusing route authority`, async () => {
         const shared = createMemoryFuseFileSystem(), distinct = createMemoryFuseFileSystem();
@@ -190,4 +190,33 @@ test("trusted host adapters prove cross-view identity through native mounts", as
         await assert.rejects(compareFuseInodes(fs, left.ino, fs, right.ino, {}), { code: "EBADF" });
         await right.forget(); await other.forget();
     } finally { await fs.destroy(); await memory.destroy(); await independent.destroy(); }
+});
+
+
+test("trusted wrappers forward retained storage identity through the runtime entrypoint", async () => {
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/file", Uint8Array.of(1));
+    await writeFuseFile(memory, "/other", Uint8Array.of(2));
+    const controller = new AbortController();
+    const scoped = scopeFuseFileSystem(memory, () => {}, controller.signal);
+    const wrapped = { ...scoped };
+    registerFuseIdentity(wrapped, (ino, options) => resolveFuseIdentity(scoped, ino, options));
+    const first = await resolveFusePath(wrapped, "/file");
+    const alias = await resolveFusePath(memory, "/file");
+    const other = await resolveFusePath(memory, "/other");
+    try {
+        assert.equal(await compareFuseInodes(wrapped, first.ino, memory, alias.ino, {}), true);
+        assert.equal(await compareFuseInodes(wrapped, first.ino, memory, other.ino, {}), false);
+        await first.forget();
+        await assert.rejects(compareFuseInodes(wrapped, first.ino, memory, alias.ino, {}), { code: "EBADF" });
+        const retained = await resolveFusePath(wrapped, "/file");
+        controller.abort(false);
+        await assert.rejects(compareFuseInodes(wrapped, retained.ino, memory, alias.ino, {}), reason => reason === false);
+        await retained.forget();
+    } finally {
+        await alias.forget();
+        await other.forget();
+        await scoped.destroy();
+        await memory.destroy();
+    }
 });

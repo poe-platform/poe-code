@@ -108,6 +108,18 @@ test("recursive mkdir traverses symlinks before dotdot and creates missing prefi
     await assert.rejects(statFusePath(memory, "/new/sibling"), code("ENOENT"));
     await fs.destroy();
 });
+test("recursive mkdir preserves earlier prefixes when a later operand fails", async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/a");
+    await writeFuseFile(fs, "/a/file", bytes("original"));
+    await symlinkFusePath(fs, "loop", "/a/loop");
+    for (const [name, failure] of [["file", "ENOTDIR"], ["loop", "ELOOP"]] as const) {
+        const prefix = "/a/new-" + name;
+        await assert.rejects(mkdirFusePath(fs, prefix + "/../" + name + "/created", { recursive: true }), code(failure));
+        assert.equal((await statFusePath(fs, prefix)).type, "directory");
+    }
+    await fs.destroy();
+});
 test("mutation paths count the final name in configured path bounds", async () => {
     const memory = createMemoryFuseFileSystem(), backing = memory;
     const fs = scopeFuseFileSystem(backing, () => { }, new AbortController().signal, { maxPathComponents: 1 });

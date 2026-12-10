@@ -54,7 +54,7 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
   if (!fs.mkdir) throw new FsError("ENOTSUP");
   let firstCreated: BytePath | undefined;
   if (options.recursive) {
-    let existing = await walkFusePath(fs, path, options, "optional");
+    let existing = await walkFusePath(fs, path, options, "mkdir");
     if (isFsError(existing)) {
       let split;
       try { split = splitPath(fs, path, options); }

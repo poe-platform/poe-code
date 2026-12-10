@@ -280,6 +280,34 @@ impl OverlayFuse {
             if let Some(copy) = self.shared.state.lock().unwrap().copies.iter_mut().find(|copy| copy.ino == copied.ino) {
                 copy.revision = revision.clone();
             }
+            // Creating the child updates its immediate upper parent. Copy-up
+            // also changes the visible tree of existing upper ancestors. A
+            // recursively copied parent performs this update for its own chain.
+            if parent_node.upper.is_some() {
+                let ancestors = {
+                    let state = self.shared.state.lock().unwrap();
+                    let mut current = parent_node.parent;
+                    let mut ancestors = Vec::new();
+                    while let Some(id) = current {
+                        let node = &state.nodes[&id];
+                        if let Some(upper) = node.upper { ancestors.push(upper); }
+                        current = node.parent;
+                    }
+                    ancestors
+                };
+                let mtime_ns = Some((crate::vfs::now_ms() * 1_000_000.0) as i128);
+                for upper in ancestors {
+                    let observations = self.observations(guards)?;
+                    self.shared.layers[0].setattr(upper, &FuseAttributes {
+                        mtime_ns, ..Default::default()
+                    }, None, &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: options.clone(), observations: &observations, ..Default::default()
+                        },
+                        ..Default::default()
+                    }).await?;
+                }
+            }
             Ok((copied.ino, revision))
         })
     }

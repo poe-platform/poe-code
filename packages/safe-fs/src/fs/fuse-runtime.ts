@@ -151,6 +151,10 @@ export function resolveOwningLayerOperand(fs: FuseFileSystem, proof: FuseFollowC
   return proof.allowMissing ? walkFusePath(fs, proof.operand, options, "target") : walkFusePath(fs, proof.operand, options);
 }
 
+type ChildRead = { maxBytes: number; bytes?: Uint8Array };
+
+export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
+  read: ChildRead): Promise<ResolvedFusePath | undefined>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing: "target"): Promise<FusePublicationTarget>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
@@ -158,7 +162,9 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
-  missing?: "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError> {
+  missing?: ChildRead | "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError | undefined> {
+  const read = typeof missing === "object" ? missing : undefined;
+  if (typeof missing === "object") missing = undefined;
   const { signal, followFinal, [absolutePrefixKey]: absolutePrefix } = options as LayerWalkOptions;
   const retainedRoot = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
@@ -239,6 +245,29 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           if (chain.length > 1) { chain.pop(); names.pop(); }
         }
         continue;
+      }
+      if (read && !pending.length && !requireDirectory && !followed) {
+        const readChild = fs.readChild;
+        signal?.throwIfAborted();
+        if (readChild) {
+          let content!: Uint8Array;
+          let unsupported = false;
+          try { content = await readChild.call(fs, parent.ino, name, read.maxBytes, controls); }
+          catch (error) {
+            signal?.throwIfAborted();
+            if (!isFsError(error, "ENOTSUP")) throw error;
+            unsupported = true;
+          }
+          signal?.throwIfAborted();
+          if (!unsupported) {
+            if (arrayType.call(content) !== "Uint8Array") fail("EIO", "readFile");
+            if (byteLength.call(content) > read.maxBytes) fail("EFBIG", "readFile");
+            await forget();
+            signal?.throwIfAborted();
+            read.bytes = content;
+            return;
+          }
+        }
       }
       let entry: FuseEntry;
       try {
@@ -582,7 +611,21 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       let chunkSize = options.chunkSize ?? 65536;
       if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
       const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
-      resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
+      const resolution = { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow };
+      if (wholeFile && (options.access ?? "read") === "read") {
+        const read: ChildRead = { maxBytes };
+        try { resolved = await walkFusePath(fs, path, resolution, read); }
+        catch (error) {
+          if (isFsError(error)) signal?.throwIfAborted();
+          if (typeof path === "string" && isFsError(error) && error.path === undefined) {
+            const annotated = toFsError(error, { path });
+            annotated.message = `${error.message} '${path}'`;
+            throw annotated;
+          }
+          throw error;
+        }
+        if (!resolved) { yield read.bytes!; return; }
+      } else resolved = await resolveFusePath(fs, path, resolution);
       signal?.throwIfAborted();
       if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
       if (wholeFile && resolved.attr.type === "file" && (options.access ?? "read") === "read") {

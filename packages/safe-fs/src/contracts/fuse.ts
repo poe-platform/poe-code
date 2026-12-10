@@ -353,6 +353,12 @@ export interface FuseFileSystem {
    * inode ownership are checked for this operation. Unsupported inodes or bounds
    * reject ENOTSUP before reading. Ordinary handles and streams remain live. */
   readAll?(ino: FuseInode, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
+  /** Read one complete regular-file child of a retained directory without
+   * acquiring a leaf inode or handle. Enforce parent search and child read
+   * authority and the readAll byte bounds before fetching content. Never follow symlinks;
+   * unsupported children reject ENOTSUP before reading. Concurrent namespace or
+   * content changes may reject ENOENT/EAGAIN, never switch or stale-return bytes. */
+  readChild?(parent: FuseInode, name: Uint8Array, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
   /** Acquire a read-only half-open byte range on a regular file. Reads use absolute
    * offsets and stop at endExclusive (or EOF); getattr retains full-file metadata.
    * Uses the existing read/getattr/release operations and preserves provider

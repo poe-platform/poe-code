@@ -245,6 +245,59 @@ fn fixture() -> (Arc<MountFuse>, Arc<CallbackFuse>) {
 }
 
 #[test]
+fn conditional_setattr_rechecks_each_store_after_backing_reentry() {
+    use crate::vfs::fuse_runtime::{resolve_fuse_path, stat_fuse_path};
+
+    for replace_outer in [false, true] {
+        let root = crate::MemoryVfs::new();
+        crate::shell::fixtures::seed_directory(&root, "/top").unwrap();
+        let storage = crate::MemoryVfs::new();
+        crate::shell::fixtures::seed_file(&storage, "/d/file", b"keep").unwrap();
+        let core = Arc::new(CallbackFuse {
+            inner: storage.fuse(),
+            callback: Mutex::new(None),
+            pending: Mutex::new(None),
+            invalid_create: Mutex::new(None),
+        });
+        let fs = Arc::new(MountFuse::new(vec![
+            FuseMount { path: "/".into(), core: Arc::new(root.fuse()), read_only: false },
+            FuseMount { path: "/top/m".into(), core: core.clone(), read_only: false },
+        ]).unwrap());
+        let mut target = resolve_fuse_path(&*fs, b"/top/m/d/file", &Default::default()).unwrap();
+        let initial_mode = target.entry.stat.metadata.mode;
+        let replaced = if replace_outer { root.clone() } else { storage.clone() };
+        let path = if replace_outer { b"/top".as_slice() } else { b"/d" };
+        let weak = Arc::downgrade(&fs);
+        let weak_core = Arc::downgrade(&core);
+        *core.callback.lock().unwrap() = Some(Arc::new(move |operation| {
+            if operation != "setattr" { return Ok(()); }
+            assert!(weak.upgrade().unwrap().state.try_lock().is_ok());
+            *weak_core.upgrade().unwrap().callback.lock().unwrap() = None;
+            fuse_async::block_on(rename_fuse_path(
+                &replaced.fuse(), path, b"/original", false, &Default::default(),
+            )).unwrap();
+            crate::shell::fixtures::seed_directory(&replaced, std::str::from_utf8(path).unwrap()).unwrap();
+            Ok(())
+        }));
+        let error = fuse_async::block_on(fs.setattr(
+            target.entry.ino,
+            &FuseAttributes { mode: Some(0o777), ..Default::default() },
+            None,
+            &FuseSetattrOptions {
+                mutation: FuseMutationOptions { ancestors: &target.ancestors, ..Default::default() },
+                expected: target.entry.stat.revision.clone(),
+            },
+        )).unwrap_err();
+        assert!(error.starts_with("EAGAIN:"), "{error}");
+        assert!(core.callback.lock().unwrap().is_none());
+        let retained_path = if replace_outer { b"/d/file".as_slice() } else { b"/original/file" };
+        assert_eq!(stat_fuse_path(&storage.fuse(), retained_path, &Default::default()).unwrap().metadata.mode, initial_mode);
+        assert_eq!(fuse_async::block_on(read_fuse_file(&storage.fuse(), retained_path, &Default::default())).unwrap(), b"keep");
+        target.forget().unwrap();
+    }
+}
+
+#[test]
 fn inode_callbacks_can_forget_their_inputs_and_destroy_drains_them() {
     for operation in ["lookup", "access", "readlink"] {
         let (fs, core) = fixture();

@@ -14,7 +14,7 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.build.json",
     "prepack": "node ../../scripts/set-bin-executable.mjs",
     "compare": "tsx scripts/compare.ts",
-    "test:unit": "cd ../.. && vitest run packages/terminal-png"
+    "test:unit": "cd ../.. && vitest run packages/terminal-png/"
   },
   "files": [
     "LICENSE",

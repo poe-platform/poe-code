@@ -32,7 +32,7 @@ class File(io.StringIO):
  def __init__(self,path,mode):
   global peak_files
   if denied:raise PermissionError('denied')
-  if entry_failure is not None and path.endswith('/entry') and mode=='w':raise entry_failure
+  if entry_failure is not None and path.endswith('.entry') and mode=='w':raise entry_failure
   if mode=='r' and path not in files:raise FileNotFoundError(path)
   self.path,self.mode=path,mode;self.closing=False
   super().__init__(files.get(path,'') if mode in ('r','a') else '')
@@ -51,7 +51,7 @@ class File(io.StringIO):
   finally:live_files.discard(self);super().close()
   if self.path.endswith('/journal') and self.mode=='a' and close_failure is not None:raise close_failure
  def read(self,size=-1):
-  if self.path.endswith('/entry'):assert 0<=size<=5,('unbounded ordinal read',size)
+  if self.path.endswith('.entry'):assert 0<=size<=5,('unbounded ordinal read',size)
   return super().read(size)
 def mkdir(path,exist_ok=False):
  while path not in directories:
@@ -114,6 +114,12 @@ with contextlib.ExitStack() as stack:
  managed.add('package-4');assert len(managed)==1024 and list(managed).count('package-4')==1
  for name in ['caf\u00e9','x'*300,'../outside','a/b','A','a','']:
   managed.add(name);assert name in managed
+ shared=['a'*50,'a'*51,'a'*100,'a'*101,'é'*25,'é'*26,'journal','entry','value']
+ for name in shared:managed.add(name)
+ for name in shared:
+  managed.discard(name)
+  assert name not in managed
+  assert all(other in managed for other in shared[shared.index(name)+1:])
  assert all(p.startswith('/owned/') for p in files)
  denied=True
  try:'package-4' in managed

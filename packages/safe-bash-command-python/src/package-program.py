@@ -22,7 +22,8 @@ class _SafeNames(_SafeMutableSet):
  def path(self, name, filename='entry'):
   import os
   key = name.encode('utf-8', 'surrogatepass').hex()
-  return os.path.join(self.root, 'keys', *(key[i:i+100] for i in range(0, len(key), 100)), filename)
+  parts = [key[i:i+100] for i in range(0, len(key), 100)] or ['']
+  return os.path.join(self.root, *parts[:-1], parts[-1] + '.' + filename)
  def entry(self, name):
   try:
    with open(self.path(name), encoding='utf-8') as source:ordinal = source.read(len(str(self.serial)) + 1)
@@ -51,7 +52,8 @@ class _SafeNames(_SafeMutableSet):
   self.output.write(json.dumps([ordinal, name]) + '\n')
   self.output.flush()
   path = self.path(name)
-  os.makedirs(os.path.dirname(path), exist_ok=True)
+  parent = os.path.dirname(path)
+  if parent != self.root:os.makedirs(parent, exist_ok=True)
   with open(path, 'w', encoding='utf-8') as output:output.write(ordinal)
   self.count += 1
  def update(self, names):

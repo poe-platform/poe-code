@@ -7,7 +7,7 @@ import {pythonNativeWheel} from './native-wheel.js';
 test('wheel metadata discovery bounds ordinary directory retention and preserves native ambiguous selection',()=>{
  const reference=readFileSync(new URL('./fixtures/pinned-wheel-metadata.py',import.meta.url),'utf8');
  const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
-import io,json,linecache,sys,types,zipfile
+import ast,asyncio,io,json,linecache,sys,types,zipfile
 from pathlib import Path
 from unittest.mock import patch
 program,reference=json.load(sys.stdin)
@@ -56,7 +56,7 @@ for suffix in ['.dist-info','.data']:
    if len(matches)<2:assert Root.maximum<=4,('top-level roots retained',Root.maximum)
   loader.set_wheel_metadata=check
   with patch.object(Path,'mkdir'),patch('shutil._unpack_zipfile'):
-   exec(program,namespace)
+   asyncio.run(eval(compile(program,'<native wheel>','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT),namespace))
   assert loader.find_wheel_metadata_dir is original,'helper patch leaked'
 # Metadata reads use micropip's stricter duplicate and canonical-name validation.
 for matches in [[],['fixture-1.0.dist-info'],['wrong-1.0.dist-info'],['fixture-1.0.dist-info','other-2.0.dist-info']]:
@@ -69,13 +69,13 @@ for matches in [[],['fixture-1.0.dist-info'],['wrong-1.0.dist-info'],['fixture-1
  Root.maximum=0
  config=json.dumps(dict(size=len(payload),metadata_name='fixture'))
  with patch.object(zipfile.ZipFile,'namelist',lambda archive:Archive(names).namelist()),patch.object(zipfile.Path,'read_text',lambda path,**kwargs:path.at):
-  actual=outcome(lambda:namespace['_safe_extract_native_wheel'](namespace['_safe_native_wheel_read'],config))
+  actual=outcome(lambda:asyncio.run(namespace['_safe_extract_native_wheel'](namespace['_safe_native_wheel_read'],config)))
  assert actual==expected,(actual,expected)
  if len(matches)<2:assert Root.maximum<=4,('micropip roots retained',Root.maximum)
  assert loader.find_wheel_metadata_dir is original,'failed metadata lookup leaked patch'
 # Exceptions after installing the helper must restore it too.
 with patch.object(Path,'mkdir'),patch('shutil._unpack_zipfile',side_effect=OSError('interrupted extraction')):
- try:namespace['_safe_extract_native_wheel'](namespace['_safe_native_wheel_read'],namespace['_safe_native_wheel_config'])
+ try:asyncio.run(namespace['_safe_extract_native_wheel'](namespace['_safe_native_wheel_read'],namespace['_safe_native_wheel_config']))
  except OSError:pass
  else:raise AssertionError('extraction interruption swallowed')
 assert loader.find_wheel_metadata_dir is original,'failed extraction leaked helper'

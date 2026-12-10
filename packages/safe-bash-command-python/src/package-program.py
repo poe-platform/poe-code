@@ -408,8 +408,10 @@ class _SafePreloaded:
   cls._decode(await _safe_package_preloaded('seal'))
   return cls()
  def __contains__(self, name):
+  from inspect import isawaitable
   from pyodide.ffi import run_sync
-  return self._decode(run_sync(_safe_package_preloaded('has', name)))
+  result = _safe_package_preloaded('has', name)
+  return self._decode(run_sync(result) if isawaitable(result) else result)
 _safe_preloaded = await _SafePreloaded.snapshot()
 from micropip._compat import compatibility_layer as _safe_compat
 from micropip.package_manager import PackageManager as _SafePackageManager
@@ -877,10 +879,12 @@ class _SafeRecords(_SafeMapping):
  def __init__(self, count):self.count = count
  @staticmethod
  def chunks(operation, key, field=None):
+  from inspect import isawaitable
   from pyodide.ffi import run_sync
   offset = 0
   while True:
-   chunk = run_sync(_safe_package_record(operation, key, offset, *([] if field is None else [field])))
+   chunk = _safe_package_record(operation, key, offset, *([] if field is None else [field]))
+   if isawaitable(chunk):chunk = run_sync(chunk)
    if not chunk:
     if chunk is False:yield NotImplemented
     return
@@ -905,17 +909,20 @@ class _SafeRecords(_SafeMapping):
  @classmethod
  async def prepare(cls):
   count = await _safe_package_record('start')
+  records = cls(max(count, 0))
   for ordinal in range(max(count, 0)):
    name = cls.decode('read', ordinal, True)
-   if _SafeRequirement(name).name != name or _safe_name(name) != name or await _safe_package_record('has', name):
+   if _SafeRequirement(name).name != name or _safe_name(name) != name or name in records:
     raise ValueError('Invalid Python package metadata snapshot')
    await _safe_package_record('add', name, ordinal)
   await _safe_package_record('seal')
-  return cls(max(count, 0)), count >= 0
+  return records, count >= 0
  def __len__(self):return self.count
  def __contains__(self, name):
+  from inspect import isawaitable
   from pyodide.ffi import run_sync
-  return run_sync(_safe_package_record('has', name))
+  result = _safe_package_record('has', name)
+  return run_sync(result) if isawaitable(result) else result
  def __getitem__(self, name):
   record = self.decode('get', name)
   if record is None:raise KeyError(name)

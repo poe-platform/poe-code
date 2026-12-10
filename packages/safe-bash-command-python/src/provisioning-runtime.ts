@@ -41,6 +41,7 @@ export async function installPythonPackages(
  let transportFailure:{error:unknown}|undefined;
  let accepting=true;
  let pending=Promise.resolve();
+ const lookups=new Set<Promise<unknown>>();
  let installing:Promise<unknown>=Promise.resolve();
  const manager=runtime._api.packageManager;
 
@@ -54,6 +55,22 @@ export async function installPythonPackages(
   });
   pending=work.then(()=>{},()=>{});
   return work;
+ };
+ // Read-only name/record indexes do not own the open artifact. Worker lookups
+ // must stay synchronous even while a sibling wheel transfer is pending.
+ // JSPI promises still join the retirement barrier before publication/cleanup.
+ const lookup=<T>(consume:()=>T|Promise<T>):T|Promise<T>=>{
+  if(!accepting)return Promise.reject(new Error('Python package transport is only available during installation'));
+  if(transportFailure)throw transportFailure.error;
+  const failed=(error:unknown):never=>{transportFailure??={error};throw error;};
+  try{
+   const result=consume();
+   if(!(result instanceof Promise))return result;
+   const work=result.catch(failed);
+   lookups.add(work);
+   void work.then(()=>lookups.delete(work),()=>lookups.delete(work));
+   return work;
+  }catch(error){return failed(error);}
  };
  const readArtifact=(operation:string,key:string,offset:number,length:number)=>{
   const failed=(error:unknown):never=>{transportFailure??={error};throw error;};
@@ -159,9 +176,14 @@ sys.path.insert(0, str(_package_loader.SITE_PACKAGES))
   }
   await loadPackages(['micropip',...start.bootstrapPackages??[]]);
   bind('_safe_package_native',loadPackages);
-  bind('_safe_package_preloaded',async(operation:string,name?:string)=>{
-   try {return JSON.stringify({value:await transfer(async()=>request('package-index',start.session,'names-'+operation,...name===undefined?[]:[name]))});}
-   catch(error){if(!accepting)throw error;return JSON.stringify({error:String(error)});}
+  bind('_safe_package_preloaded',(operation:string,name?:string)=>{
+   const encode=(value:unknown)=>JSON.stringify({value});
+   const failed=(error:unknown)=>{if(!accepting)throw error;return JSON.stringify({error:String(error)});};
+   try {
+    const consume=()=>request('package-index',start.session,'names-'+operation,...name===undefined?[]:[name]);
+    const result=operation==='has'?lookup(consume):transfer(async()=>consume());
+    return result instanceof Promise?result.then(encode,failed):encode(result);
+   }catch(error){return failed(error);}
   });
   bind('_safe_package_bytes',async(url:string,hash?:string)=>(await fetch(url,hash)).bytes);
   bind('_safe_package_metadata',async(url:string)=>{
@@ -197,36 +219,45 @@ sys.path.insert(0, str(_package_loader.SITE_PACKAGES))
   const publication=start.streamManifest&&installationRoot&&start.restore!==undefined?installationRoot+'/'+pythonPublicationFile:null;
   bind('_safe_package_publication',publication);
   const outputRecords:unknown[]=[],pinned:string[]=[];
-  bind('_safe_package_record',(operation:string,key?:unknown,value?:unknown,field?:number)=>transfer(async()=>{
-   if(publication&&(operation==='pin'||operation==='append'))throw new Error('Expected caller-file Python publication');
-   if(operation==='pin'){
-    if(typeof key!=='string')throw new Error('Invalid Python package pin');
-    const pin=JSON.parse(key);
-    if(typeof pin!=='string')throw new Error('Invalid Python package pin');
-    pinned.push(pin);return null;
-   }
-   if(operation==='start'){await request('package-index',start.session,'records-start');return recordCount;}
-   if(operation==='append'){
-    if(typeof key!=='string')throw new Error('Invalid Python package record');
-    if(start.restore!==undefined)outputRecords.push(JSON.parse(key));
-    return null;
-   }
-   if(operation==='read'||operation==='get'||operation==='field'){
+  bind('_safe_package_record',(operation:string,key?:unknown,value?:unknown,field?:number)=>{
+   if(operation==='has')return lookup(()=>request('package-index',start.session,'records-has',key));
+   if(operation==='read'||operation==='get'||operation==='field')return lookup(()=>{
     if(operation==='field'&&(!Number.isInteger(field)||field!<0||field!>5))throw new Error('Invalid Python package record field');
     const offset=value??0;
     if(!Number.isSafeInteger(offset)||(offset as number)<0)throw new Error('Invalid Python package record offset');
-    const ordinal=operation!=='read'?await request('package-index',start.session,'records-get',key):key;
-    if(ordinal===null)return (offset as number)===0?'null':'';
-    if(!Number.isSafeInteger(ordinal)||(ordinal as number)<0||(ordinal as number)>=recordCount)throw new Error('Invalid Python package record ordinal');
-    const chunk=start.recordCount===undefined?JSON.stringify(operation==='field'?inputRecords![ordinal as number]![field!]??null:inputRecords![ordinal as number]).slice(offset as number,(offset as number)+8192):await request('package-record-read',start.session,ordinal,offset,...operation==='field'?[field]:[]);
-    if(operation==='field'&&chunk===false)return false;
-    if(typeof chunk!=='string'||chunk.length>8192)throw new Error('Invalid Python package record chunk');
-    // The native string bridge must never receive half a UTF-16 pair.
-    const last=chunk.charCodeAt(chunk.length-1);
-    return last>=0xd800&&last<=0xdbff?chunk.slice(0,-1):chunk;
-   }
-   return request('package-index',start.session,'records-'+operation,...key===undefined?[]:[key],...value===undefined?[]:[value]);
-  }));
+    const read=(ordinal:unknown)=>{
+     if(ordinal===null)return (offset as number)===0?'null':'';
+     if(!Number.isSafeInteger(ordinal)||(ordinal as number)<0||(ordinal as number)>=recordCount)throw new Error('Invalid Python package record ordinal');
+     const validate=(chunk:unknown)=>{
+      if(operation==='field'&&chunk===false)return false;
+      if(typeof chunk!=='string'||chunk.length>8192)throw new Error('Invalid Python package record chunk');
+      // The native string bridge must never receive half a UTF-16 pair.
+      const last=chunk.charCodeAt(chunk.length-1);
+      return last>=0xd800&&last<=0xdbff?chunk.slice(0,-1):chunk;
+     };
+     const chunk=start.recordCount===undefined?JSON.stringify(operation==='field'?inputRecords![ordinal as number]![field!]??null:inputRecords![ordinal as number]).slice(offset as number,(offset as number)+8192):request('package-record-read',start.session,ordinal,offset,...operation==='field'?[field]:[]);
+     return chunk instanceof Promise?chunk.then(validate):validate(chunk);
+    };
+    const ordinal=operation!=='read'?request('package-index',start.session,'records-get',key):key;
+    return ordinal instanceof Promise?ordinal.then(read):read(ordinal);
+   });
+   return transfer(async()=>{
+    if(publication&&(operation==='pin'||operation==='append'))throw new Error('Expected caller-file Python publication');
+    if(operation==='pin'){
+     if(typeof key!=='string')throw new Error('Invalid Python package pin');
+     const pin=JSON.parse(key);
+     if(typeof pin!=='string')throw new Error('Invalid Python package pin');
+     pinned.push(pin);return null;
+    }
+    if(operation==='start'){await request('package-index',start.session,'records-start');return recordCount;}
+    if(operation==='append'){
+     if(typeof key!=='string')throw new Error('Invalid Python package record');
+     if(start.restore!==undefined)outputRecords.push(JSON.parse(key));
+     return null;
+    }
+    return request('package-index',start.session,'records-'+operation,...key===undefined?[]:[key],...value===undefined?[]:[value]);
+   });
+  });
   bind('_safe_package_uninstall_json',JSON.stringify(start.uninstall ?? null));
   bind('_safe_package_emit',async(stream:string,message:string)=>{
    if(stream!=='stdout'&&stream!=='stderr')throw new Error('Invalid package output stream');
@@ -297,6 +328,7 @@ _safe_installer_failure
   await installing;
   accepting=false;
   await pending;
+  await Promise.allSettled(lookups);
   if(transportFailure)throw transportFailure.error;
   if(publication)await request('package-commit-file',start.session);
   else await request('package-commit',start.session,start.restore === undefined ? pinned : {version:3,installed:pinned,records:outputRecords});
@@ -305,11 +337,13 @@ _safe_installer_failure
   await installing;
   accepting=false;
   await pending;
+  await Promise.allSettled(lookups);
   throw transportFailure ? transportFailure.error : error;
  }finally{
   await installing;
   accepting=false;
   await pending;
+  await Promise.allSettled(lookups);
   manager.downloadPackage=manager.installPackage=async()=>{throw new Error('Python package transport is only available during installation');};
   // These bridge callbacks are not an application Python networking capability.
   for(const name of installedGlobals)runtime.globals.delete(name);

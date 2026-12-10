@@ -11,7 +11,7 @@ export function loadPythonNativeWheel():Promise<string>{
  * time, while some package metadata still materializes interpreter-owned lists.
  */
 export const pythonNativeWheel = `
-def _safe_extract_native_wheel(read, serialized):
+async def _safe_extract_native_wheel(read, serialized):
  import io as _native_io, json as _native_json, shutil as _native_shutil
  from pathlib import Path as _NativePath
  from zipfile import ZipFile as _NativeZip, ZipInfo as _NativeInfo
@@ -282,13 +282,12 @@ def _safe_extract_native_wheel(read, serialized):
    _native_dynlibs = discover(_native_archive, _NativePath(_native_config['filename']).suffix, _native_target)
    if emit is not None:
     for path in _native_dynlibs:
-     result = emit(path)
-     if hasattr(result, 'then'):result = _native_sync(result)
+     result = await emit(path)
      if result != '':return _native_json.dumps({'dynlibError':result})
     return '[]'
   return _native_json.dumps(_native_dynlibs)
 try:
- _safe_native_wheel_result = _safe_extract_native_wheel(_safe_native_wheel_read, _safe_native_wheel_config)
+ _safe_native_wheel_result = await _safe_extract_native_wheel(_safe_native_wheel_read, _safe_native_wheel_config)
 except __import__('zipfile').BadZipFile as error:
  # Pyodide formats uncaught Python exceptions synchronously. Keep expected
  # validation failures out of traceback I/O on the caller filesystem.

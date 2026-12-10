@@ -35,15 +35,15 @@ import {installPythonPackages} from './provisioning-runtime.js';
  assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });
 
- test('native installer reads host records in bounded messages without inline metadata',async()=>{
+for(const asynchronous of [false,true])test('native installer reads bounded host records; asynchronous='+asynchronous,async()=>{
  const globals=new Map<string,unknown>(),rows=[['fixture','x'.repeat(8179)+'😀'+'x'.repeat(22000)+'😀','',[],[],null]],wire=JSON.stringify(rows[0]);
  const offsets:number[]=[];let committed:unknown;
  const runtime={version:'314.0.6',_api:{lockfile_packages:{},packageManager:{defaultChannel:'default',async installPackage(){},async downloadPackage(){}}},
   globals:{set(name:string,value:unknown){globals.set(name,value);},delete(name:string){globals.delete(name);}},async loadPackage(){},
   async runPythonAsync(){
-   const record=globals.get('_safe_package_record') as (operation:string,key?:unknown,value?:unknown,field?:number)=>Promise<unknown>;
+   const record=globals.get('_safe_package_record') as (operation:string,key?:unknown,value?:unknown,field?:number)=>unknown;
    assert.equal(await record('start'),1);
-   const read=async(operation:string,key:unknown,field?:number)=>{let wire='';for(let offset=0;;){const chunk=await record(operation,key,offset,field);assert.equal(typeof chunk,'string');assert.ok((chunk as string).length<=8192);assert.ok(!(chunk as string).length||((chunk as string).charCodeAt((chunk as string).length-1)<0xd800||(chunk as string).charCodeAt((chunk as string).length-1)>0xdbff));if(!chunk)return JSON.parse(wire);wire+=chunk;offset+=(chunk as string).length;}};
+   const read=async(operation:string,key:unknown,field?:number)=>{let wire='';for(let offset=0;;){const result=record(operation,key,offset,field);assert.equal(result instanceof Promise,asynchronous);const chunk=await result;assert.equal(typeof chunk,'string');assert.ok((chunk as string).length<=8192);assert.ok(!(chunk as string).length||((chunk as string).charCodeAt((chunk as string).length-1)<0xd800||(chunk as string).charCodeAt((chunk as string).length-1)>0xdbff));if(!chunk)return JSON.parse(wire);wire+=chunk;offset+=(chunk as string).length;}};
    assert.deepEqual(await read('read',0),rows[0]);
    await record('add','fixture',0);await record('seal');
    assert.deepEqual(await read('get','fixture'),rows[0]);
@@ -53,11 +53,12 @@ import {installPythonPackages} from './provisioning-runtime.js';
    assert.equal(await record('field','fixture',0,4),false);
    await record('append',wire);await record('pin',JSON.stringify('fixture==1'));
   },runPython(){throw new Error('whole inventory serialization');}};
- await installPythonPackages(runtime as never,{session:'1',requirements:['fixture==1'],restore:[],recordCount:1,offline:true},async(operation,...args)=>{
+ const request=(operation:string,...args:unknown[])=>{
   if(operation==='package-record-read'){assert.equal(args[1],0);const offset=args[2] as number,field=args[3] as number|undefined;if(field===4)return false;if(field!==undefined)return JSON.stringify(rows[0]![field]).slice(offset,offset+8192);offsets.push(offset);return wire.slice(offset,offset+8192);}
   if(operation==='package-index'&&args[1]==='records-get')return args[2]==='fixture'?0:null;
   if(operation==='package-commit')committed=args[1];
- },65536);
+ };
+ await installPythonPackages(runtime as never,{session:'1',requirements:['fixture==1'],restore:[],recordCount:1,offline:true},asynchronous?async(...args:Parameters<typeof request>)=>request(...args):request,65536);
  assert.deepEqual(committed,{version:3,installed:['fixture==1'],records:rows});
  assert.deepEqual(offsets,[0,8191,16383,24575,wire.length,0,8191,16383,24575,wire.length]);assert.equal(globals.size,0);
 });

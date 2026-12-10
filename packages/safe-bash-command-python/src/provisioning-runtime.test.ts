@@ -489,14 +489,14 @@ for(const algorithm of ['sha1','sha224','sha384','sha256','sha512','md5'])test('
  assert.equal(globals.size,0);
 });
 
-test('preloaded snapshot transport drains before publication and rejects late callbacks',async()=>{
+for(const action of ['add','has'])test('preloaded snapshot '+action+' drains before publication and rejects late callbacks',async()=>{
  const {runtime,globals}=nativeFixture(async()=>{});
  let complete!:()=>void,started!:()=>void;
  const gate=new Promise<void>(resolve=>{complete=resolve;}),entered=new Promise<void>(resolve=>{started=resolve;});
  let committed=false,snapshot!:((operation:string,name?:string)=>Promise<unknown>);
- runtime.runPythonAsync=async()=>{snapshot=globals.get('_safe_package_preloaded') as typeof snapshot;void snapshot('add','protected');return undefined;};
+ runtime.runPythonAsync=async()=>{snapshot=globals.get('_safe_package_preloaded') as typeof snapshot;void snapshot(action,'protected');return undefined;};
  const installing=installPythonPackages(runtime as never,{session:'1',requirements:['fixture'],offline:true},async(operation,...args)=>{
-  if(operation==='package-index'){assert.deepEqual(args,['1','names-add','protected']);started();await gate;}
+  if(operation==='package-index'){assert.deepEqual(args,['1','names-'+action,'protected']);started();await gate;}
   if(operation==='package-commit')committed=true;
  },65536);
  await entered;
@@ -505,6 +505,30 @@ test('preloaded snapshot transport drains before publication and rejects late ca
  complete();await installing;
  assert.equal(committed,true);assert.equal(globals.size,0);
  await assert.rejects(snapshot('has','protected'),/only available during installation/);
+});
+
+for(const fail of [false,true])test('record lookup retires before publication or failure; fail='+fail,async()=>{
+ const {runtime,globals}=nativeFixture(async()=>{});
+ let complete!:()=>void,started!:()=>void;
+ const gate=new Promise<void>(resolve=>{complete=resolve;}),entered=new Promise<void>(resolve=>{started=resolve;});
+ const failure=new Error('record read failed');
+ let committed=false,record!:((operation:string,key:number,offset:number)=>Promise<unknown>);
+ runtime.runPythonAsync=async()=>{
+  record=globals.get('_safe_package_record') as typeof record;
+  void record('read',0,0).catch(()=>{});
+  return undefined;
+ };
+ const installing=installPythonPackages(runtime as never,{session:'1',requirements:['fixture'],recordCount:1,offline:true},async operation=>{
+  if(operation==='package-record-read'){started();await gate;if(fail)throw failure;return '[]';}
+  if(operation==='package-commit')committed=true;
+ },65536);
+ const checked=fail?assert.rejects(installing,error=>error===failure):installing;
+ await entered;
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(committed,false);assert.ok(globals.has('_safe_package_record'));
+ complete();await checked;
+ assert.equal(committed,!fail);assert.equal(globals.size,0);
+ await assert.rejects(record('read',0,0),/only available during installation/);
 });
 
 for(const invalid of [false,true])test('inventory pins cross individually and commit only after validation; invalid='+invalid,async()=>{

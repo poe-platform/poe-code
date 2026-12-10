@@ -7,7 +7,7 @@ const python=process.env.LLM_TEST_PYTHON??'python3';
 const available=spawnSync(python,['-B','-c','import pip; assert pip.__version__ == "21.2.4"'],{timeout:5000}).status===0;
 test('retained wheel integrity matches pinned pip for every supported URL hash with bounded reads',{skip:!available&&!process.env.LLM_TEST_PYTHON?'Requires pinned pip==21.2.4':false},()=>{
  const result=spawnSync(python,['-B','-c',String.raw`
-import hashlib, json, sys, types
+import ast, asyncio, hashlib, json, sys, types
 from pip._internal.utils.hashes import Hashes
 program=json.load(sys.stdin)
 sys.modules['pyodide']=types.SimpleNamespace(_package_loader=types.SimpleNamespace())
@@ -29,8 +29,8 @@ for size in [0, 196615]:
     reads.append((offset,length))
     return payload[offset:offset+min(length,8191)]
    namespace={'_safe_native_wheel_read':read,'_safe_native_wheel_config':json.dumps(dict(size=size,integrity=[algorithm,expected]))}
-   exec(program,namespace)
-   result=json.loads(namespace['_safe_extract_native_wheel'](read,namespace['_safe_native_wheel_config']))
+   asyncio.run(eval(compile(program,'<native wheel>','exec',flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT),namespace))
+   result=json.loads(asyncio.run(namespace['_safe_extract_native_wheel'](read,namespace['_safe_native_wheel_config'])))
    actual=not isinstance(result,dict) or 'wheelError' not in result
    if not actual:assert result['wheelError']=='Python package integrity mismatch: '+algorithm
    assert actual==reference,(algorithm,size,correct)

@@ -603,6 +603,13 @@ impl MemoryVfs {
         Self::with_limits(MemoryVfsLimits::default()).expect("default memory limits admit root")
     }
 
+    /// Use the shell's default device view, which provides only /dev/null.
+    pub fn with_null_device() -> Self {
+        let storage = Self::new();
+        storage.set_devices(Devices::Null);
+        storage
+    }
+
     pub fn with_limits(limits: MemoryVfsLimits) -> Result<Self, String> {
         if limits.max_metadata_units == 0 {
             return Err("EINVAL: metadata limit must admit the root inode".into());

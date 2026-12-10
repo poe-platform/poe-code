@@ -295,7 +295,6 @@ impl OverlayFuse {
                     || matches!(&content, Content::File(_)) && needs_copy,
                 backup: mapped_backup,
                 remove: &mapped_remove,
-                ..Default::default()
             };
             let removing = RefCell::new(None);
             let reserve_companions = || -> Result<(), String> {

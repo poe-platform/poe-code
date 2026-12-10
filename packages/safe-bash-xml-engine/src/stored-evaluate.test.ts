@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { evaluate, evaluateScalar, serialize } from "./evaluate.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
@@ -22,7 +22,7 @@ for (const source of [
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery(source, budget);
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try {
     const evaluator = new StoredXPath(document, budget);
     if (query.expression) assert.equal(await evaluator.scalar(query), await evaluateScalar(query, parseXml(input), budget));
@@ -43,23 +43,23 @@ for (const source of [
 });
 
 test("paged XPath selections replay document order and deduplicate beyond the fixed cache", async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   let writes = 0, active = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       return created;
     },
-    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    async write(...args: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(args[3].byteLength <= 16384);
       assert.equal(++active, 1);
       try {
         await Promise.resolve();
         writes++;
-        return await core.write!(...args);
+        return await fs.write!(...args);
       } finally {
         active--;
       }
@@ -90,30 +90,30 @@ test("paged XPath selections replay document order and deduplicate beyond the fi
     assert.equal(await evaluator.scalar(await parseQuery('count(/r/x[position() > 150][last()]/@id)', budget)), '1');
   } finally { await document.close(); }
   assert.equal(active, 0);
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 for (const cancellation of [false, true]) test(`stored XPath retires backing after a query read fails (cancellation=${cancellation})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("query read failed");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("query read failed");
+
   let fail = false, closed = 0, opened = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async read(...args: Parameters<typeof core.read>) {
+    async read(...args: Parameters<typeof fs.read>) {
       if (fail) {
         if (cancellation) controller.abort(failure);
         throw failure;
       }
-      return core.read(...args);
+      return fs.read(...args);
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      return core.release(...args);
+      return fs.release(...args);
     }
   };
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
@@ -127,7 +127,7 @@ for (const cancellation of [false, true]) test(`stored XPath retires backing aft
   try { await assert.rejects(new StoredXPath(document, budget).scalar(query), error => error === failure); }
   finally { await document.close(); }
   assert.ok(opened >= 1 && opened <= 3); assert.equal(closed, opened);
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 test("stored scalar functions replay paged strings across expression operations", async () => {
@@ -140,7 +140,7 @@ test("stored scalar functions replay paged strings across expression operations"
     yield '</a><b>abab😀</b><n>1';
     for (let index = 0; index < 50; index++) yield '<![CDATA[' + '0'.repeat(100) + ']]>';
     yield 'e-5000</n></r>';
-  })(), { fs: createMemoryFileSystem().fuse!, cwd: '/', env: {}, signal }, budget, 1);
+  })(), { fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal }, budget, 1);
   try {
     const evaluator = new StoredXPath(document, budget);
     const source = '  ab😀  '.repeat(50) + 'x'.repeat(5000);
@@ -175,10 +175,10 @@ test("stored scalar functions replay paged strings across expression operations"
 
 test("paged XPath streams large attribute values through scalar and node results", async () => {
   const input = '<r a="' + 'é😀&amp;&#x9;'.repeat(1000) + '"/>';
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1);
   try {
     const evaluator = new StoredXPath(document, budget), buffered = parseXml(input);
     for (const expression of ['count(/r/@a)', 'string-length(/r/@a)', 'contains(/r/@a, "😀&")', 'substring(/r/@a, 511, 10)', 'string(/r/@a)', '/r/@a', '/r']) {
@@ -192,7 +192,7 @@ test("paged XPath streams large attribute values through scalar and node results
       }
     }
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const [source, expected] of [
@@ -211,7 +211,7 @@ for (const [source, expected] of [
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery(source, budget);
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try {
     const stored = new StoredXPath(document, budget);
     if (query.expression) {
@@ -250,22 +250,22 @@ for (const [source, expected] of [
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery(source, budget);
   assert.equal(await evaluateScalar(query, parseXml(input), budget), expected);
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: '/', env: {}, signal }, budget, 1);
+  const fs = createMemoryFuseFileSystem();
+
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: '/', env: {}, signal }, budget, 1);
   try {
     assert.equal(await new StoredXPath(document, budget).scalar(query), expected);
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 test('namespace selections spill, deduplicate, and retain element order', async () => {
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+
   const input = '<r xmlns:x="urn:&amp;extra">' + '<child/>'.repeat(140) + '</r>';
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: '/', env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: '/', env: {}, signal }, budget, 1);
   try {
     const query = await parseQuery('//namespace::x | //namespace::x | /*/namespace::xml', budget);
     let actual = '', expected = '';
@@ -275,14 +275,14 @@ test('namespace selections spill, deduplicate, and retain element order', async 
     for await (const node of selected.nodes()) for await (const part of serialize(node, budget)) actual += part;
     assert.equal(actual, expected);
   } finally { await document.close(); }
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });
 
 test("global filters preserve positions after paged selections spill", async () => {
   const signal = new AbortController().signal;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const xml = `<r>${Array.from({ length: 160 }, (_, i) => `<g><n>${i}</n></g>`).join("")}</r>`;
-  const document = await StoredXmlDocument.parse([xml], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([xml], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try {
     const query = await parseQuery('string((//n)[position() > 128][last()])', budget);
     assert.equal(await new StoredXPath(document, budget).scalar(query), "159");
@@ -308,7 +308,7 @@ for (const [source, expected] of [
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery(source, budget);
   assert.equal(await evaluateScalar(query, parseXml(input), budget), expected);
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try { assert.equal(await new StoredXPath(document, budget).scalar(query), expected); }
   finally { await document.close(); }
 });

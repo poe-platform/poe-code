@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { evaluateScalar } from "./evaluate.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
@@ -24,7 +24,7 @@ for (const [source, expected] of [
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery(source, budget);
   assert.equal(await evaluateScalar(query, parseXml(input), budget), expected);
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try {
     assert.equal(await new StoredXPath(document, budget).scalar(query), expected);
   } finally { await document.close(); }
@@ -35,7 +35,7 @@ test("namespace wildcards still reject undefined prefixes", async () => {
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const query = await parseQuery('count(//@missing:*)', budget);
   await assert.rejects(evaluateScalar(query, parseXml(input), budget), /undefined XPath namespace prefix/);
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try {
     await assert.rejects(new StoredXPath(document, budget).scalar(query), /undefined XPath namespace prefix/);
   } finally { await document.close(); }

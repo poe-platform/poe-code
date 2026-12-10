@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredXmlDocument } from "./stored-document.js";
@@ -13,13 +13,13 @@ import { parseQuery } from "./query.js";
 import { storedXmlToJson, xmlToJson } from "./json.js";
 
 for (const prefix of ["p".repeat(12000) + ":"]) for (const recover of [false, true]) test(`large namespace prefixes stay backed through formatting, XPath and xq (prefixLength=${prefix.length}, recover=${recover})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const localName = "a".repeat(12000), name = prefix + localName;
   const input = `<${name} ${prefix}attr="value" xmlns:${prefix.slice(0,-1)}="urn:p"><${name}>one</${name}><${name}>two</${name}><${name}b/></${name}>`;
   const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
   const expected = parseXml(input);
-  const document = await StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
+  const document = await StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? () => {} : undefined);
   const references = StoredStringMap.prototype.references;
   try {
     assert.ok(JSON.stringify(await document.metadata(document.root)).length < 1024, "element metadata must retain name handles");
@@ -48,7 +48,7 @@ for (const prefix of ["p".repeat(12000) + ":"]) for (const recover of [false, tr
     assert.equal(buffered.kind, "element");
     if (buffered.kind === "element") { assert.equal(buffered.name, name); assert.equal(buffered.localName, localName); }
   } finally { StoredStringMap.prototype.references = references; await document.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 
@@ -61,40 +61,40 @@ for (const input of [
   `<${prefix}:r xmlns:${prefix}="urn:p"><${prefix}:x xmlns:${prefix}="urn:q"/><${prefix}:x/></${prefix}:r>`,
   `<${prefix}:r xmlns:${prefix}="urn:p"><${prefix}:x xmlns:${prefix}="urn:q"></${prefix}:x></${prefix}:r>`
 ]) test(`long-prefix namespace validation matches buffered diagnostics: ${input.slice(-25)}`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   for (const recover of [false, true]) {
     const expectedMessages: string[] = [], actualMessages: string[] = [];
     let expected: Error | undefined;
     try { parseXml(input, recover ? { recover: message => expectedMessages.push(message) } : {}); }
     catch (error) { expected = error as Error; }
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-    const operation = StoredXmlDocument.parse([input], { fs: core, cwd: "/", env: {}, signal }, budget, 1, recover ? message => actualMessages.push(message) : undefined);
+    const operation = StoredXmlDocument.parse([input], { fs, cwd: "/", env: {}, signal }, budget, 1, recover ? message => actualMessages.push(message) : undefined);
     if (expected) await assert.rejects(operation, error => error instanceof Error && error.message === expected.message);
     else await (await operation).close();
     assert.deepEqual(actualMessages, expectedMessages);
   }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const recover of [false, true]) test(`parser prefix events retain bounded spans (recover=${recover})`, async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal;
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       return created;
     },
-    async read(...values: Parameters<typeof core.read>) {
+    async read(...values: Parameters<typeof fs.read>) {
       assert.ok(values[3] <= 16384);
       await Promise.resolve();
-      return core.read(...values);
+      return fs.read(...values);
     },
-    async write(...values: Parameters<NonNullable<typeof core.write>>) {
+    async write(...values: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(values[3].byteLength <= 16384);
       await Promise.resolve();
-      return core.write!(...values);
+      return fs.write!(...values);
     }
   };
   const piece = "p".repeat(511) + "𐀀";
@@ -117,5 +117,5 @@ for (const recover of [false, true]) test(`parser prefix events retain bounded s
       assert.equal(length, piece.length * 100); prefixes++;
     }, { deferNamespaces: true, deferElementNames: true, deferAttributeNames: true });
   assert.equal(prefixes, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

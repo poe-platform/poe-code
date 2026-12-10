@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { xmlToJson, storedXmlToJson } from "./json.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
@@ -17,7 +17,7 @@ for (const input of [
   '<r>' + '<x>'.repeat(150) + 'text' + '</x>'.repeat(150) + '</r>',
 ]) test(`stored XML JSON conversion preserves ${input.slice(0, 70)}`, async () => {
   const signal = new AbortController().signal, budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
-  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal }, budget, 1);
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
   try {
     let actual = "";
     for await (const bytes of storedXmlToJson(document, budget)) { assert.ok(bytes.length <= 16384); await Promise.resolve(); actual += new TextDecoder().decode(bytes); }
@@ -26,30 +26,30 @@ for (const input of [
 });
 
 for (const cancel of [false, true]) test(`XML JSON grouping spills beyond its bounded index cache (cancel=${cancel})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("consumer stopped");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("consumer stopped");
+
   let writes = 0, active = 0, closed = 0, opened = 0;
   const injected = {
-    ...core,
-    async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
-      const created = await core.createAnonymous!(...args);
+    ...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {
+      const created = await fs.createAnonymous!(...args);
       opened++;
       return created;
     },
-    async write(...args: Parameters<NonNullable<typeof core.write>>) {
+    async write(...args: Parameters<NonNullable<typeof fs.write>>) {
       assert.ok(args[3].length <= 16384);
       assert.equal(++active, 1);
       try {
         await Promise.resolve();
         writes++;
-        return await core.write!(...args);
+        return await fs.write!(...args);
       } finally {
         active--;
       }
     },
-    async release(...args: Parameters<typeof core.release>) {
+    async release(...args: Parameters<typeof fs.release>) {
       closed++;
-      await core.release(...args);
+      await fs.release(...args);
     }
   };
   const budget = new XmlBudget(resolveXmlQueryLimits(), controller.signal, async () => {});
@@ -75,5 +75,5 @@ for (const cancel of [false, true]) test(`XML JSON grouping spills beyond its bo
     }
     assert.ok(writes > before + 10, "grouping state must reach injected storage");
   } finally { await document.close(); }
-  assert.equal(active, 0); assert.ok(opened >= 1 && opened <= 3); assert.equal(closed, opened); assert.deepEqual(await fs.readdir('/'), []);
+  assert.equal(active, 0); assert.ok(opened >= 1 && opened <= 3); assert.equal(closed, opened); assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });

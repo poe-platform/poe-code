@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { parseXml } from "@poe-code/safe-fs/core";
 import { evaluateScalar } from "./evaluate.js";
 import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
@@ -29,7 +29,7 @@ for (const stored of [false, true]) for (const [xml, expression, expected] of ca
     const signal = new AbortController().signal;
     const budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
     const document = stored ? await StoredXmlDocument.parse([xml], {
-      fs: createMemoryFileSystem().fuse!, cwd: "/", env: {}, signal
+      fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal
     }, budget, 1) : undefined;
     try {
       const query = await parseQuery(expression, budget);

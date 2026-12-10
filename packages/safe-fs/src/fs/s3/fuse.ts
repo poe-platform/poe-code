@@ -269,44 +269,60 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
     const cancellation = controls.signal ? composeAbortSignals([controls.signal, controller.signal]) : undefined;
     const close = (reason?: unknown) => { controller.abort(reason); cancellation?.dispose(); };
     const scoped = { ...controls, signal: cancellation?.signal ?? controller.signal };
-    try {
+    const opening = (async () => {
       const output = client.capabilities?.streamingRead && client.getObjectStream
         ? await request(scoped, () => client.getObjectStream!({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)))
         : await request(scoped, () => client.getObject({ Bucket: bucket, Key: node.key, ...(node.metadata.ETag ? { IfMatch: node.metadata.ETag } : {}) }, transportOptions(scoped)));
       const raw = output.Body;
-      let source: ByteSource;
-      if (raw instanceof Uint8Array) source = toByteSource(raw);
-      else if (raw && Symbol.asyncIterator in raw) {
-        const iterator = raw[Symbol.asyncIterator]();
-        let returned = false;
-        source = { [Symbol.asyncIterator]: () => ({
-          next: () => iterator.next(),
-          async return() {
-            if (!returned) {
-              returned = true;
-              try { await iterator.return?.(); }
-              finally {
-                if ('destroy' in raw && typeof raw.destroy === 'function'
-                  && !('destroyed' in raw && raw.destroyed)) raw.destroy();
-                else if (!iterator.return && 'cancel' in raw && typeof raw.cancel === 'function') await raw.cancel();
-              }
-            }
-            return { done: true, value: undefined };
-          },
-        }) };
-      }
-      else if (raw && 'transformToByteArray' in raw) source = toByteSource(await raw.transformToByteArray());
+      let iterator: AsyncIterator<Uint8Array>;
+      if (raw instanceof Uint8Array) iterator = toByteSource(raw)[Symbol.asyncIterator]();
+      else if (raw && Symbol.asyncIterator in raw) iterator = raw[Symbol.asyncIterator]();
+      else if (raw && 'transformToByteArray' in raw) iterator = toByteSource(await raw.transformToByteArray())[Symbol.asyncIterator]();
       else throw new FsError('EIO');
-      if (node.metadata.ETag && output.ETag !== node.metadata.ETag || controls.signal?.aborted) {
-        close();
-        try { await source[Symbol.asyncIterator]().return?.(); } catch { /* Preserve cancellation or the stale validator. */ }
-        controls.signal?.throwIfAborted();
-        throw new FsError('EAGAIN');
-      }
       const metadata = output.ContentLength === undefined && node.metadata.ETag && output.ETag === node.metadata.ETag
         ? { ...output, ContentLength: node.metadata.ContentLength } : output;
+      let returned = false, length = 0;
+      const source: ByteSource = { [Symbol.asyncIterator]: () => ({
+        async next() {
+          const next = await iterator.next();
+          if (next.done) {
+            if (length !== metadata.ContentLength) throw new FsError('EIO');
+          } else {
+            if (!(next.value instanceof Uint8Array) || next.value.length > metadata.ContentLength! - length) throw new FsError('EIO');
+            length += next.value.length;
+          }
+          return next;
+        },
+        async return() {
+          if (!returned) {
+            returned = true;
+            close();
+            // Transport cleanup may never settle. Observe it without keeping
+            // the descriptor or a cancelled acquisition waiting for the body.
+            void Promise.resolve().then(() => iterator.return?.()).catch(() => {});
+            if ('destroy' in raw && typeof raw.destroy === 'function'
+              && !('destroyed' in raw && raw.destroyed)) raw.destroy();
+            else if (!iterator.return && 'cancel' in raw && typeof raw.cancel === 'function') {
+              void Promise.resolve(raw.cancel()).catch(() => {});
+            }
+          }
+          return { done: true, value: undefined };
+        },
+      }) };
+      try {
+        scoped.signal.throwIfAborted();
+        if (node.metadata.ETag && output.ETag !== node.metadata.ETag) throw new FsError('EAGAIN');
+        if (!Number.isSafeInteger(metadata.ContentLength) || metadata.ContentLength! < 0
+          || metadata.ContentLength !== node.metadata.ContentLength) throw new FsError('EIO');
+      } catch (error) {
+        close(error);
+        try { await source[Symbol.asyncIterator]().return?.(); } catch { /* Preserve the response failure. */ }
+        throw error;
+      }
       return { source, metadata, signal: scoped.signal, close };
-    } catch (error) { close(); throw error; }
+    })();
+    try { return await abortable(opening, scoped.signal); }
+    catch (error) { close(error); throw error; }
   };
   const put = async (key: string, bytes: Uint8Array, controls: FsOptions, etag: string | null | undefined, metadata: Record<string, string> = {}) => {
     writable();
@@ -730,7 +746,7 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
               for await (const bytes of readBytes(source, controls.signal)) {
                 if (bytes.length > limit - length) throw new FsError('EFBIG');
                 for (let offset = 0; offset < bytes.length; offset += 65536) {
-                  const chunk = bytes.subarray(offset, offset + 65536); length += chunk.length; yield chunk;
+                  const chunk = bytes.slice(offset, offset + 65536); length += chunk.length; yield chunk;
                 }
               }
               finished = true;

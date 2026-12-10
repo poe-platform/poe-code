@@ -2300,6 +2300,24 @@ impl FuseFileSystem for MountFuse {
         options.check()?;
         Ok(result)
     }
+    fn confirm_follow(&self, proof: &FuseFollowConfirmation, controls: &FuseOptions<'_>) -> Result<(), String> {
+        controls.check()?;
+        let mut state = self.live()?;
+        let mount = self.node(&state, proof.link.ino)?.mount;
+        let translate = |ino| -> Result<FuseInode, String> {
+            let node = self.node(&state, ino)?;
+            if node.mount != mount { return Err(error("EACCES", "symlink escapes mounted filesystem")); }
+            node.backing.ok_or_else(|| error("EACCES", "symlink crosses a synthetic directory"))
+        };
+        let mut translated = proof.clone();
+        translated.root = translate(proof.root)?;
+        translated.link.parent = translate(proof.link.parent)?;
+        translated.link.ino = translate(proof.link.ino)?;
+        let _operation = self.operation(&mut state, vec![proof.root, proof.link.parent, proof.link.ino], None)?;
+        drop(state);
+        self.mounts[mount].core.confirm_follow(&translated, controls)?;
+        controls.check()
+    }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         let mut state = self.live()?;
         options.check()?;

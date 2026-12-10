@@ -477,6 +477,20 @@ pub struct FuseRemovalReceipt {
     pub parent: FuseStat,
 }
 
+/// A secondary, read-only namespace proof for a followed symlink. Both byte
+/// paths are relative to the retained walk root. Only the original walk owns
+/// the returned destination and may use it for a subsequent operation.
+#[derive(Clone, Debug)]
+pub struct FuseFollowConfirmation {
+    pub root: FuseInode,
+    pub link: FuseAncestorBinding,
+    pub operand: Vec<u8>,
+    pub canonical: Vec<u8>,
+    pub confined: bool,
+    pub follow_final: bool,
+    pub allow_missing: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuseEntry {
     pub ino: FuseInode,
@@ -970,6 +984,11 @@ pub trait FuseFileSystem: Send + Sync {
     ) -> Result<Vec<u8>, String> {
         options.check()?;
         Err("ENOTSUP: file controls unavailable".into())
+    }
+    /// A single namespace already confirmed the traversal with its lookups.
+    /// Views that merge or route namespaces must verify or forward the proof.
+    fn confirm_follow(&self, _proof: &FuseFollowConfirmation, options: &FuseOptions<'_>) -> Result<(), String> {
+        options.check()
     }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
     fn opendir(

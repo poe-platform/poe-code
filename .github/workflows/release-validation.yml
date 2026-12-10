@@ -189,7 +189,13 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm clean-install
-      - run: npm audit signatures
+      - name: Audit registry dependency signatures
+        # npm does not recognize the public safe-fs alias as a local workspace
+        # when reached through a peer edge. Keep those edges local for this audit.
+        run: |
+          npm pkg set 'peerDependencies.@poe-platform/safe-fs=file:../safe-fs' \
+            --workspace=toolcraft --workspace=terminal-pilot --workspace=terminal-pilot-mcp
+          npm audit signatures
       - name: Restore lint stress cache
         id: audit-cache
         uses: actions/cache/restore@v6.1.0

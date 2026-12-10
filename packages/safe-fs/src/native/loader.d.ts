@@ -62,6 +62,7 @@ export interface NativeRealBinding {
     readonly atimeNs?: bigint;
     readonly mtimeNs?: bigint;
   }): Promise<NativeRealResult>;
+  realFsyncdir(fd: number, dataOnly: number): Promise<NativeRealResult>;
   realFsync(fd: number, dataOnly: number): Promise<NativeRealResult>;
   realClose(fd: number): Promise<NativeRealResult>;
   realOpendir(fd: number): Promise<NativeRealResult>;

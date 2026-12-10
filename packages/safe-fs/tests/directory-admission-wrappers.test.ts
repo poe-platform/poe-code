@@ -126,3 +126,30 @@ for (const wrapper of ["mount", "overlay", "readonly"] as const) test(`${wrapper
   try { await assert.rejects(readFuseDirectory(fs, "/", { maxEntries: 0, signal: caller.signal }), reason => reason === null); }
   finally { await fs.destroy(); }
 });
+
+test("directory sync delegates backed mounts and rejects synthetic and overlay namespaces", async () => {
+  const backing = await directory([]), upper = await directory([]), lower = await directory([]);
+  const sync = vi.spyOn(backing, "fsyncdir");
+  const overlay = createOverlayFuseFileSystem({ upper, lower });
+  const mounted = createMountFuseFileSystem([{ path: "/", core: backing, readOnly: false },
+    { path: "/synthetic/overlay", core: overlay, readOnly: false }]);
+  try {
+    const root = await mounted.opendir(mounted.root);
+    await mounted.fsyncdir!(mounted.root, root, false);
+    assert.equal(sync.mock.calls.length, 1);
+    assert.equal(sync.mock.calls[0]![0], backing.root);
+    assert.equal(sync.mock.calls[0]![2], false);
+    const synthetic = await mounted.lookup(mounted.root, new TextEncoder().encode("synthetic"));
+    const overlayRoot = await mounted.lookup(synthetic.ino, new TextEncoder().encode("overlay"));
+    for (const { ino } of [synthetic, overlayRoot]) {
+      const dh = await mounted.opendir(ino);
+      await assert.rejects(mounted.fsyncdir!(ino, dh, true), { code: "ENOTSUP" });
+      await assert.rejects(mounted.fsyncdir!(mounted.root, dh, true), { code: "EBADF" });
+      await mounted.releasedir(ino, dh);
+    }
+    assert.equal(sync.mock.calls.length, 1);
+    await mounted.forget(overlayRoot.ino, 1);
+    await mounted.forget(synthetic.ino, 1);
+    await mounted.releasedir(mounted.root, root);
+  } finally { await mounted.destroy(); await overlay.destroy(); }
+});

@@ -20701,7 +20701,7 @@ mod media_unit_tests {
             let result = cmd_media_doc("ffprobe", &media_args(&["-show_entries", "stream=r_frame_rate,avg_frame_rate,time_base,duration_ts,duration", "-of", "json", "clip.y4m"]), "", "/", &fs, &crate::ExecutionBudget::default());
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stderr, "");
-            let expected = format!(r#"{{"streams":[{{"r_frame_rate":"{frame_rate}","avg_frame_rate":"{frame_rate}","time_base":"{time_base}","duration_ts":3,"duration":"{duration}"}}]}}"#);
+            let expected = format!(r#"{{"programs":[],"stream_groups":[],"streams":[{{"r_frame_rate":"{frame_rate}","avg_frame_rate":"{frame_rate}","time_base":"{time_base}","duration_ts":3,"duration":"{duration}"}}]}}"#);
             assert_eq!(parse_json_stream(&result.stdout).unwrap(), parse_json_stream(&expected).unwrap());
         }
     }

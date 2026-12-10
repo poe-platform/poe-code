@@ -14,6 +14,17 @@ export interface PythonMountOptions {
 export function mountPythonFileSystem(FS: any, options: PythonMountOptions): void {
 const {request: rpc, cwd, runtimeMount, maxTransferBytes, errno, synchronizationFlags} = options;
 const canonicalStat = Symbol('canonical Python stat');
+const originalGetStr = options.runtimeModule.SYSCALLS.getStr;
+options.runtimeModule.SYSCALLS.getStr = function (pointer: number): string {
+  // Emscripten's long-string decoder treats a leading U+FEFF as a BOM.
+  // Pathnames keep those characters; let the runtime decode the remaining bytes.
+  const heap = options.runtimeModule.HEAPU8;
+  let prefix = '';
+  while (heap[pointer] === 0xef && heap[pointer + 1] === 0xbb && heap[pointer + 2] === 0xbf) {
+    prefix += '\uFEFF'; pointer += 3;
+  }
+  return prefix + originalGetStr.call(this, pointer);
+};
 const runtimeDevices = createPythonRuntimeStatMapper();
 const mapRuntimeStat = (stat: any) => {
   try { return runtimeDevices(stat); }

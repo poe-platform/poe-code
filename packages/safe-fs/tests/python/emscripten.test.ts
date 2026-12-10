@@ -2,6 +2,28 @@ import { strict as assert } from 'node:assert';
 import { test, vi } from 'vitest';
 import { mountPythonFileSystem, writePythonStat } from '../../src/python/emscripten.js';
 
+test('Python mount preserves leading U+FEFF through the runtime syscall string decoder', () => {
+ const FS:Record<string,any>={root:{},cwd:()=>'/work',createNode:()=>({}),mount(){},createStream:(stream:any)=>stream};
+ for(const method of ['destroyNode','chdir','lookupNode','open','stat','lstat','fstat','unlink','rmdir','chmod','truncate','utime','mkdir','rename','symlink','readdir','readlink','mknod','write'])FS[method]=()=>{};
+ const request=vi.fn((operation:string,path:string)=>operation==='realpath'?path:operation==='open'?1:operation==='fileInfo'?{seekable:true}:{type:'file',mode:0o644});
+ const runtimeModule={HEAPU8:new Uint8Array(512),SYSCALLS:{writeStat(){},getStr(pointer:number):string{
+  assert.equal(this,runtimeModule.SYSCALLS);
+  const bytes=runtimeModule.HEAPU8.subarray(pointer,runtimeModule.HEAPU8.indexOf(0,pointer));
+  // The pinned runtime switches from its byte loop to TextDecoder above 16 bytes.
+  return new TextDecoder('utf-8',{ignoreBOM:bytes.length<=16}).decode(bytes);
+ }}};
+ mountPythonFileSystem(FS,{request,cwd:'/work',runtimeMount:'/.runtime',maxTransferBytes:65536,errno:{},synchronizationFlags:0,runtimeModule});
+ for(const name of ['plain','\uFEFFentry','\uFEFF'+'x'.repeat(13),'\uFEFF'+'x'.repeat(14),'\uFEFFentry-with-more-than-16-bytes','\uFEFF\uFEFFentry-with-more-than-16-bytes']){
+  // Emscripten refreshes HEAPU8 when Wasm grows its memory.
+  runtimeModule.HEAPU8=new Uint8Array(512);
+  runtimeModule.HEAPU8.set(new TextEncoder().encode(name+'\0'),128);
+  request.mockClear();
+  const stream=FS.open(runtimeModule.SYSCALLS.getStr(128),0);
+  assert.deepEqual(request.mock.calls[0],['open','/work/'+name,0,0o666]);
+  stream.stream_ops.close(stream);
+ }
+});
+
 test('Python mount looks up live nodes once without retaining them in the runtime name cache', () => {
  const names=new Set<any>();
  const FS:Record<string,any>={root:{},cwd:()=>'/work',

@@ -691,6 +691,7 @@ pub(crate) fn dispatch<'source>(
             r.end()?;
             run_fuse_future(fs.trash_restore(ino, item, &controls))?;
         }
+        "publishBatch" => publication::batch(fs, resources, &mut r, controls, &mut out, source)?,
         "publish" | "publishSymlink" => {
             publication::dispatch(fs, resources, op, &mut r, controls, &mut out, source)?
         }

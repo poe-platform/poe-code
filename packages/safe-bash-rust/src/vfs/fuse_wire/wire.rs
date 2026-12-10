@@ -57,7 +57,7 @@ impl<'a> Input<'a> {
             Ok(None)
         }
     }
-    pub fn list<T>(&mut self, read: impl Fn(&mut Self) -> Result<T>) -> Result<Vec<T>> {
+    pub fn list<T>(&mut self, mut read: impl FnMut(&mut Self) -> Result<T>) -> Result<Vec<T>> {
         let count = self.u32()? as usize;
         if count > self.0.len() {
             return Err(invalid());

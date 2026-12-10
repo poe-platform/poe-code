@@ -527,7 +527,7 @@ mod tests {
                 },
             );
             sh.use_provided_devices();
-            sh.exec("mv -T /w/. /m/copy")
+            sh.exec("mv -T /w/ /m/copy")
         }
         .unwrap()
         .stderr;
@@ -623,9 +623,9 @@ mod tests {
             }
             .unwrap();
             assert_eq!(result.exit_code, 1);
-            assert_eq!(result.stderr, "mv: refusing to remove '.' or '..' directory: skipping '/a/link/..'\n");
-            assert_eq!(contents(&dst, "/copy/file").unwrap(), b"original");
-            assert!(stat_fuse_path(&dst.fuse(), b"/copy/dir", &Default::default()).is_ok());
+            assert_eq!(result.stderr, "mv: EBUSY: resource busy or locked, rename '/a/link/..' -> '/m/copy'\n");
+            // A protected operand is refused before any destination is published.
+            assert!(stat_fuse_path(&dst.fuse(), b"/copy", &Default::default()).unwrap_err().starts_with("ENOENT:"));
             assert_eq!(contents(&root, "/w/file").unwrap(), b"original");
             assert!(stat_fuse_path(&root.fuse(), b"/w/dir", &Default::default()).is_ok());
             if alternate {
@@ -643,11 +643,11 @@ mod tests {
         for (source, error) in [
             (
                 "/w/.",
-                Some("refusing to remove '.' or '..' directory: skipping '/w/.'"),
+                Some("EBUSY: resource busy or locked, rename '/w/.' -> '/m/copy/'"),
             ),
             (
                 "/w/dir/..",
-                Some("refusing to remove '.' or '..' directory: skipping '/w/dir/..'"),
+                Some("EBUSY: resource busy or locked, rename '/w/dir/..' -> '/m/copy/'"),
             ),
             (
                 "/w/dir/../../w",
@@ -686,6 +686,13 @@ mod tests {
                 "{source}"
             );
             assert_eq!(result.exit_code, if error.is_some() { 1 } else { 0 });
+            // Native rename refuses a terminal dot before publication on every route.
+            if source.ends_with("/.") || source.ends_with("/..") {
+                assert!(stat_fuse_path(&store.fuse(), b"/copy", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+                assert_eq!(contents(&root, "/w/file").unwrap(), b"keep");
+                assert!(stat_fuse_path(&root.fuse(), b"/w/dir", &Default::default()).is_ok());
+                continue;
+            }
             assert_eq!(contents(&store, "/copy/file").unwrap(), b"keep");
             assert!(
                 read_fuse_directory(&store.fuse(), b"/copy/dir", &Default::default())
@@ -696,10 +703,7 @@ mod tests {
                     .unwrap()
                     .is_empty()
             );
-            if source.ends_with("/.") || source.ends_with("/..") {
-                assert_eq!(contents(&root, "/w/file").unwrap(), b"keep");
-                assert!(stat_fuse_path(&root.fuse(), b"/w/dir", &Default::default()).is_ok());
-            } else if error.is_some() {
+            if error.is_some() {
                 assert!(
                     read_fuse_directory(&root.fuse(), b"/w", &Default::default())
                         .map(|entries| entries
@@ -746,9 +750,9 @@ mod tests {
             ("/", "/missing/", "EBUSY"),
             ("/w/file", "/missing/", "ENOENT"),
             ("/w/file", "/w/..", "EBUSY"),
-            ("/w/.", "/dev/sub", "EXDEV"),
+            ("/w/.", "/dev/sub", "EBUSY"),
             ("/rootlink/..", "/w", "EACCES"),
-            ("/w/.", "/w/other", "EINVAL"),
+            ("/w/.", "/w/other", "EBUSY"),
         ] {
             let err = run_fuse_future(rename_fuse_path(
                 &fs,

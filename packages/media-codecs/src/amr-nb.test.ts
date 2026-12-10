@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { decodeAudio } from "./index.js";
 
-const data = readFileSync(new URL("../../mp4-ast/src/fixtures/amr-nb-decode.3gp", import.meta.url)).subarray(44, 76);
+const data = readFileSync(new URL("../tests/fixtures/amr-nb-decode.3gp", import.meta.url)).subarray(44, 76);
 
 it("releases AMR-NB decoder state after malformed input and early iterator disposal", () => {
   for (let attempt = 0; attempt < 3; attempt++) {

@@ -1,0 +1,16 @@
+name: Publish media-codecs to GitHub Packages
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: publish-github-media-codecs
+  queue: single
+  cancel-in-progress: false
+jobs:
+  publish:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: media-codecs
+      publish: true

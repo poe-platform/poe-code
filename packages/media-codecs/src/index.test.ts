@@ -30,8 +30,8 @@ it("runs in a browser sandbox without Node, network, or WebAssembly code generat
     entryPoints: [new URL("./index.ts", import.meta.url).pathname],
     bundle: true, minify: true, write: false, platform: "browser", format: "iife", globalName: "codecs", logLevel: "silent"
   });
-  const mp3Packet = readFileSync(new URL("../../safe-bash-command-audio/fixtures/cbr.mp3", import.meta.url)).subarray(74, 458);
-  const amrPacket = readFileSync(new URL("../../mp4-ast/src/fixtures/amr-nb-decode.3gp", import.meta.url)).subarray(44, 76);
+  const mp3Packet = readFileSync(new URL("../tests/fixtures/cbr.mp3", import.meta.url)).subarray(74, 458);
+  const amrPacket = readFileSync(new URL("../tests/fixtures/amr-nb-decode.3gp", import.meta.url)).subarray(44, 76);
   const context = { amrPacket, TextEncoder, TextDecoder, URL, packet, aacPacket, aacConfig, mp3Packet, console,
     fetch() { throw new Error("Network access is forbidden"); },
     WebAssembly: new Proxy({}, { get() { throw new Error("Runtime WASM compilation is forbidden"); } })
@@ -107,7 +107,7 @@ for (const [format, colorspace, fullRange, digest] of [
 }
 
 it("releases MP3 decoder state after errors and early iterator disposal", () => {
-  const data = readFileSync(new URL("../../safe-bash-command-audio/fixtures/cbr.mp3", import.meta.url)).subarray(74, 458);
+  const data = readFileSync(new URL("../tests/fixtures/cbr.mp3", import.meta.url)).subarray(74, 458);
   for (let attempt = 0; attempt < 3; attempt++) {
     assert.throws(() => [...decodeAudio("MP3", [{ data: Uint8Array.of(255), pts: 0, dts: 0, duration: 1152 }])], /MP3/);
     const frames = decodeAudio("MP3", [{ data, pts: 0, dts: 0, duration: 1152 }]);

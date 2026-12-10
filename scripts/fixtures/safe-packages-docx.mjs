@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
 import { FsError as CoreFsError } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
@@ -8,9 +9,9 @@ function check(value, message) { if (!value) throw new Error(message); }
 export const verification = (async () => {
   check(FsError === CoreFsError, "DOCX canonical errors");
   check(JSON.stringify(createDocxCommands().map(command => command.name)) === '["docx"]', "DOCX inventory");
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/run.sh', new TextEncoder().encode('docx version | relay'));
-  const shell = new Shell({ fs: fs.fuse }).use(docxCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('docx version | relay'));
+  const shell = new Shell({ fs: fs }).use(docxCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -20,7 +21,7 @@ export const verification = (async () => {
     check(result.exitCode === 0 && result.stdout === 'docx 0.0.1\n' && result.stderr === '', 'DOCX built-in engine through VFS script and pipeline');
     const schema = await shell.exec('docx schema text replace');
     check(schema.exitCode === 0 && JSON.parse(schema.stdout).ok, 'DOCX discovery');
-    await fs.writeFile('/content.json', new TextEncoder().encode(JSON.stringify({ version: 1, blocks: [{ kind: 'paragraph', text: 'Packed DOCX coast' }] })));
+    await writeFuseFile(fs, '/content.json', new TextEncoder().encode(JSON.stringify({ version: 1, blocks: [{ kind: 'paragraph', text: 'Packed DOCX coast' }] })));
     const created = await shell.exec('docx create --content-file /content.json --output /document.docx --json');
     check(created.exitCode === 0 && JSON.parse(created.stdout).ok, 'DOCX packed archive creation');
     const extracted = await shell.exec('docx text /document.docx');
@@ -45,7 +46,7 @@ export const verification = (async () => {
     check(request.args[0][0] === 255, 'DOCX canonical value bytes');
     return { exitCode: 0 };
   } };
-  const context = { command: 'docx', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
+  const context = { command: 'docx', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createDocxCommand({ engine }).execute(context)).exitCode === 0 && invoked, 'DOCX canonical carrier');

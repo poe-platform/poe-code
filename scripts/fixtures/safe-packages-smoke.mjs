@@ -89,7 +89,7 @@ import { Budget, run, admitNativePromiseProperties } from "@poe-platform/safe-js
 import { admitNativePromiseProperties as admitCoreProperties } from "@poe-platform/safe-js/core";
 import { createNodeFsBridge } from "@poe-platform/safe-fs/node/filesystem";
 import { createNodeFsBridge as legacyNodeBridge } from "@poe-platform/safe-fs/node";
-import { FsError, createDeviceFileSystem, createMemoryFileSystem, createReadOnlyFileSystem } from "@poe-platform/safe-fs";
+import { FsError, createMemoryFileSystem, createReadOnlyFileSystem } from "@poe-platform/safe-fs";
 import { posixPath as corePosixPath } from "@poe-platform/safe-fs/core";
 import { FsError as CompatibilityFsError } from "@poe-platform/safe-js/fs";
 import { FsError as CoreFsError } from "@poe-platform/safe-js/fs/core";
@@ -114,7 +114,7 @@ admitNativePromiseProperties(importedPromise, [promiseKey]);
 const promiseResult = await run("const keys = Object.getOwnPropertySymbols(input); return [keys.length, input[keys[0]] === keys[0], await input === keys[0]]", { bindings: { input: importedPromise } });
 assert.equal(promiseResult.ok, true);
 assert.deepEqual(promiseResult.returnValue, [1, true, true]);
-await verifyNullDeviceView({ createMemoryFileSystem, createDeviceFileSystem });
+await verifyNullDeviceView();
 for (const paths of [posixPath, nodeEntry.posixPath, contractPath, indexedPath, directPath]) {
   assert.equal(paths, corePosixPath);
   assert.equal(paths.join("/a", "..", "b"), "/b");

@@ -1,8 +1,5 @@
-import {
-  Shell, CommandRegistry, createMemoryFileSystem, createStandardCommands,
-  createTarCommand as rootFactory, createArchiveCommands, FsError,
-  getCommandArguments, commandRuntimeIdentity,
-} from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, CommandRegistry, createStandardCommands, createTarCommand as rootFactory, createArchiveCommands, FsError, getCommandArguments, commandRuntimeIdentity } from '@poe-platform/safe-bash';
 import { createTarCommand, createTarCommands, tarCommands } from '@poe-platform/safe-bash/commands/tar';
 import * as contracts from '@poe-platform/safe-bash/contracts';
 import { shellValueBytes } from '@poe-platform/safe-bash/contracts/value';
@@ -31,31 +28,31 @@ export const verification = (async () => {
     calls++;
     return implementation.execute(context);
   } }, { replace: true });
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, commands });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands });
   const bytes = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
-  await fs.writeFile('/payload', bytes);
+  await writeFuseFile(fs, '/payload', bytes);
   try {
     for (const flag of ['', 'z', 'j', 'J']) {
       const result = await shell.exec(`tar -c${flag}f - payload | tar -xOf -`);
       equal(result.exitCode, 0);
       equal([...result.stdoutBytes], [...bytes]);
     }
-    await fs.writeFile('/script.sh', new TextEncoder().encode('tar -cf /archive.tar payload\ntar -tf /archive.tar\ntar -xOf /archive.tar'));
+    await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('tar -cf /archive.tar payload\ntar -tf /archive.tar\ntar -xOf /archive.tar'));
     const result = await shell.exec('sh /script.sh');
     equal(result.exitCode, 0);
     equal([...result.stdoutBytes], [...new TextEncoder().encode('payload\n'), ...bytes]);
-    await fs.writeFile('/extra', new TextEncoder().encode('extra'));
+    await writeFuseFile(fs, '/extra', new TextEncoder().encode('extra'));
     equal((await shell.exec('tar -rf /archive.tar extra')).exitCode, 0);
     equal((await shell.exec('tar -tf /archive.tar')).stdout, 'payload\nextra\n');
     equal((await shell.exec('tar --delete -f /archive.tar extra')).exitCode, 0);
     equal((await shell.exec('tar -tf /archive.tar')).stdout, 'payload\n');
-    await fs.mkdir('/out');
+    await mkdirFusePath(fs, '/out');
     equal((await shell.exec('tar -xf /archive.tar -C /out')).exitCode, 0);
-    equal([...await fs.readFile('/out/payload')], [...bytes]);
-    await fs.writeFile('/out/payload', new TextEncoder().encode('keep'));
+    equal([...await readFuseFile(fs, '/out/payload')], [...bytes]);
+    await writeFuseFile(fs, '/out/payload', new TextEncoder().encode('keep'));
     equal((await shell.exec('tar --skip-old-files -xf /archive.tar -C /out')).exitCode, 0);
-    equal(new TextDecoder().decode(await fs.readFile('/out/payload')), 'keep');
+    equal(new TextDecoder().decode(await readFuseFile(fs, '/out/payload')), 'keep');
     commands.register({ name: 'argv-probe', execute(context) {
       const carrier = contracts.getCommandArguments(context);
       equal(carrier.args[0], carrier.args[1]);
@@ -72,7 +69,7 @@ export const verification = (async () => {
   } finally { await shell.dispose(); }
 
   const filesystemError = new FsError('EACCES', { syscall: 'lookup', path: '/denied' });
-  const deniedFs = { ...fs.fuse, async lookup() { throw filesystemError; } };
+  const deniedFs = { ...fs, async lookup() { throw filesystemError; } };
   const denied = new Shell({ fs: deniedFs, commands: new CommandRegistry(createTarCommands()) });
   try {
     const result = await denied.exec('tar -cf - /denied');
@@ -84,7 +81,7 @@ export const verification = (async () => {
   const reason = new Error('packed tar cancellation');
   let closed = false;
   const argv = contracts.createCommandArguments(['-tf', '-']);
-  const context = { command: 'tar', args: argv.args, argumentValues: argv, cwd: '/', env: {}, fs: fs.fuse,
+  const context = { command: 'tar', args: argv.args, argumentValues: argv, cwd: '/', env: {}, fs: fs,
     signal: controller.signal,
     stdin: (async function* () {
       try { yield new Uint8Array(512); controller.abort(reason); controller.signal.throwIfAborted(); }

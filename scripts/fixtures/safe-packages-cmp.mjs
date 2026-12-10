@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, agentCommands, FsError, createCmpCommand as rootFactory } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands, FsError, createCmpCommand as rootFactory } from "@poe-platform/safe-bash";
 import { createCmpCommand, cmpCommands } from "@poe-platform/safe-bash/commands/cmp";
 import { createCmpCommand as legacyRoute } from "@poe-platform/safe-bash/cmp";
 import { commandRuntimeIdentity, getCommandArguments } from "@poe-platform/safe-bash/contracts";
@@ -10,15 +11,15 @@ export async function verifyCmp({ portable = false } = {}) {
   check(rootFactory().runtimeIdentity === commandRuntimeIdentity, "cmp root runtime identity");
   check(createCmpCommand === legacyRoute, "cmp public route identity");
   check(createCmpCommand().runtimeIdentity === commandRuntimeIdentity, "cmp runtime identity");
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
-    await fs.writeFile("/left", Uint8Array.of(0, 10, 255));
-    await fs.writeFile("/right", Uint8Array.of(0, 10, 254));
-    await fs.writeFile("/block-left", new TextEncoder().encode("aaaaa"));
-    await fs.writeFile("/block-right", new TextEncoder().encode("baaaa"));
-    await fs.writeFile("/empty", new Uint8Array());
-    await fs.writeFile("/compare.sh", new TextEncoder().encode("cat /left | cmp - /left"));
+    await writeFuseFile(fs, "/left", Uint8Array.of(0, 10, 255));
+    await writeFuseFile(fs, "/right", Uint8Array.of(0, 10, 254));
+    await writeFuseFile(fs, "/block-left", new TextEncoder().encode("aaaaa"));
+    await writeFuseFile(fs, "/block-right", new TextEncoder().encode("baaaa"));
+    await writeFuseFile(fs, "/empty", new Uint8Array());
+    await writeFuseFile(fs, "/compare.sh", new TextEncoder().encode("cat /left | cmp - /left"));
     for (const optional of [false, true]) {
       if (optional) {
         let collision = false;

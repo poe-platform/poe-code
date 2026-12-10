@@ -1,9 +1,10 @@
-import { createMemoryFileSystem } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+
 import { createAtomicFileSystemConformance } from "@poe-platform/safe-fs/testing/atomic";
 
 const cases = createAtomicFileSystemConformance({
   createFixture() {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     return { fs, root: "/", dispose() {} };
   },
   includeSymlinks: true,

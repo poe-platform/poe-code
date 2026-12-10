@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, createDuCommand as rootCommand, duCommands as rootPlugin } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, linkFusePath, mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, createDuCommand as rootCommand, duCommands as rootPlugin } from "@poe-platform/safe-bash";
 import { FsError as canonicalFsError } from "@poe-platform/safe-fs/core";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
 import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
@@ -10,13 +11,13 @@ export const verification = (async () => {
   check(rootCommand === createDuCommand && rootPlugin === duCommands, "du public factory identity");
   check(FsError === canonicalFsError, "du canonical filesystem errors");
   check(JSON.stringify(createDuCommands().map(command => command.name)) === '["du"]', "du inventory");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/tree');
-  await fs.writeFile('/tree/a', new Uint8Array(3));
-  await fs.link('/tree/a', '/tree/b');
-  await fs.symlink('a', '/tree/link');
-  await fs.writeFile('/run.sh', new TextEncoder().encode('du -bs /tree | relay'));
-  const shell = new Shell({ fs: fs.fuse }).use(duCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/tree');
+  await writeFuseFile(fs, '/tree/a', new Uint8Array(3));
+  await linkFusePath(fs, '/tree/a', '/tree/b');
+  await symlinkFusePath(fs, 'a', '/tree/link');
+  await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('du -bs /tree | relay'));
+  const shell = new Shell({ fs: fs }).use(duCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -45,7 +46,7 @@ export const verification = (async () => {
     check(limited.exitCode === 1 && limited.stdout === '' && limited.stderr === '', 'du explicit output limit');
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(['-bs', shellValueFromBytes(new TextEncoder().encode('/tree'))]);
-  const context = { command: 'du', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
+  const context = { command: 'du', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createDuCommand().execute(context)).exitCode === 0, 'du accepts canonical value carrier');

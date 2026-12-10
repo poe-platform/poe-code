@@ -1,5 +1,6 @@
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { Shell, createSplitCommand as rootCommand, createSplitCommands as rootCommands, splitCommands as rootPlugin } from "@poe-platform/safe-bash";
-import { MemoryFileSystem, FsError as FileSystemError } from "@poe-platform/safe-fs/core";
+import { FsError as FileSystemError } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, getCommandArguments } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -10,8 +11,8 @@ export const verification = (async () => {
   check(FsError === FileSystemError, "split canonical filesystem error identity");
   check(rootCommand === createSplitCommand && rootCommands === createSplitCommands && rootPlugin === splitCommands, "split public factory identity");
   check(JSON.stringify(createSplitCommands().map(command => command.name)) === '["split"]', "split inventory");
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, env: { LC_ALL: "C" } }).use(splitCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(splitCommands());
   try {
     check((await shell.exec("split --help")).exitCode === 0, "split registration");
     const original = shell.commands.get("split");
@@ -24,15 +25,15 @@ export const verification = (async () => {
       for await (const chunk of context.stdin) await context.stdout.write(chunk);
       return { exitCode: 0 };
     } });
-    await fs.writeFile("/split.sh", new TextEncoder().encode('split -n 2/2 "$1" | relay'));
-    await fs.writeFile("/input", Uint8Array.of(255, 10, 254, 10));
+    await writeFuseFile(fs, "/split.sh", new TextEncoder().encode('split -n 2/2 "$1" | relay'));
+    await writeFuseFile(fs, "/input", Uint8Array.of(255, 10, 254, 10));
     const result = await shell.exec("sh /split.sh /input");
     check(result.exitCode === 0 && result.stderr === "" && JSON.stringify([...result.stdoutBytes]) === '[254,10]', "split VFS script and pipeline preserve bytes");
     const split = await shell.exec("relay | split -l 1 - /piece", { stdin: Uint8Array.of(255, 10, 254, 10) });
     check(split.exitCode === 0, "split streaming pipeline");
-    check(JSON.stringify([...await fs.readFile("/pieceaa")]) === '[255,10]' && JSON.stringify([...await fs.readFile("/pieceab")]) === '[254,10]', "split file byte preservation");
+    check(JSON.stringify([...await readFuseFile(fs, "/pieceaa")]) === '[255,10]' && JSON.stringify([...await readFuseFile(fs, "/pieceab")]) === '[254,10]', "split file byte preservation");
     const elided = await shell.exec("split -e -n 5 --numeric-suffixes=98 - /number", { stdin: "ab" });
-    check(elided.exitCode === 0 && new TextDecoder().decode(await fs.readFile("/number98")) === "a" && new TextDecoder().decode(await fs.readFile("/number99")) === "b", "split suffix width and empty-file elision");
+    check(elided.exitCode === 0 && new TextDecoder().decode(await readFuseFile(fs, "/number98")) === "a" && new TextDecoder().decode(await readFuseFile(fs, "/number99")) === "b", "split suffix width and empty-file elision");
     shell.commands.register({ name: "argv-probe", async execute(context) {
       const carrier = getCommandArguments(context);
       check(JSON.stringify([...carrier.bytes(0)]) === '[255]' && JSON.stringify([...carrier.bytes(1)]) === '[254]', "split pipeline canonical byte argv");
@@ -40,11 +41,11 @@ export const verification = (async () => {
       return { exitCode: 0 };
     } });
     check((await shell.exec("argv-probe $'\\xff' $'\\xfe' | split -b 1 - /argv")).exitCode === 0, "split shell-created byte arguments");
-    check(JSON.stringify([...await fs.readFile("/argvaa")]) === '[255]' && JSON.stringify([...await fs.readFile("/argvab")]) === '[254]', "split pipeline byte values");
+    check(JSON.stringify([...await readFuseFile(fs, "/argvaa")]) === '[255]' && JSON.stringify([...await readFuseFile(fs, "/argvab")]) === '[254]', "split pipeline byte values");
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(["-n", shellValueFromBytes(Uint8Array.of(49, 47, 50))]);
   let output = [];
-  const context = { command: "split", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse,
+  const context = { command: "split", args: carrier.args, argumentValues: carrier, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() { yield Uint8Array.of(255, 10, 254, 10); } }, signal: new AbortController().signal,
     stdout: { async write(bytes) { output.push(...bytes); } }, stderr: { async write() {} } };
   check((await createSplitCommand().execute(context)).exitCode === 0 && JSON.stringify(output) === '[255,10]', "split canonical value carrier");

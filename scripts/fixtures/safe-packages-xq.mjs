@@ -1,5 +1,6 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { Shell, createXqCommand as rootCommand, createXqCommands as rootCommands, xqCommands as rootPlugin } from "@poe-platform/safe-bash";
-import { MemoryFileSystem, FsError as CanonicalFsError } from "@poe-platform/safe-fs/core";
+import { FsError as CanonicalFsError } from "@poe-platform/safe-fs/core";
 import { createCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
 import { shellValueFromBytes } from "@poe-platform/safe-bash/contracts/value";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
@@ -10,11 +11,11 @@ export const verification = (async () => {
   check(rootCommand === createXqCommand && rootCommands === createXqCommands && rootPlugin === xqCommands, "xq public factory identity");
   check(FsError === CanonicalFsError, "xq canonical filesystem errors");
   check(JSON.stringify(createXqCommands().map(command => command.name)) === '["xq"]', "xq inventory");
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.writeFile("/input", encoder.encode("<root><item>one</item><item>two</item></root>"));
-  await fs.writeFile("/run.sh", encoder.encode('relay < /input | xq -r "$1"\n'));
-  const shell = new Shell({ fs: fs.fuse }).use(xqCommands());
+  await writeFuseFile(fs, "/input", encoder.encode("<root><item>one</item><item>two</item></root>"));
+  await writeFuseFile(fs, "/run.sh", encoder.encode('relay < /input | xq -r "$1"\n'));
+  const shell = new Shell({ fs: fs }).use(xqCommands());
   shell.commands.register({ name: "relay", async execute(context) {
     for await (const chunk of context.stdin) await context.stdout.write(chunk);
     return { exitCode: 0 };
@@ -45,7 +46,7 @@ export const verification = (async () => {
     check(cancellation === reason && closed, "xq cancellation identity and stream retirement");
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments([shellValueFromBytes(encoder.encode(".root"))]);
-  const context = { command: "xq", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse,
+  const context = { command: "xq", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() { yield encoder.encode("<root>ok</root>"); } },
     signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createXqCommand().execute(context)).exitCode === 0, "xq canonical byte value and argv");

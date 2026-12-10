@@ -1,8 +1,5 @@
-import {
-  Shell, CommandRegistry, createMemoryFileSystem, createReadOnlyFileSystem,
-  createStandardCommands, createByteCommands, FsError, getCommandArguments,
-  commandRuntimeIdentity, createBzip2Command, bzip2Commands,
-} from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, CommandRegistry, createStandardCommands, createByteCommands, FsError, getCommandArguments, commandRuntimeIdentity, createBzip2Command, bzip2Commands } from '@poe-platform/safe-bash';
 import * as contracts from '@poe-platform/safe-bash/contracts';
 import { shellValueBytes } from '@poe-platform/safe-bash/contracts/value';
 import * as bzip2 from '@poe-platform/safe-bash/commands/bzip2';
@@ -34,20 +31,20 @@ export const verification = (async () => {
   let collided = false;
   try { commands.register(createBzip2Command()); } catch { collided = true; }
   check(collided, 'duplicate registration rejected');
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse, commands });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands });
   const payload = Uint8Array.of(0, 10, 127, 128, 255, 239, 187, 191, 65);
   try {
     const piped = await shell.exec('bzip2 -c | bunzip2 -c', { stdin: payload });
     equal(piped.exitCode, 0);
     equal([...piped.stdoutBytes], [...payload]);
-    await fs.writeFile('/bytes', payload);
-    await fs.writeFile('/script.sh', new TextEncoder().encode('bzip2 -k /bytes\nbzcat /bytes.bz2'));
+    await writeFuseFile(fs, '/bytes', payload);
+    await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('bzip2 -k /bytes\nbzcat /bytes.bz2'));
     const script = await shell.exec('sh /script.sh');
     equal(script.exitCode, 0);
     equal([...script.stdoutBytes], [...payload]);
-    equal([...await fs.readFile('/bytes')], [...payload]);
-    const encoded = await fs.readFile('/bytes.bz2');
+    equal([...await readFuseFile(fs, '/bytes')], [...payload]);
+    const encoded = await readFuseFile(fs, '/bytes.bz2');
     const concatenated = new Uint8Array(encoded.length * 2);
     concatenated.set(encoded); concatenated.set(encoded, encoded.length);
     const decoded = await shell.exec('bunzip2 -sc', { stdin: concatenated });
@@ -71,7 +68,7 @@ export const verification = (async () => {
     shell.use(bzip2Commands({ replace: true }));
     equal((await shell.exec('bzcat /bytes.bz2')).exitCode, 0);
   } finally { await shell.dispose(); }
-  const denied = new Shell({ fs: createReadOnlyFileSystem(fs).fuse, commands: new CommandRegistry(bzip2.createBzip2Commands()) });
+  const denied = new Shell({ fs: createReadOnlyFuseFileSystem(fs), commands: new CommandRegistry(bzip2.createBzip2Commands()) });
   try {
     equal((await denied.exec('bzip2 /bytes')).exitCode, 1);
     equal((await denied.exec('bzip2 -c /bytes')).exitCode, 0);
@@ -83,7 +80,7 @@ export const verification = (async () => {
   let failure;
   try {
     await createBzip2Command().execute({
-      command: 'bzip2', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
+      command: 'bzip2', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs,
       signal: controller.signal,
       stdin: (async function* () {
         try { yield payload; controller.abort(reason); controller.signal.throwIfAborted(); }

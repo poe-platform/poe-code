@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { verification as docxVerification } from "./safe-packages-docx.mjs";
 await docxVerification;
 import { verification as fileVerification } from "./safe-packages-file.mjs";
@@ -25,9 +26,9 @@ await selectedSpreadsheetVerification;
 import "./safe-packages-command-errors.mjs";
 import "./safe-packages-xml-portable.mjs";
 import "./safe-packages-command-exports.mjs";
-import { Shell, agentCommands, createAgentCommands, createMemoryFileSystem, evaluateCommandSupport, FsError, createBoundedRegexProvider } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, createAgentCommands, evaluateCommandSupport, FsError, createBoundedRegexProvider } from "@poe-platform/safe-bash";
 import { checksumWorkflows, expectedAgentCommandNames, nullDeviceWorkflows, runNestedCommands, verifyCmpCommands, verifyFmtCommands, verifyShufCommands, verifyNumfmtCommands, verifyTruncateCommands, verifyZipCommands, verifyCsplitCommands, verifyPrCommands, verifyTsortCommands, verifyFactorCommands, verifyGetoptCommands, verifyHexdumpCommands, verifyMdqCommands, verifyNullDeviceView } from "./safe-packages-mixed-entry-runtime.mjs";
-import { FsError as CoreFsError, createDeviceFileSystem } from "@poe-platform/safe-fs/core";
+import { FsError as CoreFsError } from "@poe-platform/safe-fs/core";
 import { FsError as CompatibilityFsError } from "@poe-platform/safe-js/fs/core";
 import "./safe-packages-response-body-mode.mjs";
 import "./safe-packages-atomic.mjs";
@@ -44,7 +45,7 @@ if (typeof browserCore.createYqCommand !== "function") throw new Error("Restrict
 
 if (FsError !== CoreFsError) throw new Error("Browser filesystem identity diverged");
 if (FsError !== CompatibilityFsError) throw new Error("Compatibility filesystem identity diverged");
-await verifyNullDeviceView({ createMemoryFileSystem, createDeviceFileSystem });
+await verifyNullDeviceView();
 await verifyCmpCommands();
 await verifyFmtCommands();
 await verifyShufCommands();
@@ -80,7 +81,7 @@ for (const [name, expected] of [["printf", "supported"], ["mkdir", "unsupported"
     throw new Error(`Browser filesystem capability evaluation failed: ${name}`);
   }
 }
-const shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
 try {
   const result = await shell.exec("printf 'b\\na\\n' | sort");
   if (result.exitCode !== 0 || result.stdout !== "a\nb\n") throw new Error("Browser shell smoke failed");
@@ -106,7 +107,7 @@ try {
 } finally { await shell.dispose(); }
 
 for (const regexExecutor of [undefined, createBoundedRegexProvider()]) {
-  const search = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands({ regexExecutor }));
+  const search = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands({ regexExecutor }));
   try {
     const result = await search.exec("printf 'first\\nsecond\\n' | grep -E '^(first|second)$' | rg -F second | sed 's/second/done/'");
     if (result.exitCode !== 0 || result.stderr !== "" || result.stdout !== "done\n") {

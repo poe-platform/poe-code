@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import * as commands from "@poe-platform/safe-bash";
 
 const families = ["csvcut", "csvgrep", "csvkit", "diff3", "exiftool", "ffmpeg", "fmt", "fold", "htmlq", "imagemagick", "mmdc", "op", "pandoc", "pdfimages", "pdfinfo", "pdftk", "pdftoppm", "pdftotext", "qpdf", "sips", "soffice", "ssconvert", "unrtf", "wkhtmltopdf", "xmllint", "xz"];
@@ -50,10 +51,10 @@ for (const [name, api] of Object.entries({ media, mcp })) {
 }
 
 // Exercise the extracted AWK implementation under both Node and portable exports.
-const awkFs = commands.createMemoryFileSystem();
-await awkFs.writeFile('/awk-input', new TextEncoder().encode('left 2\nright 3\n'));
-await awkFs.writeFile('/awk-script', new TextEncoder().encode("awk '{ sum += $2 } END { print sum }' /awk-input | awk '{ print $1 * 2 }'"));
-const awkShell = new commands.Shell({ fs: awkFs.fuse }).use(commands.agentCommands());
+const awkFs = createMemoryFuseFileSystem();
+await writeFuseFile(awkFs, '/awk-input', new TextEncoder().encode('left 2\nright 3\n'));
+await writeFuseFile(awkFs, '/awk-script', new TextEncoder().encode("awk '{ sum += $2 } END { print sum }' /awk-input | awk '{ print $1 * 2 }'"));
+const awkShell = new commands.Shell({ fs: awkFs }).use(commands.agentCommands());
 try {
   const result = await awkShell.exec('sh /awk-script');
   if (result.exitCode !== 0 || result.stdout !== '10\n') throw new Error('Portable AWK script/pipeline failed: ' + result.stderr);

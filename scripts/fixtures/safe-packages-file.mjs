@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, createFileCommand as rootCommand, fileCommands as rootPlugin } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, createFileCommand as rootCommand, fileCommands as rootPlugin } from "@poe-platform/safe-bash";
 import { FsError as canonicalFsError } from "@poe-platform/safe-fs/core";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
 import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
@@ -10,11 +11,11 @@ export const verification = (async () => {
   check(rootCommand === createFileCommand && rootPlugin === fileCommands, "file public factory identity");
   check(FsError === canonicalFsError, "file canonical filesystem errors");
   check(JSON.stringify(createFileCommands().map(command => command.name)) === '["file"]', "file inventory");
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', new TextEncoder().encode('hello\n'));
-  await fs.symlink('/input', '/link');
-  await fs.writeFile('/run.sh', new TextEncoder().encode('file -bi /input | relay'));
-  const shell = new Shell({ fs: fs.fuse }).use(fileCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new TextEncoder().encode('hello\n'));
+  await symlinkFusePath(fs, '/input', '/link');
+  await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('file -bi /input | relay'));
+  const shell = new Shell({ fs: fs }).use(fileCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -46,7 +47,7 @@ export const verification = (async () => {
     check(limited.exitCode === 1 && limited.stdout === '' && limited.stderr === 'f', 'file explicit output limit');
   } finally { await shell.dispose(); }
   const carrier = createCommandArguments(['-bi', shellValueFromBytes(new TextEncoder().encode('/input'))]);
-  const context = { command: 'file', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
+  const context = { command: 'file', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createFileCommand().execute(context)).exitCode === 0, 'file accepts canonical value carrier');
@@ -55,7 +56,7 @@ export const verification = (async () => {
   check(mismatch instanceof CommandArgumentIdentityError, 'file carrier negative control');
   let diagnostic = '';
   const denied = new FsError('EACCES', { path: '/input', syscall: 'read' });
-  const deniedFs = new Proxy(fs.fuse, { get(target, key) {
+  const deniedFs = new Proxy(fs, { get(target, key) {
     if (key === 'lookup') return async () => { throw denied; };
     const value = Reflect.get(target, key);
     return typeof value === 'function' ? value.bind(target) : value;

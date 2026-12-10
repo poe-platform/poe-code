@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem, createHexdumpCommand as rootCommand, hexdumpCommands as rootPlugin } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, setattrFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, createHexdumpCommand as rootCommand, hexdumpCommands as rootPlugin } from "@poe-platform/safe-bash";
 import { FsError as canonicalFsError } from "@poe-platform/safe-fs/core";
 import { FsError } from "@poe-platform/safe-bash/contracts/errors";
 import { createCommandArguments, getCommandArguments, CommandArgumentIdentityError } from "@poe-platform/safe-bash/contracts/command";
@@ -10,10 +11,10 @@ export const verification = (async () => {
   check(rootCommand === createHexdumpCommand && rootPlugin === hexdumpCommands, "hexdump public factory identity");
   check(FsError === canonicalFsError, "hexdump canonical filesystem errors");
   check(JSON.stringify(createHexdumpCommands().map(command => command.name)) === '["hexdump","hd"]', "hexdump inventory");
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', new Uint8Array([0, 255, 65]));
-  await fs.writeFile('/run.sh', new TextEncoder().encode('hd /input | relay'));
-  const shell = new Shell({ fs: fs.fuse }).use(hexdumpCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new Uint8Array([0, 255, 65]));
+  await writeFuseFile(fs, '/run.sh', new TextEncoder().encode('hd /input | relay'));
+  const shell = new Shell({ fs: fs }).use(hexdumpCommands());
   shell.commands.register({ name: 'relay', async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
@@ -30,10 +31,10 @@ export const verification = (async () => {
       const result = await shell.exec(`hd /input | identity $'\\x${byte.toString(16)}'`);
       check(result.exitCode === 0 && result.stdoutBytes.length === 1 && result.stdoutBytes[0] === byte, 'hexdump pipeline canonical byte argv');
     }
-    await fs.chmod('/input', 0);
+    await setattrFusePath(fs, '/input', { mode: 0 });
     const denied = await shell.exec('hd /input');
     check(denied.exitCode === 1 && denied.stderr.includes('Permission denied'), 'hd canonical filesystem error handling');
-    await fs.chmod('/input', 0o644);
+    await setattrFusePath(fs, '/input', { mode: 0o644 });
     const original = shell.commands.get('hexdump'), alias = shell.commands.get('hd');
     let collision;
     try { hexdumpCommands().setup(shell); } catch (error) { collision = error; }
@@ -44,7 +45,7 @@ export const verification = (async () => {
       check(limited.exitCode === 1 && limited.stdout === '' && limited.stderr.includes('output bytes limit'), 'hexdump explicit output limit');
     }
   } finally { await shell.dispose(); }
-  const collisionShell = new Shell({ fs: fs.fuse });
+  const collisionShell = new Shell({ fs: fs });
   try {
     collisionShell.commands.register(createHdCommand());
     let collision;
@@ -52,7 +53,7 @@ export const verification = (async () => {
     check(collision && !collisionShell.commands.has('hexdump'), 'hd collision prevents partial registration');
   } finally { await collisionShell.dispose(); }
   const carrier = createCommandArguments(['-C', shellValueFromBytes(new TextEncoder().encode('/input'))]);
-  const context = { command: 'hexdump', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs.fuse,
+  const context = { command: 'hexdump', args: carrier.args, argumentValues: carrier, cwd: '/', env: {}, fs: fs,
     stdin: { async *[Symbol.asyncIterator]() {} }, signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
   check((await createHexdumpCommand().execute(context)).exitCode === 0, 'hexdump accepts canonical value carrier');

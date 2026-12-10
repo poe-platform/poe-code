@@ -1,9 +1,10 @@
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath, statFusePath } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
-const backing = createMemoryFileSystem();
-await backing.mkdir("/existing", { mode: 0o755 });
+const backing = createMemoryFuseFileSystem();
+await mkdirFusePath(backing, "/existing", { mode: 0o755 });
 const calls = [];
-const fs = new Proxy(backing.fuse, {
+const fs = new Proxy(backing, {
   get(target, property) {
     if (property === "lookup") return async (...args) => {
       const entry = await target.lookup(...args);
@@ -27,5 +28,5 @@ try {
   if (calls.length !== 1 || new TextDecoder().decode(calls[0].name) !== "existing" || calls[0].options.materialize !== true || calls[0].mode !== 0o755) {
     throw new Error("Existing implicit mkdir did not materialize exactly once with its existing mode");
   }
-  if (((await backing.stat("/existing")).mode & 0o777) !== 0o755) throw new Error("Existing mkdir changed permissions");
+  if (((await statFusePath(backing, "/existing")).mode & 0o777) !== 0o755) throw new Error("Existing mkdir changed permissions");
 } finally { await shell.dispose(); }

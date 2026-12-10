@@ -1,4 +1,5 @@
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { networkCommands } from "@poe-platform/safe-bash/commands/network";
 
 for (const [flags, method, mode, errorExit] of [
@@ -12,13 +13,13 @@ for (const [flags, method, mode, errorExit] of [
     let reads = 0;
     let disposed = 0;
     let writes = 0;
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/out", new Uint8Array([9]));
-    const open = fs.fuse.open;
-    fs.fuse.open = async (...args) => { writes++; return open(...args); };
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/out", new Uint8Array([9]));
+    const open = fs.open;
+    fs.open = async (...args) => { writes++; return open(...args); };
     const output = scenario === "error" && mode !== "omit";
     const expectedReads = mode === "omit" || (scenario === "error" && mode === "omit-on-http-error") ? 0 : 1;
-    const shell = new Shell({ fs: fs.fuse }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
+    const shell = new Shell({ fs: fs }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
       authorize: () => true,
       async transport(request) {
         if (request.method !== method || request.responseBodyMode !== mode) {
@@ -39,25 +40,25 @@ for (const [flags, method, mode, errorExit] of [
         throw new Error(`Packed curl body intent failed: ${JSON.stringify({ flags, scenario, exitCode: result.exitCode, calls, reads, disposed })}`);
       }
       if ((writes > 0) !== (output && expectedReads > 0)) throw new Error("Unexpected output-file acquisition");
-      const bytes = [...await fs.readFile("/out")].join(",");
+      const bytes = [...await readFuseFile(fs, "/out")].join(",");
       if (bytes !== (output && expectedReads > 0 ? "1,2,255" : "9")) throw new Error("Unexpected output-file bytes");
     } finally { await shell.dispose(); }
   }
 }
 
 for (const flags of ["-f --fail-with-body", "--fail-with-body -f", "-I -f --fail-with-body", "-I --fail-with-body -f"]) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/out", new Uint8Array([9]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", new Uint8Array([9]));
   let effects = 0;
-  const open = fs.fuse.open;
-  fs.fuse.open = async (...args) => { effects++; return open(...args); };
-  const shell = new Shell({ fs: fs.fuse }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
+  const open = fs.open;
+  fs.open = async (...args) => { effects++; return open(...args); };
+  const shell = new Shell({ fs: fs }).use(networkCommands({ limits: { maxUrls: 8, maxBufferBytes: 1024 },
     authorize: () => { effects++; return true; },
     async transport() { effects++; throw new Error("Unexpected transport"); },
   }));
   try {
     const result = await shell.exec(`curl ${flags} -o /out https://offline.invalid/missing`);
-    if (result.exitCode !== 2 || effects !== 0 || [...await fs.readFile("/out")].join(",") !== "9") {
+    if (result.exitCode !== 2 || effects !== 0 || [...await readFuseFile(fs, "/out")].join(",") !== "9") {
       throw new Error("Conflicting failure flags must reject before network or file effects");
     }
   } finally { await shell.dispose(); }

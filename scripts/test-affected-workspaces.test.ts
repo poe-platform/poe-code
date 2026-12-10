@@ -65,6 +65,16 @@ describe("change-based unit scope", () => {
       .toEqual(["root"]);
   });
 
+  it("propagates external build inputs through workspaces without their own tests", () => {
+    const options = fixture();
+    options.fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({ tasks: {
+      build: { dependsOn: ["^build"] },
+      "portable#build": { dependsOn: ["^build"], inputs: ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/js/src/**"] }
+    } }));
+    expect(createWorkspaceTestPlan("/repo", { ...options, changedFiles: ["packages/js/src/native.rs"] }).testStages.map(stage => stage.name))
+      .toEqual(["root", "virtual-bash", "consumer", "safe-js", "safe-bash-docx-engine"]);
+  });
+
   it("uses the full plan when external input matching is unavailable or ambiguous", () => {
     const options = fixture();
     for (const input of ["../bash/src/**", "$TURBO_ROOT$/packages/bash/src/**"]) {
@@ -94,6 +104,11 @@ describe("change-based unit scope", () => {
   it("does not propagate isolated test edits to consumers", () => {
     expect(selected(["packages/safe-bash-docx-engine/src/fields.test.ts"])).toEqual(["root", "safe-bash-docx-engine"]);
     expect(selected(["packages/safe-bash-docx-engine/tests/fields.schema-test.ts"])).toEqual(["root", "safe-bash-docx-engine"]);
+  });
+
+  it.each(["js", "mjs", "cjs", "mts", "cts", "tsx", "jsx"])("keeps isolated .test.%s changes scoped to their test owner", extension => {
+    expect(selected([`packages/safe-bash-docx-engine/tests/fields.test.${extension}`]))
+      .toEqual(["root", "safe-bash-docx-engine"]);
   });
 
   it("falls back to the full plan for shared configuration or unknown ownership", () => {

@@ -261,7 +261,8 @@ export function affectedWorkspaceNames(plan, reference, files) {
   return selected;
 }
 
-const isTest = filename => filename.endsWith(".test.ts") || filename.endsWith(".spec.ts") || filename.endsWith(".schema-test.ts");
+const isTest = filename => ["test", "spec", "schema-test"].some(kind =>
+  ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"].some(extension => filename.endsWith(`.${kind}.${extension}`)));
 
 /** Undefined means shared or unknown inputs require the full maintained suite. */
 export function affectedUnitWorkspaces(plan, changedFiles) {
@@ -275,16 +276,21 @@ export function affectedUnitWorkspaces(plan, changedFiles) {
       if (typeof path.matchesGlob !== "function" || path.matchesGlob(filename, input)) return undefined;
     }
     for (const workspace of [{ name: ".", path: null, manifest: plan.rootManifest }, ...plan.workspaces]) {
-      if (!workspace.manifest.scripts?.["test:unit"]) continue;
-      const id = workspace.path === null ? "//#test:unit" : workspace.name + "#test:unit";
-      const settings = { ...plan.configuration.tasks["test:unit"], ...plan.configuration.tasks[id] };
-      for (const input of settings.inputs ?? []) {
-        if (input.startsWith("../")) return undefined;
-        if (!input.startsWith("$TURBO_ROOT$/")) continue;
-        if (typeof path.matchesGlob !== "function") return undefined;
-        if (path.matchesGlob(filename, input.slice("$TURBO_ROOT$/".length))) {
-          if (workspace.path !== null) changed.add(workspace.name);
-          root = true;
+      for (const task of ["build", "test:unit"]) {
+        if (!workspace.manifest.scripts?.[task]) continue;
+        const id = (workspace.path === null ? "//" : workspace.name) + "#" + task;
+        const settings = { ...plan.configuration.tasks[task], ...plan.configuration.tasks[id] };
+        for (const input of settings.inputs ?? []) {
+          if (input.startsWith("../")) return undefined;
+          if (!input.startsWith("$TURBO_ROOT$/")) continue;
+          if (typeof path.matchesGlob !== "function") return undefined;
+          if (path.matchesGlob(filename, input.slice("$TURBO_ROOT$/".length))) {
+            if (workspace.path !== null) {
+              changed.add(workspace.name);
+              if (task === "build") propagate.add(workspace.name);
+            }
+            root = true;
+          }
         }
       }
     }

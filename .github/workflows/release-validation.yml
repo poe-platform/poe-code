@@ -283,7 +283,16 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: 22
-      - name: Select directly changed packages
+      - name: Find the last successful CI commit
+        if: github.workflow == 'Package CI' && !inputs.cold_cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          if [ -n "$base" ] && git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
+            echo "TURBO_SCM_BASE=$base" >> "$GITHUB_ENV"
+          fi
+      - name: Select affected packages
         id: select
         run: node scripts/ci-packages.mjs
   packages:

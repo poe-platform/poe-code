@@ -50,7 +50,7 @@ pub enum VfsEntryKind {
     Socket,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EntryIdentity {
     Memory(u64, u64),
     Unix(u64, u64),

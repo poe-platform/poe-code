@@ -32,7 +32,6 @@ use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
 use std::cell::RefCell;
-use std::sync::{Mutex, OnceLock};
 use std::collections::BTreeMap;
 
 pub(crate) struct FuseBytesSource<'a> {
@@ -1251,7 +1250,8 @@ pub fn try_run_command<F>(
     env: &mut BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
-    integration_state: &OnceLock<Mutex<integrations::IntegrationState>>,
+    integration_states: &integrations::IntegrationStates,
+    gh_state_owner: u32,
     mut exec_sub: F,
 ) -> Option<BuiltinOutcome>
 where
@@ -1268,7 +1268,8 @@ where
         env,
         fs,
         budget,
-        integration_state,
+        integration_states,
+        gh_state_owner,
         false,
         &mut capture_write,
         |words, input, cwd, env, io| Ok(io.captured(exec_sub(words, input, cwd, env))),
@@ -1330,7 +1331,8 @@ pub(crate) fn try_run_command_with_input<F>(
     env: &mut BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
-    integration_state: &OnceLock<Mutex<integrations::IntegrationState>>,
+    integration_states: &integrations::IntegrationStates,
+    gh_state_owner: u32,
     seekable_stdout: bool,
     write: &mut CommandWriter<'_>,
     mut exec_sub: F,
@@ -1581,7 +1583,8 @@ where
         }));
     }
     if let Some(res) = integrations::try_run_integration_command(
-        integration_state,
+        integration_states,
+        gh_state_owner,
         cmd,
         args,
         stdin,

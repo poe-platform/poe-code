@@ -24,13 +24,20 @@ test('public CLI restores a live Cloudflare context after transport and controll
   }));
   const bundle = await build({
     entryPoints: [new URL('playwright-session-restore.worker.mjs', import.meta.url).pathname],
+    outfile: resolve(consumerRoot, 'playwright-session-restore/main.mjs'), loader: { '.wasm': 'copy' },
     nodePaths: [resolve(consumerRoot, 'node_modules'), resolve(runtimeRoot, 'node_modules')],
     bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022', external: ['cloudflare:*'],
     conditions: ['workerd', 'browser'],
     alias,
   });
+  const main = bundle.outputFiles.find(file => file.path.endsWith('/main.mjs'));
   const miniflare = new Miniflare({
-    modules: true, script: bundle.outputFiles[0].text,
+    modules: [
+      { type: 'ESModule', path: main.path, contents: main.text },
+      ...bundle.outputFiles.filter(file => file.path.endsWith('.wasm')).map(file => ({
+        type: 'CompiledWasm', path: file.path, contents: file.contents,
+      })),
+    ],
     compatibilityDate: '2026-07-08', compatibilityFlags: ['nodejs_compat'],
     unsafeEvalBinding: 'EVAL', cf: false, browserRendering: { binding: 'BROWSER' },
   });
@@ -44,9 +51,11 @@ test('public CLI restores a live Cloudflare context after transport and controll
     assert.equal(result.selectedText, 'Restored selected tab');
     assert.equal(result.cookieRetained, true);
     assert.equal(result.restoredTabCount, result.tabCount);
-    assert.equal(result.selectedIndex, result.tabCount - 1);
+    assert.equal(result.originalSelectedIndex, result.tabCount - 1);
+    assert.equal(result.selectedIndex, result.restoredIndex);
     assert.equal(result.stale.exitCode, 1);
-    assert.match(result.stale.stderr, /stale snapshot ref/);
+    assert.equal(result.stale.stdout, '### Error\nError: Ref e1 not found in the current page snapshot. Try capturing new snapshot.\n');
+    assert.equal(result.stale.stderr, '');
     assert.equal(result.close.exitCode, 0, result.close.stderr);
     assert.equal(result.remaining, 0);
   } finally { await miniflare.dispose(); }

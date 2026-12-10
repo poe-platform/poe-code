@@ -1,7 +1,7 @@
 import { acquire, connect, endpointURLString, sessions } from '@cloudflare/playwright';
 import { createPlaywrightCli } from '@poe-platform/safe-bash/commands/playwright';
 import { Shell } from '@poe-platform/safe-bash';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 
 export default {
   async fetch(_request, env) {
@@ -33,7 +33,7 @@ export default {
       await context.addCookies([{ name: 'owned', value: 'retained', url: 'https://example.test' }]);
       const adapter = { browsers: { chromium: { headed: false } }, async acquire() { return lease(browser, context); } };
       original = createPlaywrightCli({ adapter });
-      const first = new Shell({ fs: new MemoryFileSystem() }).use(original.plugin);
+      const first = new Shell({ fs: createMemoryFuseFileSystem() }).use(original.plugin);
       for (const command of ['playwright-cli -s=owned open', 'playwright-cli -s=owned tab-new']) {
         const result = await first.exec(command);
         if (result.exitCode) throw new Error(result.stderr);
@@ -42,24 +42,28 @@ export default {
       const contextIndex = browser.contexts().indexOf(checkpoint.context);
       const selectedIndex = context.pages().indexOf(checkpoint.selectedPage);
       const tabCount = context.pages().length;
-      await checkpoint.selectedPage.setContent('<h1>Restored selected tab</h1><button>Save</button>');
+      await checkpoint.selectedPage.goto('data:text/html,<h1>Restored selected tab</h1><button>Save</button>');
+      const selectedUrl = checkpoint.selectedPage.url();
       const before = await first.exec('playwright-cli -s=owned snapshot');
       if (before.exitCode) throw new Error(before.stderr);
       await browser.close();
       browser = await connect(endpoint);
       const reconnected = browser.contexts()[contextIndex];
       if (!reconnected) throw new Error('Provider did not retain the context after reconnect');
+      const selectedPage = reconnected.pages().find(page => page.url() === selectedUrl);
+      if (!selectedPage) throw new Error('Provider did not retain the selected page after reconnect');
+      const restoredIndex = reconnected.pages().indexOf(selectedPage);
       restored = createPlaywrightCli({ adapter });
       await restored.restoreSession({ name: 'owned', expiresAt: Date.now() + 60000,
-        async acquire() { return { lease: lease(browser, reconnected), selectedPage: reconnected.pages()[selectedIndex] }; },
+        async acquire() { return { lease: lease(browser, reconnected), selectedPage }; },
       });
-      const second = new Shell({ fs: new MemoryFileSystem() }).use(restored.plugin);
+      const second = new Shell({ fs: createMemoryFuseFileSystem() }).use(restored.plugin);
       for (const command of ['playwright-cli -s=owned snapshot', 'playwright-cli -s=owned tab-list', 'playwright-cli list']) {
         outputs.push(await second.exec(command));
       }
       const stale = await second.exec('playwright-cli -s=owned click e1');
       const cookies = await reconnected.cookies('https://example.test');
-      const report = { outputs, stale, tabCount, restoredTabCount: reconnected.pages().length,
+      const report = { outputs, stale, tabCount, originalSelectedIndex: selectedIndex, restoredIndex, restoredTabCount: reconnected.pages().length,
         selectedIndex: reconnected.pages().indexOf(restored.inspectSessions()[0].selectedPage),
         selectedText: await restored.inspectSessions()[0].selectedPage.textContent('h1'),
         cookieRetained: cookies.some(cookie => cookie.name === 'owned' && cookie.value === 'retained'),

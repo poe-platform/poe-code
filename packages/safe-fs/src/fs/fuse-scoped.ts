@@ -4,7 +4,7 @@ import type { FsOptions } from "../contracts/filesystem.js";
 import type { FuseBatchFile, FuseEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FusePublicationBackup, FuseMutationOptions, FuseAncestorBinding, FuseOpenOptions, FuseStat, FuseModeRestore, FuseReleaseOptions } from "../contracts/fuse.js";
 import { FsError } from "../contracts/errors.js";
 import { composeAbortSignals } from "../contracts/abort.js";
-import { fuseAtomicInspections, fuseQuotaCensus } from "./fuse-atomic.js";
+import { fuseAtomicInspections, fuseQuotaCensus, fuseQuotaCensuses, registerFuseCensus } from "./fuse-atomic.js";
 import { runScopedTransportBudget } from "#safe-fs-platform";
 import { budgetKey, hasRegisteredS3FileSystem, scopeTransportOptions } from "../platform/transport-budget.js";
 
@@ -709,6 +709,17 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     assertOpen(controls);
     return compare ? dispatch(compare, controls, ino, other, controls) : ino === other ? true : undefined;
   })));
+  registerFuseCensus(scoped, (inodes, limits, settings, admission) => {
+    if (closed) throw new FsError("EBADF");
+    assertOpen(settings);
+    for (const ino of inodes) assertInode(ino);
+    const current = fuseQuotaCensuses.get(fuse)?.(inodes, limits, settings, admission);
+    if (!current) return undefined;
+    return { ...current, charge() {
+      admit(settings); assertOpen(settings);
+      current.charge?.();
+    } };
+  });
   inheritFuseRuntimeIdentity(scoped, fuse);
   return scoped;
 }

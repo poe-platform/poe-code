@@ -7,7 +7,7 @@ import { FsError, isFsError } from "../../contracts/errors.js";
 import { isPathWithin, normalizePath, dirname } from "../../contracts/virtual-path.js";
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { resolveFusePath, resolveOwningLayerOperand } from "../fuse-runtime.js";
-import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
 import { copyFuseStat } from "../fuse-stat.js";
 import { budgetKey } from "../../platform/transport-budget.js";
 
@@ -1384,6 +1384,30 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   if (!upper.readAll && !lower.readAll) delete core.readAll;
   registerFuseIdentity(core, (ino, options) => {
     const side = selected(node(ino)); return resolveFuseIdentity(side.core, side.ino, options);
+  });
+  registerFuseCensus(core, (inodes, limits, controls, admission) => {
+    controls.signal?.throwIfAborted();
+    // An empty lower namespace needs no merge or whiteout accounting. Verify
+    // emptiness on every admission so external lower writes restore the scan.
+    if (mutating || [...files.values()].some(held => held.side !== selected(held.node))) return undefined;
+    const low = fuseQuotaCensuses.get(lower)?.([], limits, controls);
+    if (!low || low.names || low.charge) return undefined;
+    const mapped = new Map<FuseInode, FuseInode>();
+    for (const ino of inodes) {
+      const side = selected(node(ino));
+      if (side.core !== upper || [...mapped.values()].includes(side.ino)) return undefined;
+      mapped.set(ino, side.ino);
+    }
+    const current = fuseQuotaCensuses.get(upper)?.([...mapped.values()], limits, controls,
+      admission && { ...admission, target: mapped.get(admission.target)!,
+        metadata: new Map([...admission.metadata].map(([ino, count]) => [mapped.get(ino)!, count])) });
+    if (!current || current.charge) return undefined;
+    // Overlay tokens identify paths, whereas memory tokens identify hardlinks.
+    // Each visible alias therefore contributes a separate comparison dispatch.
+    return { ...current, operations: current.operations + current.overlayPages - current.pages
+        + (admission && !admission.directory ? current.aliases : 0),
+      pages: current.overlayPages,
+      entries: new Map([...mapped].map(([ino, backing]) => [ino, current.entries.get(backing)!])) };
   });
   const scoped = scopeFuseFileSystem(core, () => {}, new AbortController().signal), destroy = scoped.destroy;
   let destruction: Promise<void> | undefined;

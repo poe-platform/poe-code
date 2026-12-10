@@ -1,6 +1,6 @@
 import { copyFuseStat } from "../fuse-stat.js";
 import { registerFuseIdentity, resolveFuseIdentity, compareFuseInodes } from "../fuse-identity.js";
-import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
 import { FsError, isFsError, toFsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -1317,6 +1317,22 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
       if (left.backing === undefined || right.backing === undefined) return left === right;
       return compareFuseInodes(left.mount.core, left.backing, right.mount.core, right.backing, options);
     }, right), left);
+  });
+  registerFuseCensus(core, (inodes, limits, options, admission) => {
+    if (closed) fail("EBADF");
+    options.signal?.throwIfAborted();
+    // A single root mount has exactly its backing namespace. Synthetic routes
+    // and shadowed subtrees retain the general accounting traversal.
+    if (mounts.length !== 1 || retirements.size) return undefined;
+    const mapped = new Map(inodes.map(ino => [ino, inode(ino).backing!]));
+    if (new Set(mapped.values()).size !== mapped.size) return undefined;
+    const current = fuseQuotaCensuses.get(root.mount.core)?.([...mapped.values()], limits, options,
+      admission && { ...admission, target: mapped.get(admission.target)!,
+        metadata: new Map([...admission.metadata].map(([ino, count]) => [mapped.get(ino)!, count])) });
+    // Mount paging dispatches smaller backing pages; caller scopes below the
+    // mount must keep their actual per-page admission sequence.
+    if (!current || current.charge) return undefined;
+    return { ...current, entries: new Map([...mapped].map(([ino, backing]) => [ino, current.entries.get(backing)!])) };
   });
   return core;
 }

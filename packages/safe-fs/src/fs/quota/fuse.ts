@@ -5,7 +5,7 @@ import { FsError, isFsError } from '../../contracts/errors.js';
 import type { ByteSource } from '../../contracts/io.js';
 import { readBytes } from '../../contracts/io.js';
 import { scopeFuseFileSystem } from '../fuse-scoped.js';
-import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus } from '../fuse-atomic.js';
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, fuseQuotaCensuses } from '../fuse-atomic.js';
 import { budgetKey } from '../../platform/transport-budget.js';
 export interface FuseQuotaOptions {
   readonly maxBytes?: number;
@@ -203,17 +203,25 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     openings++;
     try { return await operation(); } finally { openings--; }
   };
-  const census = (ino: FuseInode, controls: FsOptions) => {
+  const census = (ino: FuseInode, controls: FsOptions, directory = false) => {
     // Private generations and pending retirement keep the general admission path.
     if (privateHandles.size || releases.size || forgets.size) return undefined;
-    const inspection = fuseAtomicInspections.get(backing);
-    if (!inspection?.census) return undefined;
+    const read = fuseQuotaCensuses.get(backing);
+    if (!read) return undefined;
     const inodes = [...new Set([ino, ...references.keys(), ...handles.values()])];
-    // Validate this quota's leases through its private no-charge scope. Caller
-    // scopes do not forward census, preserving all their per-operation charges.
-    for (const retained of inodes) fuseAtomicInspections.get(owned)!.getattr(retained);
-    return inspection.census(inodes,
-      { maxEntries: limits.maxScanEntries, maxDepth: limits.maxScanDepth }, metadataOptions(controls));
+    const inspection = fuseAtomicInspections.get(owned);
+    for (const retained of inodes) inspection?.getattr(retained);
+    const metadata = new Map([...references.keys()].map(ino => [ino, 1]));
+    for (const retained of handles.values()) metadata.set(retained, (metadata.get(retained) ?? 1) + 1);
+    const bounds = { maxEntries: limits.maxScanEntries, maxDepth: limits.maxScanDepth };
+    const settings = metadataOptions(controls), admission = { target: ino, directory, metadata };
+    const current = read(inodes, bounds, settings, admission);
+    if (!current?.charge) return current;
+    for (let index = 0; index < current.operations; index++) current.charge();
+    // A caller's charge callback can mutate storage or decorate the traversal.
+    // Observe again after charging; never cache namespace or content revisions.
+    if (privateHandles.size || releases.size || forgets.size) return undefined;
+    return read(inodes, bounds, settings, admission);
   };
   const resize = async (ino: FuseInode, next: bigint, controls: FsOptions, fh?: FuseFileHandle) => {
     assertFileSize(next);
@@ -264,7 +272,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     assertFileSize(size);
     if (limits.maxBytes === Infinity) return;
     // Linking an anonymous file transfers an existing charge; retain its general path.
-    const current = anonymous === undefined ? census(parent, controls) : undefined;
+    const current = anonymous === undefined ? census(parent, controls, true) : undefined;
     if (current) {
       assertTotal(current.total + size * (current.entries.get(parent)!.count || 1n));
       return;

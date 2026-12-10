@@ -9,13 +9,40 @@ export interface FuseAtomicInspection {
   getattr(ino: FuseInode): FuseStat;
   lookup(parent: FuseInode, name: Uint8Array): FuseStat | undefined;
   matches(parent: FuseInode, name: Uint8Array, ino: FuseInode): boolean;
-  /** Fresh synchronous namespace accounting, including unlinked queried inodes.
-   * Counts name occurrences using backing identity, without retaining new inodes.
-   * Accounts all stored bytes regardless of directory read/search permissions.
-   * Decline before observation when decorated traversal requires the ordinary path. */
-  census?(inodes: readonly FuseInode[], limits: { maxEntries: number; maxDepth: number }, options: FsOptions): {
-    total: bigint;
-    entries: ReadonlyMap<FuseInode, { size: bigint; count: bigint }>;
-  } | undefined;
 }
 export const fuseAtomicInspections = new WeakMap<FuseFileSystem, FuseAtomicInspection>();
+
+/** Accounting is independent of mutation guards: an overlay can account a view
+ * without promising synchronous publication of that view. */
+export interface FuseCensus {
+  total: bigint;
+  entries: ReadonlyMap<FuseInode, { size: bigint; count: bigint }>;
+  operations: number;
+  names: number;
+  aliases: number;
+  overlayPages: number;
+  pages: number;
+  /** One ordinary scan operation, including every enclosing caller scope. */
+  charge?: () => void;
+}
+export interface FuseCensusAdmission {
+  target: FuseInode;
+  directory: boolean;
+  metadata: ReadonlyMap<FuseInode, number>;
+}
+/** Fresh synchronous namespace accounting, including queried unlinked inodes.
+ * Counts name occurrences by backing identity without acquiring inode leases;
+ * directory permissions cannot hide stored bytes from quota admission. */
+export type FuseCensusReader = (inodes: readonly FuseInode[], limits: { maxEntries: number; maxDepth: number },
+  options: FsOptions, admission?: FuseCensusAdmission) => FuseCensus | undefined;
+export const fuseQuotaCensuses = new WeakMap<FuseFileSystem, FuseCensusReader>();
+
+/** A decorated traversal must retain its ordinary dispatch and refusal behavior. */
+export function registerFuseCensus(core: FuseFileSystem, census: FuseCensusReader): void {
+  const traversal = ["lookup", "getattr", "opendir", "readdir", "releasedir", "forget", "sameInode"] as const;
+  const original = traversal.map(method => core[method]);
+  fuseQuotaCensuses.set(core, (...args) => {
+    if (traversal.some((method, index) => core[method] !== original[index])) return undefined;
+    return census(...args);
+  });
+}

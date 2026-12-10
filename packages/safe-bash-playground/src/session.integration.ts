@@ -98,7 +98,7 @@ describe("PlaygroundSession browser compatibility", () => {
     expect((await session.run("cd examples && false")).exitCode).toBe(1);
     expect(session.cwd).toBe("/home/examples");
     expect((await session.run("pwd")).stdout).toBe("/home/examples\n");
-    await session.run("(cd /); printf ok");
+    expect(await session.run("(cd /); printf ok")).toEqual({ stdout: "ok", stderr: "", exitCode: 0 });
     expect(session.cwd).toBe("/home/examples");
     await session.run("cd missing-directory");
     expect(session.cwd).toBe("/home/examples");

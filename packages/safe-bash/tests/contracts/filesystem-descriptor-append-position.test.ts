@@ -47,7 +47,7 @@ const routes = [
 for (const route of routes) {
   test(`${route.name} explicit offsets stay independent of atomic append receipts`, async t => {
     const host = await fixture(), opened = await route.open(host);
-    t.after(opened.finish);
+    t.after(() => opened.finish());
     assert.equal(await opened.descriptor.write(1n, Uint8Array.of(40, 41)), 2);
     assert.deepEqual(await opened.descriptor.append(Uint8Array.of(50)), { count: 1, position: 7n });
     assert.equal(await opened.descriptor.write(0n, Uint8Array.of(60)), 1);
@@ -57,7 +57,7 @@ for (const route of routes) {
   });
   test(`${route.name} partial native writes refund only unaccepted bytes`, async t => {
     const host = await fixture({ partial: 2, limit: 4 }), opened = await route.open(host);
-    t.after(opened.finish);
+    t.after(() => opened.finish());
     assert.equal(await opened.descriptor.write(1n, Uint8Array.of(20, 21, 22)), 2);
     assert.equal(host.resource.charged, 2);
     assert.deepEqual(await opened.descriptor.append(Uint8Array.of(30, 31)), { count: 2, position: 8n });
@@ -68,7 +68,7 @@ for (const route of routes) {
   for (const reason of [undefined, null, false, 0, "", new FsError("EIO"), new FsError("ENOSPC")]) {
     test(`${route.name} native write failure ${String(reason)} retains its full charge`, async t => {
       const host = await fixture({ limit: 3, beforeWrite: async () => { throw reason; } }), opened = await route.open(host);
-      t.after(opened.finish);
+      t.after(() => opened.finish());
       await assert.rejects(opened.descriptor.write(0n, Uint8Array.of(1, 2, 3)), error => Object.is(error, reason));
       assert.equal(host.resource.charged, 3);
       assert.deepEqual(await readFuseFile(host.memory, "/retained"), Uint8Array.of(10, 11, 12, 13, 14, 15));
@@ -79,7 +79,7 @@ for (const route of routes) {
   for (const reason of [null, false, 0, ""]) {
     test(`${route.name} preadmission cancellation ${String(reason)} does not charge or retire`, async t => {
       const host = await fixture({ limit: 2 }), opened = await route.open(host), local = new AbortController();
-      t.after(opened.finish); local.abort(reason);
+      t.after(() => opened.finish()); local.abort(reason);
       await assert.rejects(opened.descriptor.write(0n, Uint8Array.of(1), { signal: local.signal }), error => Object.is(error, reason));
       assert.equal(host.resource.writes.length, 0); assert.equal(host.resource.charged, 0);
       assert.equal(await opened.descriptor.write(0n, Uint8Array.of(2, 3)), 2);

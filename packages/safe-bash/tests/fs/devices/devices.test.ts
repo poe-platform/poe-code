@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createDeviceFileSystem} from "../../../src/fs/devices/index.js";
+import {createDeviceFuseFileSystem} from "../../../src/fs/devices/index.js";
 import {resolveFusePath,readFuseDirectory,statFusePath} from "@poe-code/safe-fs/runtime-core";
 
 const encode=(value:string)=>new TextEncoder().encode(value);
 const names=["null","random","urandom","zero"] as const;
 
 test("standalone devices expose native character identities and a fixed directory",async()=>{
-  const fs=createDeviceFileSystem();
+  const fs=createDeviceFuseFileSystem();
   try {
     assert.equal((await fs.getattr(fs.root)).type,"directory");
     assert.deepEqual((await readFuseDirectory(fs,"/")).map(entry=>new TextDecoder().decode(entry.name)).sort(),names);
@@ -23,7 +23,7 @@ test("standalone devices expose native character identities and a fixed director
 });
 
 test("native resolution checks each path component before dot reduction",async()=>{
-  const fs=createDeviceFileSystem();
+  const fs=createDeviceFuseFileSystem();
   try {
     for(const path of ["/./null","//null","/../null"]){const entry=await resolveFusePath(fs,path);assert.equal(entry.attr.type,"character");await entry.forget();}
     for(const path of ["/missing","/dev/null","/missing/../null","/NULL"])await assert.rejects(statFusePath(fs,path),{code:"ENOENT"});
@@ -34,7 +34,7 @@ test("native resolution checks each path component before dot reduction",async()
 });
 
 for(const name of names)test(`native ${name} reads are bounded and own their buffers`,async()=>{
-  const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,encode(name));
+  const fs=createDeviceFuseFileSystem(),entry=await fs.lookup(fs.root,encode(name));
   try{
     await assert.rejects(fs.open(entry.ino),{code:"ENOTSUP"});
     const fh=await fs.open(entry.ino,{special:"character",access:"read"});
@@ -43,7 +43,7 @@ for(const name of names)test(`native ${name} reads are bounded and own their buf
       for(const length of [1,7,65536,65537]){
         const first=await fs.read(entry.ino,fh,9n,length),before=first.slice();
         const second=await fs.read(entry.ino,fh,9n,length);
-        assert.equal(first.length,name==="null"?0:length);assert.notEqual(first,second);assert.deepEqual(first,before);
+        assert.equal(first.length,name==="null"?0:Math.min(length,65536));assert.notEqual(first,second);assert.deepEqual(first,before);
         if(name==="zero")assert.deepEqual(first,new Uint8Array(first.length));
       }
       await assert.rejects(fs.write!(entry.ino,fh,0n,new Uint8Array()),{code:"EBADF"});
@@ -53,7 +53,7 @@ for(const name of names)test(`native ${name} reads are bounded and own their buf
 });
 
 for(const name of names)for(const length of [0,3])test(`native ${name} write and append ${length} bytes`,async()=>{
-  const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,encode(name));
+  const fs=createDeviceFuseFileSystem(),entry=await fs.lookup(fs.root,encode(name));
   const fh=await fs.open(entry.ino,{special:"character",access:"write"}),bytes=new Uint8Array(length);
   try{
     if(name==="urandom"){

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {createDeviceFileSystem} from "../../../src/fs/devices/index.js";
+import {createDeviceFuseFileSystem} from "../../../src/fs/devices/index.js";
 const encode=(value:string)=>new TextEncoder().encode(value);
 
 for(const name of ["null","zero","random","urandom"])test(`native ${name} validates inode handles and explicit positioned I/O`,async()=>{
-  const fs=createDeviceFileSystem(),entry=await fs.lookup(fs.root,encode(name));
+  const fs=createDeviceFuseFileSystem(),entry=await fs.lookup(fs.root,encode(name));
   const fh=await fs.open(entry.ino,{special:"character",access:"readwrite"});
   try{
     for(const offset of [-1n,1n<<63n]){

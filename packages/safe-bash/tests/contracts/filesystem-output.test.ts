@@ -125,7 +125,7 @@ for (const flag of ["w", "a", "wx"] as const) test(`native ${flag} creation forw
   await target.finish();
   await cleanup!();
   assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(0, 255, 1));
-  assert.equal((await statFusePath(backing, "/out")).mode & 0o777, 0o600);
+  assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o600);
 });
 
 test("exclusive collisions preserve bytes and mode without probing target write access", async () => {
@@ -136,7 +136,7 @@ test("exclusive collisions preserve bytes and mode without probing target write 
   await writeFuseFile(backing, "/out", Uint8Array.of(7, 8), { mode: 0o444 });
   await assert.rejects(openFileOutput({ fs, signal: new AbortController().signal }, "/out", { flag: "wx", mode: 0o600 }), { code: "EEXIST" });
   assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(7, 8));
-  assert.equal((await statFusePath(backing, "/out")).mode & 0o777, 0o444);
+  assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o444);
 });
 
 for (const flag of ["w", "a", "wx"] as const) test(`missing native create refuses ${flag} before mutation`, async () => {
@@ -168,7 +168,7 @@ for (const flag of ["w", "a", "wx"] as const) for (const existing of [false, tru
   assert.equal(attempts, 0);
   if (existing) {
     assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(7, 8));
-    assert.equal((await statFusePath(backing, "/out")).mode & 0o777, 0o640);
+    assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o640);
   } else await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
 });
 
@@ -206,7 +206,7 @@ test("exclusive native output keeps quota enforcement", async () => {
   const target = await openFileOutput(context, "/out", { flag: "wx", mode: 0o600 });
   await target.sink.write(Uint8Array.of(1, 2));
   await target.finish();
-  assert.equal((await statFusePath(backing, "/out")).mode & 0o777, 0o600);
+  assert.equal((await statFusePath(backing, "/out")).mode! & 0o777, 0o600);
   const excessive = await openFileOutput(context, "/extra", { flag: "wx", mode: 0o600 });
   await assert.rejects(excessive.sink.write(Uint8Array.of(3)), FileSystemQuotaError);
   await assert.rejects(excessive.finish(), FileSystemQuotaError);

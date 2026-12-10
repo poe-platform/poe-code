@@ -51,7 +51,7 @@ for (const route of routes) {
   test(`${route.name} forwards each explicit empty write once at zero remaining quota`, async context => {
     const host = await fixture({ limit: 0 });
     const opened = await route.open(host);
-    context.after(opened.finish);
+    context.after(() => opened.finish());
     const empty = new Uint8Array();
     assert.equal(await opened.descriptor.write(0n, empty), 0);
     assert.equal(await opened.descriptor.write(9n, empty), 0);
@@ -69,7 +69,7 @@ for (const route of routes) {
   for (const position of [-1n, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) test(`${route.name} validates empty-write offset ${position} before backend delegation`, async context => {
     const host = await fixture();
     const opened = await route.open(host);
-    context.after(opened.finish);
+    context.after(() => opened.finish());
     await assert.rejects(opened.descriptor.write(position as bigint, new Uint8Array()), { code: "EINVAL" });
     assert.equal(host.resource.backendCalls, 0);
     assert.deepEqual(host.resource.reservations, [0]);
@@ -79,7 +79,7 @@ for (const route of routes) {
   for (const count of [-1, 1, 0.5, NaN, Infinity]) test(`${route.name} rejects invalid zero-write count ${count} without negative quota`, async context => {
     const host = await fixture({ write: async () => count });
     const opened = await route.open(host);
-    context.after(opened.finish);
+    context.after(() => opened.finish());
     await assert.rejects(opened.descriptor.write(0n, new Uint8Array()), { code: "EIO" });
     assert.equal(host.resource.backendCalls, 1);
     assert.deepEqual(host.resource.reservations, [0]);
@@ -91,7 +91,7 @@ for (const route of routes) {
     let fail = true;
     const host = await fixture({ write: async () => { if (fail) throw reason; return 0; } });
     const opened = await route.open(host);
-    context.after(opened.finish);
+    context.after(() => opened.finish());
     await assert.rejects(opened.descriptor.write(0n, new Uint8Array()), error => Object.is(error, reason));
     assert.equal(host.resource.backendCalls, 1);
     assert.equal(host.resource.charged, 0);
@@ -104,7 +104,7 @@ for (const route of routes) {
   for (const reason of [null, false, 0, ""]) test(`${route.name} preadmission cancellation ${String(reason)} prevents empty delegation and reservation`, async context => {
     const host = await fixture();
     const opened = await route.open(host);
-    context.after(opened.finish);
+    context.after(() => opened.finish());
     const local = new AbortController();
     local.abort(reason);
     let gets = 0;

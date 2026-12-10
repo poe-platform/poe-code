@@ -6,7 +6,7 @@ import { PdfDocument } from "../document.js";
 // Relief bands follow PDFium 156.0.8076.0 via pypdfium2 5.14.0 interactive forms.
 // MuPDF 1.23.10 flattens B/I; retain our existing radio contours and text sizing.
 const bytes = readFileSync(
-  new URL("../../../safe-bash-rust/tests/fixtures/pdf-borders.pdf", import.meta.url)
+  new URL("../fixtures/pdf-borders.pdf", import.meta.url)
 );
 it.each(Array.from({ length: 15 }, (_, i) => i))(
   "preserves PDF border appearance on page %i",
@@ -46,7 +46,7 @@ it.each(Array.from({ length: 15 }, (_, i) => i))(
 );
 
 const extended = readFileSync(
-  new URL("../../../safe-bash-rust/tests/fixtures/pdf-borders-extended.pdf", import.meta.url)
+  new URL("../fixtures/pdf-borders-extended.pdf", import.meta.url)
 );
 it.each([0, 15])(
   "preserves relief defaults, rotation, clipping and appearance precedence (%i)",

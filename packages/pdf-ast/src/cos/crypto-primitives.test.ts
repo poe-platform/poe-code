@@ -11,6 +11,8 @@ import {
   md5Bytes,
 } from "./crypto-primitives.js";
 
+vi.mock("safe-bash-checksum-engine/rc4", { spy: true });
+
 describe("crypto-primitives parity with node:crypto", () => {
   it("shares Rust RC4 while retaining owned output and resumable cipher state", () => {
     const xor = vi.spyOn(rc4, "xorRc4"), state: Partial<rc4.Rc4State> = {};

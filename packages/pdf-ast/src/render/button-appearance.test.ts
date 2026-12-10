@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
 import { cosBool, dictGet, dictSet } from "../ast.js";
 const input = new Uint8Array(
-  readFileSync(new URL("../../../safe-bash-rust/tests/fixtures/pdf-buttons.pdf", import.meta.url))
+  readFileSync(new URL("../fixtures/pdf-buttons.pdf", import.meta.url))
 );
 it("renders checked, unchecked and captioned buttons without supplied appearances", () => {
   const before = Uint8Array.from(input),
@@ -48,7 +48,7 @@ it("renders checked, unchecked and captioned buttons without supplied appearance
 
 const extended = new Uint8Array(
   readFileSync(
-    new URL("../../../safe-bash-rust/tests/fixtures/pdf-buttons-extended.pdf", import.meta.url)
+    new URL("../fixtures/pdf-buttons-extended.pdf", import.meta.url)
   )
 );
 it("uses each widget state and preserves custom marks, supplied appearances and inherited captions", () => {

@@ -9,7 +9,7 @@ import { PdfRawTextIndex } from "./raw-text-index.js";
 import { PdfTextAccentNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import { streamRawTextChunks } from "./raw-text-stream.js";
 
-const source = readFileSync(new URL("../../../safe-bash-command-pdftotext/src/fixtures/overlaid-acute.pdf", import.meta.url));
+const source = readFileSync(new URL("../fixtures/overlaid-acute.pdf", import.meta.url));
 for (const spaced of [false, true]) for (const mode of ["logical", "layout", "raw"] as const) {
   it(`extracts ${spaced ? "spacing" : "overlaid"} acute in ${mode} buffered and streaming text`, async () => {
     const original = PdfDocument.load(source).getPage(0).getDisplayList();

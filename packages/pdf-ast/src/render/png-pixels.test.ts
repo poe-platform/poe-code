@@ -17,7 +17,7 @@ function png(width: number, height: number, depth: number, color: number, raw: U
   return Buffer.concat(chunks);
 }
 
-const vectors = readFileSync(new URL("../../../safe-bash-byte-codec-engine/tests/fixtures/png-pixels.txt", import.meta.url), "utf8")
+const vectors = readFileSync(new URL("../fixtures/png-pixels.txt", import.meta.url), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#"));
 for (const [index, line] of readFileSync(new URL("../fixtures/png-adam7.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#")).entries()) {
   it(`decodes independent Adam7 PNG vector ${index}`, () => {

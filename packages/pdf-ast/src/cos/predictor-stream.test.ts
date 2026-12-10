@@ -17,7 +17,7 @@ async function collect(input: AsyncIterable<Uint8Array>) {
 }
 
 describe("streaming PDF predictors", () => {
-  for (const line of readFileSync(new URL("../../../safe-bash-byte-codec-engine/tests/fixtures/tiff-predictors.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#"))) {
+  for (const line of readFileSync(new URL("../fixtures/tiff-predictors.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#"))) {
     it(`matches independent TIFF predictor rows: ${line}`, async () => {
       const [Colors, BitsPerComponent, Columns, checksum] = line.split(" ").map(Number) as [number, number, number, number];
       const parms = {Predictor: 2, Colors, BitsPerComponent, Columns};

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { PdfDocument } from "../document.js";
 it("preserves WinAnsi em-dash and euro contours", () => {
   const bytes = new Uint8Array(
-    readFileSync(new URL("../../../safe-bash-rust/tests/fixtures/pdf-winansi.pdf", import.meta.url))
+    readFileSync(new URL("../fixtures/pdf-winansi.pdf", import.meta.url))
   );
   const page = PdfDocument.load(bytes).getPage(0),
     image = page.renderToBitmap({ scale: 2 });

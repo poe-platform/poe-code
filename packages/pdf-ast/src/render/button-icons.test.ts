@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { it, expect } from "vitest";
 import { PdfDocument } from "../document.js";
 const source = readFileSync(
-  new URL("../../../safe-bash-rust/tests/fixtures/pdf-button-icons.pdf", import.meta.url)
+  new URL("../fixtures/pdf-button-icons.pdf", import.meta.url)
 );
 it.each(Array.from({ length: 25 }, (_, i) => i + 1))(
   "preserves button icon or appearance control on page %i",
@@ -142,7 +142,7 @@ it("centers an omitted alignment, handles tiny and zero geometry, and uses neste
 it("renders ordinary shifted, rotated and raster Form controls", () => {
   const doc = PdfDocument.load(
     readFileSync(
-      new URL("../../../safe-bash-rust/tests/fixtures/pdf-icon-forms.pdf", import.meta.url)
+      new URL("../fixtures/pdf-icon-forms.pdf", import.meta.url)
     )
   );
   for (let i = 0; i < 3; i++) {
@@ -188,7 +188,7 @@ it.each(["pdf-button-icons", "pdf-icon-resources-page", "pdf-icon-resources-tree
   "retained $fixture preserves resources and source bytes (backed=$backed)",
   async ({ fixture, backed }) => {
     const source = readFileSync(new URL(
-      `../../../safe-bash-rust/tests/fixtures/${fixture}.pdf`, import.meta.url
+      `../fixtures/${fixture}.pdf`, import.meta.url
     ));
     const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const { PagedStorage } = await import("@poe-code/safe-fs/storage");
@@ -277,7 +277,7 @@ it("rejects oversized raster resources inside an icon", () => {
 
 it.each(["page", "tree", "override"])("renders legacy icon resources from %s", (mode) => {
   const source = readFileSync(new URL(
-    `../../../safe-bash-rust/tests/fixtures/pdf-icon-resources-${mode}.pdf`, import.meta.url
+    `../fixtures/pdf-icon-resources-${mode}.pdf`, import.meta.url
   ));
   const before = Buffer.from(source);
   const data = PdfDocument.load(source).getPage(0).renderToBitmap({ scale: 2 }).data;

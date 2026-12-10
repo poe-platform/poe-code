@@ -5,7 +5,7 @@ import { PdfDocument } from "../document.js";
 import { cosBool, dictGet, dictSet } from "../ast.js";
 
 const pdf = new Uint8Array(
-  readFileSync(new URL("../../../safe-bash-rust/tests/fixtures/pdf-widgets.pdf", import.meta.url))
+  readFileSync(new URL("../fixtures/pdf-widgets.pdf", import.meta.url))
 );
 
 it("renders filled text and choice widgets without supplied appearances", () => {
@@ -40,7 +40,7 @@ it("renders filled text and choice widgets without supplied appearances", () => 
 
 const extended = new Uint8Array(
   readFileSync(
-    new URL("../../../safe-bash-rust/tests/fixtures/pdf-widgets-extended.pdf", import.meta.url)
+    new URL("../fixtures/pdf-widgets-extended.pdf", import.meta.url)
   )
 );
 it("uses choice display labels, visible list options and selected rows", () => {

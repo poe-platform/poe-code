@@ -10,7 +10,7 @@ import { streamLogicalTextChunks } from './logical-text-stream.js';
 import { extractPageFromDisplayList, formatExtractedPageText } from './text.js';
 
 // PDFium testing/resources/hebrew_mirrored.pdf, a84323421e94f484faca52dd9d027934eba42ab8.
-const bytes = readFileSync(new URL('../../../safe-bash-command-pdftotext/src/fixtures/hebrew-mirrored.pdf', import.meta.url));
+const bytes = readFileSync(new URL('../fixtures/hebrew-mirrored.pdf', import.meta.url));
 for (const matrix of ['-1 0 0 1', '1 0 0 1', '-1 0 0 -1']) {
   for (const ascii of [false, true]) for (const mode of ['logical', 'layout', 'raw', 'bbox'] as const) {
     it(`extracts mirrored text without confusing rotation (${matrix}, ascii=${ascii}, ${mode})`, async () => {

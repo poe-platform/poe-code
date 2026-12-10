@@ -84,33 +84,80 @@ test("removal budgets reject invalid configuration", () => {
   }
 });
 
-test("#709: createS3FuseFileSystem maxRequests and scopeFuseFileSystem budget S3 transport calls including nested lookups", async () => {
+test("#709: S3 maxRequests admits the exact lookup budget and rejects one fewer request", async () => {
   const transport = await fixture(6);
   for (const invalid of [0, -1, 1.5, NaN, -Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     expect(() => createS3FuseFileSystem({ transport, bucket: "test", maxRequests: invalid }))
       .toThrow(expect.objectContaining({ code: "EINVAL" }));
   }
 
-  const capped = createS3FuseFileSystem({ transport, bucket: "test", maxRequests: 4 });
-  const beforeCapped = transport.requests.length;
-  await expect(statFusePath(capped, "/dir/0")).resolves.toMatchObject({ type: "file" });
-  await expect(statFusePath(capped, "/dir/1")).rejects.toMatchObject({ code: "EFBIG" });
-  expect(transport.requests.length - beforeCapped).toBe(4);
+  const control = createS3FuseFileSystem({ transport, bucket: "test" });
+  const beforeControl = transport.requests.length;
+  await expect(statFusePath(control, "/dir/0")).resolves.toMatchObject({ type: "file", size: 1n });
+  const lookupRequests = transport.requests.slice(beforeControl);
+  expect(lookupRequests.length).toBeGreaterThan(1);
 
-  const raw = createS3FuseFileSystem({ transport, bucket: "test" });
-  let charges = 0;
-  const controller = new AbortController();
-  const scoped = scopeFuseFileSystem(raw, () => {
-    if (++charges > 5) {
-      const error = new Error("maxFileSystemOperations");
-      controller.abort(error);
-      throw error;
+  for (const maxRequests of [lookupRequests.length, lookupRequests.length - 1]) {
+    const capped = createS3FuseFileSystem({ transport, bucket: "test", maxRequests });
+    const before = transport.requests.length;
+    const lookup = statFusePath(capped, "/dir/0");
+    if (maxRequests === lookupRequests.length) {
+      await expect(lookup).resolves.toMatchObject({ type: "file", size: 1n });
+    } else {
+      await expect(lookup).rejects.toMatchObject({ code: "EFBIG" });
     }
-  }, controller.signal);
-  const beforeScoped = transport.requests.length;
-  await expect(statFusePath(scoped, "/dir/0")).resolves.toMatchObject({ type: "file" });
-  await expect(statFusePath(scoped, "/dir/1")).rejects.toThrow("maxFileSystemOperations");
-  expect(transport.requests.length - beforeScoped).toBeLessThanOrEqual(5);
+    expect(transport.requests.slice(before)).toEqual(lookupRequests.slice(0, maxRequests));
+
+    for (const path of ["/dir/1", "/dir/0"]) {
+      await expect(statFusePath(capped, path)).rejects.toMatchObject({ code: "EFBIG" });
+      expect(transport.requests.length - before).toBe(maxRequests);
+    }
+  }
+});
+
+test("#709: scoped S3 lookups admit the exact charge budget and reject one fewer charge", async () => {
+  const transport = await fixture(6);
+  const beforeControl = transport.requests.length;
+  // Scopes also charge inode operations that do not start a transport request.
+  const requestsBeforeCharge: number[] = [];
+  const control = scopeFuseFileSystem(createS3FuseFileSystem({ transport, bucket: "test" }), () => {
+    requestsBeforeCharge.push(transport.requests.length - beforeControl);
+  }, new AbortController().signal);
+  await expect(statFusePath(control, "/dir/0")).resolves.toMatchObject({ type: "file", size: 1n });
+  const lookupRequests = transport.requests.slice(beforeControl);
+  const requiredCharges = requestsBeforeCharge.length;
+  expect(lookupRequests.length).toBeGreaterThan(1);
+  expect(requiredCharges).toBeGreaterThanOrEqual(lookupRequests.length);
+
+  for (const maxCharges of [requiredCharges, requiredCharges - 1]) {
+    let charges = 0;
+    const controller = new AbortController();
+    const failure = new Error("maxFileSystemOperations");
+    const scoped = scopeFuseFileSystem(createS3FuseFileSystem({ transport, bucket: "test" }), () => {
+      if (++charges > maxCharges) {
+        controller.abort(failure);
+        throw failure;
+      }
+    }, controller.signal);
+    const before = transport.requests.length;
+    const lookup = statFusePath(scoped, "/dir/0");
+    if (maxCharges === requiredCharges) {
+      await expect(lookup).resolves.toMatchObject({ type: "file", size: 1n });
+      expect(charges).toBe(maxCharges);
+    } else {
+      await expect(lookup).rejects.toBe(failure);
+      expect(charges).toBe(maxCharges + 1);
+    }
+    const expectedRequests = maxCharges === requiredCharges
+      ? lookupRequests.length : requestsBeforeCharge[maxCharges]!;
+    expect(transport.requests.slice(before)).toEqual(lookupRequests.slice(0, expectedRequests));
+
+    for (const path of ["/dir/1", "/dir/0"]) {
+      await expect(statFusePath(scoped, path)).rejects.toBe(failure);
+      expect(charges).toBe(maxCharges + 1);
+      expect(transport.requests.length - before).toBe(expectedRequests);
+    }
+  }
 });
 
 for (const limited of ["none", "outer", "inner"]) test(`nested scoped lazy S3 reads preserve ${limited} transport budget`, async () => {

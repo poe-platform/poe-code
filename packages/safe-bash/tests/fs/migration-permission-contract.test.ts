@@ -1,11 +1,11 @@
-import type { FileSystem } from "@poe-code/safe-fs";
+import { readFuseDirectory, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { standardCommands } from "../../src/commands/index.js";
+import { accessFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as canonical from "@poe-code/safe-fs";
-import {
-  FsError, MemoryFileSystem, WebDavFileSystem, Shell, createMemoryFileSystem,
-  createMountFileSystem, createReadOnlyFileSystem,
-} from "../../src/index.js";
+import { FsError, createMemoryFuseFileSystem, createWebDavFuseFileSystem, Shell, createMountFuseFileSystem, createReadOnlyFuseFileSystem } from "../../src/index.js";
 import { MockDav } from "./webdav/mock.js";
 
 const payload = new Uint8Array([0, 255, 13, 10, 128, 17]);
@@ -14,60 +14,69 @@ function fixture() {
   const service = new MockDav();
   service.files.set("/dir", null);
   service.files.set("/dir/source", payload.slice());
-  const remote = new WebDavFileSystem({ baseUrl: "https://authority.invalid/dav/", fetch: service.fetch });
+  const remote = createWebDavFuseFileSystem({ baseUrl: "https://authority.invalid/dav/", fetch: service.fetch });
   return { service, remote };
 }
 
-function rejectingOpaque(backend: FileSystem, calls: { path: string; mode: number | undefined }[]): FileSystem {
-  const { permissions: ignoredPermissions, ...capabilities } = backend.capabilities;
-  return new Proxy(backend, { get(target, key) {
-    if (key === "capabilities") return capabilities;
-    if (key === "access") return async (path: string, mode?: number, options?: Parameters<FileSystem["access"]>[2]) => {
-      calls.push({ path, mode });
-      if (mode !== undefined && (mode & 1) !== 0) throw new FsError("ENOTSUP", { path, syscall: "access" });
-      await target.access(path, mode, options);
-    };
-    const value: unknown = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+function rejectingOpaque(backend: FuseFileSystem, calls: number[]): FuseFileSystem {
+  function opaque(stat: FuseStat) {
+    const { permissions: ignored, ...rest } = stat;
+    return rest;
+  }
+  return {
+    ...backend,
+    async getattr(...args) { return opaque(await backend.getattr(...args)); },
+    async lookup(...args) {
+      const entry = await backend.lookup(...args);
+      return { ...entry, attr: opaque(entry.attr) };
+    },
+    async access(ino, mode, options) {
+      calls.push(mode);
+      if ((mode & 1) !== 0) throw new FsError("ENOTSUP", { syscall: "access" });
+      await backend.access(ino, mode, options);
+    },
+  };
 }
 
 test("shell facades and the installed canonical adapter share error and constructor identity", () => {
   assert.equal(FsError, canonical.FsError);
-  assert.equal(MemoryFileSystem, canonical.MemoryFileSystem);
-  assert.equal(WebDavFileSystem, canonical.WebDavFileSystem);
+  assert.equal(createMemoryFuseFileSystem, canonical.createMemoryFuseFileSystem);
+  assert.equal(createWebDavFuseFileSystem, canonical.createWebDavFuseFileSystem);
 });
 
 test("opaque unknown permission backend actually rejects X_OK before any copy effects", async () => {
   const { service, remote } = fixture();
   const before = structuredClone(service.files);
-  const calls: { path: string; mode: number | undefined }[] = [];
-  const local = createMemoryFileSystem();
-  const filesystem = createMountFileSystem({ root: local, mounts: { "/unknown": rejectingOpaque(remote, calls), "/known": remote } });
-  assert.equal(filesystem.capabilities.permissions, undefined);
-  assert.equal((await filesystem.stat("/known/dir/source")).type, "file");
+  const calls: number[] = [];
+  const local = createMemoryFuseFileSystem();
+  const filesystem = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/unknown",core:rejectingOpaque(remote, calls),readOnly:false},{path:"/known",core:remote,readOnly:false}]);
+  const unknown = await filesystem.lookup(filesystem.root, new TextEncoder().encode("unknown"));
+  try { assert.equal(unknown.attr.permissions, undefined); } finally { await filesystem.forget(unknown.ino, 1); }
+  assert.equal((await statFusePath(filesystem, "/known/dir/source")).type, "file");
   service.requests.length = 0;
-  await assert.rejects(filesystem.copyFile("/unknown/dir/source", "/new"), error => {
-    assert.ok(error instanceof FsError);
-    assert.deepEqual([error.code, error.path, error.syscall, error.dest], ["ENOTSUP", "/unknown/dir/source", "copyFile", "/new"]);
-    return true;
-  });
+  const shell = new Shell({ fs: filesystem }).use(standardCommands());
+  try {
+    const result = await shell.exec("cp /unknown/dir/source /new");
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /ENOTSUP/);
+    assert.match(result.stderr, /\/unknown\/dir\/source/);
+  } finally { await shell.dispose(); }
   assert.ok(calls.length > 0);
-  assert.ok(calls.every(call => call.mode === 1));
+  assert.ok(calls.every(mode => mode === 1));
   assert.ok(service.requests.every(request => request.init.method === "PROPFIND"));
   assert.deepEqual(service.files, before);
-  assert.deepEqual(await local.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(local, "/"), []);
 });
 
 test("nested readonly opaque rejection remains unsupported without data effects", async () => {
   const { service, remote } = fixture();
   const before = structuredClone(service.files);
-  const calls: { path: string; mode: number | undefined }[] = [];
-  const inner = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": rejectingOpaque(remote, calls) } });
-  const outer = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/view": createReadOnlyFileSystem(inner) } });
-  await assert.rejects(outer.access("/view/dav/dir", 1), error => error instanceof FsError && error.code === "ENOTSUP");
-  assert.ok(calls.some(call => call.mode === 1));
-  assert.ok(calls.every(call => call.mode === 0 || call.mode === 1));
+  const calls: number[] = [];
+  const inner = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dav",core:rejectingOpaque(remote, calls),readOnly:false}]);
+  const outer = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/view",core:createReadOnlyFuseFileSystem(inner),readOnly:false}]);
+  await assert.rejects(accessFusePath(outer, "/view/dav/dir", 1), error => error instanceof FsError && error.code === "ENOTSUP");
+  assert.ok(calls.some(mode => mode === 1));
+  assert.ok(calls.every(mode => mode === 0 || mode === 1));
   assert.ok(service.requests.every(request => request.init.method === "PROPFIND"));
   assert.deepEqual(service.files, before);
 });
@@ -75,12 +84,12 @@ test("nested readonly opaque rejection remains unsupported without data effects"
 test("WebDAV permits virtual directory traversal, not file execution or write permission claims", async () => {
   const { service, remote } = fixture();
   const before = structuredClone(service.files);
-  assert.equal(remote.capabilities.permissions, false);
-  for (const filesystem of [remote, createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/dav": remote } })]) {
+  assert.equal((await remote.getattr(remote.root)).permissions, false);
+  for (const filesystem of [remote, createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/dav",core:remote,readOnly:false}])]) {
     const prefix = filesystem === remote ? "" : "/dav";
-    await filesystem.access(`${prefix}/dir`, 1);
-    await assert.rejects(filesystem.access(`${prefix}/dir/source`, 1), error => error instanceof FsError && error.code === "ENOTSUP");
-    for (const mode of [2, 3, 6, 7]) await assert.rejects(filesystem.access(`${prefix}/dir`, mode), error => error instanceof FsError && error.code === "ENOTSUP");
+    await accessFusePath(filesystem, `${prefix}/dir`, 1);
+    await assert.rejects(accessFusePath(filesystem, `${prefix}/dir/source`, 1), error => error instanceof FsError && error.code === "ENOTSUP");
+    for (const mode of [2, 3, 6, 7]) await assert.rejects(accessFusePath(filesystem, `${prefix}/dir`, mode), error => error instanceof FsError && error.code === "ENOTSUP");
   }
   assert.ok(service.requests.every(request => request.init.method === "PROPFIND"));
   assert.deepEqual(service.files, before);
@@ -90,9 +99,9 @@ test("explicit access then plain or readonly cd uses only metadata requests with
   for (const readOnly of [false, true]) {
     const { service, remote } = fixture();
     const before = structuredClone(service.files);
-    const filesystem = readOnly ? createReadOnlyFileSystem(remote) : remote;
-    await filesystem.access("/dir", 1);
-    const shell = new Shell({ fs: filesystem.fuse!, cwd: "/", env: { HOME: "/", PATH: "" } });
+    const filesystem = readOnly ? createReadOnlyFuseFileSystem(remote) : remote;
+    await accessFusePath(filesystem, "/dir", 1);
+    const shell = new Shell({ fs: filesystem, cwd: "/", env: { HOME: "/", PATH: "" } });
     try {
       const result = await shell.exec("cd /dir; pwd");
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "/dir\n", ""]);

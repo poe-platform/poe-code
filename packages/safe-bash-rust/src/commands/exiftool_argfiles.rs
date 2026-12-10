@@ -131,13 +131,13 @@ pub(super) fn expand(
                 if stat.mode & 0o400 == 0 {
                     return Err(format!("EACCES: permission denied, readStream '{path}'"));
                 }
-                if stat.size as u64 > limits.max_input_bytes.saturating_sub(input_bytes) as u64 {
+                if stat.size > limits.max_input_bytes.saturating_sub(input_bytes) as u64 {
                     return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes)));
                 }
                 let mut bytes = Vec::new();
                 for chunk in &mut stream {
                     let chunk = chunk?;
-                    if chunk.len() as u64 > (stat.size as u64).saturating_sub(bytes.len() as u64) {
+                    if chunk.len() as u64 > stat.size.saturating_sub(bytes.len() as u64) {
                         return Err("Argument file grew beyond admitted size".into());
                     }
                     input_bytes = input_bytes.checked_add(chunk.len()).ok_or_else(||

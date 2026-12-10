@@ -17,7 +17,7 @@ for (const existing of [false, true]) for (const preserve of [false, true]) {
     await writeFuseFile(local, "/work/source", payload, { mode: 0o640 });
     const mock = new MockDav();
     if (existing) mock.files.set("/target", prior.slice());
-    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: mock.fetch, requestStreamSupport: true });
+    const remote = mock.createIsolatedFileSystem({ baseUrl: "https://example.test/dav/", requestStreamSupport: true });
     const fs = createMountFuseFileSystem([{path:'/',core:local,readOnly:false},{path:"/remote",core:remote,readOnly:false}]);
     const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {

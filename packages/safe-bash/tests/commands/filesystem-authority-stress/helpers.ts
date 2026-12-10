@@ -34,7 +34,7 @@ export async function provider(options: { alias?: boolean; target?: boolean; com
   await writeFuseFile(base, "/source", payload);
   if (options.alias) await linkFusePath(base, "/source", "/target");
   else if (options.target !== false) await writeFuseFile(base, "/target", previous);
-  const fs = base, events: string[] = [];
+  const fs = { ...base }, events: string[] = [];
   const compare = fs.sameInode!, open = fs.open;
   if (options.comparison === "absent") delete fs.sameInode;
   else fs.sameInode = async (...args) => {

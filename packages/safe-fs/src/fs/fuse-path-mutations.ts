@@ -283,7 +283,7 @@ export async function renameFusePath(fs: FuseFileSystem, source: FusePath, desti
         if (to.entry) {
           if (to.entry.attr.type !== "directory") throw new FsError("ENOTDIR", context);
           await fs.access(to.entry.ino, 1, options);
-        } else if (!directory) throw new FsError("ENOTDIR", context);
+        } else if (!directory) throw new FsError("ENOENT", context);
       }
       const binding = from.ancestors.at(-1);
       if (sourcePath.protected || targetPath.protected || !binding) throw new FsError("EBUSY", context);

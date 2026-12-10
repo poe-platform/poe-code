@@ -1808,7 +1808,7 @@ private directory(mode: number, now = BigInt(Date.now()) * 1000000n): DirectoryN
     return new MemoryDirectoryNode(fullMode, ino, now);
   }
 private fail(code: ErrnoCode, syscall: string, path: string, dest?: string): never {
-    throw new FsError(code, { syscall, path, ...(dest === undefined ? {} : { dest }) });
+    throw new FsError(code, { syscall, ...(path ? { path } : {}), ...(dest === undefined ? {} : { dest }) });
   }
 private terminalDot(path: string): boolean {
     const len = path.length;

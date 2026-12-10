@@ -408,6 +408,8 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     signal?.throwIfAborted();
     openedIno = resolved.ino;
     fh = await open.call(fs, resolved.ino, { access, ...(writeOperation === undefined ? {} : { writeOperation }), ...(synchronization === undefined ? {} : { synchronization }), ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...(signal === undefined ? {} : { signal }) });
+    const metadataOptions = { ...(signal === undefined ? {} : { signal }), ...(pathLimits === undefined ? {} : { pathLimits }),
+      ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey) };
     let attr: FuseStat;
     if (flag === "w" && resolved.attr.type === "file") {
       const setattr = fs.setattr!;
@@ -424,12 +426,12 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
       if (flush && writeOperation !== "write") {
         signal?.throwIfAborted();
         await flush.call(fs, resolved.ino, fh, options);
-        attr = await fs.getattr(resolved.ino, fh, options);
+        attr = await fs.getattr(resolved.ino, fh, metadataOptions);
       }
     } else {
       const getattr = fs.getattr;
       signal?.throwIfAborted();
-      attr = await getattr.call(fs, resolved.ino, fh, options);
+      attr = await getattr.call(fs, resolved.ino, fh, metadataOptions);
     }
     signal?.throwIfAborted();
     return { ...resolved, attr, fh, creation: flag === "w" && attr.type === "file" ? "truncated" : "opened", release };

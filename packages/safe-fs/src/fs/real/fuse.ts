@@ -473,7 +473,11 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       check();
       const held = fh === undefined ? undefined : handle(ino, fh);
       const node = held?.node ?? inode(ino);
-      return run(node, controls, async () => snapshot(success(await binding.realGetattr(held?.fd ?? node.fd)).stat), undefined, held);
+      return run(node, controls, async () => {
+        const attr = snapshot(success(await binding.realGetattr(held?.fd ?? node.fd)).stat);
+        if (controls.expected !== undefined && controls.expected !== attr.revision) throw new FsError("EAGAIN");
+        return attr;
+      }, undefined, held);
     },
     async access(ino, mask, controls = {}) {
       if (controls.synchronization !== undefined && controls.synchronization !== "data" && controls.synchronization !== "all") throw new FsError("EINVAL");

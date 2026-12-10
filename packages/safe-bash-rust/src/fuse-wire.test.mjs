@@ -31,7 +31,7 @@ test("malformed and out-of-range retained fields fail without truncation", () =>
   assert.throws(() => new Reader(Uint8Array.of(0)).end());
 });
 
-import { encodeRequest, decodeRequest, encodeResult, decodeResult } from "./fuse-wire.js";
+import { encodeRequest, decodeRequest, encodeResult, decodeResult, requestArity } from "./fuse-wire.js";
 import { guestSource, hostPublication } from "./fuse-sources.js";
 
 const handle = Object.freeze({});
@@ -239,4 +239,23 @@ test("follow confirmation carries rooted byte paths and borrows each inode", () 
   const frame = encodeRequest("confirmFollow", [proof], refs);
   assert.deepEqual(decodeRequest(frame, refs), { operation: "confirmFollow", args: [proof] });
   assert.throws(() => decodeRequest(frame.subarray(0, -1), refs));
+});
+
+test("snapshot acquisition carries only its inode and returns a typed file handle", () => {
+  const tokens = { inode: {}, file: {} };
+  const references = {
+    key(kind, token) { assert.equal(token, tokens[kind]); return { scope: 1n, id: 0xffffffffffffffffn }; },
+    token(kind, scope, id) { assert.deepEqual([scope, id], [1n, 0xffffffffffffffffn]); return tokens[kind]; },
+  };
+  const frame = encodeRequest("openSnapshot", [tokens.inode], references);
+  const reader = new Reader(frame);
+  assert.equal(reader.string(), "openSnapshot");
+  assert.equal(reader.u64(), 1n);
+  assert.equal(reader.u64(), 0xffffffffffffffffn);
+  reader.end();
+  assert.equal(requestArity("openSnapshot"), 1);
+  assert.deepEqual(decodeRequest(frame, references), { operation: "openSnapshot", args: [tokens.inode] });
+  assert.equal(decodeResult("openSnapshot", encodeResult("openSnapshot", tokens.file, references), references), tokens.file);
+  assert.throws(() => decodeRequest(frame.subarray(0, -1), references));
+  assert.throws(() => decodeRequest(Uint8Array.from([...frame, 0]), references));
 });

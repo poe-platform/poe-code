@@ -17,6 +17,9 @@ mod xxd;
 #[cfg(test)]
 #[path = "archive/zip_move_tests.rs"]
 mod zip_move_tests;
+#[cfg(test)]
+#[path = "archive/tar_fuse_tests.rs"]
+mod tar_fuse_tests;
 pub(super) use xxd::cmd_xxd;
 
 pub fn try_run_archive_command(
@@ -3446,7 +3449,7 @@ impl DirectoryMetadata<'_> {
 }
 
 fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
-    const TAR_HELP_TEXT: &str = "Usage: tar [OPTION]... [FILE]...\nCreate, read or modify USTAR/PAX archives in the virtual filesystem.\n\n  -c, --create             Create an archive\n  -t, --list               List archive members\n  -x, --extract, --get      Extract archive members\n  -O, --to-stdout          Extract file contents to standard output\n  -r, --append             Append files to an uncompressed archive\n  -u, --update             Append files newer than archived members\n  -d, --compare, --diff    Compare archive members with filesystem entries\n      --delete            Delete selected archive members\n  -A, --catenate, --concatenate Append archives to an uncompressed archive\n  -f, --file=ARCHIVE        Use ARCHIVE (default - for standard input/output)\n  -z, --gzip               Use gzip compression\n  -j, --bzip2              Use bzip2 compression\n  -J, --xz                 Use xz compression\n  -a, --auto-compress      Select output compression by archive suffix\n  -b, --blocking-factor=N  Use N 512-byte blocks per output record\n      --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)\n  -B, --read-full-records  Join short reads (always enabled for VFS streams)\n  -i, --ignore-zeros       Read past zero blocks, including concatenated archives\n  -n, --seek               Accept seekable input; VFS reads remain sequential\n      --no-seek           Read sequentially\n      --force-local       Treat archive names as local VFS paths (always enabled)\n      --utc               Show UTC timestamps; implies verbose listing\n      --quoting-style=STYLE Display literal, escape (default), or c filenames\n      --totals            Report archive bytes read or written to stderr\n  -v, --verbose            List processed members\n  -C, --directory=DIR      Change directory for subsequent operands\n  -T, --files-from=FILE    Read filenames from FILE (- for standard input)\n      --null              Read NUL-delimited filenames; implies verbatim names\n      --no-null           Read newline-delimited filenames\n      --verbatim-files-from Treat file-list entries as literal filenames\n      --no-verbatim-files-from Enable supported file-list directory options\n      --exclude=PATTERN   Exclude paths from subsequent sources\n      --exclude-caches    Keep cache directories and tags, omit other contents\n      --no-recursion      Archive subsequent directories without their contents\n      --recursion         Recurse into subsequent directories (default)\n      --sort=ORDER        Order directory children by name or none (default)\n  -h, --dereference       Archive symbolic-link targets during creation\n  -X, --exclude-from=FILE Read newline-delimited exclusion patterns\n      --wildcards         Select archive members with anchored glob patterns\n      --no-wildcards      Select literal member names (default)\n      --occurrence[=NUM]  Select only occurrence NUM of each operand (default 1)\n      --strip-components=NUM Remove leading components when reading archives\n      --transform=EXPR    Substitute member names (s/old/new/[gix])\n      --show-transformed-names Display transformed names in archive listings\n      --format=FORMAT     Create pax (default), posix or ustar archives\n      --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)\n      --owner=ID          Override numeric creation owner\n      --group=ID          Override numeric creation group\n      --mode=OCTAL        Override creation permission bits\n      --numeric-owner     Use numeric ownership IDs\n      --full-time         Show full UTC timestamps in verbose listings\n  -m, --touch              Retain current extraction timestamps\n  -p, --same-permissions   Restore ordinary archive permission bits\n      --no-same-permissions Apply virtual 022 mask to ordinary permissions\n      --no-same-owner     Retain filesystem-assigned ownership\n      --atime-preserve[=replace] Restore source access times after creation\n      --delay-directory-restore Restore directory metadata at archive end\n      --no-delay-directory-restore Restore after leaving each directory subtree\n  -k, --keep-old-files     Keep existing files and report conflicts as errors\n      --skip-old-files    Skip existing files without reporting errors\n      --overwrite         Replace existing entries using safe extraction checks\n      --help              Display this help and exit\n      --                  End options; remaining arguments are filenames\n\nExactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.\nWhen reading, gzip, bzip2 and xz compression is detected from archive bytes.\nExamples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory\n";
+    const TAR_HELP_TEXT: &str = "Usage: tar [OPTION]... [FILE]...\nCreate, read or modify USTAR/PAX archives in the virtual filesystem.\n\n  -c, --create             Create an archive\n  -t, --list               List archive members\n  -x, --extract, --get      Extract archive members\n  -O, --to-stdout          Extract file contents to standard output\n  -r, --append             Append files to an uncompressed archive\n  -u, --update             Append files newer than archived members\n  -d, --compare, --diff    Compare archive members with filesystem entries\n      --delete            Delete selected archive members\n  -A, --catenate, --concatenate Append archives to an uncompressed archive\n  -f, --file=ARCHIVE        Use ARCHIVE (default - for standard input/output)\n  -z, --gzip               Use gzip compression\n  -j, --bzip2              Use bzip2 compression\n  -J, --xz                 Use xz compression\n  -a, --auto-compress      Select output compression by archive suffix\n  -b, --blocking-factor=N  Use N 512-byte blocks per output record\n      --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)\n  -B, --read-full-records  Join short reads (always enabled for VFS streams)\n      --ignore-failed-read Warn instead of failing for missing creation inputs\n  -i, --ignore-zeros       Read past zero blocks, including concatenated archives\n  -n, --seek               Accept seekable input; VFS reads remain sequential\n      --no-seek           Read sequentially\n      --force-local       Treat archive names as local VFS paths (always enabled)\n      --utc               Show UTC timestamps; implies verbose listing\n      --quoting-style=STYLE Display literal, escape (default), or c filenames\n      --totals            Report archive bytes read or written to stderr\n  -v, --verbose            List processed members\n  -C, --directory=DIR      Change directory for subsequent operands\n  -T, --files-from=FILE    Read filenames from FILE (- for standard input)\n      --null              Read NUL-delimited filenames; implies verbatim names\n      --no-null           Read newline-delimited filenames\n      --verbatim-files-from Treat file-list entries as literal filenames\n      --no-verbatim-files-from Enable supported file-list directory options\n      --exclude=PATTERN   Exclude paths from subsequent sources\n      --exclude-caches    Keep cache directories and tags, omit other contents\n      --no-recursion      Archive subsequent directories without their contents\n      --recursion         Recurse into subsequent directories (default)\n      --sort=ORDER        Order directory children by name or none (default)\n  -h, --dereference       Archive symbolic-link targets during creation\n  -X, --exclude-from=FILE Read newline-delimited exclusion patterns\n      --wildcards         Select archive members with anchored glob patterns\n      --no-wildcards      Select literal member names (default)\n      --occurrence[=NUM]  Select only occurrence NUM of each operand (default 1)\n      --strip-components=NUM Remove leading components when reading archives\n      --transform=EXPR    Substitute member names (s/old/new/[gix])\n      --show-transformed-names Display transformed names in archive listings\n      --format=FORMAT     Create pax (default), posix or ustar archives\n      --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)\n      --owner=ID          Override numeric creation owner\n      --group=ID          Override numeric creation group\n      --mode=OCTAL        Override creation permission bits\n      --numeric-owner     Use numeric ownership IDs\n      --full-time         Show full UTC timestamps in verbose listings\n  -m, --touch              Retain current extraction timestamps\n  -p, --same-permissions   Restore ordinary archive permission bits\n      --no-same-permissions Apply virtual 022 mask to ordinary permissions\n      --no-same-owner     Retain filesystem-assigned ownership\n      --atime-preserve[=replace] Restore source access times after creation\n      --delay-directory-restore Restore directory metadata at archive end\n      --no-delay-directory-restore Restore after leaving each directory subtree\n  -k, --keep-old-files     Keep existing files and report conflicts as errors\n      --skip-old-files    Skip existing files without reporting errors\n      --overwrite         Replace existing entries using safe extraction checks\n      --help              Display this help and exit\n      --                  End options; remaining arguments are filenames\n\nExactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.\nWhen reading, gzip, bzip2 and xz compression is detected from archive bytes.\nExamples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory\n";
     let mut create = false;
     let mut extract = false;
     let mut list = false;
@@ -3483,6 +3486,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
     let mut utc = false;
     let mut full_time = false;
     let mut ignore_zeros = false;
+    let mut ignore_failed_read = false;
     let mut wildcards = false;
     let mut quoting_style = "escape".to_string();
     let mut occurrence: Option<usize> = None;
@@ -3632,6 +3636,11 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         if !end_of_opts {
             if a == "--help" {
                 return ok_out(TAR_HELP_TEXT);
+            }
+            if a == "--ignore-failed-read" {
+                ignore_failed_read = true;
+                i += 1;
+                continue;
             }
             if (a == "-C" || a == "--directory") && i + 1 < args.len() {
                 i += 1;
@@ -4507,6 +4516,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         None
     };
     let mut manifest = Vec::new();
+    let mut missing_members = Vec::new();
     let mut bindings = BTreeMap::new();
     let mut aliases = BTreeMap::<crate::vfs::EntryIdentity, BTreeMap<usize, String>>::new();
     let mut visit_operand = |op: &TarOperand, warnings: &mut String| {
@@ -4526,7 +4536,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         } else {
             format!("{}/{}", op.cwd.trim_end_matches('/'), op.name)
         };
-        visit_archive_sources(
+        let previous_missing = missing_members.len();
+        let result = visit_archive_sources(
             if stored.is_empty() { "." } else { &stored },
             &path,
             &excludes[..op.exclude_count.min(excludes.len())],
@@ -4536,6 +4547,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             op.recursion,
             fs, budget,
             &mut Vec::new(),
+            if create { Some(&mut missing_members) } else { None },
             &mut |stat: &crate::vfs::FileStat,
                   _: &crate::vfs::FileStat,
                   full: String,
@@ -4617,7 +4629,11 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 manifest.push((input, entry));
                 Ok(true)
             },
-        )
+        );
+        for name in &missing_members[previous_missing..] {
+            warnings.push_str(&format!("tar: {}: {}Cannot stat: No such file or directory\n", tar_quote_name(name, "escape"), if ignore_failed_read { "Warning: " } else { "" }));
+        }
+        result
     };
 
     let write_entry = |out: &mut Vec<u8>, input: &mut Option<FuseReadStream>, entry: &mut TarEntry| -> Result<(), String> {
@@ -4666,11 +4682,12 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 return err_out(&format!("{create_stderr}tar: {e}\n"), 2);
             }
         }
+        let failed_read = !missing_members.is_empty() && !ignore_failed_read;
         let mut verbose_out = String::new();
         let mut raw_tar = Vec::new();
         for (mut input, mut entry) in manifest {
             if let Err(e) = write_entry(&mut raw_tar, &mut input, &mut entry) {
-                return err_out(&format!("tar: {e}\n"), 2);
+                return err_out(&format!("{create_stderr}tar: {e}\n"), 2);
             }
             if verbose {
                 verbose_out.push_str(&format!(
@@ -4729,22 +4746,20 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 budget.add_output_bytes(out_bytes.len())?;
                 let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(&out_bytes)), &FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &target.ancestors, ..Default::default() },
-                    expected, mode: Some(0o600), max_bytes: Some(out_bytes.len() as u64), ..Default::default()
+                    expected, mode: existing.as_ref().map(|stat| stat.mode & 0o7777), max_bytes: Some(out_bytes.len() as u64), ..Default::default()
                 }))?;
                 fs.forget(published.entry.ino, 1)
             })() {
-                return err_out(&format!("tar: {e}\n"), 2);
+                return err_out(&format!("{create_stderr}tar: {e}\n"), 2);
             }
-            return BuiltinOutcome {
-                stdout: verbose_out,
-                stderr: create_stderr,
-                exit_code: 0,
-            };
+        }
+        if failed_read {
+            create_stderr.push_str("tar: Exiting with failure status due to previous errors\n");
         }
         return BuiltinOutcome {
-            stdout: crate::vfs::bytes_to_stream_string(&out_bytes),
+            stdout: if dest.is_some() { verbose_out } else { crate::vfs::bytes_to_stream_string(&out_bytes) },
             stderr: create_stderr,
-            exit_code: 0,
+            exit_code: if failed_read { 2 } else { 0 },
         };
     }
 
@@ -5594,6 +5609,7 @@ fn visit_archive_sources(
     recursion: bool,
     fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     ancestors: &mut Vec<Option<crate::vfs::EntryIdentity>>,
+    mut missing_members: Option<&mut Vec<String>>,
     prepare: &mut impl FnMut(
         &crate::vfs::FileStat,
         &crate::vfs::FileStat,
@@ -5605,27 +5621,36 @@ fn visit_archive_sources(
     if tar_matches_exclude(stored_rel, excludes) {
         return Ok(());
     }
-    let mut named_path = (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options) })()
-        .map_err(|e| {
-            if e.starts_with("ENOENT:") || e.ends_with("(os error 2)") {
-                format!("ENOENT: no such file or directory, lstat '{path}'")
-            } else {
-                e
+    let mut named_path = match (|| -> Result<_, String> { let mut options = budget.fuse_path_options(path)?; options.follow_final = false; resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(path), &options) })() {
+        Ok(entry) => entry,
+        Err(error) if error.starts_with("ENOENT:") || error.ends_with("(os error 2)") => {
+            budget.check_cancelled()?;
+            if let Some(missing) = missing_members {
+                missing.push(stored_rel.to_owned());
+                return Ok(());
             }
-        })?;
+            return Err(format!("ENOENT: no such file or directory, lookup '{path}'"));
+        }
+        Err(error) => return Err(error),
+    };
     // Native revisions remain comparable while the observed inode is retained.
     let full = crate::vfs::bytes_to_stream_string(&named_path.canonical_path);
     let named = &named_path.entry.stat.metadata;
     let mut followed = None;
     let result = (|| {
         let st = if dereference && named.kind == crate::vfs::VfsEntryKind::Symlink {
-            followed = Some(resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &budget.fuse_path_options(&full)?).map_err(|e| {
-                if e.starts_with("ENOENT:") {
-                    format!("ENOENT: no such file or directory, realpath '{full}'")
-                } else {
-                    e
+            followed = Some(match resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&full), &budget.fuse_path_options(&full)?) {
+                Ok(entry) => entry,
+                Err(error) if error.starts_with("ENOENT:") => {
+                    budget.check_cancelled()?;
+                    if let Some(missing) = missing_members.as_deref_mut() {
+                        missing.push(stored_rel.to_owned());
+                        return Ok(());
+                    }
+                    return Err(format!("ENOENT: no such file or directory, lookup '{full}'"));
                 }
-            })?);
+                Err(error) => return Err(error),
+            });
             &followed.as_ref().unwrap().entry.stat.metadata
         } else {
             named
@@ -5697,6 +5722,7 @@ fn visit_archive_sources(
                     recursion,
                     fs, budget,
                     ancestors,
+                    missing_members.as_deref_mut(),
                     prepare,
                 ) {
                     first_error.get_or_insert(error);
@@ -8399,6 +8425,7 @@ pub(super) fn cmd_zip(
                 recursive || recursive_patterns,
                 fs, budget,
                 &mut Vec::new(),
+                None,
                 &mut |stat, named, path, entry, root| {
                     if !stdout_archive && (path == arch_full || path == dest_full)
                         || [input.as_ref(), dest.as_ref()]

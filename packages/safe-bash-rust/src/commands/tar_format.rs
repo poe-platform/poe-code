@@ -339,12 +339,12 @@ pub(super) fn read_members(
                 return Err("orphan extended header at end of archive".into());
             }
             let trailing = &data[pos + 512..];
-            if trailing.iter().any(|&b| b != 0) {
+            if mutation && trailing.iter().any(|&b| b != 0) {
                 return Err(
                     "nonzero trailing archive data or concatenated archive is unsupported".into(),
                 );
             }
-            if !trailing.len().is_multiple_of(512) {
+            if mutation && !trailing.len().is_multiple_of(512) {
                 return Err("truncated archive trailing record".into());
             }
             return Ok(());

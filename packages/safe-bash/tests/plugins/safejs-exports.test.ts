@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  agentCommands, createAgentCommands, createMemoryFileSystem, createSafeJsCommands,
+  agentCommands, createAgentCommands, createMemoryFuseFileSystem, createSafeJsCommands,
   defaultSafeJsLimits, safeJsCommands, SafeJsCommandLimitError, Shell,
   type SafeJsBudgetOptions, type SafeJsCommandsOptions, type SafeJsRuntime,
 } from "../../src/index.js";
@@ -9,7 +9,7 @@ import {
 test("root aggregate does not implicitly register or execute SafeJS", async () => {
   assert.equal(createAgentCommands().some(command => command.name === "safejs"), false);
   assert.equal(createAgentCommands().some(command => command.name === "node"), false);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     assert.equal(shell.commands.has("safejs"), false);
     assert.equal(shell.commands.has("node"), false);
@@ -42,7 +42,7 @@ test("root optional plugin delegates only to the explicit injected runtime", asy
     },
   };
   const options: SafeJsCommandsOptions<SafeJsBudgetOptions> = { runtime, limits: { maxSteps: 1234 } };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()).use(safeJsCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()).use(safeJsCommands(options));
   try {
     const result = await shell.exec("node -e 'opaque guest source' -- argument | cat");
     assert.equal(shell.commands.list().length, createAgentCommands().length + 1);
@@ -65,7 +65,7 @@ test("explicit optional plugin replacement changes no aggregate command", async 
     declareHostOperation: operation => operation,
     run: async () => ({ ok: true }),
   };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()).use(safeJsCommands({ runtime }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()).use(safeJsCommands({ runtime }));
   try {
     await shell.exec("");
     const before = shell.commands.list();

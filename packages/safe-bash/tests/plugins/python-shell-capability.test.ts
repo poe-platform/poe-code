@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createPythonShellCapability, pythonShellDispatchActive } from '../../src/commands/python/shell-capability.js';
 import type { CommandContext } from '../../src/contracts/index.js';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 
 test('shell capability passes literal argv and child state with shared invocation authority', async () => {
   const scope = {};
@@ -328,7 +328,7 @@ for (const mode of ['call', 'stream'] as const) {
   }
 
   test(mode + ' preserves output overflow through the real registered shell', async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     let failure: unknown;
     shell.register({ name: 'emit', async execute(context) {
       await context.stdout.write(new TextEncoder().encode(context.args[0]));

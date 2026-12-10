@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -17,7 +19,7 @@ describe("compiled optional collector ownership", { skip: selected === undefined
   for (const route of ["inline", "bash", "sh"]) for (const alias of [false, true]) {
     test(`${route}: redirected child ${alias ? "retains an explicit fd3 writer" : "releases replaced stdout"}`, { timeout: 3000 }, async context => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const entered = deferred();
       const release = deferred();
@@ -38,10 +40,10 @@ describe("compiled optional collector ownership", { skip: selected === undefined
         assert.equal(active, 0);
         assert.equal(cleaned, acquired);
       });
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const extension = optional.jobsExtension();
       assert.equal(extension.runtimeIdentity, published.commandRuntimeIdentity);
-      const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } }).use(published.agentCommands());
+      const shell = new published.Shell({ fs: fs, extensions: [extension], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } }).use(published.agentCommands());
       resources.shell = shell;
       shell.register({ name: "review_hold", runtimeIdentity: published.commandRuntimeIdentity, async execute(invocation) {
         let admitted = false;
@@ -79,7 +81,7 @@ describe("compiled optional collector ownership", { skip: selected === undefined
       } });
       const child = alias ? "{ review_hold; printf ALIAS >&3; } 3>&1 >/output" : "review_hold >/output";
       const source = `value=$(${child} & printf CAPTURE; review_capture); review_parent; printf '<%s>' "$value"`;
-      if (route !== "inline") await fs.writeFile("/collector.sh", new TextEncoder().encode(source));
+      if (route !== "inline") await writeFuseFile(fs, "/collector.sh", new TextEncoder().encode(source));
       const result = shell.exec(route === "inline" ? source : `${route} /collector.sh`, { signal: controller.signal, env: { LC_ALL: "C" } });
       resources.execution = result;
       void result.catch(() => undefined);
@@ -97,7 +99,7 @@ describe("compiled optional collector ownership", { skip: selected === undefined
       assert.equal(actual.exitCode, 0);
       assert.deepEqual(Buffer.from(actual.stdoutBytes), Buffer.from(alias ? "<CAPTUREALIAS>" : "<CAPTURE>"));
       assert.equal(actual.stderr, "");
-      assert.deepEqual(await fs.readFile("/output"), new TextEncoder().encode("FILE"));
+      assert.deepEqual(await readFuseFile(fs, "/output"), new TextEncoder().encode("FILE"));
       assert.equal(acquired, 1);
       assert.equal(cleaned, 1);
       assert.equal(active, 0);

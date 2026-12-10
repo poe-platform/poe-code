@@ -1,12 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, createAgentCommands, CommandRegistry, createMemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createAgentCommands, CommandRegistry, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 
 for (const route of ["factory", "plugin"] as const) {
   test(`fmt default ${route} supports direct, nested, pipeline and VFS workflows`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/paragraph", new TextEncoder().encode("alpha beta gamma delta epsilon zeta eta theta\n"));
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, commands: new CommandRegistry(route === "factory" ? createAgentCommands() : []) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/paragraph", new TextEncoder().encode("alpha beta gamma delta epsilon zeta eta theta\n"));
+    const shell = new Shell({ fs: fs, env: { LC_ALL: "C" }, commands: new CommandRegistry(route === "factory" ? createAgentCommands() : []) });
     if (route === "plugin") shell.use(agentCommands());
     try {
       for (const script of ["fmt -w20 /paragraph", "cat /paragraph | fmt -w20", "env fmt -w20 /paragraph", "printf /paragraph | xargs fmt -w20", "fmt -w20 </paragraph >/formatted; cat /formatted"]) {
@@ -19,7 +21,7 @@ for (const route of ["factory", "plugin"] as const) {
 }
 
 test("fmt public registration retains binary input and explicit formatting options", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     const binary = await shell.exec("fmt -u -w10", { stdin: Uint8Array.of(255, 32, 32, 97, 10) });
     assert.deepEqual([binary.exitCode, Buffer.from(binary.stdoutBytes), binary.stderr], [0, Buffer.from([255, 32, 97, 10]), ""]);

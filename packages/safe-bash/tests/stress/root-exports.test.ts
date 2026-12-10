@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -74,21 +76,21 @@ test("root exposes delivered wrapper constructors and package subpaths", async (
 
 test("root wrapper factories preserve bytes and lower filesystem isolation", async () => {
   const bytes = new Uint8Array([0, 255, 10]);
-  const lower = root.createMemoryFileSystem();
-  await lower.writeFile("/lower", bytes);
-  const readOnly = root.createReadOnlyFileSystem(lower);
-  assert.deepEqual(await readOnly.readFile("/lower"), bytes);
-  await assert.rejects(readOnly.writeFile("/denied", new Uint8Array()), { code: "EROFS" });
-  const mounted = root.createMountFileSystem({ root: root.createMemoryFileSystem(), mounts: { "/mounted": readOnly } });
-  assert.deepEqual(await mounted.readFile("/mounted/lower"), bytes);
-  const merged = root.createOverlayFileSystem({ upper: root.createMemoryFileSystem(), lower });
+  const lower = root.createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/lower", bytes);
+  const readOnly = root.createReadOnlyFuseFileSystem(lower);
+  assert.deepEqual(await readFuseFile(readOnly, "/lower"), bytes);
+  await assert.rejects(writeFuseFile(readOnly, "/denied", new Uint8Array()), { code: "EROFS" });
+  const mounted = root.createMountFuseFileSystem([{path:'/',core:root.createMemoryFuseFileSystem(),readOnly:false},{path:"/mounted",core:readOnly,readOnly:false}]);
+  assert.deepEqual(await readFuseFile(mounted, "/mounted/lower"), bytes);
+  const merged = root.createOverlayFuseFileSystem({ upper: root.createMemoryFuseFileSystem(), lower });
   try {
-    assert.deepEqual(await merged.readFile("/lower"), bytes);
-    await merged.writeFile("/lower", new Uint8Array([1]));
-    assert.deepEqual(await lower.readFile("/lower"), bytes);
-    assert.deepEqual(await merged.readFile("/lower"), new Uint8Array([1]));
+    assert.deepEqual(await readFuseFile(merged, "/lower"), bytes);
+    await writeFuseFile(merged, "/lower", new Uint8Array([1]));
+    assert.deepEqual(await readFuseFile(lower, "/lower"), bytes);
+    assert.deepEqual(await readFuseFile(merged, "/lower"), new Uint8Array([1]));
   } finally {
-    await merged.cleanup();
+    await merged.destroy();
   }
 });
 

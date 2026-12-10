@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCommandArguments, toByteSource } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { bcCommands } from "../../src/commands/bc/index.js";
 import { splitCommands } from "../../src/commands/split/index.js";
@@ -16,7 +16,7 @@ for (const name of ["bc", "sqlite3", "fd"]) {
     const execute = commandExecutor(() => undefined);
     const result = await execute({
       command: name, args: argumentsValue.args, argumentValues: argumentsValue,
-      cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       signal: new AbortController().signal,
@@ -29,7 +29,7 @@ for (const name of ["bc", "sqlite3", "fd"]) {
 
 for (const search of [searchCommands, grepCommands]) {
   test(`${search.name} preserves explicit registration and invocation limits`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { commandLimits: { split: { maxSuffixLength: 2 } } } })
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { commandLimits: { split: { maxSuffixLength: 2 } } } })
       .use(search()).use(bcCommands({ limits: { maxInputBytes: 3 } })).use(splitCommands());
     context.after(() => shell.dispose());
     const allowed = await shell.exec("bc", { stdin: "1+1" });

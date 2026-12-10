@@ -1,8 +1,10 @@
+import { accessFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { FileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { FsError, type ShellResult } from "../../../src/index.js";
 import { withFixture, type AdapterName } from "../adapter-tools/fixtures.js";
 
@@ -14,12 +16,12 @@ const reference = JSON.parse(frozen.toString()) as {
   readonly: { status: number; stdout: string; stderr: string };
 };
 
-async function snapshot(fs: FileSystem, root = "/"): Promise<Record<string, string | null>> {
+async function snapshot(fs: FuseFileSystem, root = "/"): Promise<Record<string, string | null>> {
   const result: Record<string, string | null> = { [root]: null };
-  for (const entry of (await fs.readdir(root)).sort((left, right) => left.name.localeCompare(right.name))) {
-    const path = `${root === "/" ? "" : root}/${entry.name}`;
+  for (const entry of (await readFuseDirectory(fs, root)).sort((left, right) => Buffer.compare(left.name, right.name))) {
+    const path = `${root === "/" ? "" : root}/${new TextDecoder().decode(entry.name)}`;
     if (entry.type === "directory") Object.assign(result, await snapshot(fs, path));
-    else result[path] = Buffer.from(await fs.readFile(path, { maxBytes: 1024 * 1024 })).toString("hex");
+    else result[path] = Buffer.from(await readFuseFile(fs, path, { maxBytes: 1024 * 1024 })).toString("hex");
   }
   return result;
 }
@@ -89,7 +91,7 @@ for (const row of rows) {
         const dispatchCount = dispatched.length;
         const observed: Record<string, unknown>[] = [];
         const caughtErrors: unknown[] = [];
-        const core = fs.fuse!;
+        const core = fs;
         const lookup = core.lookup;
         const mutations = ["create", "write", "append", "setattr", "publish"] as const;
         const originals = new Map(mutations.map(method => [method, core[method]]));
@@ -121,9 +123,9 @@ for (const row of rows) {
           stderrHex: Buffer.from(result.stderr).toString("hex") };
         evidence.observed = observed;
         await check("exact CLI reference", () => exactResult(result, row.flag ? reference.readonly : reference.missing));
-        await check(row.flag ? "readonly admission avoids mutation APIs" : "corresponding rejecting operation", () => {
+        await check(row.flag ? "readonly admission avoids mutation APIs" : "corresponding rejecting operation", async () => {
           if (row.flag) {
-            assert.equal(fs.capabilities.readOnly, true);
+            await assert.rejects(accessFusePath(fs, "/work", 2), { code: "EROFS" });
             assert.deepEqual(observed, []);
             return;
           }
@@ -138,10 +140,10 @@ for (const row of rows) {
         await check("failed redirection never dispatches utility", () => assert.equal(dispatched.length, dispatchCount));
         await check("CLI namespace and bytes unchanged", async () => assert.deepEqual(await snapshot(fs), beforeRedirect));
         const operations: [string, () => Promise<unknown>][] = row.flag
-          ? [[`writeFile(empty,${row.flag})`, () => fs.writeFile(path, new Uint8Array(), { flag: row.flag! })],
+          ? [[`writeFile(empty,${row.flag})`, () => writeFuseFile(fs, path, new Uint8Array(), { flag: row.flag! })],
             [row.flag === "a" ? "appendFile(changed)" : "writeFile(changed,w)", () => row.flag === "a"
-              ? fs.appendFile(path, Buffer.from("changed")) : fs.writeFile(path, Buffer.from("changed"), { flag: "w" })]]
-          : [["access(4)", () => fs.access(path, 4)], ["readFile", () => fs.readFile(path)], ["stat", () => fs.stat(path)]];
+              ? writeFuseFile(fs, path, Buffer.from("changed"), {flag:'a'}) : writeFuseFile(fs, path, Buffer.from("changed"), { flag: "w" })]]
+          : [["access(4)", () => accessFusePath(fs, path, 4)], ["readFile", () => readFuseFile(fs, path)], ["stat", () => statFusePath(fs, path)]];
         for (const [operation, action] of operations) {
           await check(`typed boundary ${operation}`, async () => {
             await assert.rejects(action, error => { direct.push({ operation, ...boundary(error, code, path) }); return true; });

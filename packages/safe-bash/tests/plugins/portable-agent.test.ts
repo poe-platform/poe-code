@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -55,7 +57,7 @@ const portableFamilyCases = [
 
 for (const [family, source, stdout] of portableFamilyCases) {
   test(`portable family ${family} executes its VFS workflow`, async () => {
-    const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
+    const shell = new browser.Shell({ fs: (browser.createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, `${family}: ${result.stderr}`);
@@ -82,7 +84,7 @@ for (const kind of ["definitions", "plugin"] as const) {
       await assert.rejects(async () => commands.get(command)!.execute({
         command, args, stdin: browser.toByteSource("a\n"),
         stdout: { async write() {} }, stderr: { async write() {} },
-        fs: new browser.MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+        fs: browser.createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
       }), error => error === stopped, `${command} must reach its configured executor`);
     }
     assert.equal(opened.length, 5);
@@ -191,7 +193,7 @@ test("all regex consumers use the injected provider and retire their workers", a
     worker.terminate = async () => { await terminate(); retired++; };
     return worker;
   } };
-  const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: provider }));
+  const shell = new browser.Shell({ fs: (browser.createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: provider }));
   try {
     for (const command of ["grep -E 'a+'", "egrep 'a+'", "fgrep aa", "rg -F aa"]) {
       requests.length = 0;
@@ -233,16 +235,16 @@ test("all regex consumers use the injected provider and retire their workers", a
 });
 
 test("portable compression and archives preserve binary streams", async () => {
-  const fs = new browser.MemoryFileSystem();
-  const shell = new browser.Shell({ fs: fs.fuse! }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
+  const fs = browser.createMemoryFuseFileSystem();
+  const shell = new browser.Shell({ fs: fs }).use(agentCommands({ regexExecutor: browser.createBoundedRegexProvider() }));
   try {
     const binary = await shell.exec("printf '\\000\\377A' | base64 | base64 -d | gzip -c | gunzip -c");
     assert.equal(binary.exitCode, 0, binary.stderr);
     assert.deepEqual(binary.stdoutBytes, Uint8Array.of(0, 255, 65));
-    await fs.writeFile("/input", Uint8Array.of(0, 255, 65));
-    await fs.mkdir("/output");
+    await writeFuseFile(fs, "/input", Uint8Array.of(0, 255, 65));
+    await mkdirFusePath(fs, "/output");
     const archive = await shell.exec("tar -cf - /input | tar -xf - -C /output");
     assert.equal(archive.exitCode, 0, archive.stderr);
-    assert.deepEqual(await fs.readFile("/output/input"), Uint8Array.of(0, 255, 65));
+    assert.deepEqual(await readFuseFile(fs, "/output/input"), Uint8Array.of(0, 255, 65));
   } finally { await shell.dispose(); }
 });

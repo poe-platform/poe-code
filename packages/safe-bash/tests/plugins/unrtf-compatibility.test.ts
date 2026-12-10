@@ -1,14 +1,16 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Shell, agentCommands, createMemoryFileSystem } from '../../src/index.js';
+import { Shell, agentCommands, createMemoryFuseFileSystem } from '../../src/index.js';
 import { unrtf } from '../../src/commands/unrtf/index.js';
 
 const encoder = new TextEncoder();
 test('independent RTF extraction composes with rg and fmt through VFS CLI and SDK', async t => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({fs: fs.fuse!}).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({fs: fs}).use(agentCommands());
   t.after(() => shell.dispose());
-  await fs.writeFile('/document.rtf', encoder.encode('{\\rtf1 alpha beta gamma\\par other line\\par alpha delta\\par}'));
+  await writeFuseFile(fs, '/document.rtf', encoder.encode('{\\rtf1 alpha beta gamma\\par other line\\par alpha delta\\par}'));
   shell.use({name:'unrtf-sdk-compatibility',setup(host) {
     host.commands.register({name:'sdk-unrtf',execute(context) { return unrtf(context,{format:'text',file:'/document.rtf'}); }});
   }});
@@ -26,5 +28,5 @@ test('independent RTF extraction composes with rg and fmt through VFS CLI and SD
     assert.equal(chain.stderr,'');
     assert.equal(chain.stdout,'alpha beta\ngamma alpha\ndelta\n');
   }
-  assert.deepEqual(await fs.readFile('/document.rtf'),encoder.encode('{\\rtf1 alpha beta gamma\\par other line\\par alpha delta\\par}'));
+  assert.deepEqual(await readFuseFile(fs, '/document.rtf'),encoder.encode('{\\rtf1 alpha beta gamma\\par other line\\par alpha delta\\par}'));
 });

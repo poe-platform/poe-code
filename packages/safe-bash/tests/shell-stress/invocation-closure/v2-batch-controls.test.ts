@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { cases } from "./v2-cases.js";
 import { boundedProcess } from "./support.js";
-import { differentialBatch } from "./v2-batch-child.js";
+import { differentialBatch, fixture } from "./v2-batch-child.js";
 
 const sampleIds = ["query-v-multiple-status", "query-effective-path-cwd", "read-N-backslash-raw"];
 
@@ -20,17 +20,21 @@ test("closure v2 batch refuses invalid selections before execution", async conte
 test("closure v2 batch has fresh filesystem, registry and shell state and disposes before advancing", async context => {
   const execute = Shell.prototype.exec;
   const dispose = Shell.prototype.dispose;
-  const mkdir = MemoryFileSystem.prototype.mkdir;
-  const filesystems = new Set<MemoryFileSystem>();
+  const filesystems = new Set<ReturnType<typeof createMemoryFuseFileSystem>>();
   const shells = new Set<Shell>();
   const registries = new Set<Shell["commands"]>();
   const disposed = new Set<Shell>();
-  context.mock.method(MemoryFileSystem.prototype, "mkdir", async function(this: MemoryFileSystem, ...args: Parameters<MemoryFileSystem["mkdir"]>) {
-    if (args[0] === "/work") {
-      assert.equal(filesystems.has(this), false);
-      filesystems.add(this);
-    }
-    return mkdir.apply(this, args);
+  context.mock.method(fixture, "create", () => {
+    const fs = createMemoryFuseFileSystem();
+    const mkdir = fs.mkdir!;
+    fs.mkdir = async (...args) => {
+      if (args[0] === fs.root && new TextDecoder().decode(args[1]) === "work") {
+        assert.equal(filesystems.has(fs), false);
+        filesystems.add(fs);
+      }
+      return mkdir(...args);
+    };
+    return fs;
   });
   context.mock.method(Shell.prototype, "exec", async function(this: Shell, ...args: Parameters<Shell["exec"]>) {
     assert.equal(shells.size, disposed.size);
@@ -97,7 +101,11 @@ test("closure v2 batch stops on disposal-only failure", async context => {
 
 test("closure v2 batch disposes after fixture preparation failure", async context => {
   const primary = new Error("fixture write failed");
-  context.mock.method(MemoryFileSystem.prototype, "writeFile", async () => { throw primary; });
+  context.mock.method(fixture, "create", () => {
+    const fs = createMemoryFuseFileSystem();
+    fs.write = async () => { throw primary; };
+    return fs;
+  });
   const execute = context.mock.method(Shell.prototype, "exec");
   const cleanup = context.mock.method(Shell.prototype, "dispose");
   await assert.rejects(differentialBatch(["query-effective-path-cwd"]), error => error === primary);

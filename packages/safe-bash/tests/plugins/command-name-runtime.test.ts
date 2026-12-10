@@ -43,8 +43,8 @@ const cases = [
 describe("compiled primary command-name diagnostics", { skip: selected === undefined ? "Requires a current build and SAFE_BASH_TEST_OPTIONAL_BUILD=1" : false }, () => {
   for (const fixture of cases) test(fixture.name, async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: fixture.locale } }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: fixture.locale } }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(fixture.source);
     assert.equal(actual.exitCode, fixture.status);

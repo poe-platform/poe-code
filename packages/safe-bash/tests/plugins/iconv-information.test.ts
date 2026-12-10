@@ -1,14 +1,16 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { iconvCommands } from "../../src/commands/iconv/index.js";
 
 for (const flags of [["--list", "-l"], ["--help", "-?"], ["--version", "-V"], ["--usage"]]) {
   test(`iconv information succeeds without conversion: ${flags.join(", ")}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/output", new TextEncoder().encode("preserved"));
-    const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "unsupported" } }).use(iconvCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("preserved"));
+    const shell = new Shell({ fs: fs, env: { LC_ALL: "unsupported" } }).use(iconvCommands());
     try {
       let previous: string | undefined;
       for (const flag of flags) {
@@ -32,7 +34,7 @@ for (const flags of [["--list", "-l"], ["--help", "-?"], ["--version", "-V"], ["
           }
         }
       }
-      assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "preserved");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "preserved");
       const operand = await shell.exec("iconv -f ASCII -t UTF-8 -- --list");
       assert.equal(operand.exitCode, 1);
       assert.ok(operand.stderr.includes("--list"));

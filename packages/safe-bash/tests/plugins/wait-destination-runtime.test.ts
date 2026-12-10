@@ -61,12 +61,12 @@ describe("compiled wait destination and option precedence", { skip: selected ===
       assert.deepEqual(reference.stdout, Buffer.from(record.stdoutHex, "hex"));
       assert.deepEqual(reference.stderr, Buffer.from(record.stderrHex, "hex"));
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
       const resources: { shell?: import("poe-code/safe-bash").Shell } = {};
       context.after(() => resources.shell?.dispose());
       const shell = new published.Shell({
-        fs: (createMemoryFileSystem()).fuse!,
+        fs: (createMemoryFuseFileSystem()),
         extensions: [optional.jobsExtension()],
         limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
       });

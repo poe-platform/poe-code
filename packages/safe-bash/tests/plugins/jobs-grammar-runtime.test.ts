@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { grammarJobReference } from "../shell/extensions/jobs/grammar53-reference.js";
@@ -39,7 +41,7 @@ describe("compiled optional wait grammar", { skip: selected === undefined ? "Req
     for (const id of route === "inline" ? [1, 2, 3, 4, 5, 6, 7, 8] : [2, 3, 8]) {
       test(`${route}: ${route === "inline" ? "authenticated Bash 5.3 grammar" : "VFS counterpart of grammar"} case ${id}`, async context => {
         const published = await import("poe-code/safe-bash");
-        const { createMemoryFileSystem } = await import("poe-code/safe-fs");
+        const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
         const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as Optional;
         const definition = optional.jobsExtension();
         const observed: string[] = [];
@@ -52,13 +54,13 @@ describe("compiled optional wait grammar", { skip: selected === undefined ? "Req
             return builtin.execute.call(builtin, invocation);
           } })) };
         } } : definition;
-        const fs = createMemoryFileSystem();
-        const shell = new published.Shell({ fs: fs.fuse!, extensions: [extension], env: { LC_ALL: "C" },
+        const fs = createMemoryFuseFileSystem();
+        const shell = new published.Shell({ fs: fs, extensions: [extension], env: { LC_ALL: "C" },
           limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 },
         }).use(published.agentCommands());
         context.after(() => shell.dispose());
         const reference = grammarJobReference(id);
-        if (route !== "inline") await fs.writeFile("/grammar.sh", new TextEncoder().encode(reference.source));
+        if (route !== "inline") await writeFuseFile(fs, "/grammar.sh", new TextEncoder().encode(reference.source));
         const result = await shell.exec(route === "inline" ? reference.source : `${route} /grammar.sh`, { stdin: reference.stdin });
         assert.equal(result.exitCode, reference.status);
         assert.deepEqual(Buffer.from(result.stdoutBytes), reference.stdout);

@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
@@ -10,11 +12,11 @@ describe("compiled GNU Bash 5.3 function diagnostic origins", { skip: selected =
   for (const route of ["probe", "command probe", "builtin probe"]) {
     test(`sourced function retains its declaration origin through ${route}`, async context => {
       const published = await import("poe-code/safe-bash");
-      const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/dev/fd", { recursive: true });
-      await fs.writeFile("/dev/fd/3", Buffer.from(definition));
-      const shell = new published.Shell({ fs: fs.fuse!, extensions: [{
+      const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+      await writeFuseFile(fs, "/dev/fd/3", Buffer.from(definition));
+      const shell = new published.Shell({ fs: fs, extensions: [{
         name: "diagnostic-origin", runtimeIdentity: published.commandRuntimeIdentity,
         create: () => ({ builtins: [{ name: "probe", execute(invocation) { return invocation.evaluate("origin"); } }] }),
       }] }).use(published.agentCommands());
@@ -29,8 +31,8 @@ describe("compiled GNU Bash 5.3 function diagnostic origins", { skip: selected =
 
   test("command-text definitions retain their native function label", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const source = `${definition}:\n:\norigin; printf 'status=%s' "$?"`;
     const actual = await shell.exec(source);
@@ -41,8 +43,8 @@ describe("compiled GNU Bash 5.3 function diagnostic origins", { skip: selected =
 
   test("stdin definitions retain their native function label", async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const source = `${definition}:\n:\neval origin; printf 'status=%s' "$?"`;
     const actual = await shell.exec("bash", { stdin: source });
@@ -58,8 +60,8 @@ describe("compiled GNU Bash 5.3 function diagnostic origins", { skip: selected =
     { name: "conditional before declaration", body: "if true; then :; fi; fn(){ missing_coordinate; }; fn", line: 6 },
   ]) test(`substitution reprint retains ${fixture.name} coordinates`, async context => {
     const published = await import("poe-code/safe-bash");
-    const { createMemoryFileSystem } = await import("poe-code/safe-fs");
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(published.agentCommands());
+    const { createMemoryFuseFileSystem } = await import("poe-code/safe-fs");
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(published.agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(`:\nprintf '%s' "$(${fixture.body})"`);
     assert.equal(actual.exitCode, 0);

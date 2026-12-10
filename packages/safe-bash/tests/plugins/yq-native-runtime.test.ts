@@ -72,9 +72,9 @@ describe("compiled yq native-profile repairs", { skip: selected === undefined ? 
   for (const fixture of cases) {
     test(fixture.name, async () => {
       const published = await import("@poe-platform/safe-bash");
-      const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+      const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
       const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as { yqCommands(): import("@poe-platform/safe-bash").VirtualShellPlugin };
-      const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(optional.yqCommands());
+      const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(optional.yqCommands());
       try {
         const result = await shell.exec(fixture.command, { stdin: fixture.input });
         assert.equal(result.exitCode, fixture.status ?? 0, result.stderr);
@@ -86,9 +86,9 @@ describe("compiled yq native-profile repairs", { skip: selected === undefined ? 
 
   test("a later malformed JSON value retains earlier public stdout", async () => {
     const published = await import("@poe-platform/safe-bash");
-    const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
     const optional = await import(new URL("../../dist/optional.js", import.meta.url).href) as { yqCommands(): import("@poe-platform/safe-bash").VirtualShellPlugin };
-    const shell = new published.Shell({ fs: (createMemoryFileSystem()).fuse! }).use(optional.yqCommands());
+    const shell = new published.Shell({ fs: (createMemoryFuseFileSystem()) }).use(optional.yqCommands());
     try {
       const result = await shell.exec("yq -p=json -o=json -I=0 .", { stdin: '{"a":1}\n{"x":}' });
       assert.equal(result.exitCode, 1);

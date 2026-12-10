@@ -1,4 +1,4 @@
-/** Test adapter: only tiny namespace receipts stay in memory. Payload
+/** Test adapter: only tiny namespace receipts stay in the memory FUSE core. Payload
  * pages live in the injected R2 bucket, with deterministic keys and no resident
  * page index. Scratch files use native anonymous inode/handle acquisitions. */
 export function createR2PagedFixture(namespace, bucket) {

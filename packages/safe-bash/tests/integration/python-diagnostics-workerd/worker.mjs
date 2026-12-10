@@ -1,21 +1,21 @@
 import { inspectPythonCapabilities, pythonCommands, PythonFailure, Shell, createPythonPackageEnvironment, createPythonPackageManifestStore } from '@poe-platform/safe-bash';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
 
 function check(condition, message) { if (!condition) throw new Error(message); }
 
 export default {
   async test() {
     const manifestStore = createPythonPackageManifestStore();
-    const context = { fs: new MemoryFileSystem(), cwd: '/', signal: new AbortController().signal };
+    const context = { fs: createMemoryFuseFileSystem(), cwd: '/', signal: new AbortController().signal };
     const first = createPythonPackageEnvironment({ manifestStore, scope: 'tenant' });
     const installed = await first.prepare(context);
     await first.dispatch('package-commit', [installed.session, ['example==1']], context);
-    first.finish(installed);
+    await first.finish(installed);
     await first.dispose();
     const second = createPythonPackageEnvironment({ manifestStore, scope: 'tenant' });
     const restored = await second.prepare(context);
     check(JSON.stringify(restored.requirements) === '["example==1"]', 'Host manifest state did not survive environment disposal');
-    second.finish(restored);
+    await second.finish(restored);
     await second.dispose(); manifestStore.dispose();
     const report = inspectPythonCapabilities({});
     check(!report.configurationValid, 'Absent executor must not pass preflight');
@@ -27,7 +27,7 @@ export default {
       check(error instanceof PythonFailure && error.category === 'executor-unavailable', 'Missing typed registration failure');
     }
     const diagnostics = [];
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({
       createWorker() { throw new PythonFailure('executor-unavailable'); },
       onDiagnostic(event) { diagnostics.push(event); },
     }));

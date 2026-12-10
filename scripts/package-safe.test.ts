@@ -824,8 +824,8 @@ it.each(["tesseract", "ocrmypdf"])("ships the native OCR engine with scoped %s c
   volume.writeFileSync(provider + "/dist/index.js", 'export { loadNative } from "./native-loader.cjs";');
   volume.writeFileSync(provider + "/dist/native-loader.cjs", `exports.loadNative = function() {
       switch (process.platform + '-' + process.arch) {
-        case 'darwin-arm64': return require('node:module').createRequire(__filename)('./poe-tesseract-darwin-arm64.node');
-        case 'linux-x64': return require('node:module').createRequire(__filename)('./poe-tesseract-linux-x64.node');
+        case 'darwin-arm64': return require('./poe-tesseract-darwin-arm64.node');
+        case 'linux-x64': return require('./poe-tesseract-linux-x64.node');
       }
     }`);
   volume.writeFileSync(provider + "/dist/index.d.ts", 'export interface Options { language: string }');

@@ -256,7 +256,10 @@ jobs:
           node safe-packages-ocr.mjs
           bun build --target=bun safe-packages-ocr.mjs --outdir bundled-ocr
           cp ocr-english.png ocr-scanned.pdf bundled-ocr/
+          # Bundled OCR must not fall back to the original installation.
+          mv node_modules node_modules-unbundled
           bun bundled-ocr/safe-packages-ocr.js
+          mv node_modules-unbundled node_modules
           node safe-packages-smoke.mjs
           bun safe-packages-smoke.mjs
           "$GITHUB_WORKSPACE/node_modules/.bin/tsc" --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 safe-packages-types.mts

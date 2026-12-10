@@ -15,7 +15,7 @@ if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 const binary = `poe-tesseract-${process.platform}-${process.arch}.node`;
 renameSync(path.join(root, 'dist/poe-tesseract.node'), path.join(root, 'dist', binary));
-writeFileSync(path.join(root, 'dist/native-loader.cjs'), `exports.loadNative = () => require('node:module').createRequire(__filename)('./${binary}');\n`);
+writeFileSync(path.join(root, 'dist/native-loader.cjs'), `exports.loadNative = () => require('./${binary}');\n`);
 for (const name of readdirSync(path.join(root, 'src'))) {
   if (name.endsWith('.js') || name.endsWith('.d.ts')) copyFileSync(path.join(root, 'src', name), path.join(root, 'dist', name));
   if (name.endsWith('-cli.js')) chmodSync(path.join(root, 'dist', name), 0o755);

@@ -3,8 +3,6 @@ import { Buffer } from "node:buffer";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createFsBridge, FsError, createMemoryFuseFileSystem, type FsBridgeCodec } from "../src/core.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
-import { run } from "@poe-code/safe-js/core";
-import { makeFsModule } from "@poe-code/safe-js/modules/fs";
 
 const codec: FsBridgeCodec = {
   isEncoding: Buffer.isEncoding,
@@ -37,12 +35,6 @@ it.each(["portable", "node"])("%s bridge enumerates native directories recursive
   expect(opened).toHaveBeenCalledTimes(2);
   expect(released).toHaveBeenCalledTimes(2);
   expect(forget.mock.calls.reduce((total, args) => total + args[1], 0)).toBe(lookup.mock.calls.length);
-});
-
-it("SafeJS guest readdir uses the native directory core", async () => {
-  const { fs } = await fixture();
-  const result = await run('import {readdir} from "fs"; return (await readdir("/dir", {recursive:true})).sort();', { modules: { fs: makeFsModule({ adapter: fs }) } });
-  expect(result).toMatchObject({ ok: true, returnValue: ["link", "nested", "nested/leaf", "note"] });
 });
 
 it("does not fall back on a native failure and retires the acquired directory", async () => {

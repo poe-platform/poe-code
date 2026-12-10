@@ -14,6 +14,7 @@ use super::{collect_operand, write_operand, operand_stat};
 use std::collections::BTreeMap;
 use safe_bash_command_gpg as openpgp;
 mod xxd;
+mod zip_stage;
 #[cfg(test)]
 #[path = "archive/zip_move_tests.rs"]
 mod zip_move_tests;
@@ -7248,7 +7249,7 @@ fn remove_zip_sources(
         let entry = source.receipt.entry.as_ref().unwrap();
         originals.entry(entry.ino).or_default().push(entry.stat.revision.clone());
         if source.directory {
-            directories.insert(entry.ino, entry.stat.revision.clone());
+            directories.insert(entry.ino, (entry.stat.revision.clone(), source.receipt.parent, source.receipt.name.clone()));
         }
     }
     // Only acknowledged removals can advance an admitted source generation.
@@ -7276,17 +7277,17 @@ fn remove_zip_sources(
                     })?;
                 }
             }
-            let mut observations = Vec::new();
-            if let Some(original) = directories.get(&receipt.parent) {
+            let mut entries = Vec::new();
+            if let Some((original, parent, name)) = directories.get(&receipt.parent) {
                 let expected = revisions.get(&receipt.parent).unwrap_or(original)
-                    .as_ref().ok_or("ENOTSUP: ZIP move parent has no conditional revision")?;
-                observations.push(fs.observe(FuseAtomicCondition::Revision { ino: receipt.parent, expected })?);
+                    .clone().ok_or("ENOTSUP: ZIP move parent has no conditional revision")?;
+                entries.push(FuseEntryBinding { parent: *parent, name: name.clone(), expected: Some(expected) });
             }
             let options = FuseRemoveOptions {
                 mutation: FuseMutationOptions {
                     operation,
                     ancestors: &receipt.ancestors,
-                    observations: &observations,
+                    entries: &entries,
                     ..Default::default()
                 },
                 expected: Some(expected),
@@ -8252,7 +8253,13 @@ pub(super) fn cmd_zip(
         }
         let result = (|| -> Result<String, String> {
             if split_size != 0 {
+                let parent = target.parent;
                 let parts = zip_volumes::prepare(fs, budget, &dest_full, bytes, (split_size, split_verbose), sources, target)?;
+                if temporary.as_ref().is_some_and(|entry| entry.entry.ino != parent) {
+                    // Prepare the destination storage even when -b stages the
+                    // volumes elsewhere. No visible entry is created here.
+                    zip_stage::Stage::create(fs, budget, parent, &[])?.close()?;
+                }
                 let mut requests = Vec::new();
                 let mut ancestors = Vec::new();
                 for guard in &parts.guards { ancestors.extend_from_slice(&guard.ancestors); }
@@ -8260,8 +8267,10 @@ pub(super) fn cmd_zip(
                 for ((_, bytes, mode), guard) in parts.files.iter().zip(&parts.guards) {
                     let expected = guard.expected_revision()?;
                     budget.add_output_bytes(bytes.len())?;
+                    let stage = zip_stage::Stage::create(fs, budget,
+                        temporary.as_ref().map_or(guard.parent, |entry| entry.entry.ino), bytes)?;
                     requests.push(FuseBatchFile {
-                        parent: guard.parent, name: guard.name.clone(), source: Box::new(super::FuseBytesSource::new(bytes)),
+                        parent: guard.parent, name: guard.name.clone(), source: Box::new(stage),
                         expected, mode: Some(*mode), max_bytes: Some(bytes.len() as u64), atime_ns: None, mtime_ns: None,
                     });
                 }

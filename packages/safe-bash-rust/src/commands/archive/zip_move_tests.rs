@@ -2,7 +2,8 @@ use super::*;
 use crate::vfs::{MemoryVfs, memory::MemoryFuse};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-// Model providers whose only generation evidence is the opaque FuseRevision.
+// Model host providers with opaque revisions and ordinary entry guards,
+// without cross-storage atomic observations.
 struct OpaqueRemovalFs {
     inner: MemoryFuse,
     race_parent: AtomicBool,
@@ -29,7 +30,6 @@ impl FuseFileSystem for OpaqueRemovalFs {
         opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
         readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
         releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
-        observe(condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String>;
     }
     fn open<'a>(
         &'a self,

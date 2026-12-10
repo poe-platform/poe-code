@@ -9,7 +9,7 @@ import { builtInDirectContextExecutors, bufferLimit as internalBufferLimit, diag
 import { RecordBuffer } from "safe-bash-io-engine/record-buffer";
 import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
 import { inProcessRegexProviders, trustedInputRows, type GrepDescriptor } from "safe-bash-regex-engine/execution/protocol";
-import { prepareErgonomicRegex, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
+import { prepareErgonomicRegex, type ErgonomicRegexConfig, type ErgonomicVmMatcher } from "safe-bash-search-engine/ergonomic-regex";
 import { SearchError } from "safe-bash-search-engine/options";
 import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/commands/search/requirements";
 import { grepFiles } from "./grep-files.js";
@@ -573,7 +573,7 @@ inspect the resulting state before repeating the action.
         try {
           // The Unicode VM consumes scalars; delegated patterns remain byte strings.
           const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-          const prepared = prepareErgonomicRegex(ignoreCase ? patterns.map(pattern => decoder.decode(latin1Bytes(pattern))) : patterns, {
+          const config: ErgonomicRegexConfig = {
             kind: "grep",
             fixed: parsed.flags.has("F"),
             binaryText: parsed.flags.has("a"),
@@ -584,7 +584,18 @@ inspect the resulting state before repeating the action.
             whole: parsed.flags.has("x"),
             word: parsed.flags.has("w"),
             nullData: parsed.flags.has("z"),
-          });
+          };
+          let prepared = prepareErgonomicRegex(ignoreCase ? patterns.map(pattern => decoder.decode(latin1Bytes(pattern))) : patterns, config);
+          if (prepared.mode === "vm" && !ignoreCase && !config.binaryText) {
+            let decodedPatterns: string[] | undefined;
+            try {
+              decodedPatterns = patterns.map(pattern => decoder.decode(latin1Bytes(pattern)));
+            } catch (err) {
+              // Keep the VM's existing byte-pattern admission for non-UTF-8 files.
+              if (!(err instanceof TypeError)) throw err;
+            }
+            if (decodedPatterns) prepared = prepareErgonomicRegex(decodedPatterns, config);
+          }
           if (prepared.mode === "vm") {
             vmMatcher = prepared.vm;
             effectivePatterns = [];

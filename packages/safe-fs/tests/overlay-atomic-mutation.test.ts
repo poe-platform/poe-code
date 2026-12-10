@@ -201,3 +201,56 @@ test("failed directory rename preserves foreign children created under its copie
   expect(await readFuseFile(fs, "/source/child")).toEqual(bytes("changed"));
   await expect(statFusePath(fs, "/destination")).rejects.toMatchObject({ code: "ENOENT" });
 });
+
+
+test.each([false, true])("ordinary lower-only rmdir whiteouts an external directory, late child=%s", async lateChild => {
+  const { fs: otherView, lower, upper } = fixture();
+  await mkdirFusePath(lower, "/empty");
+  const removeLower = vi.spyOn(lower, "rmdir");
+  const removeUpper = vi.spyOn(upper, "rmdir");
+  const externalLower = { ...lower };
+  const fs = createOverlayFuseFileSystem({ upper, lower: externalLower });
+  onTestFinished(() => fs.destroy());
+  if (lateChild) {
+    const releasedir = externalLower.releasedir.bind(externalLower);
+    vi.spyOn(externalLower, "releasedir").mockImplementationOnce(async (...args) => {
+      await releasedir(...args);
+      await writeFuseFile(lower, "/empty/later", bytes("keep"));
+    });
+  }
+  await fs.rmdir!(fs.root, bytes("empty"));
+  expect(removeLower).not.toHaveBeenCalled();
+  expect(removeUpper).not.toHaveBeenCalled();
+  await expect(statFusePath(fs, "/empty")).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await statFusePath(otherView, "/empty")).type).toBe("directory");
+  if (!lateChild) await writeFuseFile(lower, "/empty/later", bytes("keep"));
+  await expect(statFusePath(fs, "/empty/later")).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFuseFile(lower, "/empty/later")).toEqual(bytes("keep"));
+  await expect(statFusePath(upper, "/empty")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("ordinary lower-only rmdir rejects an external directory with existing children", async () => {
+  const { lower, upper } = fixture();
+  await mkdirFusePath(lower, "/directory");
+  await writeFuseFile(lower, "/directory/child", bytes("keep"));
+  const fs = createOverlayFuseFileSystem({ upper, lower: { ...lower } });
+  onTestFinished(() => fs.destroy());
+  await expect(fs.rmdir!(fs.root, bytes("directory"))).rejects.toMatchObject({ code: "ENOTEMPTY" });
+  expect(await readFuseFile(fs, "/directory/child")).toEqual(bytes("keep"));
+});
+
+test.each(["conditional", "merged"] as const)("rmdir still refuses %s external-lower removal without atomic inspection", async kind => {
+  const { lower, upper } = fixture();
+  await mkdirFusePath(lower, "/empty");
+  if (kind === "merged") await mkdirFusePath(upper, "/empty");
+  const fs = createOverlayFuseFileSystem({ upper, lower: { ...lower } });
+  onTestFinished(() => fs.destroy());
+  const entry = await fs.lookup(fs.root, bytes("empty"));
+  try {
+    await expect(fs.rmdir!(fs.root, bytes("empty"), kind === "conditional" ? { expected: entry.attr.revision! } : {}))
+      .rejects.toMatchObject({ code: "ENOTSUP" });
+    expect((await statFusePath(fs, "/empty")).type).toBe("directory");
+    expect((await statFusePath(lower, "/empty")).type).toBe("directory");
+    if (kind === "merged") expect((await statFusePath(upper, "/empty")).type).toBe("directory");
+  } finally { await fs.forget(entry.ino, 1); }
+});

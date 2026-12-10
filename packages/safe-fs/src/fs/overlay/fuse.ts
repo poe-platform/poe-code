@@ -1213,12 +1213,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if ((await upper.getattr(upperParent?.ino ?? upper.root, undefined, options)).snapshotRmdir)
             return fail("ENOTSUP");
           const inspection = low && fuseAtomicInspections.get(lower);
-          if (low && (!inspection || !low.revision)) return fail("ENOTSUP");
+          // Ordinary lower-only removal publishes a local whiteout without mutating lower.
+          if (low && (entry.upper || receipt) && (!inspection || !low.revision)) return fail("ENOTSUP");
           const guards: Array<() => void> = [];
           const guard = () => {
             (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
-            if (low && inspection!.getattr(entry.lower!.ino).revision !== low.revision) fail("EAGAIN");
-            if (!entry.upper && parentNode.lower && inspection!.lookup(parentNode.lower.ino, bytes)?.revision !== low?.revision) fail("EAGAIN");
+            if (low && inspection && inspection.getattr(entry.lower!.ino).revision !== low.revision) fail("EAGAIN");
+            if (!entry.upper && parentNode.lower && inspection && inspection.lookup(parentNode.lower.ino, bytes)?.revision !== low?.revision) fail("EAGAIN");
             for (const check of guards) check();
           };
           const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);

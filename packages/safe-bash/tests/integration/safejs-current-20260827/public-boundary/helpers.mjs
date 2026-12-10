@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createSafeJsCommands, MemoryFileSystem, toByteSource } from "virtual-bash";
+import { createSafeJsCommands, createMemoryFuseFileSystem, mkdirFusePath, toByteSource } from "virtual-bash";
 
 assert.ok(process.env.SAFEJS_LOCAL_ROOT, "This public-boundary gate requires the actual copied engine");
 const load = name => import(pathToFileURL(join(process.env.SAFEJS_LOCAL_ROOT, "src", name)).href);
@@ -13,8 +13,8 @@ export const runtime = { run, createBudget: options => new Budget(options), make
 export const quote = source => `'${source.replaceAll("'", "'\\''")}'`;
 
 export async function memory() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   return fs;
 }
 

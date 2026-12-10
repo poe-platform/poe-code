@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { makeSafeJsFsModule, makeSafeJsShellModule } from "virtual-bash";
+import { makeSafeJsFsModule, makeSafeJsShellModule, readFuseDirectory, writeFuseFile } from "virtual-bash";
 import { command, declareHostOperation, makeFsModule, memory, rejected, run } from "./helpers.mjs";
 
 const mode = process.argv[2];
 const fs = await memory();
+const readsFilesystem = mode === "command-fs" || mode === "fs-module";
+if (readsFilesystem) await writeFuseFile(fs, "/work/pending", Uint8Array.of(1));
 const controller = new AbortController();
 const reason = new Error(`public cancellation ${mode}`);
 let calls = 0;
@@ -16,7 +18,7 @@ function stop() {
 }
 let error;
 if (mode === "command-fs") {
-  fs.readFile = () => stop();
+  fs.read = () => stop();
   error = await rejected(command('import { readFile, writeFile } from "fs"; await readFile("pending", "utf8"); await writeFile("after", "wrong");', { fs, signal: controller.signal }));
 } else if (mode === "command-stdin") {
   const stdin = { [Symbol.asyncIterator]() { return {
@@ -29,7 +31,7 @@ if (mode === "command-fs") {
     fs, signal: controller.signal, stdout: { write: () => stop() },
   }));
 } else if (mode === "fs-module") {
-  fs.readFile = () => stop();
+  fs.read = () => stop();
   const module = makeSafeJsFsModule(makeFsModule, fs, { cwd: "/work", signal: controller.signal });
   error = await rejected(run('import { readFile, writeFile } from "fs"; await readFile("pending", "utf8"); await writeFile("after", "wrong");', {
     modules: { fs: module }, signal: controller.signal,
@@ -44,7 +46,7 @@ if (mode === "command-fs") {
 assert.equal(calls, 1);
 if (mode.startsWith("command-")) assert.equal(error, reason);
 else assert.equal(error.message, reason.message);
-assert.deepEqual(await fs.readdir("/work"), []);
+assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => entry.name), readsFilesystem ? [new TextEncoder().encode("pending")] : []);
 await delay(40);
 process.stdout.write(`${JSON.stringify({ mode, calls, inputCloses, exactReasonIdentity: error === reason,
   errorName: error.name, errorMessage: error.message, lateRejectionObserved: true, afterEffects: 0 })}\n`);

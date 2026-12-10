@@ -58,5 +58,5 @@ export interface Exports {
 let wasm: Exports | undefined;
 
 export function checksumRuntime(): Exports {
-  return wasm ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
+  return wasm ??= new globalThis.WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
 }

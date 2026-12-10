@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
 
@@ -24,15 +25,15 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
       const ext = tiff ? "tif" : flags.includes("-png") ? "png" : "ppm";
       const argv = [...flags, "in.pdf", "out"], files = new Map([["in.pdf", doc.save()]]);
       if (mode === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/tmp"); await fs.writeFile("/in.pdf", files.get("in.pdf")!);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/tmp"); await writeFuseFile(fs, "/in.pdf", files.get("in.pdf")!);
         const args = createCommandArguments(argv);
-        const result = await createPdfimagesCommand().execute({ command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+        const result = await createPdfimagesCommand().execute({ command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async () => {} },
         });
         expect(result.exitCode).toBe(0);
-        for (let i = 0; i < 3; i++) files.set(`out-00${i}.${ext}`, await fs.readFile(`/out-00${i}.${ext}`));
+        for (let i = 0; i < 3; i++) files.set(`out-00${i}.${ext}`, await readFuseFile(fs, `/out-00${i}.${ext}`));
       } else expect((await (mode === "sync" ? runPdfimagesCliSync : runPdfimagesCli)(argv, files)).exitCode).toBe(0);
       for (let i = 0; i < 3; i++) {
         const output = files.get(`out-00${i}.${ext}`);

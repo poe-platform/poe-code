@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSpongeCommand, evalSyncSponge } from "./index.js";
 
@@ -20,15 +21,15 @@ for (const { args, invalid, stdout, target } of [
   { args: ["-x", "--", "f", "-h"], invalid: "x", stdout: "", target: "abc" },
 ]) {
   test(`sponge matches moreutils option outcomes for ${args.join(" ")}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    await fs.writeFile("/f", encoder.encode("OLD"));
+    await writeFuseFile(fs, "/f", encoder.encode("OLD"));
     let actualStdout = "";
     let actualStderr = "";
     const values = createCommandArguments(args);
     const result = await createSpongeCommand().execute({
-      command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
       stdin: stdout === usage
         ? { [Symbol.asyncIterator]() { throw new Error("help must not read stdin"); } }
         : toByteSource("abc"),
@@ -39,7 +40,7 @@ for (const { args, invalid, stdout, target } of [
     assert.equal(result.exitCode, 0);
     assert.equal(actualStdout, stdout);
     assert.equal(actualStderr, Array.from(invalid, ch => `sponge: invalid option -- '${ch}'\n`).join(""));
-    assert.equal(decoder.decode(await fs.readFile("/f")), target);
+    assert.equal(decoder.decode(await readFuseFile(fs, "/f")), target);
   });
 }
 
@@ -60,18 +61,18 @@ test("synchronous sponge defers diagnostics without writing files", () => {
 });
 
 test("sponge treats option-like filenames after -- literally", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const values = createCommandArguments(["--", "--help"]);
   const bytes = new TextEncoder().encode("abc");
   const result = await createSpongeCommand().execute({
-    command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "sponge", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(bytes),
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },
     signal: new AbortController().signal,
   });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/--help"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/--help"), bytes);
   assert.equal(evalSyncSponge(bytes, ["--", "--help"], undefined, () => {
     assert.fail("file destinations must use the command executor");
   }), undefined);

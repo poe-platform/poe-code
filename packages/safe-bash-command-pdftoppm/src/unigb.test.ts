@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, cosName, cosRef, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli, runPdftohtmlCliSync, runPdftotextCli } from "safe-bash-command-pdftotext";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
@@ -34,16 +35,16 @@ it.each(["UniGB", "UniJIS"].flatMap(family => [false, true].map(horizontal => [f
       ...[[], ["-layout"], ["-raw"], ["-bbox-layout"]].map(flags => [createPdftotextCommand(), [...flags, "/input.pdf", "-"]] as const),
       [createPdftohtmlCommand(), ["-xml", "-hidden", "-stdout", "/input.pdf"]],
     ] as const) {
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", bytes);
       const argumentValues = createCommandArguments(args), stdout: Uint8Array[] = [];
       const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(chunk) { stdout.push(chunk.slice()); } }, stderr: { async write() {} },
       });
       expect(result.exitCode).toBe(0);
       if (command.name === "pdftoppm") {
-        expect(await fs.readFile("/page.png")).toEqual(expected.get("/page.png"));
+        expect(await readFuseFile(fs, "/page.png")).toEqual(expected.get("/page.png"));
         continue;
       }
       const outputs = [Buffer.concat(stdout).toString()];

@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -18,14 +19,14 @@ for (const route of ["retained", "async", "sync"]) {
         }
         const input = doc.save();
         const args = [...mode, "-i", "-stdout", ...(zoom === undefined ? [] : ["-zoom", String(zoom)]), "/input.pdf"];
-        const fs = createMemoryFileSystem(), files = new Map([["/input.pdf", input]]);
+        const fs = createMemoryFuseFileSystem(), files = new Map([["/input.pdf", input]]);
         let stdout: string;
         if (route === "retained") {
-          await fs.writeFile("/input.pdf", input);
+          await writeFuseFile(fs, "/input.pdf", input);
           const output: Uint8Array[] = [], errors: Uint8Array[] = [];
           const carrier = createCommandArguments(args);
           const result = await createPdftohtmlCommand().execute({
-            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(chunk: Uint8Array) { output.push(chunk.slice()); } },
             stderr: { async write(chunk: Uint8Array) { errors.push(chunk.slice()); } }
@@ -43,7 +44,7 @@ for (const route of ["retained", "async", "sync"]) {
           let output = stdout;
           if (mode.includes("-c")) {
             const path = mode.includes("-noframes") ? "/input.html" : `/input-${page}.html`;
-            output = new TextDecoder().decode(route === "retained" ? await fs.readFile(path) : files.get(path));
+            output = new TextDecoder().decode(route === "retained" ? await readFuseFile(fs, path) : files.get(path));
           }
           if (mode.includes("-xml")) {
             assert.ok(output.includes(`<page number="${page}" position="absolute" top="0" left="0" height="${height}" width="${width}">`));

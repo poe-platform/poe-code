@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import {
   toByteSource, type ByteSource, type CommandContext,
 } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createZstdCommands } from "./index.js";
 
 export async function* chunks(...values: Uint8Array[]): ByteSource { yield* values; }
@@ -14,7 +14,7 @@ export async function run(
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command, args, stdin, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command, args, stdin, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } },

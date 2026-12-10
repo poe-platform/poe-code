@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosHexString, cosNumber, dictGet, dictSet, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -54,26 +55,26 @@ it.each(["plain", "utf8", "stdin", "compress", "uncompress", "empty", "no-info",
   const data = new TextEncoder().encode(text);
   const args = ["in.pdf", ...(mode === "encrypted" ? ["input_pw", "secret"] : []), mode === "utf8" ? "update_info_utf8" : "update_info", mode === "stdin" ? "-" : "info", "output", "out.pdf", ...(mode === "first-id" ? ["keep_first_id"] : []), ...(mode === "compress" || mode === "uncompress" ? [mode] : [])];
   const files = new Map([["in.pdf", input], ["info", data], ["-", data]]), expected = await runPdftkCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/info", data);
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/info", data);
+  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length + data.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () { const buffer = new Uint8Array(17); for (let i = 0; i < data.length; i += buffer.length) { const length = Math.min(buffer.length, data.length - i); buffer.set(data.subarray(i, i + length)); yield buffer.subarray(0, length); } })(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode, stderr).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
-  expect(await fs.readFile("/out.pdf")).toEqual(files.get("out.pdf")); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseFile(fs, "/out.pdf")).toEqual(files.get("out.pdf")); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 
 it.each(["write", "cancel"])("cleans metadata updates and preserves destination after %s failure", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const doc = PdfDocument.create(); doc.addPage();
-  await fs.writeFile("/in.pdf", doc.save()); await fs.writeFile("/info", new TextEncoder().encode(info)); await fs.writeFile("/out.pdf", Uint8Array.of(7));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const doc = PdfDocument.create(); doc.addPage();
+  await writeFuseFile(fs, "/in.pdf", doc.save()); await writeFuseFile(fs, "/info", new TextEncoder().encode(info)); await writeFuseFile(fs, "/out.pdf", Uint8Array.of(7));
   const reason = new Error("metadata publication failed"), controller = new AbortController();
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if(key === "write")return async()=>{ if (mode === "cancel") controller.abort(reason); throw reason; };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const args = createCommandArguments(["in.pdf", "update_info", "info", "output", "out.pdf"]);
   await expect(createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })).rejects.toBe(reason);
-  expect(await fs.readFile("/out.pdf")).toEqual(Uint8Array.of(7)); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseFile(fs, "/out.pdf")).toEqual(Uint8Array.of(7)); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

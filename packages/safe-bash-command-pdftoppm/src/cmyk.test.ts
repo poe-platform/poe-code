@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { decode as decodeJpeg } from "jpeg-js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
@@ -17,13 +18,13 @@ for (const retained of [false, true]) it.each([
   const argv = ["-jpegcmyk", ...flags, "-singlefile", "in.pdf", "out"];
   let output: Uint8Array;
   if (retained) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
-    output = await fs.readFile("/out.jpg");
+    output = await readFuseFile(fs, "/out.jpg");
   } else {
     const files = new Map([["in.pdf", input]]);
     expect((await runPdftoppmCli(argv, files)).exitCode).toBe(0);
@@ -42,13 +43,13 @@ it.each([false, true])("renders CMYK JPEG colors like Poppler (retained=%s)", as
   const argv = ["-f", "1", "-l", "1", "-r", "24", "-png", "-singlefile", "in.pdf", "out"];
   let output: Uint8Array;
   if (retained) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
-    output = await fs.readFile("/out.png");
+    output = await readFuseFile(fs, "/out.png");
   } else {
     const files = new Map([["in.pdf", input]]);
     expect((await runPdftoppmCli(argv, files)).exitCode).toBe(0);
@@ -74,13 +75,13 @@ for (const sample of ["fixture", "swatches"]) it.each([false, true])(`emits four
   const argv = ["-f", "1", "-l", "1", "-r", "24", "-jpegcmyk", "-jpegopt", "quality=100", "-singlefile", "in.pdf", "out"];
   let output: Uint8Array;
   if (retained) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
-    output = await fs.readFile("/out.jpg");
+    output = await readFuseFile(fs, "/out.jpg");
   } else {
     const files = new Map([["in.pdf", input]]);
     expect((await runPdftoppmCli(argv, files)).exitCode).toBe(0);

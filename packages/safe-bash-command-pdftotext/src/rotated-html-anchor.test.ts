@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PdfDocument, cosStream, dictDelete, flattenDocumentFormFields } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -27,15 +28,15 @@ async function convert(route: string, input: Uint8Array) {
   const args = ["-c", "-s", "-noframes", "-i", "/input.pdf", "/output.html"];
   let html: string;
   if (route === "command") {
-    const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
     const carrier = createCommandArguments(args);
-    const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } });
     assert.equal(result.exitCode, 0);
-    html = new TextDecoder().decode(await fs.readFile("/output.html"));
-    assert.deepEqual(await fs.readFile("/input.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    html = new TextDecoder().decode(await readFuseFile(fs, "/output.html"));
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   } else {
     const files = new Map([["/input.pdf", input]]);
     const result = await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(args, files);

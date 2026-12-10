@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
 
@@ -28,18 +29,18 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
       const argv = [flag, "in.pdf", "out"], ext = flag === "-tiff" ? "tif" : "png";
       const files = new Map([["in.pdf", doc.save()]]);
       if (mode === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/tmp");
-        await fs.writeFile("/in.pdf", files.get("in.pdf")!);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/tmp");
+        await writeFuseFile(fs, "/in.pdf", files.get("in.pdf")!);
         const args = createCommandArguments(argv);
         let stderr = "";
-        const result = await createPdfimagesCommand().execute({ command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+        const result = await createPdfimagesCommand().execute({ command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async () => {} }, stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         });
         expect(stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        for (let i = 0; i < 8; i++) files.set(`out-${String(i).padStart(3, "0")}.${ext}`, await fs.readFile(`/out-${String(i).padStart(3, "0")}.${ext}`));
+        for (let i = 0; i < 8; i++) files.set(`out-${String(i).padStart(3, "0")}.${ext}`, await readFuseFile(fs, `/out-${String(i).padStart(3, "0")}.${ext}`));
       } else {
         const run = mode === "sync" ? runPdfimagesCliSync : runPdfimagesCli;
         expect((await run(argv, files)).exitCode).toBe(0);

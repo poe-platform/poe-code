@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
@@ -17,13 +18,13 @@ it.each(["explicit-icc", "explicit-no-intent", "input"])("honors catalog output 
       expect(await run(argv, files)).toMatchObject({ exitCode: 0, stderr: "" });
       output = files.get("/page.png")!;
     } else {
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const argumentValues = createCommandArguments(argv), stderr: Uint8Array[] = [];
       const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+        cwd: "/", env: {}, fs: fs, signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes); } } });
       expect(result.exitCode).toBe(0); expect(stderr).toEqual([]);
-      output = await fs.readFile("/page.png");
+      output = await readFuseFile(fs, "/page.png");
     }
     const image = decodePng(output), pixel = image.data.slice((155 * image.width + 100) * 4, (155 * image.width + 100) * 4 + 3);
     expected.forEach((value, channel) => expect(Math.abs(pixel[channel]! - value), `${run?.name ?? "command"}: ${pixel}`).toBeLessThanOrEqual(2));

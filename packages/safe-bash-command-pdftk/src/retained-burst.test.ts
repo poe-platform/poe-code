@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosString, cosArray, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -10,13 +11,13 @@ it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["out
   for (let i = 0; i < 3; i++) { const page = doc.addPage(); page.drawText(`Page ${i}`, { x: 10, y: 20 }); page.setRotation(i === 1 ? 90 : 0); }
   const input = doc.save(), args = ["in.pdf", "burst", ...flags];
   const files = new Map([["in.pdf", input]]), expected = await runPdftkCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() { throw new Error("unexpected stdout"); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
-  for (const [name, bytes] of files) if (name !== "-") expect(await fs.readFile(`/${name}`), name).toEqual(bytes);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  for (const [name, bytes] of files) if (name !== "-") expect(await readFuseFile(fs, `/${name}`), name).toEqual(bytes);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["stdin", "encrypted", "empty", "overwrite", "report", "forms", "nested"])("preserves burst %s behavior", async mode => {
@@ -30,42 +31,42 @@ it.each(["stdin", "encrypted", "empty", "overwrite", "report", "forms", "nested"
   const input = doc.save(mode === "encrypted" ? { encrypt: { userPassword: "secret", ownerPassword: "owner" } } : {});
   const args = [mode === "stdin" ? "-" : "in.pdf", ...(mode === "encrypted" ? ["input_pw", "secret"] : []), "burst", ...(mode === "overwrite" ? ["output", "in.pdf"] : mode === "report" ? ["output", "doc_data.txt"] : mode === "nested" ? ["output", "result/page_%04d.pdf"] : [])];
   const files = new Map([[mode === "stdin" ? "-" : "in.pdf", input]]), expected = await runPdftkCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.mkdir("/result"); await fs.writeFile("/in.pdf", input);
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await mkdirFusePath(fs, "/result"); await writeFuseFile(fs, "/in.pdf", input);
+  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () { const buffer = new Uint8Array(97); for (let offset = 0; offset < input.length; offset += buffer.length) { const length = Math.min(buffer.length, input.length - offset); buffer.set(input.subarray(offset, offset + length)); yield buffer.subarray(0, length); } })(),
     stdout: { async write() { throw new Error("unexpected stdout"); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
-  for (const [name, bytes] of files) if (name !== "-") expect(await fs.readFile(`/${name}`), name).toEqual(bytes);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  for (const [name, bytes] of files) if (name !== "-") expect(await readFuseFile(fs, `/${name}`), name).toEqual(bytes);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["write", "cancel", "publish"])("cleans burst backing and preserves destination after %s failure", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const doc = PdfDocument.create(); doc.addPage().drawText("page", { x: 10, y: 20 });
-  await fs.writeFile("/in.pdf", doc.save()); await fs.writeFile("/pg_0001.pdf", Uint8Array.of(7));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const doc = PdfDocument.create(); doc.addPage().drawText("page", { x: 10, y: 20 });
+  await writeFuseFile(fs, "/in.pdf", doc.save()); await writeFuseFile(fs, "/pg_0001.pdf", Uint8Array.of(7));
   const reason = new Error("burst failed"), controller = new AbortController();
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (mode === "publish" && key === "publish") return async () => { throw reason; };
     if(key === "write" && mode !== "publish")return async()=>{ if (mode === "cancel") controller.abort(reason); throw reason; };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const args = createCommandArguments(["in.pdf", "burst"]);
   await expect(createPdftkCommand().execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } })).rejects.toBe(reason);
-  expect(await fs.readFile("/pg_0001.pdf")).toEqual(Uint8Array.of(7)); expect(await fs.readdir("/scratch")).toEqual([]);
-  expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["in.pdf", "pg_0001.pdf", "scratch"]);
+  expect(await readFuseFile(fs, "/pg_0001.pdf")).toEqual(Uint8Array.of(7)); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["in.pdf", "pg_0001.pdf", "scratch"]);
 });
 
 it.each([4, 8])("streams %i generated pages into a slow sink with bounded writes", async pages => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const doc = PdfDocument.create();
   for (let i = 0; i < pages; i++) {
     const page = doc.addPage();
     dictSet(page.pageDict, "Contents", doc.cos.allocateObject(cosStream(new TextEncoder().encode("% generated content\n".repeat(8192)), { compress: false })));
   }
-  const input = doc.save(); await fs.writeFile("/in.pdf", input);
+  const input = doc.save(); await writeFuseFile(fs, "/in.pdf", input);
   let outstanding = 0, writes = 0, publications = 0;
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); };
     if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         expect(outstanding).toBe(0); expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);
@@ -78,6 +79,6 @@ it.each([4, 8])("streams %i generated pages into a slow sink with bounded writes
   const args = createCommandArguments(["in.pdf", "burst"]);
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length } }).execute({ command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0); expect(publications).toBe(pages + 1); expect(writes).toBeGreaterThan(pages * 4); expect(outstanding).toBe(0);
-  for (let i = 1; i <= pages; i++) expect(PdfDocument.load(await fs.readFile(`/pg_${String(i).padStart(4, "0")}.pdf`)).pageCount).toBe(1);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  for (let i = 1; i <= pages; i++) expect(PdfDocument.load(await readFuseFile(fs, `/pg_${String(i).padStart(4, "0")}.pdf`)).pageCount).toBe(1);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createXxdCommand, createXxdCommands, xxdCommands } from "./index.js";
@@ -10,14 +11,14 @@ test("xxd command definition exports standard contract", () => {
   assert.equal(xxdCommands().name, "xxd-commands");
 });
 
-import { createMemoryFileSystem, createOverlayFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { collectText, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 
-async function run(args: string[], fs: FileSystem, maxInputBytes = 1024) {
+async function run(args: string[], fs: FuseFileSystem, maxInputBytes = 1024) {
   const stdout = createBytePipe();
   const stderr = createBytePipe();
   const result = await createXxdCommand({ limits: { maxInputBytes } }).execute({
-    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs,
     stdin: (async function* () {})(), stdout: stdout.writable, stderr: stderr.writable,
     signal: new AbortController().signal,
   });
@@ -32,9 +33,9 @@ test("xxd accepts Infinity through nested and legacy limit options", () => {
 });
 
 test("xxd streams overlay files through FUSE and enforces limits", async () => {
-  const lower = createMemoryFileSystem();
-  await lower.writeFile("/16", new TextEncoder().encode("hello\0"));
-  const fs = createOverlayFileSystem({ lower, upper: createMemoryFileSystem() });
+  const lower = createMemoryFuseFileSystem();
+  await writeFuseFile(lower, "/16", new TextEncoder().encode("hello\0"));
+  const fs = createOverlayFuseFileSystem({ lower, upper: createMemoryFuseFileSystem() });
   const result = await run(["16"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.length > 0);
@@ -50,10 +51,10 @@ for (const value of [-1, NaN, -Infinity, 1.5]) {
 }
 
 
-async function runParity(args: string[], input = new Uint8Array(), fs = createMemoryFileSystem()) {
+async function runParity(args: string[], input = new Uint8Array(), fs = createMemoryFuseFileSystem()) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createXxdCommand().execute({
-    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs,
     stdin: (async function* () { yield input; })(),
     stdout: { write: async bytes => { stdout.push(bytes.slice()); } },
     stderr: { write: async bytes => { stderr.push(bytes.slice()); } },
@@ -85,16 +86,16 @@ test("xxd displays EBCDIC without changing the hex bytes", async () => {
 });
 
 test("xxd writes output operands and reverses them", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", new TextEncoder().encode("hello world"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", new TextEncoder().encode("hello world"));
   assert.equal(await runParity(["in", "out.hex"], undefined, fs), "");
   assert.equal(await runParity(["-r", "out.hex", "rt.bin"], undefined, fs), "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/rt.bin")), "hello world");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/rt.bin")), "hello world");
 });
 
 test("xxd seeks relative to EOF", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in", new TextEncoder().encode("0123456789"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in", new TextEncoder().encode("0123456789"));
   for (const seek of ["-5", "+-5"]) {
     assert.equal(await runParity(["-p", "-s", seek, "in"], undefined, fs), "3536373839\n");
   }
@@ -107,8 +108,8 @@ test("xxd reverses sparse addresses with seek", async () => {
 
 test("xxd autoskips runs of zero rows and capitalizes include identifiers", async () => {
   assert.equal((await runParity(["-a"], new Uint8Array(64))).split("\n")[1], "*");
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.bin", new Uint8Array([65]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.bin", new Uint8Array([65]));
   assert.match(await runParity(["-i", "-capitalize", "in.bin"], undefined, fs), /IN_BIN\[\].*IN_BIN_LEN/s);
 });
 
@@ -141,13 +142,13 @@ test("xxd reverse plain honors the seek offset", async () => {
 });
 
 test("xxd opens include input before emitting its declaration", async () => {
- const result = await run(["-i", "/missing"], createMemoryFileSystem());
+ const result = await run(["-i", "/missing"], createMemoryFuseFileSystem());
  assert.equal(result.exitCode, 2);
  assert.equal(result.stdout, "");
 });
 test("xxd seeks beyond EOF successfully and resets zero columns", async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/a", new TextEncoder().encode("abc"));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/a", new TextEncoder().encode("abc"));
  assert.equal(await runParity(["-s", "10", "/a"], undefined, fs), "");
  assert.equal(await runParity(["-i", "-s", "10", "/a"], undefined, fs), "unsigned char _a[] = {\n};\nunsigned int _a_len = 0;\n");
  assert.equal(await runParity(["-c", "0", "/a"], undefined, fs), await runParity(["/a"], undefined, fs));
@@ -159,7 +160,7 @@ test("xxd seeks beyond EOF successfully and resets zero columns", async () => {
 
 test("xxd rejects a seek beyond stdin EOF", async () => {
   for (const operands of [[], ["-"]]) {
-    const result = await run(["-s", "1", ...operands], createMemoryFileSystem());
+    const result = await run(["-s", "1", ...operands], createMemoryFuseFileSystem());
     assert.deepEqual(result, {
       exitCode: 4,
       stdout: "",
@@ -179,7 +180,7 @@ for (const failure of ["stream", "limit"] as const) test(`xxd retains complete r
  const values = createCommandArguments([]);
  let stdout = "";
  const result = await createXxdCommand({ limits: { maxInputBytes: 64 } }).execute({
-  command: "xxd", args: values.args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  command: "xxd", args: values.args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
   stdin: (async function* () { yield Uint8Array.from({ length: 64 }, (_, i) => i); if (failure === "limit") yield Uint8Array.of(255); else throw new Error("stream failed"); })(),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write() {} }, signal: new AbortController().signal,
@@ -189,8 +190,8 @@ for (const failure of ["stream", "limit"] as const) test(`xxd retains complete r
 });
 
 test("xxd reverse retains decoded rows before malformed input", async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/hex", new TextEncoder().encode("00000000: 6162\n00000002: 6364\ninvalid\n"));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/hex", new TextEncoder().encode("00000000: 6162\n00000002: 6364\ninvalid\n"));
  const result = await run(["-r", "/hex"], fs);
  assert.equal(result.exitCode, 1);
  assert.equal(result.stdout, "abcd");
@@ -212,6 +213,6 @@ test("xxd forced color preserves dump content and validates WHEN", async () => {
     assert.equal(colored, await runParity(mode, input));
   }
   for (const args of [["-R"], ["-R", "invalid"]]) {
-    assert.equal((await run(args, createMemoryFileSystem())).exitCode, 2);
+    assert.equal((await run(args, createMemoryFuseFileSystem())).exitCode, 2);
   }
 });

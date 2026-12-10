@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXmllintCommand, type XmllintCommandsOptions } from "./index.js";
 
@@ -8,8 +9,8 @@ const document = '<root><item id="a" n="10">First</item><item id="b" n="20"><sub
 async function run(args: string[], input = document, options: XmllintCommandsOptions = {}) {
   let output = "", errors = "";
   const files = new Map<string, Uint8Array>();
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const carrier = createCommandArguments(args);
   const context = {
     args: carrier.args, arguments: carrier, command: "xmllint", cwd: "/", env: {},
@@ -19,7 +20,10 @@ async function run(args: string[], input = document, options: XmllintCommandsOpt
     stderr: { async write(bytes: Uint8Array) { errors += new TextDecoder().decode(bytes); } },
   } as unknown as CommandContext;
   const result = await createXmllintCommand(options).execute(context);
-  for (const entry of await fs.readdir("/")) if (entry.type === "file") files.set("/" + entry.name, await fs.readFile("/" + entry.name));
+  for (const entry of await readFuseDirectory(fs, "/")) if (entry.type === "file") {
+    const name = new TextDecoder().decode(entry.name);
+    files.set("/" + name, await readFuseFile(fs, "/" + name));
+  }
   return { ...result, output, errors, files };
 }
 for (const [query, expected] of [

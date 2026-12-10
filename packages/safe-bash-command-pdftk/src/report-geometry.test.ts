@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosNumber, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -15,10 +16,10 @@ it.each(["dump_data", "dump_data_utf8", "file", "burst"])("rounds page geometry 
   const files = new Map([["in.pdf", bytes]]);
   const direct = await runPdftkCli(args, files);
   expect(direct.exitCode).toBe(0);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", bytes);
   const carrier = createCommandArguments(args); let stdout = "", stderr = "";
   const streamed = await createPdftkCommand().execute({
-    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -26,7 +27,7 @@ it.each(["dump_data", "dump_data_utf8", "file", "burst"])("rounds page geometry 
   expect(streamed.exitCode).toBe(0); expect(stderr).toBe("");
   const reportFile = operation === "burst" ? "doc_data.txt" : operation === "file" ? "report.txt" : undefined;
   const reports = reportFile
-    ? [new TextDecoder().decode(files.get(reportFile)!), new TextDecoder().decode(await fs.readFile(`/${reportFile}`))]
+    ? [new TextDecoder().decode(files.get(reportFile)!), new TextDecoder().decode(await readFuseFile(fs, `/${reportFile}`))]
     : [direct.stdout, stdout];
   for (const report of reports) {
     expect(report).toContain("PageMediaRect: 0 0 595.276 841.89\nPageMediaDimensions: 595.276 841.89\n");

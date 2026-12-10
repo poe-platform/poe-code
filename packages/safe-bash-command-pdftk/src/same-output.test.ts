@@ -1,5 +1,6 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -24,13 +25,13 @@ it.each([
     expect(result.stdoutBytes?.length ?? 0).toBe(0);
     expect(files).toEqual(new Map([["in.pdf", input], ["other.pdf", input]]));
   }
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.pdf", input);
-  await fs.writeFile("/other.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.pdf", input);
+  await writeFuseFile(fs, "/other.pdf", input);
   const carrier = createCommandArguments(args);
   const output: Uint8Array[] = []; let errors = "";
   const result = await createPdftkCommand().execute({
-    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { output.push(bytes); } },
     stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
@@ -38,10 +39,10 @@ it.each([
   expect(result.exitCode).toBe(1);
   expect(errors).toContain("matches an input filename");
   expect(output).toEqual([]);
-  expect(await fs.readFile("/in.pdf")).toEqual(input);
-  expect(await fs.readFile("/other.pdf")).toEqual(input);
-  expect(PdfDocument.load(await fs.readFile("/in.pdf")).pageCount).toBe(5);
-  expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["in.pdf", "other.pdf"]);
+  expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+  expect(await readFuseFile(fs, "/other.pdf")).toEqual(input);
+  expect(PdfDocument.load(await readFuseFile(fs, "/in.pdf")).pageCount).toBe(5);
+  expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["in.pdf", "other.pdf"]);
 });
 
 it("rejects matching filenames before opening any input", async () => {

@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { PdfDocument, cosNumber, dictGet, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes, runPdftotextCli } from "./index.js";
 
@@ -23,10 +24,10 @@ for (const [ascent, descent] of [[779, -193], [1779, -193], [779, -1193], [772, 
       const input = doc.save(), args = [mode, "input.pdf", "-"];
       const sync = extractPdfToTextBytes(input, [mode]);
       const asyncResult = await runPdftotextCli(args, new Map([["input.pdf", input]]));
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const carrier = createCommandArguments(args), chunks: Uint8Array[] = [];
       const command = await createPdftotextCommand().execute({
-        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
@@ -58,7 +59,7 @@ for (const [ascent, descent] of [[779, -193], [1779, -193], [779, -1193], [772, 
           }
         }
       }
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     });
   }
 }

@@ -1,19 +1,20 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
 
 const fixture = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-bug1873345.pdf", import.meta.url));
 for (const flags of [[], ["-raw"], ["-layout"], ["-bbox"], ["-bbox-layout"]]) {
   it(`preserves character-spacing word boundaries with ${flags.join(" ") || "default output"}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", fixture);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", fixture);
     const args = createCommandArguments([...flags, "/input.pdf", "-"]);
     const chunks: Uint8Array[] = [];
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },

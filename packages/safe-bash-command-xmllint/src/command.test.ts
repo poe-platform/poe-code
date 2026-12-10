@@ -1,13 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry, createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXmllintCommand, xmllintCommands } from "./index.js";
 
 test("xmllint selects the whole document with the root XPath", async () => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.writeFile("/f.xml", new TextEncoder().encode("<r><a>1</a></r>\n"));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await writeFuseFile(fs, "/f.xml", new TextEncoder().encode("<r><a>1</a></r>\n"));
   let output = "", errors = "";
   const context: CommandContext = {
     ...createCommandArguments(["--xpath", "/", "f.xml"]),
@@ -30,7 +31,7 @@ for (const little of [true, false]) for (const args of [[], ["--format"], ["--en
     let errors = "";
     const context: CommandContext = {
       ...createCommandArguments(args), command: "xmllint", cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal, stdin: toByteSource(input),
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, stdin: toByteSource(input),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
     };
@@ -46,12 +47,12 @@ for (const little of [true, false]) for (const args of [[], ["--format"], ["--en
 }
 
 test("xmllint chooses the declared output encoding separately for each file", async () => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const utf16 = '<?xml version="1.0" encoding="UTF-16"?>\n<r>é😀</r>\n';
   const utf8 = '<?xml version="1.0" encoding="UTF-8"?>\n<r>é😀</r>\n';
-  await fs.writeFile("/utf16.xml", Buffer.from('\ufeff' + utf16, "utf16le"));
-  await fs.writeFile("/utf8.xml", Buffer.from(utf8));
+  await writeFuseFile(fs, "/utf16.xml", Buffer.from('\ufeff' + utf16, "utf16le"));
+  await writeFuseFile(fs, "/utf8.xml", Buffer.from(utf8));
   const chunks: Uint8Array[] = [];
   let errors = "";
   const context: CommandContext = {
@@ -72,7 +73,7 @@ for (const [declarationEncoding, maxInputBytes, expectedCode] of [["UTF-8", Infi
     let errors = "";
     const context: CommandContext = {
       ...createCommandArguments(["--c14n"]), command: "xmllint", cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: toByteSource(Buffer.from(`\ufeff<?xml version="1.0" encoding="${declarationEncoding}"?><r/>`, "utf16le")),
       stdout: { async write() { assert.fail("invalid input must not produce output"); } },
       stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
@@ -94,7 +95,7 @@ for (const [args, input, expected] of [
     const carrier = createCommandArguments(args);
     const context = {
       args: carrier.args, arguments: carrier, command: "xmllint", cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal, stdin: toByteSource(input),
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal, stdin: toByteSource(input),
       stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors += new TextDecoder().decode(bytes); } },
     } as unknown as CommandContext;
@@ -118,7 +119,7 @@ test("retaining sinks preserve xmllint output across batch reuse", async () => {
   const chunks: Uint8Array[] = [];
   const context = {
     args: ["--xpath", "//item/text()"], command: "xmllint", cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: toByteSource("<root>" + values.map(value => `<item>${value}</item>`).join("") + "</root>"),
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes); } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

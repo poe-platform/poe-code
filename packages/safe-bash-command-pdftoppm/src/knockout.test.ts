@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosBool, cosName, decodePng, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
@@ -22,13 +23,13 @@ it.each(["original", "nonisolated", "no-knockout", "no-mask", "alpha-mask"])("re
   const input = variant === "original" ? source : doc.save();
   const unchanged = input.slice();
   const argv = ["-png", "-r", "144", "-singlefile", "in.pdf", "out"];
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tmp");
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tmp");
+  await writeFuseFile(fs, "/in.pdf", input);
   const args = createCommandArguments(argv);
-  const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+  const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
   expect(result.exitCode).toBe(0);
-  const output = await fs.readFile("/out.png");
+  const output = await readFuseFile(fs, "/out.png");
   const bitmap = decodePng(output);
   const pixel = (x: number) => Array.from(bitmap.data.subarray((160 * bitmap.width + x) * 4, (160 * bitmap.width + x) * 4 + 3));
   expect(pixel(80)).toEqual([255, 0, 0]);
@@ -42,5 +43,5 @@ it.each(["original", "nonisolated", "no-knockout", "no-mask", "alpha-mask"])("re
     expect(files.get("out.png")).toEqual(output);
     expect(files.get("in.pdf")).toEqual(unchanged);
   }
-  expect(await fs.readFile("/in.pdf")).toEqual(unchanged);
+  expect(await readFuseFile(fs, "/in.pdf")).toEqual(unchanged);
 });

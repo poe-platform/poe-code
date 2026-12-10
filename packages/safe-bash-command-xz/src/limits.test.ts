@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { CommandRegistry, createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXzCommand, createXzCommands, xzCommands, type XzCommandsOptions, type XzLimits } from "./index.js";
 
@@ -44,7 +44,7 @@ for (const registration of ["factory", "plugin"]) {
         let stderr = "";
         const context: CommandContext = {
           command: name, ...createCommandArguments(["-dc"]), cwd: "/", env: {},
-          fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+          fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
           stdin: toByteSource(helloXz),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

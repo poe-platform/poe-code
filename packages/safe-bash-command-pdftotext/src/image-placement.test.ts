@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { decodePng, PdfDocument, cosArray, cosNumber, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -13,18 +14,18 @@ async function outputs(input: Uint8Array, args: string[], output: string) {
     assert.equal(result.exitCode, 0, result.stderr);
     markup.push({ html: new TextDecoder().decode(files.get(output)), ...(files.has("report001.png") ? { background: decodePng(files.get("report001.png")!) } : {}) });
   }
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", input);
   const argumentValues = createCommandArguments(args);
   let stderr = "";
   const result = await createPdftohtmlCommand().execute({
-    command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftohtml", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, stderr);
-  markup.push({ html: new TextDecoder().decode(await fs.readFile("/" + output)), ...((await fs.readdir("/")).some(entry => entry.name === "report001.png") ? { background: decodePng(await fs.readFile("/report001.png")) } : {}) });
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  markup.push({ html: new TextDecoder().decode(await readFuseFile(fs, "/" + output)), ...((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "report001.png") ? { background: decodePng(await readFuseFile(fs, "/report001.png")) } : {}) });
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return markup;
 }
 

@@ -1,7 +1,7 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry } from "safe-bash-contracts";
 import { Shell } from "@poe-platform/safe-bash";
 import { readZipArchive } from "safe-bash-zip-engine/zip-format";
@@ -10,8 +10,8 @@ import { createZipCommand } from "./index.js";
 import { createUnzipCommand } from "safe-bash-command-unzip";
 
 for (const accepted of [false, true]) test(`ZIP validates anonymous output through Shell before publication and move (accepted=${accepted})`, async t => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/input", new TextEncoder().encode("payload"));
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/input", new TextEncoder().encode("payload"));
   let checked = false;
   let failure: unknown;
   const commands = new CommandRegistry([
@@ -22,36 +22,36 @@ for (const accepted of [false, true]) test(`ZIP validates anonymous output throu
       const bytes = await readFuseFile(context.fs, context.args[0]!, { signal: context.signal });
       const archive = await readZipArchive(bytes, settings({}), context.signal);
       assert.deepEqual(archive.entries.map(entry => entry.name), ["input"]);
-      await assert.rejects(backing.stat("/archive.zip"), { code: "ENOENT" });
-      assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["input", "log.log"]);
+      await assert.rejects(statFusePath(backing, "/archive.zip"), { code: "ENOENT" });
+      assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input", "log.log"]);
       checked = true;
       return { exitCode: accepted ? 0 : 1 };
       } catch (error) { failure = error; throw error; }
     } },
   ]);
-  const shell = new Shell({ fs: backing.fuse!, commands });
+  const shell = new Shell({ fs: backing, commands });
   t.after(() => shell.dispose());
   const result = await shell.exec("zip -q -m -T -TT 'inspect {}' -lf /log -li /archive.zip /input");
   assert.equal(failure, undefined);
   assert.equal(checked, true, result.stdout + result.stderr);
   assert.equal(result.exitCode, accepted ? 0 : 8, result.stderr);
   if (accepted) {
-    assert.ok((await backing.readFile("/archive.zip")).length > 0);
-    await assert.rejects(backing.stat("/input"), { code: "ENOENT" });
+    assert.ok((await readFuseFile(backing, "/archive.zip")).length > 0);
+    await assert.rejects(statFusePath(backing, "/input"), { code: "ENOENT" });
   } else {
-    await assert.rejects(backing.stat("/archive.zip"), { code: "ENOENT" });
-    assert.equal(new TextDecoder().decode(await backing.readFile("/input")), "payload");
+    await assert.rejects(statFusePath(backing, "/archive.zip"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/input")), "payload");
   }
-  assert.match(new TextDecoder().decode(await backing.readFile("/log.log")), accepted ? /OK/ : /FAILED/);
+  assert.match(new TextDecoder().decode(await readFuseFile(backing, "/log.log")), accepted ? /OK/ : /FAILED/);
 });
 
 test("ZIP default virtual unzip validator reads the anonymous archive", async t => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", new TextEncoder().encode("payload"));
-  const shell = new Shell({ fs: memory.fuse!, commands: new CommandRegistry([createZipCommand(), createUnzipCommand()]) });
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", new TextEncoder().encode("payload"));
+  const shell = new Shell({ fs: memory, commands: new CommandRegistry([createZipCommand(), createUnzipCommand()]) });
   t.after(() => shell.dispose());
   const result = await shell.exec("zip -T /archive.zip /input");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /test of.*OK/);
-  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name).sort(), ["archive.zip", "input"]);
+  assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["archive.zip", "input"]);
 });

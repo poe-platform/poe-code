@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { expect, it } from "vitest";
@@ -21,16 +22,16 @@ for (const variant of ["original", "blue", "moved", "overflow", "balanced", "nes
     })]));
     const pdf = doc.save();
     const argv = [...(variant === "hidden" ? ["-hide-annotations"] : []), "-png", "-r", "72", "-singlefile", "input.pdf", "page"];
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/input.pdf", pdf);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/input.pdf", pdf);
     const args = createCommandArguments(argv);
     let stderr = "";
-    const result = await createPdftoppmCommand().execute({command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+    const result = await createPdftoppmCommand().execute({command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
       stdin: (async function*(){})(), signal: new AbortController().signal,
       stdout: {write: async () => {}}, stderr: {write: async value => {stderr += value;}}});
     expect(result.exitCode, stderr).toBe(0);
-    const actual = decodePng(await fs.readFile("/page.png"));
+    const actual = decodePng(await readFuseFile(fs, "/page.png"));
     for (const run of [runPdftoppmCli, runPdftoppmCliSync]) {
       const files = new Map([["input.pdf", pdf]]);
       expect((await run(argv, files)).exitCode).toBe(0);
@@ -40,7 +41,7 @@ for (const variant of ["original", "blue", "moved", "overflow", "balanced", "nes
     expect(pixel(position + 10, 200 - position - 10)).toEqual(variant === "hidden" ? [255, 255, 255] : variant === "blue" ? [0, 0, 255] : [255, 0, 0]);
     expect(pixel(10, 190)).toEqual([255, 255, 255]);
     expect(pixel(position + 50, 200 - position - 10)).toEqual([255, 255, 255]);
-    expect(await fs.readFile("/input.pdf")).toEqual(pdf);
-    expect(await fs.readdir("/tmp")).toEqual([]);
+    expect(await readFuseFile(fs, "/input.pdf")).toEqual(pdf);
+    expect(await readFuseDirectory(fs, "/tmp")).toEqual([]);
   });
 }

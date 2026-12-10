@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -18,23 +19,23 @@ for (const mode of ["text", "utf8", "choice", "checkbox", "default-on", "off", "
   const bytes = doc.save(mode === "encrypted" ? { encrypt: { userPassword: "secret", ownerPassword: "owner" } } : {});
   const args = [mode === "stdin" ? "-" : "in.pdf", ...(mode === "encrypted" ? ["input_pw", "secret"] : []), mode === "utf8" ? "dump_data_fields_utf8" : "dump_data_fields", ...(mode === "file" ? ["output", "out.txt"] : [])];
   const files = new Map([[mode === "stdin" ? "-" : "in.pdf", bytes]]), expected = await runPdftkCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file field I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", bytes);
+  const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file field I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args), decoder = new TextDecoder(); let actual = "", errors = "";
   const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: new AbortController().signal, stdin: (async function* () { if (mode === "stdin") yield bytes; })(), stdout: { async write(chunk) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536); actual += decoder.decode(chunk, { stream: true }); await Promise.resolve(); } }, stderr: { async write(chunk) { errors += new TextDecoder().decode(chunk); } } });
   actual += decoder.decode(); expect(result.exitCode).toBe(expected.exitCode); expect(actual).toBe(expected.stdout); expect(errors).toBe(expected.stderr);
-  if (files.has("out.txt")) expect(await fs.readFile("/out.txt")).toEqual(files.get("out.txt")); expect(await fs.readdir("/scratch")).toEqual([]);
+  if (files.has("out.txt")) expect(await readFuseFile(fs, "/out.txt")).toEqual(files.get("out.txt")); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const mode of ["slow", "cancel", "write", "input-limit", "sink", "missing-parent"]) it(`preserves retained field report ownership after ${mode}`, async () => {
   const doc = PdfDocument.create(); doc.addPage();
   const field = doc.cos.allocateObject(cosDict({ T: cosString("field"), FT: cosName("Tx"), V: cosString("é😀".repeat(18000)) }));
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field, field]) }));
-  const bytes = doc.save(), fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes); await fs.writeFile("/out.txt", new TextEncoder().encode("original"));
+  const bytes = doc.save(), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", bytes); await writeFuseFile(fs, "/out.txt", new TextEncoder().encode("original"));
   const controller = new AbortController(), reason = new Error("injected report failure");
   let outstanding = 0, peak = 0, opens = 0, closes = 0, injected = false, written = 0;
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file inspection I/O forbidden"); };
     if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await owner.open(...args); opens++; return handle; };
     if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await owner.createAnonymous!(...args); opens++; return entry; };
@@ -59,6 +60,6 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "sink", "missing-p
   else if (mode === "input-limit") await expect(execute()).rejects.toThrow(/limit/);
   else await expect(execute()).rejects.toBe(reason);
   expect(opens).toBe(closes); expect(outstanding).toBe(0); expect(peak).toBeLessThanOrEqual(65536);
-  expect(await fs.readFile("/out.txt")).toEqual(new TextEncoder().encode("original")); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseFile(fs, "/out.txt")).toEqual(new TextEncoder().encode("original")); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 

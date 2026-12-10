@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createXmllintCommand } from "./index.js";
 
@@ -12,9 +13,9 @@ for (const file of [false, true]) test(`XML parsing stops its input at a node li
       assert.fail("XML parser must enforce its node budget before requesting another chunk");
     } finally { closed = true; }
   } };
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.writeFile("/input.xml", new TextEncoder().encode("<r><x/>"));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await writeFuseFile(fs, "/input.xml", new TextEncoder().encode("<r><x/>"));
   const iterator = source[Symbol.asyncIterator]();
   const injected = { ...core,
     async read() { const next = await iterator.next(); return next.done ? new Uint8Array() : next.value; },

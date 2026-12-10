@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createXmllintCommand, createXmllintCommands, xmllintCommand, xmllintCommands } from "./index.js";
 import { CommandRegistry, createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 
@@ -18,10 +19,10 @@ for (const [entrypoint, create] of [
   test(`${entrypoint} reads relative virtual files and reports invalid XML without a runtime`, async () => {
     const command = await create();
     assert.ok(command);
-    const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/input.xml", new TextEncoder().encode("<root><item>hello</item></root>"));
+    const fs = createMemoryFuseFileSystem();
+  const core = fs;
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/input.xml", new TextEncoder().encode("<root><item>hello</item></root>"));
     let stdout = "", stderr = "";
     const context: CommandContext = {
       command: "xmllint", ...createCommandArguments(["--xpath", "string(/root/item)", "input.xml"]),
@@ -34,7 +35,7 @@ for (const [entrypoint, create] of [
     assert.equal(stdout, "hello\n");
     assert.equal(stderr, "");
 
-    await fs.writeFile("/work/input.xml", new TextEncoder().encode("<root>"));
+    await writeFuseFile(fs, "/work/input.xml", new TextEncoder().encode("<root>"));
     stdout = "";
     assert.equal((await command.execute(context)).exitCode, 1);
     assert.equal(stdout, "");
@@ -45,9 +46,9 @@ for (const [entrypoint, create] of [
 test("portable runtime cancels a pending VFS read", { timeout: 200 }, async () => {
   const controller = new AbortController();
   const failure = new Error("cancelled read");
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.writeFile("/input.xml", new TextEncoder().encode("<r/>"));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await writeFuseFile(fs, "/input.xml", new TextEncoder().encode("<r/>"));
   const context: CommandContext = {
     command: "xmllint", ...createCommandArguments(["--noout", "/input.xml"]), cwd: "/", env: {},
     signal: controller.signal, stdin: toByteSource(""),

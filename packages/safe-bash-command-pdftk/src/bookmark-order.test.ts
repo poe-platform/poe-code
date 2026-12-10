@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -36,18 +37,18 @@ it.each(["async", "sync", "command"])("preserves complete bookmark trees through
       let output: Uint8Array | undefined;
       let exitCode: number;
       if (mode === "command") {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.pdf", bytes);
-        await fs.writeFile("/other.pdf", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pdf", bytes);
+        await writeFuseFile(fs, "/other.pdf", bytes);
         const carrier = createCommandArguments(argv);
         const result = await createPdftkCommand().execute({
-          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write() {} },
         });
         exitCode = result.exitCode;
-        if ((await fs.readdir("/")).some(entry => entry.name === "out.pdf")) output = await fs.readFile("/out.pdf");
-        expect(await fs.readFile("/in.pdf")).toEqual(bytes);
+        if ((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "out.pdf")) output = await readFuseFile(fs, "/out.pdf");
+        expect(await readFuseFile(fs, "/in.pdf")).toEqual(bytes);
       } else {
         const files = new Map([["in.pdf", bytes], ["other.pdf", bytes]]);
         const result = await (mode === "sync" ? runPdftkCliSync : runPdftkCli)(argv, files);

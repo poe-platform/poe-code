@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { PdfDocument, cosDict, cosName, cosArray, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 import ocrWords from "./fixtures/nonuniform-ocr.json" with { type: "json" };
@@ -39,10 +40,10 @@ for (const mode of ["-bbox", "-bbox-layout"]) for (const fixture of ["controls",
     const sdk = await runPdftotextCli(args, new Map([["input.pdf", input]]));
     assert.equal(sdk.exitCode, 0);
     assert.equal(sdk.stderr, "");
-    const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
     const carrier = createCommandArguments(args), stdout: Uint8Array[] = [];
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
       stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } }

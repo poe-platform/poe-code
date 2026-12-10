@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
@@ -11,13 +12,13 @@ for (const page of [1, 2, 3]) it.each([false, true])(`renders CalGray page ${pag
   const argv = ["-f", String(page), "-l", String(page), "-r", "24", "-png", "-singlefile", "in.pdf", "out"];
   let output: Uint8Array;
   if (retained) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
+    await writeFuseFile(fs, "/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
-    output = await fs.readFile("/out.png");
+    output = await readFuseFile(fs, "/out.png");
   } else {
     const files = new Map([["in.pdf", input]]);
     expect((await runPdftoppmCli(argv, files)).exitCode).toBe(0);

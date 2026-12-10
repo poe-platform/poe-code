@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createCommandArguments } from 'safe-bash-contracts';
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, extractPdfToTextBytes, runPdftohtmlCli, runPdftohtmlCliSync } from './index.js';
 
@@ -22,17 +23,17 @@ for (const font of ['Type3', 'Helvetica']) for (const { command, flags, output }
     const input = (control === 'positive' ? positive : original).slice();
     if (font === 'Helvetica') input[sizeOffset + 1] = 'H'.charCodeAt(0);
     const args = [...flags, '-f', control === 'first-six' ? '1' : '7', '-l', control === 'first-six' ? '6' : '7', '/input.pdf', output];
-    const fs = createMemoryFileSystem(); await fs.writeFile('/input.pdf', input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/input.pdf', input);
     const carrier = createCommandArguments(args);
     const result = await (command === 'pdftotext' ? createPdftotextCommand() : createPdftohtmlCommand()).execute({
-      command, args: carrier.args, argumentValues: carrier, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
+      command, args: carrier.args, argumentValues: carrier, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(await fs.readFile('/input.pdf'), input);
-    assert.deepEqual(await fs.readdir('/scratch'), []);
-    const retained = new TextDecoder().decode(await fs.readFile(output));
+    assert.deepEqual(await readFuseFile(fs, '/input.pdf'), input);
+    assert.deepEqual(await readFuseDirectory(fs, '/scratch'), []);
+    const retained = new TextDecoder().decode(await readFuseFile(fs, output));
     assert.ok(retained.length > 0);
     if (command === 'pdftohtml' && (flags.includes('-xml') || flags.includes('-c'))) {
       assert.ok(retained.includes(flags.includes('-xml') ? 'size="15"' : 'font-size:15px'), retained);
@@ -60,20 +61,20 @@ for (const font of ['Type3', 'Helvetica']) for (const { command, flags, output }
 }
 
 for (const { command, flags, output } of modes) test(`${command} ${flags} preserves destination on timer abort`, async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile('/input.pdf', original); await fs.writeFile(output, new TextEncoder().encode('keep destination'));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/input.pdf', original); await writeFuseFile(fs, output, new TextEncoder().encode('keep destination'));
   const controller = new AbortController(), reason = new Error('cancel extraction');
   const args = createCommandArguments([...flags, '/input.pdf', output]);
   const timer = setTimeout(() => controller.abort(reason), 0);
   try {
     await assert.rejects(async () => await (command === 'pdftotext' ? createPdftotextCommand() : createPdftohtmlCommand()).execute({
-      command, args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
+      command, args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs,
       stdin: (async function* () {})(), signal: controller.signal,
       stdout: { async write() {} }, stderr: { async write() {} },
     }), error => error === reason);
   } finally { clearTimeout(timer); }
   // Aborted output producers finish their asynchronous cleanup after rejection.
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.equal(new TextDecoder().decode(await fs.readFile(output)), 'keep destination');
-  assert.deepEqual(await fs.readFile('/input.pdf'), original);
-  assert.deepEqual(await fs.readdir('/scratch'), []);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, output)), 'keep destination');
+  assert.deepEqual(await readFuseFile(fs, '/input.pdf'), original);
+  assert.deepEqual(await readFuseDirectory(fs, '/scratch'), []);
 });

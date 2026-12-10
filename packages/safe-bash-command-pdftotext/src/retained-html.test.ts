@@ -1,28 +1,29 @@
+import { mkdirFusePath, statFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { FsError } from "safe-bash-contracts/errors";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { decodePng, PdfDocument, PdfRetainedDocument, cosDict, cosString, cosName, cosNumber, cosArray, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
 async function fixture(input: Uint8Array, args: readonly string[], stdin = false) {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.txt", new TextEncoder().encode("old output"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input); await writeFuseFile(fs, "/output.txt", new TextEncoder().encode("old output"));
   let wholeReads = 0, payloadWrites = 0, published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
+  const guarded = new Proxy(fs, { get(_target, key) {
     if (key === "readFile") return async () => { wholeReads++; throw new Error("whole reads forbidden"); };
     if (key === "writeFile") return async () => { payloadWrites++; throw new Error("whole writes forbidden"); };
-    if (key === "publish") return async (...values: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...values); published++; return result; };
-    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
+    if (key === "publish") return async (...values: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.publish!(...values); published++; return result; };
+    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
   const carrier = createCommandArguments(args); const controller = new AbortController();
   const context = { command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     stdin: (async function* (): AsyncGenerator<Uint8Array, void, unknown> { if (!stdin) return; const buffer = new Uint8Array(37); for (let at = 0; at < input.length; at += buffer.length) { const size = Math.min(buffer.length, input.length - at); buffer.set(input.subarray(at, at + size)); yield buffer.subarray(0, size); } })(),
     signal: controller.signal, stdout: { async write(bytes: Uint8Array) { await Promise.resolve(); stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } },
   };
-  return { fs, context, controller, stdout, stderr, counts: () => ({ wholeReads, payloadWrites, published }), async clean() { assert.deepEqual(await fs.readdir("/scratch"), []); } };
+  return { fs, context, controller, stdout, stderr, counts: () => ({ wholeReads, payloadWrites, published }), async clean() { assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); } };
 }
 const joined = (chunks: Uint8Array[]) => new Uint8Array(Buffer.concat(chunks));
 
@@ -38,14 +39,14 @@ for (const mode of [[], ["-xml"]]) for (const [name, dictionary, sample, value] 
   const f = await fixture(input, args);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(joined(f.stderr)), "");
-  const retained = decodePng(await f.fs.readFile("/report-1_1.png"));
+  const retained = decodePng(await readFuseFile(f.fs, "/report-1_1.png"));
   assert.equal(retained.width, 1); assert.equal(retained.height, 1);
   assert.deepEqual([...retained.data], [value, value, value, 255]);
   for (const run of [runPdftohtmlCli, runPdftohtmlCliSync]) {
     const files = new Map([["input.pdf", input]]);
     assert.equal((await run(args, files)).exitCode, 0);
     assert.deepEqual(decodePng(files.get("report-1_1.png")!).data, retained.data);
-    for (const [file, bytes] of files) if (file !== "input.pdf") assert.deepEqual(await f.fs.readFile("/" + file), bytes);
+    for (const [file, bytes] of files) if (file !== "input.pdf") assert.deepEqual(await readFuseFile(f.fs, "/" + file), bytes);
   }
   await f.clean();
 });
@@ -99,18 +100,18 @@ for (const encoding of ["UTF-8", "ASCII7", "Latin1", "UTF-16", "Symbol", "ZapfDi
   page.drawText("café & ligature ﬁ", { x: 10, y: 100 });
   page.drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
   const input = doc.save(), args = ["-enc", encoding, "input.pdf", "sub/report.html"], files = new Map([["input.pdf", input]]);
-  const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await f.fs.mkdir("/sub");
+  const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await mkdirFusePath(f.fs, "/sub");
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
-  for (const [name, bytes] of files) if (name !== "input.pdf") assert.deepEqual(await f.fs.readFile("/" + name), bytes);
+  for (const [name, bytes] of files) if (name !== "input.pdf") assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes);
   assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 4 }); await f.clean();
 });
 test("retained HTML keeps input identity when an extracted image replaces the input name", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
   page.drawText("Retained input", { x: 10, y: 100 }); page.drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
   const input = doc.save(), args = ["output-1_1.png", "output.html"], files = new Map([["output-1_1.png", input]]);
-  const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await f.fs.writeFile("/output-1_1.png", input);
+  const expected = await runPdftohtmlCli(args, files), f = await fixture(input, args); await writeFuseFile(f.fs, "/output-1_1.png", input);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
-  for (const [name, bytes] of files) assert.deepEqual(await f.fs.readFile("/" + name), bytes); await f.clean();
+  for (const [name, bytes] of files) assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes); await f.clean();
 });
 test("retained HTML reads reused stdin chunks with passwords and selected pages", async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("first", { x: 10, y: 100 }); doc.addPage().drawText("second", { x: 10, y: 100 });
@@ -156,11 +157,11 @@ test("retained HTML cancellation at a slow sink releases staged outputs", async 
 });
 test("retained HTML failed publication keeps the destination and removes staging", async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("publish", { x: 10, y: 100 });
-  const f = await fixture(doc.save(), ["input.pdf", "out.html"]); await f.fs.writeFile("/out.html", new TextEncoder().encode("existing"));
+  const f = await fixture(doc.save(), ["input.pdf", "out.html"]); await writeFuseFile(f.fs, "/out.html", new TextEncoder().encode("existing"));
   f.context.fs = new Proxy(f.context.fs, { get(target, key) { if (key === "publish") return async () => { throw new FsError("EIO"); }; return Reflect.get(target, key); } });
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(joined(f.stderr)), "I/O Error: Couldn't open html file 'out.html'\n");
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/out.html")), "existing"); await f.clean();
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/out.html")), "existing"); await f.clean();
 });
 test("retained HTML enforces configured input limits before payload reads", async () => {
   const doc = PdfDocument.create(); doc.addPage(); const input = doc.save(), f = await fixture(input, ["input.pdf", "-"]);
@@ -170,7 +171,7 @@ test("retained HTML enforces configured input limits before payload reads", asyn
 test("retained HTML publishes a replaced input before later image map entries", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
   page.drawText("replace input", { x: 10, y: 100 }); page.drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])), { x: 0, y: 0, width: 8, height: 8 });
-  const input = doc.save(), f = await fixture(input, ["report.html", "report.html"]); await f.fs.writeFile("/report.html", input);
+  const input = doc.save(), f = await fixture(input, ["report.html", "report.html"]); await writeFuseFile(f.fs, "/report.html", input);
   const published: string[] = [], original = f.context.fs;
   f.context.fs = new Proxy(original, { get(target, key) {
     if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { published.push("/"+new TextDecoder().decode(args[1])); return original.publish!(...args); };
@@ -217,7 +218,7 @@ test("HTML copy protection preserves existing output and cleans staging", async 
   const input = doc.save({ encrypt: { userPassword: "", ownerPassword: "owner", permissions: { copy: false } } });
   const f = await fixture(input, ["/input.pdf", "/output.txt"]);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 1);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.txt")), "old output");
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), "old output");
   assert.equal(f.counts().published, 0); await f.clean();
 });
 
@@ -335,7 +336,7 @@ for (const single of [false, true]) for (const stdout of [false, true]) test(`pd
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(f.stderr.length, 0);
   const output = single ? "/output-html.html" : "/outputs.html";
-  const html = new TextDecoder().decode(stdout ? joined(f.stdout) : await f.fs.readFile(output));
+  const html = new TextDecoder().decode(stdout ? joined(f.stdout) : await readFuseFile(f.fs, output));
   assert.equal(html.includes("position:absolute"), single);
   assert.equal(html.includes('<div class="page"'), single);
   for (const text of ["Page", "FX1", "FX2"]) assert.ok(html.includes(single ? `>${text}</p>` : `${text}<br/>`));
@@ -352,14 +353,14 @@ for (const stdout of [false, true]) test(`complex HTML publishes frames and page
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(joined(f.stdout)), "Page-1\n");
   assert.equal(new TextDecoder().decode(joined(f.stderr)), "");
-  const frames = new TextDecoder().decode(await f.fs.readFile("/input.html"));
+  const frames = new TextDecoder().decode(await readFuseFile(f.fs, "/input.html"));
   assert.ok(frames.includes('src="input_ind.html"'));
   assert.ok(frames.includes('src="input-1.html"'));
-  const navigation = new TextDecoder().decode(await f.fs.readFile("/input_ind.html"));
+  const navigation = new TextDecoder().decode(await readFuseFile(f.fs, "/input_ind.html"));
   assert.ok(navigation.includes('href="input-1.html" target="contents"'));
-  const page = new TextDecoder().decode(await f.fs.readFile("/input-1.html"));
+  const page = new TextDecoder().decode(await readFuseFile(f.fs, "/input-1.html"));
   for (const text of ["Page", "FX1", "FX2", 'position:absolute', 'width:918px']) assert.ok(page.includes(text), text);
-  assert.deepEqual(await f.fs.readFile("/input.pdf"), input);
+  assert.deepEqual(await readFuseFile(f.fs, "/input.pdf"), input);
   await f.clean();
 });
 
@@ -373,19 +374,19 @@ for (const flags of [[], ["-noframes"], ["-q"], ["-dataurls"], ["-xml"]]) test(`
   }
   const input = doc.save();
   const args = ["-c", ...flags, "-f", "2", "-l", "3", "/input.pdf", "/sub/report & title.html"];
-  const f = await fixture(input, args); await f.fs.mkdir("/sub");
+  const f = await fixture(input, args); await mkdirFusePath(f.fs, "/sub");
   const files = new Map([["/input.pdf", input]]);
   const expected = await runPdftohtmlCli(args, files);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   assert.equal(new TextDecoder().decode(joined(f.stdout)), flags.includes("-q") || flags.includes("-xml") ? "" : "Page-2\nPage-3\n");
   assert.equal(new TextDecoder().decode(joined(f.stdout)), expected.stdout);
-  for (const [name, bytes] of files) assert.deepEqual(await f.fs.readFile(name), bytes, name);
-  const names = (await f.fs.readdir("/sub")).map(entry => entry.name);
+  for (const [name, bytes] of files) assert.deepEqual(await readFuseFile(f.fs, name), bytes, name);
+  const names = (await readFuseDirectory(f.fs, "/sub")).map(entry => new TextDecoder().decode(entry.name));
   assert.ok(!names.includes("report & title-1.html"));
   if (!flags.includes("-xml") && !flags.includes("-noframes")) {
-    const frames = new TextDecoder().decode(await f.fs.readFile("/sub/report & title.html"));
+    const frames = new TextDecoder().decode(await readFuseFile(f.fs, "/sub/report & title.html"));
     assert.ok(frames.includes('src="report &amp; title-2.html"'));
-    const second = new TextDecoder().decode(await f.fs.readFile("/sub/report & title-2.html"));
+    const second = new TextDecoder().decode(await readFuseFile(f.fs, "/sub/report & title-2.html"));
     assert.ok(second.includes("Second"));
     assert.ok(!second.includes("Third"));
     assert.ok(!second.includes("Excluded"));
@@ -404,7 +405,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
     const f = await fixture(doc.save(), args);
     assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
     const outputPath = mode.includes("-c") ? mode.includes("-noframes") ? "/input.html" : "/input-1.html" : undefined;
-    assert.ok(new TextDecoder().decode(outputPath ? await f.fs.readFile(outputPath) : joined(f.stdout)).includes(expected));
+    assert.ok(new TextDecoder().decode(outputPath ? await readFuseFile(f.fs, outputPath) : joined(f.stdout)).includes(expected));
     const files = new Map([["/input.pdf", doc.save()]]);
     const result = await runPdftohtmlCli(args, files);
     assert.equal(result.exitCode, 0);
@@ -420,7 +421,7 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
       doc.addPage([8, 8]).drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, page, 0])), { x: 0, y: 0, width: 8, height: 8 });
     }
     const input = doc.save(), f = await fixture(input, []), files = new Map([["/input.pdf", input]]);
-    await f.fs.mkdir("/sub");
+    await mkdirFusePath(f.fs, "/sub");
     for (const base of ["a", 'b & "title"']) {
       const args = [...mode, "/input.pdf", `/sub/${base}`];
       const carrier = createCommandArguments(args);
@@ -430,14 +431,14 @@ for (const mode of [[], ["-xml"], ["-s"], ["-c"], ["-c", "-noframes"]]) {
       const escaped = base === "a" ? "a" : "b &amp; &quot;title&quot;";
       for (const page of [1, 2]) {
         const suffix = mode.includes("-xml") ? ".xml" : mode.includes("-s") ? "-html.html" : mode.includes("-c") && !mode.includes("-noframes") ? `-${page}.html` : mode.length === 0 ? "s.html" : ".html";
-        for (const output of [await f.fs.readFile(`/sub/${base}${suffix}`), files.get(`/sub/${base}${suffix}`)!]) {
+        for (const output of [await readFuseFile(f.fs, `/sub/${base}${suffix}`), files.get(`/sub/${base}${suffix}`)!]) {
           assert.ok(new TextDecoder().decode(output).includes(`src="${escaped}${mode.includes("-s") || mode.includes("-c") ? String(page).padStart(3, "0") : `-${page}_1`}.png"`));
         }
       }
     }
     for (const base of ["a", 'b & "title"']) for (const page of [1, 2]) {
       const name = `/sub/${base}${mode.includes("-s") || mode.includes("-c") ? String(page).padStart(3, "0") : `-${page}_1`}.png`;
-      assert.deepEqual(await f.fs.readFile(name), files.get(name));
+      assert.deepEqual(await readFuseFile(f.fs, name), files.get(name));
     }
     await f.clean();
   });
@@ -483,23 +484,23 @@ for (const firstPage of [1, 2]) test(`default HTML publishes flowing frames for 
   doc.addPage().drawText("Second body", { x: 20, y: 100 });
   const input = doc.save();
   const args = ["-q", "-f", String(firstPage), "/input.pdf", "/sub/report & title.html"];
-  const f = await fixture(input, args); await f.fs.mkdir("/sub");
+  const f = await fixture(input, args); await mkdirFusePath(f.fs, "/sub");
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
-  assert.deepEqual((await f.fs.readdir("/sub")).map(entry => entry.name).sort(), ["report & title.html", "report & title_ind.html", "report & titles.html"]);
-  const frames = new TextDecoder().decode(await f.fs.readFile("/sub/report & title.html"));
+  assert.deepEqual((await readFuseDirectory(f.fs, "/sub")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["report & title.html", "report & title_ind.html", "report & titles.html"]);
+  const frames = new TextDecoder().decode(await readFuseFile(f.fs, "/sub/report & title.html"));
   assert.ok(frames.includes('<frameset cols="100,*">'));
   assert.ok(frames.includes('src="report &amp; title_ind.html"'));
   assert.ok(frames.includes('src="report &amp; titles.html"'));
-  const index = new TextDecoder().decode(await f.fs.readFile("/sub/report & title_ind.html"));
+  const index = new TextDecoder().decode(await readFuseFile(f.fs, "/sub/report & title_ind.html"));
   for (let page = firstPage; page <= 2; page++) assert.ok(index.includes(`href="report &amp; titles.html#${page}" target="contents"`));
   assert.equal(index.includes("#1"), firstPage === 1);
-  const content = new TextDecoder().decode(await f.fs.readFile("/sub/report & titles.html"));
+  const content = new TextDecoder().decode(await readFuseFile(f.fs, "/sub/report & titles.html"));
   assert.ok(content.includes('id="page2"'));
   assert.ok(content.includes("Second body"));
   assert.equal(content.includes("First body"), firstPage === 1);
   const files = new Map([["/input.pdf", input]]);
   assert.equal((await runPdftohtmlCli(args, files)).exitCode, 0);
-  for (const [name, bytes] of files) assert.deepEqual(await f.fs.readFile(name), bytes);
+  for (const [name, bytes] of files) assert.deepEqual(await readFuseFile(f.fs, name), bytes);
   await f.clean();
 });
 
@@ -511,10 +512,10 @@ test("default HTML with noframes keeps one flowing document", async () => {
   const files = new Map([["/input.pdf", input]]);
   assert.equal((await runPdftohtmlCli(args, files)).exitCode, 0);
   assert.deepEqual([...files.keys()], ["/input.pdf", "/input.html"]);
-  const content = await f.fs.readFile("/input.html");
+  const content = await readFuseFile(f.fs, "/input.html");
   assert.deepEqual(content, files.get("/input.html"));
   assert.ok(new TextDecoder().decode(content).includes("Body<br/>"));
-  assert.equal((await f.fs.readdir("/")).filter(entry => entry.name.endsWith(".html")).length, 1);
+  assert.equal((await readFuseDirectory(f.fs, "/")).filter(entry => new TextDecoder().decode(entry.name).endsWith(".html")).length, 1);
   await f.clean();
 });
 
@@ -529,12 +530,12 @@ for (const output of [undefined, "/out", "/out.html"]) test(`pdftohtml -s publis
   const f = await fixture(input, args);
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
   for (const name of [stem + "-html.html", stem + "s.html"]) {
-    const html = new TextDecoder().decode(await f.fs.readFile(name));
+    const html = new TextDecoder().decode(await readFuseFile(f.fs, name));
     assert.equal(html, new TextDecoder().decode(files.get(name)));
     assert.equal(html.includes("First page"), name.endsWith("-html.html"));
     assert.equal(html.includes("Second page"), name.endsWith("-html.html"));
   }
-  await assert.rejects(f.fs.stat(stem + ".html"));
+  await assert.rejects(statFusePath(f.fs, stem + ".html"));
   await f.clean();
 });
 
@@ -599,6 +600,6 @@ for (const noRoundCoord of [false, true]) test(`Meiryo HTML caps font metrics wi
   }
   const word = PdfDocument.load(input).extractPage(0).blocks[0]!.lines[0]!.words[0]!;
   assert.ok(Math.abs((word.bbox[3] - word.bbox[1]) * 1.5 - 40.5) < 0.000001);
-  assert.deepEqual(await f.fs.readFile("/input.pdf"), input);
+  assert.deepEqual(await readFuseFile(f.fs, "/input.pdf"), input);
   await f.clean();
 });

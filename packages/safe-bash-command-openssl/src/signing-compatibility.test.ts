@@ -1,14 +1,15 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify} from "node:crypto";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import type {CommandContext} from "safe-bash-contracts";
 import {createOpensslCommand} from "./index.js";
 
 for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", "prime256v1", "secp384r1", "secp521r1"]) {
   test(`portable command retains ${fixture} signing and verification`, async t => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const explicit = !fixture.startsWith("rsa-") && fixture !== "ec-attributes";
     const key = explicit
       ? generateKeyPairSync("ec", {namedCurve: fixture, paramEncoding: "explicit"}).privateKey.export({type: "pkcs8", format: "pem"})
@@ -16,9 +17,9 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", 
     const privateKey = createPrivateKey(key);
     const publicKey = createPublicKey(privateKey);
     const message = new Uint8Array([0, 255, 3]);
-    await fs.writeFile("/key", Buffer.from(key));
-    await fs.writeFile("/public", Buffer.from(publicKey.export({type: "spki", format: "pem"})));
-    await fs.writeFile("/native-signature", sign("sha256", message, privateKey));
+    await writeFuseFile(fs, "/key", Buffer.from(key));
+    await writeFuseFile(fs, "/public", Buffer.from(publicKey.export({type: "spki", format: "pem"})));
+    await writeFuseFile(fs, "/native-signature", sign("sha256", message, privateKey));
     if (explicit) {
       t.mock.method(crypto.subtle, "sign", () => { throw new Error("EC signing must remain in Rust"); });
       t.mock.method(crypto.subtle, "verify", () => { throw new Error("EC verification must remain in Rust"); });
@@ -26,7 +27,7 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", 
     const run = async (args: string[]) => {
       let error = "";
       const result = await createOpensslCommand().execute({
-        args: ["dgst", "-sha256", ...args], cwd: "/", env: {}, fs: fs.fuse,
+        args: ["dgst", "-sha256", ...args], cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal,
         stdin: (async function* () { yield message; })(),
         stdout: {async write() {}},
@@ -35,13 +36,13 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", 
       assert.equal(result.exitCode, 0, error);
     };
     await run(["-sign", "/key", "-out", "/signature"]);
-    assert.equal(verify("sha256", message, publicKey, await fs.readFile("/signature")), true);
+    assert.equal(verify("sha256", message, publicKey, await readFuseFile(fs, "/signature")), true);
     await run(["-verify", "/public", "-signature", "/native-signature"]);
     await run(["-prverify", "/key", "-signature", "/native-signature"]);
     if (explicit) {
-      await fs.writeFile("/key", Buffer.from(privateKey.export({type: "sec1", format: "pem"})));
+      await writeFuseFile(fs, "/key", Buffer.from(privateKey.export({type: "sec1", format: "pem"})));
       await run(["-sign", "/key", "-out", "/signature"]);
-      assert.equal(verify("sha256", message, publicKey, await fs.readFile("/signature")), true);
+      assert.equal(verify("sha256", message, publicKey, await readFuseFile(fs, "/signature")), true);
     }
   });
 }
@@ -49,22 +50,22 @@ for (const fixture of ["rsa-large-exponent", "rsa-multiprime", "ec-attributes", 
 for (const stage of ["read", "sign", "verify", "jwk-export", "jwk-import", "der-export"] as const) {
   for (const abort of [false, true]) {
     test(`fallback ${stage} stops after ${abort ? "cancellation" : "cleanup"}`, async t => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const pem = stage.includes("-")
         ? generateKeyPairSync("ec", {namedCurve: "prime256v1", paramEncoding: "explicit"}).privateKey.export({type: "pkcs8", format: "pem"})
         : readFileSync(new URL("../tests/rsa-large-exponent.pem", import.meta.url));
       const privateKey = createPrivateKey(pem);
-      await fs.writeFile("/key", stage === "verify" ? Buffer.from(createPublicKey(privateKey).export({type: "spki", format: "pem"})) : Buffer.from(pem));
-      await fs.writeFile("/message", new Uint8Array([1]));
-      await fs.writeFile("/signature", new Uint8Array([2]));
+      await writeFuseFile(fs, "/key", stage === "verify" ? Buffer.from(createPublicKey(privateKey).export({type: "spki", format: "pem"})) : Buffer.from(pem));
+      await writeFuseFile(fs, "/message", new Uint8Array([1]));
+      await writeFuseFile(fs, "/signature", new Uint8Array([2]));
       let entered!: () => void, release!: () => void;
       const started = new Promise<void>(resolve => { entered = resolve; });
       const held = new Promise<void>(resolve => { release = resolve; });
       if (stage === "read") {
-        const entry = await fs.fuse!.lookup(fs.fuse!.root, new TextEncoder().encode("message"));
-        t.after(() => fs.fuse!.forget(entry.ino, 1));
-        const read = fs.fuse!.read;
-        t.mock.method(fs.fuse!, "read", async (...args: Parameters<typeof read>) => {
+        const entry = await fs.lookup(fs.root, new TextEncoder().encode("message"));
+        t.after(() => fs.forget(entry.ino, 1));
+        const read = fs.read;
+        t.mock.method(fs, "read", async (...args: Parameters<typeof read>) => {
           if (args[0] === entry.ino) { entered(); await held; }
           return read(...args);
         });
@@ -85,7 +86,7 @@ for (const stage of ["read", "sign", "verify", "jwk-export", "jwk-import", "der-
       let stderr = "", written = 0;
       const result = createOpensslCommand().execute({
         args: ["pkeyutl", ...(stage === "verify" ? ["-verify", "-pubin", "-sigfile", "/signature"] : ["-sign"]), "-inkey", "/key", "-in", "/message"],
-        cwd: "/", env: {}, fs: fs.fuse, signal: controller.signal,
+        cwd: "/", env: {}, fs: fs, signal: controller.signal,
         registerCleanup(callback: () => void) { cleanup = callback; },
         stdin: (async function* () {})(),
         stdout: {async write(bytes: Uint8Array) { written += bytes.length; }},

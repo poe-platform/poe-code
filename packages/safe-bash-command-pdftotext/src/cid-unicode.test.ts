@@ -1,6 +1,7 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, runPdftohtmlCli } from "./index.js";
@@ -20,10 +21,10 @@ for (const partialMap of [false, true]) {
       page.setRawContentStream("BT /F 10 Tf 10 30 Td <ffff00290046004d004d00500001003800500053004d0045> Tj ET");
       const bytes = document.save(), expected = partialMap ? "fi" : "Hello World";
       const args = [...(html ? ["-xml", "-stdout"] : ["-layout"]), "/input.pdf", ...(html ? [] : ["-"])];
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", bytes);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", bytes);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
       const result = await (html ? createPdftohtmlCommand() : createPdftotextCommand()).execute({
-        command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       });
@@ -34,7 +35,7 @@ for (const partialMap of [false, true]) {
         if (html) assert.ok(output.includes(`>${expected}</text>`), output);
         else assert.equal(output.trim(), expected);
       }
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     });
   }
 }

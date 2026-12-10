@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, parsePdftkRangeToken, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -27,14 +28,14 @@ for (const operation of ["cat", "shuffle", "rotate"]) {
         expect(result.stdoutBytes).toBeUndefined();
         expect(files.get("out.pdf")).toEqual(existing ? input : undefined);
       }
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch");
-      await fs.writeFile("/a.pdf", input);
-      if (existing) await fs.writeFile("/out.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/a.pdf", input);
+      if (existing) await writeFuseFile(fs, "/out.pdf", input);
       const carrier = createCommandArguments(argv);
       let stderr = "", outputBytes = 0;
       const result = await createPdftkCommand().execute({
-        command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { outputBytes += bytes.length; } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -42,9 +43,9 @@ for (const operation of ["cat", "shuffle", "rotate"]) {
       expect(result.exitCode).toBe(1);
       expect(stderr).toContain(token);
       expect(outputBytes).toBe(0);
-      expect((await fs.readdir("/")).some(entry => entry.name === "out.pdf")).toBe(existing);
-      if (existing) expect(await fs.readFile("/out.pdf")).toEqual(input);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "out.pdf")).toBe(existing);
+      if (existing) expect(await readFuseFile(fs, "/out.pdf")).toEqual(input);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
   });
 }

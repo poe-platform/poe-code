@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
 
@@ -19,19 +20,19 @@ for (const [gap, returns] of [[19, 1], [20, 2], [29, 2], [100, 5]]) {
   cases.push({ name: `gap ${gap} uses preceding font size and caps returns`, bytes: doc.save(), flags: ["-layout"], expected: `First${"\n".repeat(returns!)}Second\n\f` });
 }
 for (const { name, bytes, flags, expected } of cases) it(name, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", bytes);
   const args = createCommandArguments([...flags, "/input.pdf", "-"]);
   const chunks: Uint8Array[] = [];
   const result = await createPdftotextCommand().execute({
-    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
   assert.equal(Buffer.concat(chunks).toString(), expected);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   const direct = extractPdfToTextBytes(bytes, flags);
   assert.equal(direct.exitCode, 0);
   assert.equal(direct.output, expected);

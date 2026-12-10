@@ -1,6 +1,7 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosNumber, dictSet, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftocairoCommand, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
 
@@ -17,13 +18,13 @@ for (const mode of ["buffered", "sync", "retained"]) {
     const args = ["-pdf", "-paperw", String(width), "-paperh", String(height), "in.pdf", "out.pdf"];
     const files = new Map([["in.pdf", doc.save()]]);
     if (mode === "retained") {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.pdf", doc.save());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const argumentValues = createCommandArguments(args);
-      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
+      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal });
       expect(result.exitCode).toBe(0);
-      files.set("out.pdf", await fs.readFile("/out.pdf"));
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      files.set("out.pdf", await readFuseFile(fs, "/out.pdf"));
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else {
       expect((await (mode === "sync" ? runPdftocairoCliSync : runPdftocairoCli)(args, files)).exitCode).toBe(0);
     }

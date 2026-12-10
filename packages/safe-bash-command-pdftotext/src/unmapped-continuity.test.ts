@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument, dictGet, dictSet, cosStream } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -25,10 +26,10 @@ cases.push({ name: "mapped CID control", input: Buffer.from(mapped.save()), logi
 for (const flags of [[], ["-layout"]]) for (const { name, input, logical } of cases) {
   test(`Arabic logical characters and controls in both command paths: ${flags} ${name}`, async () => {
     const args = [...flags, "/arabic.pdf", "-"];
-    const fs = createMemoryFileSystem(); await fs.writeFile("/arabic.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/arabic.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -39,6 +40,6 @@ for (const flags of [[], ["-layout"]]) for (const { name, input, logical } of ca
       const lines = output.split("\n").map(line => line.replaceAll("\f", "").trim()).filter(Boolean);
       assert.deepEqual(lines, logical);
     }
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

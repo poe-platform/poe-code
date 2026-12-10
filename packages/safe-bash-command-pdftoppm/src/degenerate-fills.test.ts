@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
 
@@ -20,14 +21,14 @@ it("retains Arbortext's filled underline through CLI and retained rendering", as
   expect(cli.data[pixel]).toBeLessThan(255);
   expect(cli.data[pixel + 2]).toBeGreaterThan(cli.data[pixel]!);
 
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tmp");
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tmp");
+  await writeFuseFile(fs, "/in.pdf", input);
   const args = createCommandArguments(argv);
   const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args,
-    cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async () => {} }, stderr: { write: async () => {} } });
   expect(result.exitCode).toBe(0);
-  const retained = decodePng(await fs.readFile("/out.png"));
+  const retained = decodePng(await readFuseFile(fs, "/out.png"));
   expect(retained.data.every((value, index) => value === cli.data[index])).toBe(true);
 });

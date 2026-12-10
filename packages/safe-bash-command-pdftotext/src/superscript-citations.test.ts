@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -36,10 +37,10 @@ for (const api of ["buffered", "retained"]) {
         assert.equal(result.exitCode, 0, result.stderr);
         outputs.push(result.output);
       } else {
-        const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+        const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
         const argumentValues = createCommandArguments(args), chunks: Uint8Array[] = [];
         const result = await createPdftotextCommand().execute({
-          command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

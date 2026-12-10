@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createXmllintCommand } from "./index.js";
 
@@ -11,10 +12,10 @@ for (const [args, expected, latin1] of [
   [["--encode", "UTF-8"], '<?xml version="1.0" encoding="UTF-8"?>\n<r>é</r>\n', false]
 ] as const) {
   test(`xmllint reads Latin-1 files: ${args.join(" ") || "plain output"}`, async () => {
-    const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/l.xml", Uint8Array.from(input, c => c.charCodeAt(0)));
+    const fs = createMemoryFuseFileSystem();
+  const core = fs;
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/l.xml", Uint8Array.from(input, c => c.charCodeAt(0)));
     const output: number[] = [];
     let stderr = "";
     const result = await createXmllintCommand().execute({

@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -13,13 +14,13 @@ for (const route of ["retained", "async", "sync"]) test(`complex HTML retains Ac
     const files = new Map([["/input.pdf", input]]);
     let read: (path: string) => Promise<Uint8Array>;
     if (route === "retained") {
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const carrier = createCommandArguments(args);
-      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } });
-      assert.equal(result.exitCode, 0); assert.deepEqual(await fs.readdir("/scratch"), []);
-      read = path => fs.readFile(path);
+      assert.equal(result.exitCode, 0); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+      read = path => readFuseFile(fs, path);
     } else {
       const result = await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(args, files);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -39,15 +40,15 @@ for (const route of ["retained", "async", "sync"]) test(`complex HTML retains Ac
 });
 
 async function runRetained(args: string[], files: Map<string, Uint8Array>) {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/sub");
-  for (const [name, bytes] of files) await fs.writeFile("/" + name, bytes);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/sub");
+  for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
   const carrier = createCommandArguments(args); let stdout = "", stderr = "";
-  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } });
-  for (const entry of await fs.readdir("/sub")) files.set("sub/" + entry.name, await fs.readFile("/sub/" + entry.name));
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  for (const entry of await readFuseDirectory(fs, "/sub")) files.set("sub/" + new TextDecoder().decode(entry.name), await readFuseFile(fs, "/sub/" + new TextDecoder().decode(entry.name)));
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return { ...result, stdout, stderr };
 }
 

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, parsePdftkRangeToken, runPdftkCli, runPdftkCliSync } from "./index.js";
 
@@ -35,13 +36,13 @@ for (const operation of ["cat", "shuffle", "rotate"]) {
     }
 
     it.each(invalidRanges)("command rejects $token without output", async ({ token, endpoint }) => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch");
-      await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/in.pdf", input);
       const args = createCommandArguments(["A=in.pdf", operation, "1", token, "output", "out.pdf"]);
       let stderr = "", stdout = "";
       const result = await createPdftkCommand().execute({
-        command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -50,29 +51,29 @@ for (const operation of ["cat", "shuffle", "rotate"]) {
       expect(stderr).toContain(`Range ${endpoint} page number exceeds size of PDF`);
       expect(stderr).toContain("input PDF has: 5 pages.");
       expect(stdout).toBe("");
-      await expect(fs.stat("/out.pdf")).rejects.toMatchObject({ code: "ENOENT" });
-      expect(await fs.readFile("/in.pdf")).toEqual(input);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      await expect(statFusePath(fs, "/out.pdf")).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     });
   });
 }
 
 it.each(["out.pdf", "-"])("preserves existing output and emits no bytes for output %s", async target => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/in.pdf", input);
-  await fs.writeFile("/out.pdf", Uint8Array.of(7));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/in.pdf", input);
+  await writeFuseFile(fs, "/out.pdf", Uint8Array.of(7));
   const args = createCommandArguments(["in.pdf", "cat", "1", "6", "output", target]);
   let written = 0;
   const result = await createPdftkCommand().execute({
-    command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftk", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { written += bytes.length; } }, stderr: { async write() {} },
   });
   expect(result.exitCode).toBe(1);
   expect(written).toBe(0);
-  expect(await fs.readFile("/out.pdf")).toEqual(Uint8Array.of(7));
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseFile(fs, "/out.pdf")).toEqual(Uint8Array.of(7));
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("validates against the selected input handle", () => {

@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument, cosNumber, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -16,10 +17,10 @@ for (const rotation of [0, 90, 180, 270]) {
       page.drawText("HiddenBelow", { x: 20, y: -1, size: 12 });
       page.drawText("HiddenLeft", { x: -200, y: 50, size: 12 });
       const input = doc.save(), args = [...flags, "/edge.pdf", "-"];
-      const fs = createMemoryFileSystem(); await fs.writeFile("/edge.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/edge.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
       const result = await createPdftotextCommand().execute({
-        command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
@@ -34,7 +35,7 @@ for (const rotation of [0, 90, 180, 270]) {
       assert.ok(legacy.output.includes("Croppe"), legacy.output);
       assert.ok(!legacy.output.includes("Cropped"), legacy.output);
       assert.ok(!legacy.output.includes("Hidden"), legacy.output);
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     });
   }
 }

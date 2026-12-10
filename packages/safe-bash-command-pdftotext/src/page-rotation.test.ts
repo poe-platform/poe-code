@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument, cosArray, cosNumber, cosDict, cosName, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
 
@@ -27,17 +28,17 @@ async function extract(input: Uint8Array, flags: string[], retained: boolean) {
     assert.equal(result.stderr, "");
     return result.output;
   }
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", input);
   const args = createCommandArguments([...flags, "/input.pdf", "-"]), chunks: Uint8Array[] = [];
   const result = await createPdftotextCommand().execute({
-    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return Buffer.concat(chunks).toString();
 }
 
@@ -91,16 +92,16 @@ async function html(input: Uint8Array, flags: string[], retained: boolean) {
     assert.equal(result.exitCode, 0, result.stderr);
     return result.stdout;
   }
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
   const carrier = createCommandArguments(args), chunks: Uint8Array[] = [];
   const result = await createPdftohtmlCommand().execute({
-    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return Buffer.concat(chunks).toString();
 }
 

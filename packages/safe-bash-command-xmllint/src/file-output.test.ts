@@ -1,43 +1,44 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, removeFusePath, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import { createXmllintCommand } from "./index.js";
 import { XmlFileOutput } from "./file-output.js";
 
 test("XML output follows a dangling final symlink and preserves its binding", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.symlink("/created", "/alias");
-  const context = { fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal } as CommandContext;
+  const fs = createMemoryFuseFileSystem();
+  await symlinkFusePath(fs, "/created", "/alias");
+  const context = { fs: fs, cwd: "/", env: {}, signal: new AbortController().signal } as CommandContext;
   const output = new XmlFileOutput(context, "/alias");
   try { await output.write(new TextEncoder().encode("<r/>")); await output.finish(); }
   finally { await output.close(); }
-  assert.equal(await fs.readlink("/alias"), "/created");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/created")), "<r/>");
+  assert.equal(await readlinkFusePath(fs, "/alias"), "/created");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/created")), "<r/>");
 });
 
 test("XML output rejects identity replacement before generation when the inode cannot preserve hardlinks", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
-  await fs.writeFile("/target", new TextEncoder().encode("original"));
+  const fs = createMemoryFuseFileSystem(), core = fs;
+  await writeFuseFile(fs, "/target", new TextEncoder().encode("original"));
   const view = { ...core,
     async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, preserveIdentityPublication: false } }; },
   };
   const output = new XmlFileOutput({ fs: view, cwd: "/", env: {}, signal: new AbortController().signal } as CommandContext, "/target");
   try { await assert.rejects(output.write(new TextEncoder().encode("changed")), { code: "ENOTSUP" }); }
   finally { await output.close(); }
-  assert.equal(new TextDecoder().decode(await fs.readFile("/target")), "original");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/target")), "original");
 });
 
 for (const scenario of ["success", "cancel", "write", "limit", "replace", "finish", "publish", "acquire-cancel"] as const)
 test(`XML file output streams through anonymous retained storage (${scenario})`, async () => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error("output interrupted");
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("output interrupted");
+  const core = fs;
   const encoder = new TextEncoder();
-  await fs.writeFile("/target", encoder.encode("original"));
-  await fs.link("/target", "/hardlink");
-  await fs.symlink("/target", "/alias");
-  const original = await fs.stat("/target");
+  await writeFuseFile(fs, "/target", encoder.encode("original"));
+  await linkFusePath(fs, "/target", "/hardlink");
+  await symlinkFusePath(fs, "/target", "/alias");
+  const original = await statFusePath(fs, "/target");
   let writes = 0, outstanding = 0, published = 0;
   const injected = { ...core,
     async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
@@ -59,7 +60,7 @@ test(`XML file output streams through anonymous retained storage (${scenario})`,
     },
     async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
       if (scenario === "publish") throw failure;
-      if (scenario === "replace") { await fs.unlink("/alias"); await fs.symlink("/hardlink", "/alias"); }
+      if (scenario === "replace") { await removeFusePath(fs, "/alias"); await symlinkFusePath(fs, "/hardlink", "/alias"); }
       const source = args[2];
       const result = await core.publish!(args[0], args[1], {
         async *[Symbol.asyncIterator]() { for await (const bytes of source) yield bytes; if (scenario === "finish") throw failure; }
@@ -78,21 +79,21 @@ test(`XML file output streams through anonymous retained storage (${scenario})`,
   else assert.equal((await result).exitCode, scenario === "success" ? 0 : scenario === "limit" ? 5 : 6);
   assert.equal(outstanding, 0);
   assert.ok(scenario === "acquire-cancel" ? writes === 0 : writes > 0, "generated output must use retained storage writes");
-  const target = await fs.readFile("/target");
+  const target = await readFuseFile(fs, "/target");
   if (scenario === "success") {
     assert.ok(target.length > 1024 * 1024);
-    assert.deepEqual(await fs.readFile("/hardlink"), target);
-    assert.equal((await fs.stat("/target")).ino, original.ino);
+    assert.deepEqual(await readFuseFile(fs, "/hardlink"), target);
+    assert.equal((await statFusePath(fs, "/target")).ino, original.ino);
     assert.equal(published, 1);
   } else assert.equal(new TextDecoder().decode(target), "original");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["alias", "hardlink", "target"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["alias", "hardlink", "target"]);
 });
 
 for (const scenario of ["success", "limit", "spill-error", "shell-limit"] as const)
 test(`XML file output replays bounded caller-backed pages before atomic publication (${scenario})`, async () => {
-  const fs = createMemoryFileSystem(), encoder = new TextEncoder(), failure = new Error("spill failed");
-  const core = fs.fuse!;
-  await fs.writeFile("/target", encoder.encode("original"));
+  const fs = createMemoryFuseFileSystem(), encoder = new TextEncoder(), failure = new Error("spill failed");
+  const core = fs;
+  await writeFuseFile(fs, "/target", encoder.encode("original"));
   let spilled = 0, published = 0, outstanding = 0;
   const injected = { ...core,
     async write(...args: Parameters<NonNullable<typeof core.write>>) {
@@ -129,13 +130,13 @@ test(`XML file output replays bounded caller-backed pages before atomic publicat
     } }, stdout: { async write() { assert.fail(); } }, stderr: { async write() {} },
   }));
   if (scenario === "spill-error" || scenario === "shell-limit") await assert.rejects(result, error => error === failure);
-  else if (scenario === "success") { assert.equal((await result).exitCode, 0); assert.equal(admitted, (await fs.stat("/target")).size); }
+  else if (scenario === "success") { assert.equal((await result).exitCode, 0); assert.equal(admitted, Number((await statFusePath(fs, "/target")).size)); }
   else assert.equal((await result).exitCode, 5);
   for (const cleanup of cleanups.reverse()) await cleanup();
   assert.ok(spilled >= 16384);
   assert.equal(outstanding, 0);
   assert.equal(published, scenario === "success" ? 1 : 0);
-  if (scenario === "success") assert.ok((await fs.readFile("/target")).length > 300000);
-  else assert.equal(new TextDecoder().decode(await fs.readFile("/target")), "original");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["target"]);
+  if (scenario === "success") assert.ok((await readFuseFile(fs, "/target")).length > 300000);
+  else assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/target")), "original");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["target"]);
 });

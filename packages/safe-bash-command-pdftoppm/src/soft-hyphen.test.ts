@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, cosRef, cosStream } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
@@ -36,15 +37,15 @@ it("paints all three CID soft hyphens identically to ASCII without changing extr
       expect((await run(argv, files)).exitCode).toBe(0);
       expect(files.get("page.png")).toEqual(expected.get("page.png"));
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", bytes);
     const argumentValues = createCommandArguments(argv);
     const result = await createPdftoppmCommand().execute({
-      command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(0);
-    expect(await fs.readFile("/page.png")).toEqual(expected.get("page.png"));
+    expect(await readFuseFile(fs, "/page.png")).toEqual(expected.get("page.png"));
   }
 });

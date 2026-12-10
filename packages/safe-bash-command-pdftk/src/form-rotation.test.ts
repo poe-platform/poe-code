@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -49,12 +50,12 @@ for (const retained of [false, true]) {
           const args = ["in.pdf", "fill_form", "data.fdf", "output", "out.pdf", ...(flatten ? ["flatten"] : [])];
           let output: Uint8Array;
           if (retained) {
-            const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/data.fdf", data);
+            const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/data.fdf", data);
             const carrier = createCommandArguments(args); let stderr = "";
-            const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+            const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
               signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
             expect(result.exitCode, stderr).toBe(0);
-            output = await fs.readFile("/out.pdf"); expect(await fs.readdir("/scratch")).toEqual([]);
+            output = await readFuseFile(fs, "/out.pdf"); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
           } else {
             const files = new Map([["in.pdf", input], ["data.fdf", data]]);
             const result = await runPdftkCli(args, files); expect(result.exitCode, result.stderr).toBe(0); output = files.get("out.pdf")!;

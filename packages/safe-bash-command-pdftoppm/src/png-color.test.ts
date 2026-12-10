@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftocairoCommand, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
@@ -12,13 +13,13 @@ for (const mode of ["gray", "mono"] as const) {
     const argv = ["-png", `-${mode}`, "-r", "72", "-singlefile", "in.pdf", "out"];
     let output: Uint8Array;
     if (path === "retained") {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/tmp");
-      await fs.writeFile("/in.pdf", doc.save());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/tmp");
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const args = createCommandArguments(argv);
-      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+      const result = await createPdftocairoCommand().execute({ command: "pdftocairo", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(0);
-      output = await fs.readFile("/out.png");
+      output = await readFuseFile(fs, "/out.png");
     } else {
       const files = new Map([["in.pdf", doc.save()]]);
       const run = path === "sync" ? runPdftocairoCliSync : runPdftocairoCli;

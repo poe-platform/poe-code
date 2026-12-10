@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
@@ -36,10 +37,10 @@ for (const [visual, logical, raw] of [
 for (const flags of [[], ["-layout"], ["-raw"]]) for (const { name, input, logical, raw } of cases) {
   test(`Arabic logical characters and controls in both command paths: ${flags} ${name}`, async () => {
     const args = [...flags, "/arabic.pdf", "-"];
-    const fs = createMemoryFileSystem(); await fs.writeFile("/arabic.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/arabic.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -53,7 +54,7 @@ for (const flags of [[], ["-layout"], ["-raw"]]) for (const { name, input, logic
       if (flags.includes("-raw")) assert.deepEqual(lines.map(normalize), raw.map(normalize));
       else assert.deepEqual(lines.sort(), [...logical].sort());
     }
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
@@ -65,10 +66,10 @@ for (const replacement of ["السلام عليكم", "السلام_عليكم",
   const input = doc.save();
   for (const flags of [[], ["-layout"], ["-raw"]]) test(`preserves ActualText word boundaries and adjacent Latin spaces: ${flags} ${replacement}`, async () => {
     const args = [...flags, "/arabic.pdf", "-"];
-    const fs = createMemoryFileSystem(); await fs.writeFile("/arabic.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/arabic.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -80,6 +81,6 @@ for (const replacement of ["السلام عليكم", "السلام_عليكم",
     if (flags.includes("-raw") && replacement === "السلام عليكم") {
       assert.equal(buffered.output, "Guten Tag \u202bمكيلع مالسلا\u202c Good afternoon\f");
     }
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

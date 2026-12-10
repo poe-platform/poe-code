@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, createPdftocairoCommand, runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
 
@@ -25,12 +26,12 @@ for (const cairo of [false, true]) {
         const original = new Uint8Array([1, 2, 3]);
         const output = `out.${format}`;
         if (retained) {
-          const fs = createMemoryFileSystem();
-          await fs.writeFile("/input.pdf", input);
-          await fs.writeFile(`/${output}`, original);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, "/input.pdf", input);
+          await writeFuseFile(fs, `/${output}`, original);
           const carrier = createCommandArguments(args);
           let stderr = "", stdout = "";
-          const result = await command.execute({ command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          const result = await command.execute({ command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } } });
@@ -40,9 +41,9 @@ for (const cairo of [false, true]) {
           else if (result.exitCode === 99) expect(stderr).toBe(diagnostic);
           else expect(stderr).toContain("PDF Error:");
           expect(stdout).toBe("");
-          expect(await fs.readFile(`/${output}`)).toEqual(original);
-          expect(await fs.readdir("/scratch")).toEqual([]);
-          expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["input.pdf", output, "scratch"].sort());
+          expect(await readFuseFile(fs, `/${output}`)).toEqual(original);
+          expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+          expect((await readFuseDirectory(fs, "/")).map(entry => entry.name).sort()).toEqual(["input.pdf", output, "scratch"].sort());
         } else {
           for (const run of cairo ? [runPdftocairoCli, runPdftocairoCliSync] : [runPdftoppmCli, runPdftoppmCliSync]) {
             const files = new Map([["input.pdf", input], [output, original]]);
@@ -72,16 +73,16 @@ for (const cairo of [false, true]) {
 for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
   it(`${command.name} retained rendering preserves one-page range and parity selection`, async () => {
     for (const flags of [[], ["-o"], ["-l", "9"], ["-e"], ["-f", "2"]]) {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/input.pdf", valid);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.pdf", valid);
       const args = createCommandArguments(["-png", "-singlefile", "-r", "72", ...flags, "input.pdf", "out"]);
-      const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(flags.includes("-f") ? 99 : 0);
-      if (flags.includes("-e") || flags.includes("-f")) expect((await fs.readdir("/")).map(entry => entry.name)).not.toContain("out.png");
-      else expect(decodePng(await fs.readFile("/out.png")).width).toBe(8);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      if (flags.includes("-e") || flags.includes("-f")) expect((await readFuseDirectory(fs, "/")).map(entry => entry.name)).not.toContain("out.png");
+      else expect(decodePng(await readFuseFile(fs, "/out.png")).width).toBe(8);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
   });
 }

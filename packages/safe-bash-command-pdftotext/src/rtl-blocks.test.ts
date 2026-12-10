@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument, dictGet, dictSet, cosStream } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -38,10 +39,10 @@ for (const mapped of [false, true]) for (const singleRow of [false, true]) {
   for (const mode of ["logical", "bbox", "layout"]) test(`RTL blocks in both command paths (mapped=${mapped}, singleRow=${singleRow}, mode=${mode})`, async () => {
     const bbox = mode === "bbox";
     const args = [...bbox ? ["-bbox-layout"] : mode === "layout" ? ["-layout"] : [], "/arabic.pdf", "-"];
-    const fs = createMemoryFileSystem(); await fs.writeFile("/arabic.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/arabic.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -59,6 +60,6 @@ for (const mapped of [false, true]) for (const singleRow of [false, true]) {
         assert.equal(output.split("\n")[0], logical[1] + " ".repeat(singleRow ? 3 : 18) + logical[0]);
       } else assert.deepEqual(output.split("\n").filter(line => line && line !== "\f"), logical);
     }
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

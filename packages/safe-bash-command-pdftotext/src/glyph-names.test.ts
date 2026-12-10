@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -28,18 +29,18 @@ for (const [flags, ending] of [[[], "\n\n"], [["-raw"], ""], [["-layout"], "\n"]
   });
 
   test(`extracts Adobe glyph names through the retained shell command (${flags.join(" ")})`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", glyphPdf());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", glyphPdf());
     const args = createCommandArguments([...flags, "input.pdf", "-"]);
     const chunks: Uint8Array[] = [];
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
     assert.equal(result.exitCode, 0);
     assert.equal(Buffer.concat(chunks).toString(), expected);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

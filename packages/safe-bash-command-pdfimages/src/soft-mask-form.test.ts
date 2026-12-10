@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodePng, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
 
@@ -29,17 +30,20 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
       let stdout = "", stderr = "";
       let exitCode: number;
       if (mode === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
         const args = createCommandArguments(argv);
         ({ exitCode } = await createPdfimagesCommand().execute({
-          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
         }));
-        for (const { name } of await fs.readdir("/")) if (name.endsWith(".png")) files.set(name, await fs.readFile(`/${name}`));
-        expect(await fs.readdir("/scratch")).toEqual([]);
+        for (const entry of await readFuseDirectory(fs, "/")) {
+          const name = new TextDecoder().decode(entry.name);
+          if (name.endsWith(".png")) files.set(name, await readFuseFile(fs, `/${name}`));
+        }
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       } else ({ exitCode, stdout, stderr } = await (mode === "sync" ? runPdfimagesCliSync : runPdfimagesCli)(argv, files));
       expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
       if (argv[0] === "-list") {

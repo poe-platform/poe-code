@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, createPdftocairoCommand, runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
@@ -50,23 +51,23 @@ for (const run of [runPdftoppmCli, runPdftocairoCli]) {
 
 for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
   it(`${command.name} retains blank glyphs and preserves output on font errors`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/tmp");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/tmp");
     const blank = replace(replace(input, "Invoice 0123", "            "), "Text must survive", "                 ");
     const standard = replace(replace(replace(input, "/FontDescriptor", "/UnusedFontDesc"), "/DejaVuSans", "/Helvetica "), "/TrueType", "/Type1   ");
     const invalid = replace(input, "/FontFile2 6", "/FontFile2 5");
     const existing = new Uint8Array([1, 2, 3]);
     for (const [bytes, visible] of [[input, true], [blank, false], [standard, true], [invalid, false]] as const) {
-      await fs.writeFile("/input.pdf", bytes);
-      await fs.writeFile("/page.png", existing);
+      await writeFuseFile(fs, "/input.pdf", bytes);
+      await writeFuseFile(fs, "/page.png", existing);
       const args = createCommandArguments(["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"]);
-      const execution = command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+      const execution = command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       if (bytes === invalid) {
         await expect(execution).rejects.toThrow("sfnt header");
-        expect(await fs.readFile("/page.png")).toEqual(existing);
+        expect(await readFuseFile(fs, "/page.png")).toEqual(existing);
       } else {
         expect((await execution).exitCode).toBe(0);
-        const png = decodePng(await fs.readFile("/page.png"));
+        const png = decodePng(await readFuseFile(fs, "/page.png"));
         let dark = 0;
         for (let y = 20; y < 115; y++) for (let x = 15; x < 305; x++) {
           const i = (y * png.width + x) * 4;

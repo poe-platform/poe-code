@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -13,17 +14,17 @@ for (const route of ["command", "async", "sync"]) {
     dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field]), DA: cosString("/F3 11 Tf"), DR: cosDict({ Font: cosDict({ F3: font }) }) }));
     const input = doc.save(), xfdf = new TextEncoder().encode(`<xfdf><fields><field name="firstName"><value>${value}</value></field></fields></xfdf>`);
     const args = ["in.pdf", "fill_form", "data.xfdf", "output", "out.pdf"], files = new Map([["in.pdf", input], ["data.xfdf", xfdf]]);
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let output: Uint8Array | undefined, exitCode: number;
     try {
       if (route === "command") {
-        await fs.mkdir("/scratch");
-        for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+        await mkdirFusePath(fs, "/scratch");
+        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
         const carrier = createCommandArguments(args);
-        const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
         exitCode = result.exitCode;
-        if (exitCode === 0) output = await fs.readFile("/out.pdf");
+        if (exitCode === 0) output = await readFuseFile(fs, "/out.pdf");
       } else {
         const result = await (route === "sync" ? runPdftkCliSync : runPdftkCli)(args, files);
         exitCode = result.exitCode; output = files.get("out.pdf");
@@ -33,8 +34,8 @@ for (const route of ["command", "async", "sync"]) {
       expect(error).toMatchObject({ code: "E_CAPABILITY", message: 'Form font cannot encode "漢"' });
       expect(files.has("out.pdf")).toBe(false);
       if (route === "command") {
-        await expect(fs.stat("/out.pdf")).rejects.toThrow();
-        expect(await fs.readdir("/scratch")).toEqual([]);
+        await expect(statFusePath(fs, "/out.pdf")).rejects.toThrow();
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       }
       return;
     }

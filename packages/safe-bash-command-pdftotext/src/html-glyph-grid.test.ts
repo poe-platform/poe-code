@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 import positions from "./fixtures/pdfjs-issue8424-positions.json" with { type: "json" };
@@ -16,14 +17,14 @@ for (const wide of [false, true]) for (const route of ["retained", "async", "syn
     const args = [...(xml ? ["-xml", "-hidden"] : ["-c", "-s", "-noframes", "-enc", "UTF-8"]), "-i", "/input.pdf", path];
     let output: string;
     if (route === "retained") {
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const carrier = createCommandArguments(args);
-      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } });
       assert.equal(result.exitCode, 0);
-      output = new TextDecoder().decode(await fs.readFile(path));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      output = new TextDecoder().decode(await readFuseFile(fs, path));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else {
       const files = new Map([["/input.pdf", input]]);
       const result = await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(args, files);

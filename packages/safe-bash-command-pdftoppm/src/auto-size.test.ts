@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { createPdftotextCommand, runPdftotextCli, createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "safe-bash-command-pdftotext";
@@ -35,14 +36,14 @@ for (const route of ["command", "async", "sync"] as const)
         let textOutput = "";
         let read = async (name: string) => files.get(name)!;
         if (route === "command") {
-          const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+          const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
           const command = raster ? createPdftoppmCommand() : format === "text" ? createPdftotextCommand() : createPdftohtmlCommand();
           const carrier = createCommandArguments(args); let stderr = "";
           const result = await command.execute({ command: command.name, args: carrier.args, argumentValues: carrier,
-            cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal,
+            cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
           expect(result.exitCode, stderr).toBe(0);
-          read = name => fs.readFile(name);
+          read = name => readFuseFile(fs, name);
         } else if (format === "text") {
           const result = await runPdftotextCli(args, files); expect(result.exitCode, result.stderr).toBe(0); textOutput = result.output;
         } else {

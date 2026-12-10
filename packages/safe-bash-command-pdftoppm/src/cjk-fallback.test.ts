@@ -1,21 +1,22 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftoppmCommand } from "./index.js";
 
 async function render(input: Uint8Array, retained: boolean) {
   if (!retained) return PdfDocument.load(input).getPage(0).renderToBitmap({ scale: 1 });
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", input);
   const argumentValues = createCommandArguments(["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"]);
   let stderr = "";
   const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: argumentValues.args, argumentValues,
-    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs: fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode, stderr).toBe(0);
-  return decodePng(await fs.readFile("/page.png"));
+  return decodePng(await readFuseFile(fs, "/page.png"));
 }
 
 for (const retained of [false, true]) {

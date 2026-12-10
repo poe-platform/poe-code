@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSpongeCommand, evalSyncSponge, settings } from "./index.js";
 
@@ -34,20 +35,20 @@ for (const append of [false, true]) {
     for (const absolute of [false, true]) {
       const target = absolute ? `/work/${path}` : path;
       test(`sponge ${append ? "append" : "overwrite"} respects traversal of ${target}`, async () => {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/work/dir", { recursive: true });
-        await fs.writeFile("/work/f", new TextEncoder().encode("OLD"));
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/work/dir", { recursive: true });
+        await writeFuseFile(fs, "/work/f", new TextEncoder().encode("OLD"));
         const values = createCommandArguments([...(append ? ["-a"] : []), target]);
         let diagnostic = "";
         const result = await createSpongeCommand().execute({
-          command: "sponge", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs.fuse!,
+          command: "sponge", args: values.args, argumentValues: values, cwd: "/work", env: {}, fs: fs,
           stdin: toByteSource("abc"),
           stdout: { async write() { assert.fail("sponge should not produce output"); } },
           stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
           signal: new AbortController().signal,
         });
         const valid = path === "./f" || path === "dir/../f";
-        assert.equal(new TextDecoder().decode(await fs.readFile("/work/f")), valid ? (append ? "OLDabc" : "abc") : "OLD");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/f")), valid ? (append ? "OLDabc" : "abc") : "OLD");
         assert.equal(result.exitCode, valid ? 0 : 1, diagnostic);
         assert.equal(diagnostic.length > 0, !valid);
       });

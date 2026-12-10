@@ -1,5 +1,6 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -23,11 +24,11 @@ it.each([
     expect(result.stderr).toContain("output");
     expect([...files.keys()]).toEqual(["in.pdf"]);
   }
-  const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", input);
   const carrier = createCommandArguments(args);
   const output: Uint8Array[] = []; let errors = "";
   const result = await createPdftkCommand().execute({
-    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { output.push(bytes); } },
     stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
@@ -35,7 +36,7 @@ it.each([
   expect(result.exitCode).toBe(1);
   expect(output).toEqual([]);
   expect(errors).toContain("output");
-  expect(await fs.readdir("/")).toEqual([{ name: "in.pdf", type: "file" }]);
+  expect((await readFuseDirectory(fs, "/")).map(entry => ({name: new TextDecoder().decode(entry.name), type: entry.type}))).toEqual([{ name: "in.pdf", type: "file" }]);
 });
 
 it.each(["dump_data", "dump_data_utf8", "dump_data_fields", "dump_data_fields_utf8", "dump_data_annots", "dump_data_annots_utf8", "generate_fdf", "burst", "unpack_files"])("preserves default output for %s", async operation => {

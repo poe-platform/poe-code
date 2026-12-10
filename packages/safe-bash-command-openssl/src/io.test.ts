@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts";
 import { createOpensslCommand } from "./index.js";
 import { Io, pem, der } from "./io.js";
@@ -26,7 +27,7 @@ test("PEM decoding preserves whitespace and arbitrary body wrapping", () => {
 test("input owns producer fragments before advancing a reused buffer", async () => {
   const buffer = new Uint8Array([1, 2]);
   const context = {
-    fs: createMemoryFileSystem().fuse, cwd: "/", signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), cwd: "/", signal: new AbortController().signal,
     stdin: (async function* () { yield buffer; buffer.set([3, 4]); yield buffer; buffer.fill(0); })(),
   } as unknown as CommandContext;
   assert.deepEqual(await new Io(context, 4).read(), new Uint8Array([1, 2, 3, 4]));
@@ -42,15 +43,15 @@ test("resource and option errors fail before writing output files", async () => 
     ["pkey", "-in", "/bad", "-check", "-noout"],
     ["x509", "-in", "/bad", "-noout", "-subject"],
   ]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/bad", new TextEncoder().encode("garbage"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/bad", new TextEncoder().encode("garbage"));
     const output: Uint8Array[] = [];
-    const context = { args, cwd: "/", env: {}, fs: fs.fuse, signal: new AbortController().signal,
+    const context = { args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { output.push(bytes); } }, stderr: { async write() {} },
     } as unknown as CommandContext;
     assert.equal((await createOpensslCommand().execute(context)).exitCode, 1, args.join(" "));
     assert.equal(output.length, 0);
-    await assert.rejects(fs.readFile("/result"), { code: "ENOENT" });
+    await assert.rejects(readFuseFile(fs, "/result"), { code: "ENOENT" });
   }
 });
 
@@ -58,7 +59,7 @@ test("cancellation stops source collection and prevents output", async () => {
   const controller = new AbortController();
   const reason = new Error("cancelled by caller");
   const context = {
-    args: ["sha256"], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse, signal: controller.signal,
+    args: ["sha256"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal,
     stdin: (async function* () { yield new Uint8Array([1]); controller.abort(reason); yield new Uint8Array([2]); })(),
     stdout: { async write() { assert.fail("no output after cancellation"); } }, stderr: { async write() { assert.fail("preserve abort reason"); } },
   } as unknown as CommandContext;
@@ -68,17 +69,17 @@ test("cancellation stops source collection and prevents output", async () => {
 for (const held of ["/key", "/message"]) {
   test(`signing cleanup closes admission and keys during a pending ${held} read`, async t => {
     const {privateKey} = generateKeyPairSync("ed25519");
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const encoded = Buffer.from(privateKey.export({type: "pkcs8", format: "pem"}));
-    await fs.writeFile("/key", encoded);
-    await fs.writeFile("/message", new Uint8Array([1]));
+    await writeFuseFile(fs, "/key", encoded);
+    await writeFuseFile(fs, "/message", new Uint8Array([1]));
     let release!: (value: Uint8Array) => void, started!: () => void;
     const pending = new Promise<Uint8Array>(resolve => { release = resolve; });
     const reading = new Promise<void>(resolve => { started = resolve; });
-    const entry = await fs.fuse!.lookup(fs.fuse!.root, new TextEncoder().encode(held.slice(1)));
-    t.after(() => fs.fuse!.forget(entry.ino, 1));
-    const read = fs.fuse!.read;
-    t.mock.method(fs.fuse!, "read", (...args: Parameters<typeof read>) => {
+    const entry = await fs.lookup(fs.root, new TextEncoder().encode(held.slice(1)));
+    t.after(() => fs.forget(entry.ino, 1));
+    const read = fs.read;
+    t.mock.method(fs, "read", (...args: Parameters<typeof read>) => {
       if (args[0] === entry.ino) { started(); return pending; }
       return read(...args);
     });
@@ -88,7 +89,7 @@ for (const held of ["/key", "/message"]) {
     const cleanups: InvocationCleanup[] = [];
     const context = {
       args: ["pkeyutl", "-sign", "-rawin", "-inkey", "/key", "-in", "/message"],
-      cwd: "/", env: {}, fs: fs.fuse, signal: controller.signal,
+      cwd: "/", env: {}, fs: fs, signal: controller.signal,
       registerCleanup(cleanup: InvocationCleanup) { cleanups.push(cleanup); },
       stdin: (async function* () {})(),
       stdout: {async write() { assert.fail("no output after cleanup"); }},

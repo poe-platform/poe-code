@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "safe-bash-command-pdftotext";
@@ -48,19 +49,19 @@ for (const command of ["pdftoppm", "pdftohtml"] as const) {
         files.delete(output);
         expect((await runAsync(args, files)).exitCode).toBe(0);
         expect(files.get(output)).toEqual(expected);
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/input.pdf", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/input.pdf", bytes);
         const argumentValues = createCommandArguments(args);
         const instance = command === "pdftoppm" ? createPdftoppmCommand() : createPdftohtmlCommand();
         let stderr = "";
         const result = await instance.execute({ command, args: argumentValues.args, argumentValues,
-          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { write: async () => {} }, stderr: { write: async text => { stderr += text; } }
         });
         expect(result.exitCode, stderr).toBe(0);
-        expect(await fs.readFile(`/${output}`)).toEqual(expected);
-        expect(await fs.readFile("/input.pdf")).toEqual(original);
+        expect(await readFuseFile(fs, `/${output}`)).toEqual(expected);
+        expect(await readFuseFile(fs, "/input.pdf")).toEqual(original);
         expect(bytes).toEqual(original);
       }
     }

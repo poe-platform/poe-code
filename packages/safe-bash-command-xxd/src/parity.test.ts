@@ -1,17 +1,18 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXxdCommand } from "./index.js";
 
-async function run(args: string[], input: string | Uint8Array = "", fs = createMemoryFileSystem(), context: Partial<Pick<CommandContext, "shellPredicates">> = {}) {
+async function run(args: string[], input: string | Uint8Array = "", fs = createMemoryFuseFileSystem(), context: Partial<Pick<CommandContext, "shellPredicates">> = {}) {
   const values = createCommandArguments(args);
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createXxdCommand().execute({
     ...context,
-    command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -21,16 +22,16 @@ async function run(args: string[], input: string | Uint8Array = "", fs = createM
 }
 
 test("seek past EOF succeeds with empty output", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data", Buffer.from("abc"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", Buffer.from("abc"));
   const result = await run(["-s", "100", "/data"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
 });
 
 test("negative file seeks use EOF and preserve addresses", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data", Buffer.from("abcdef"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", Buffer.from("abcdef"));
   for (const seek of ["-2", "+-2"]) {
     const result = await run(["-s", seek, "/data"], "", fs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -71,16 +72,16 @@ test("reverse pads initial and interior sparse addresses", async () => {
 });
 
 test("file operands write forward and reversed bytes with empty stdout", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("AB"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("AB"));
   const forward = await run(["-p", "/input", "/dump"], "", fs);
   assert.equal(forward.exitCode, 0, forward.stderr);
   assert.equal(forward.stdout, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/dump")), "4142\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/dump")), "4142\n");
   const reverse = await run(["-r", "-p", "/dump", "/output"], "", fs);
   assert.equal(reverse.exitCode, 0, reverse.stderr);
   assert.equal(reverse.stdout, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "AB");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "AB");
 });
 
 for (const flag of ["-seek", "-skip"]) {
@@ -149,11 +150,11 @@ test("-R auto uses the command's terminal capability and never overrides it", as
 });
 
 test("invalid color policies fail before opening output files", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/output", Buffer.from("keep me"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/output", Buffer.from("keep me"));
   const result = await run(["-R", "invalid", "-", "/output"], "abcd", fs);
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "xxd: invalid color mode 'invalid'\n");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "keep me");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep me");
 });

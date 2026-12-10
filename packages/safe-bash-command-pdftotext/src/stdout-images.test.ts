@@ -1,23 +1,24 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { decodePng, PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
-async function runRetained(args: string[], files: Map<string, Uint8Array>, fs = createMemoryFileSystem()) {
-  await fs.mkdir("/out", { recursive: true });
-  for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+async function runRetained(args: string[], files: Map<string, Uint8Array>, fs = createMemoryFuseFileSystem()) {
+  await mkdirFusePath(fs, "/out", { recursive: true });
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
   const carrier = createCommandArguments(args); let stdout = "", stderr = "";
-  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+  const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } });
-  for (const directory of ["/", "/out/"]) for (const entry of await fs.readdir(directory)) {
-    if (entry.type === "file") files.set(directory + entry.name, await fs.readFile(directory + entry.name));
+  for (const directory of ["/", "/out/"]) for (const entry of await readFuseDirectory(fs, directory)) {
+    if (entry.type === "file") files.set(directory + new TextDecoder().decode(entry.name), await readFuseFile(fs, directory + new TextDecoder().decode(entry.name)));
   }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   return { ...result, stdout, stderr, fs };
 }
 
@@ -112,7 +113,7 @@ for (const raster of [false, true]) for (const mode of [[], ["-s"], ["-xml"]]) {
       const imageName = mode.includes("-s") ? "named001.png" : mode.includes("-xml") ? "named.html-1_1.png" : "named-1_1.png";
       assert.equal(result.stderr, hasImage && !control.length ? `I/O Error: Couldn't open html file '/missing/${imageName}'\n` : "");
       assert.equal(result.stdout.includes('src="'), hasImage && control.includes("-dataurls"));
-      await assert.rejects(result.fs.stat("/missing"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(result.fs, "/missing"), { code: "ENOENT" });
       assert.deepEqual(files.get("/input.pdf"), input);
       assert.equal(files.size, 1);
     }
@@ -127,10 +128,10 @@ for (const mode of [[], ["-s"], ["-xml"]]) test(`stdout keeps successful images 
     page.drawText(`Page ${i + 1}`, { x: 1, y: 20, size: 3 });
     page.drawImage(image, { x: 2, y: 3, width: 4, height: 5 });
   }
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const first = mode.includes("-s") ? "result001.png" : mode.includes("-xml") ? "result.html-1_1.png" : "result-1_1.png";
   const second = mode.includes("-s") ? "result002.png" : mode.includes("-xml") ? "result.html-2_1.png" : "result-2_1.png";
-  await fs.mkdir(`/out/${first}`, { recursive: true });
+  await mkdirFusePath(fs, `/out/${first}`, { recursive: true });
   const input = doc.save(), files = new Map([["/input.pdf", input.slice()]]);
   const result = await runRetained([...mode, "-stdout", "/input.pdf", "/out/result.html"], files, fs);
   assert.equal(result.exitCode, 0);
@@ -139,6 +140,6 @@ for (const mode of [[], ["-s"], ["-xml"]]) test(`stdout keeps successful images 
   assert.ok(result.stdout.includes(`src="${second}"`));
   assert.ok(result.stdout.includes("Page 1")); assert.ok(result.stdout.includes("Page 2"));
   assert.ok(decodePng(files.get(`/out/${second}`)!).width > 0);
-  assert.equal((await fs.stat(`/out/${first}`)).type, "directory");
+  assert.equal((await statFusePath(fs, `/out/${first}`)).type, "directory");
   assert.deepEqual(files.get("/input.pdf"), input);
 });

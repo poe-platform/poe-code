@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import {
   PdfDocument,
   cosArray,
@@ -85,10 +86,10 @@ for (const cairo of [false, true])
         ];
         let output: Uint8Array;
         if (retained) {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/scratch");
-          await fs.writeFile("/input.pdf", input);
-          await fs.writeFile("/out.png", sentinel);
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/scratch");
+          await writeFuseFile(fs, "/input.pdf", input);
+          await writeFuseFile(fs, "/out.png", sentinel);
           const args = createCommandArguments(argv),
             command = cairo ? createPdftocairoCommand() : createPdftoppmCommand();
           const result = command.execute({
@@ -97,7 +98,7 @@ for (const cairo of [false, true])
             argumentValues: args,
             cwd: "/",
             env: { TMPDIR: "/scratch" },
-            fs:fs.fuse!,
+            fs:fs,
             stdin: (async function* () {})(),
             signal: new AbortController().signal,
             stdout: { write: async () => {} },
@@ -105,9 +106,9 @@ for (const cairo of [false, true])
           });
           if (kind === "valid") expect((await result).exitCode).toBe(0);
           else await expect(result).rejects.toThrow();
-          output = await fs.readFile("/out.png");
-          expect(await fs.readFile("/input.pdf")).toEqual(input);
-          expect(await fs.readdir("/scratch")).toEqual([]);
+          output = await readFuseFile(fs, "/out.png");
+          expect(await readFuseFile(fs, "/input.pdf")).toEqual(input);
+          expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
         } else {
           const files = new Map([
             ["input.pdf", input],
@@ -142,10 +143,10 @@ for (const cairo of [false, true])
         const sentinel = new TextEncoder().encode("KEEP");
         const argv = ["-png", "-r", "144", "input.pdf", "page"];
         if (retained) {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/scratch");
-          await fs.writeFile("/input.pdf", input);
-          for (const page of [1, 2]) await fs.writeFile(`/page-${page}.png`, sentinel);
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/scratch");
+          await writeFuseFile(fs, "/input.pdf", input);
+          for (const page of [1, 2]) await writeFuseFile(fs, `/page-${page}.png`, sentinel);
           const args = createCommandArguments(argv);
           const command = cairo ? createPdftocairoCommand() : createPdftoppmCommand();
           await expect(
@@ -155,7 +156,7 @@ for (const cairo of [false, true])
               argumentValues: args,
               cwd: "/",
               env: { TMPDIR: "/scratch" },
-              fs:fs.fuse!,
+              fs:fs,
               stdin: (async function* () {})(),
               signal: new AbortController().signal,
               stdout: { write: async () => {} },
@@ -163,9 +164,9 @@ for (const cairo of [false, true])
             })
           ).rejects.toThrow();
           for (const page of [1, 2])
-            expect(await fs.readFile(`/page-${page}.png`)).toEqual(sentinel);
-          expect(await fs.readFile("/input.pdf")).toEqual(input);
-          expect(await fs.readdir("/scratch")).toEqual([]);
+            expect(await readFuseFile(fs, `/page-${page}.png`)).toEqual(sentinel);
+          expect(await readFuseFile(fs, "/input.pdf")).toEqual(input);
+          expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
         } else {
           const files = new Map([
             ["input.pdf", input],

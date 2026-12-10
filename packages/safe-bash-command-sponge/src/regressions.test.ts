@@ -1,16 +1,17 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSpongeCommand, evalSyncSponge } from "./index.js";
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { type CommandContext, createCommandArguments } from "safe-bash-contracts";
 
 function fixture(args: string[] = [], input = "abcdef") {
   let diagnostic = "";
   let output = "";
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const context: CommandContext = {
-    command: "sponge", args, cwd: "/", env: {}, fs: backing.fuse!,
+    command: "sponge", args, cwd: "/", env: {}, fs: { ...backing },
     stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(input); } },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } },
@@ -63,7 +64,7 @@ test("sponge allows timer cancellation with a frozen clock and no setImmediate",
 
 test("sponge append does not swallow cancellation while reading the existing target", async () => {
   const run = fixture(["-a", "output"]);
-  await run.backing.writeFile("/output", new TextEncoder().encode("OLD"));
+  await writeFuseFile(run.backing, "/output", new TextEncoder().encode("OLD"));
   const controller = new AbortController();
   const reason = new Error("append cancelled");
   run.context.fs.read = async () => { controller.abort(reason); throw reason; };
@@ -73,41 +74,38 @@ test("sponge append does not swallow cancellation while reading the existing tar
 test('sponge append preserves the target on a non-ENOENT read failure', async () => {
   const run = fixture(['-a', 'output']);
   const original = new TextEncoder().encode('original');
-  await run.backing.writeFile('/output', original);
-  const readFile = run.backing.readFile.bind(run.backing);
+  await writeFuseFile(run.backing, '/output', original);
   const failure = new Error('read denied');
   run.context.fs.read = async () => { throw failure; };
   await assert.rejects(async () => createSpongeCommand().execute(run.context), (error: unknown) => error === failure);
-  assert.deepEqual(await readFile('/output'), original);
+  assert.deepEqual(await readFuseFile(run.backing, '/output'), original);
 });
 
 test('sponge bounds existing append data before allocating it', async () => {
   const run = fixture(['-a', 'output'], 'new');
-  await run.backing.writeFile('/output', new TextEncoder().encode('old'));
-  const readFile = run.backing.readFile.bind(run.backing);
+  await writeFuseFile(run.backing, '/output', new TextEncoder().encode('old'));
   run.context.fs.read = async () => { assert.fail("oversized append must be rejected before reading"); };
   assert.equal((await createSpongeCommand({ maxBufferedBytes: 5 }).execute(run.context)).exitCode, 1);
-  assert.deepEqual(await readFile('/output'), new TextEncoder().encode('old'));
+  assert.deepEqual(await readFuseFile(run.backing, '/output'), new TextEncoder().encode('old'));
 });
 
 for (const maxBufferedBytes of [8, Infinity]) {
   test(`sponge preserves write-only append targets with limit ${maxBufferedBytes}`, async () => {
     const run = fixture(['-a', 'output'], 'new');
     const original = new TextEncoder().encode('old');
-    await run.backing.writeFile('/output', original);
-    assert.ok(run.backing.chmod);
-    await run.backing.chmod('/output', 0o200);
+    await writeFuseFile(run.backing, '/output', original);
+    await setattrFusePath(run.backing, '/output', { mode: 0o200 });
     assert.equal((await createSpongeCommand({ maxBufferedBytes }).execute(run.context)).exitCode, 1);
     assert.match(run.diagnostic(), /EACCES/);
-    await run.backing.chmod('/output', 0o600);
-    assert.deepEqual(await run.backing.readFile('/output'), original);
+    await setattrFusePath(run.backing, '/output', { mode: 0o600 });
+    assert.deepEqual(await readFuseFile(run.backing, '/output'), original);
   });
   for (const existing of [undefined, 'old']) {
     test(`sponge appends safely to ${existing ?? 'missing'} targets with limit ${maxBufferedBytes}`, async () => {
       const run = fixture(['-a', 'output'], 'new');
-      if (existing) await run.backing.writeFile('/output', new TextEncoder().encode(existing));
+      if (existing) await writeFuseFile(run.backing, '/output', new TextEncoder().encode(existing));
       assert.equal((await createSpongeCommand({ maxBufferedBytes }).execute(run.context)).exitCode, 0);
-      assert.deepEqual(await run.backing.readFile('/output'), new TextEncoder().encode((existing ?? '') + 'new'));
+      assert.deepEqual(await readFuseFile(run.backing, '/output'), new TextEncoder().encode((existing ?? '') + 'new'));
     });
   }
 }
@@ -116,14 +114,14 @@ for (const append of [false, true]) {
   test(`sponge ${append ? "append" : "overwrite"} replaces regular files without changing hard links`, async () => {
     const run = fixture(append ? ["-a", "output"] : ["output"], "NEW");
     const fs = run.backing;
-    await fs.writeFile("/output", new TextEncoder().encode("OLD"));
-    await fs.chmod!("/output", 0o640);
-    await fs.link!("/output", "/alias");
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("OLD"));
+    await setattrFusePath(fs, "/output", { mode: 0o640 });
+    await linkFusePath(fs, "/output", "/alias");
     assert.equal((await createSpongeCommand().execute(run.context)).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/alias")), "OLD");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/output")), append ? "OLDNEW" : "NEW");
-    assert.equal((await fs.stat("/output")).mode & 0o7777, 0o640);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["alias", "output"]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/alias")), "OLD");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), append ? "OLDNEW" : "NEW");
+    assert.equal((await statFusePath(fs, "/output")).mode! & 0o7777, 0o640);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["alias", "output"]);
   });
 
   for (const existing of ["OLD", undefined]) {
@@ -132,14 +130,14 @@ for (const append of [false, true]) {
         const run = fixture(append ? ["-a", "output"] : ["output"], "NEW");
         const fs = run.backing;
         if (existing) {
-          await fs.writeFile("/target", new TextEncoder().encode(existing));
-          await fs.link!("/target", "/alias");
+          await writeFuseFile(fs, "/target", new TextEncoder().encode(existing));
+          await linkFusePath(fs, "/target", "/alias");
         }
-        await fs.symlink!("/target", "/output");
+        await symlinkFusePath(fs, "/target", "/output");
         assert.equal((await createSpongeCommand({ maxBufferedBytes }).execute(run.context)).exitCode, 0, run.diagnostic());
-        assert.equal(await fs.readlink!("/output"), "/target");
-        assert.equal(new TextDecoder().decode(await fs.readFile("/target")), "NEW");
-        if (existing) assert.equal(new TextDecoder().decode(await fs.readFile("/alias")), "NEW");
+        assert.equal(await readlinkFusePath(fs, "/output"), "/target");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/target")), "NEW");
+        if (existing) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/alias")), "NEW");
       });
     }
   }
@@ -149,12 +147,12 @@ for (const append of [false, true]) {
   test(`sponge preserves the destination and removes staging after publication failure (append=${append})`, async () => {
     const run = fixture(append ? ["-a", "output"] : ["output"], "NEW");
     const fs = run.backing;
-    await fs.writeFile("/output", new TextEncoder().encode("OLD"));
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("OLD"));
     const failure = new Error("rename failed");
     run.context.fs.publish = async () => { throw failure; };
     await assert.rejects(async () => createSpongeCommand().execute(run.context), error => error === failure);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "OLD");
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["output"]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "OLD");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["output"]);
   });
 }
 
@@ -162,11 +160,11 @@ for (const args of [["-"], ["--", "-"], ["-a", "-"], ["-a", "--", "-"]]) {
   for (const existing of [undefined, "old"]) {
     test(`sponge ${args.join(" ")} writes to ${existing === undefined ? "a new" : "an existing"} literal dash file`, async () => {
       const run = fixture(args, "abc");
-      if (existing !== undefined) await run.backing.writeFile("/-", new TextEncoder().encode(existing));
+      if (existing !== undefined) await writeFuseFile(run.backing, "/-", new TextEncoder().encode(existing));
       assert.equal((await createSpongeCommand().execute(run.context)).exitCode, 0);
       assert.equal(run.output(), "");
       assert.equal(run.diagnostic(), "");
-      assert.deepEqual(await run.backing.readFile("/-"), new TextEncoder().encode(
+      assert.deepEqual(await readFuseFile(run.backing, "/-"), new TextEncoder().encode(
         (args.includes("-a") ? existing ?? "" : "") + "abc",
       ));
     });
@@ -176,11 +174,11 @@ for (const args of [["-"], ["--", "-"], ["-a", "-"], ["-a", "--", "-"]]) {
 for (const args of [[], ["-a"]]) {
   test(`sponge ${args.join(" ")} writes to stdout without a file operand`, async () => {
     const run = fixture(args, "abc");
-    await run.backing.writeFile("/-", new TextEncoder().encode("old"));
+    await writeFuseFile(run.backing, "/-", new TextEncoder().encode("old"));
     assert.equal((await createSpongeCommand().execute(run.context)).exitCode, 0);
     assert.equal(run.output(), "abc");
     assert.equal(run.diagnostic(), "");
-    assert.deepEqual(await run.backing.readFile("/-"), new TextEncoder().encode("old"));
+    assert.deepEqual(await readFuseFile(run.backing, "/-"), new TextEncoder().encode("old"));
   });
 }
 

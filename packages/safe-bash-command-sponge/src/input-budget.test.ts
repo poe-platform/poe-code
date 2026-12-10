@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { createSpongeCommand } from "./index.js";
 
@@ -9,13 +10,13 @@ for (const factory of [createSpongeCommand]) {
   for (const mode of ["stdin"] as const) {
     for (const maximum of [0, bytes.length - 1, bytes.length, Infinity]) {
       test(`${factory.name} checks ${mode} input against ${maximum} bytes`, async () => {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", bytes);
         const failure = Object.assign(new Error("input budget exceeded"), { name: "BudgetExceededError" });
         const totals: number[] = [];
         const context: CommandContext = {
           command: "sponge", args: createCommandArguments([]).args,
-          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () { yield bytes.subarray(0, 2); yield bytes.subarray(2); })(),
           stdout: { async write() {} }, stderr: { async write() {} },
           inputBudget: { maxBytes: maximum, check(total) { totals.push(total); if (total > maximum) throw failure; } },
@@ -30,11 +31,11 @@ for (const factory of [createSpongeCommand]) {
     for (const name of ["BudgetExceededError", "AbortError"]) {
       test(`${factory.name} propagates ${name} from ${mode}`, async () => {
         const failure = Object.assign(new Error(name), { name });
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         Object.defineProperty(fs, "readFile", { value: async () => { throw failure; } });
         const context: CommandContext = {
           command: "sponge", args: createCommandArguments([]).args,
-          cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: { async *[Symbol.asyncIterator]() { yield await Promise.reject<Uint8Array>(failure); } },
           stdout: { async write() {} }, stderr: { async write() {} },
         };
@@ -46,18 +47,18 @@ for (const factory of [createSpongeCommand]) {
 
 for (const factory of [createSpongeCommand]) {
   test(`${factory.name} combines stdin and file input in one budget`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", bytes);
     const failure = Object.assign(new Error("combined input exceeds budget"), { name: "BudgetExceededError" });
     const totals: number[] = [];
     await assert.rejects(async () => factory().execute({
       command: "sponge", args: createCommandArguments(["-a", "/input"]).args,
-      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () { yield bytes; })(),
       stdout: { async write() {} }, stderr: { async write() {} },
       inputBudget: { maxBytes: bytes.length, check(total) { totals.push(total); if (total > bytes.length) throw failure; } },
     }), error => error === failure);
     assert.deepEqual(totals, [bytes.length, bytes.length * 2]);
-    assert.deepEqual(await fs.readFile("/input"), bytes);
+    assert.deepEqual(await readFuseFile(fs, "/input"), bytes);
   });
 }

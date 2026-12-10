@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, cosStream, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
@@ -38,16 +39,16 @@ it.each([72, 144])("paints all six reduced Czech glyphs at %i DPI across command
     if (expected) expect(png).toEqual(expected);
     expected = png;
   }
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", reduced);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", reduced);
   const argumentValues = createCommandArguments(argv);
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });
   expect(result.exitCode).toBe(0);
-  expect(await fs.readFile("/page.png")).toEqual(expected);
+  expect(await readFuseFile(fs, "/page.png")).toEqual(expected);
   const image = decodePng(expected!);
   const scale = dpi / 72;
   for (let i = 0; i < glyphs.length; i++) {

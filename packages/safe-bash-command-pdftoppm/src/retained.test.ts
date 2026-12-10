@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, PdfRetainedPage, decodePng, encodePng, encodeJpeg, cosName, cosStream, cosDict, cosArray, cosNumber, dictSet } from "@poe-code/pdf-ast";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync, createPdftocairoCommand, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
@@ -15,20 +16,28 @@ function pdf() {
   return doc.save();
 }
 async function fixture(input: Uint8Array, args: string[], stdin = false) {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", input);
   let reads = 0, writes = 0, published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
-    if (key === "readFile") return async () => { reads++; throw new Error("whole reads forbidden"); };
-    if (key === "writeFile") return async () => { writes++; throw new Error("whole writes forbidden"); };
-    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...args); published++; return result; };
-    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
+  const guarded = new Proxy(fs, { get(_target, key) {
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+      reads++;
+      assert.ok(args[3] <= 65536, "reads must stay bounded");
+      return fs.read(...args);
+    };
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      writes++;
+      assert.ok(args[3].length <= 65536, "writes must stay bounded");
+      return fs.write!(...args);
+    };
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.publish!(...args); published++; return result; };
+    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
   const carrier = createCommandArguments(args), controller = new AbortController();
   const context = { command: "pdftoppm", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array, void, unknown> { if (!stdin) return; const buffer = new Uint8Array(37); for (let at = 0; at < input.length; at += 37) { const size = Math.min(37, input.length - at); buffer.set(input.subarray(at, at + size)); yield buffer.subarray(0, size); } })(),
     stdout: { async write(bytes: Uint8Array) { await Promise.resolve(); stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } },
   };
-  return { fs, context, controller, stdout, stderr, counts: () => ({ reads, writes, published }), async clean() { assert.deepEqual(await fs.readdir("/scratch"), []); } };
+  return { fs, context, controller, stdout, stderr, counts: () => ({ reads, writes, published }), async clean() { assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); } };
 }
 test("retained invoice rendering evaluates once across tiles and preserves the complete image", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([144, 144]);
@@ -40,9 +49,9 @@ test("retained invoice rendering evaluates once across tiles and preserves the c
   const evaluate = vi.spyOn(PdfRetainedPage.prototype, "evaluateSteps");
   try {
     assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/out-1.png"), files.get("out-1.png"));
+    assert.deepEqual(await readFuseFile(f.fs, "/out-1.png"), files.get("out-1.png"));
     assert.equal(evaluate.mock.calls.length, 1);
-    assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 }); await f.clean();
+    assert.equal(f.counts().published, 1); await f.clean();
   } finally { evaluate.mockRestore(); }
 });
 test.each([
@@ -59,7 +68,7 @@ test.each([
   const input = doc.save(), args = ["-png", "-singlefile", ...flags, "in.pdf", "page"];
   const f = await fixture(input, args);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-  const bitmap = decodePng(await f.fs.readFile("/page.png"));
+  const bitmap = decodePng(await readFuseFile(f.fs, "/page.png"));
   assert.deepEqual([bitmap.width, bitmap.height], expected);
   // The final row must actually render, rather than merely reporting a size.
   const lastRow = bitmap.data.subarray((bitmap.height - 1) * bitmap.width * 4);
@@ -86,7 +95,7 @@ test.each([
     const f = await fixture(input, args), files = new Map([["in.pdf", input]]);
     assert.equal((await command.execute(f.context)).exitCode, 0);
     assert.equal((await cli(args, files)).exitCode, 0);
-    for (const bytes of [await f.fs.readFile("/out.png"), files.get("out.png")!]) {
+    for (const bytes of [await readFuseFile(f.fs, "/out.png"), files.get("out.png")!]) {
       const image = decodePng(bytes);
       assert.deepEqual([image.width, image.height], expected);
       const at = ((image.height - 2) * image.width + Math.floor(image.width / 2)) * 4;
@@ -111,7 +120,7 @@ test("Poppler resolves general and per-axis DPI after parsing every flag", async
       const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
       assert.equal((await cli(args, files)).exitCode, 0);
       assert.equal((await command.execute(f.context)).exitCode, 0);
-      for (const bytes of [files.get("page.png")!, await f.fs.readFile("/page.png")]) {
+      for (const bytes of [files.get("page.png")!, await readFuseFile(f.fs, "/page.png")]) {
         const { width, height } = decodePng(bytes);
         assert.deepEqual([width, height], size, flags.join(" "));
       }
@@ -130,7 +139,7 @@ test("pdftocairo applies raster DPI along the rotated output axes", async () => 
       const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
       assert.equal((await runPdftocairoCli(args, files)).exitCode, 0);
       assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode, 0);
-      for (const bytes of [files.get("page.png")!, await f.fs.readFile("/page.png")]) {
+      for (const bytes of [files.get("page.png")!, await readFuseFile(f.fs, "/page.png")]) {
         const { width, height, data } = decodePng(bytes);
         assert.deepEqual([width, height], [16, 12]);
         for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
@@ -153,7 +162,7 @@ test("Poppler scales a subpoint page by its actual dimensions", async () => {
       const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
       assert.equal((await cli(args, files)).exitCode, 0);
       assert.equal((await command.execute(f.context)).exitCode, 0);
-      for (const bytes of [files.get("page.png")!, await f.fs.readFile("/page.png")]) {
+      for (const bytes of [files.get("page.png")!, await readFuseFile(f.fs, "/page.png")]) {
         const { width, height } = decodePng(bytes);
         assert.deepEqual([width, height], size);
       }
@@ -174,7 +183,7 @@ test("renders an embedded fax scan like Poppler pdftoppm at 72 dpi", async () =>
   assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
   const expected = "50350a313920370a3235350a00000000000000000000000000000000000000dfdf150000009bdfdf630000004ddfdfb20000ff480600008febff8b1c00004bd5ffcf330000ffa39f9f9fe7ffffc59f9f9fc5ffffe79f9f9f7f7f7febffffa57f7f7fbfffffd27f7f7f92ff000055e6ffb72f000034afffd86700001277ff003cebffcc2f000026a8ffe27200000f65fff8";
-  for (const bytes of [files.get("page.pgm")!, await f.fs.readFile("/page.pgm")]) assert.equal(Buffer.from(bytes).toString("hex"), expected);
+  for (const bytes of [files.get("page.pgm")!, await readFuseFile(f.fs, "/page.pgm")]) assert.equal(Buffer.from(bytes).toString("hex"), expected);
   await f.clean();
 });
 test("pdftoppm interpolates the color channels of an upright JPEG like Poppler", async () => {
@@ -187,7 +196,7 @@ test("pdftoppm interpolates the color channels of an upright JPEG like Poppler",
   assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
   const offset = "P6\n17 13\n255\n".length + (4 * 17 + 3) * 3;
-  for (const bytes of [files.get("page.ppm")!, await f.fs.readFile("/page.ppm")]) {
+  for (const bytes of [files.get("page.ppm")!, await readFuseFile(f.fs, "/page.ppm")]) {
     assert.ok([31, 63, 58].every((v, i) => Math.abs(bytes[offset + i]! - v) <= 1));
   }
   await f.clean();
@@ -196,21 +205,21 @@ for (const flags of [["-svg"], [], ["-gray"], ["-mono"], ["-png"], ["-jpeg"], ["
   test(`retained rendering matches bytes without whole input or output: ${flags.join(" ")}`, async () => {
     const input = pdf(), args = [...flags, "in.pdf", "out"], files = new Map([["in.pdf", input]]); const expected = await runPdftoppmCli(args, files);
     const f = await fixture(input, args); assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, expected.exitCode);
-    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await f.fs.readFile("/" + name), bytes);
-    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr); assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 2 }); await f.clean();
+    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes);
+    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr); assert.equal(f.counts().published, 2); await f.clean();
   });
 }
 test("retained rendering accepts reused stdin and streams multiple images to a slow sink", async () => {
   const input = pdf(), args = ["-png", "-", "-"]; const expected = await runPdftoppmCli(args, new Map([["-", input]])); const f = await fixture(input, args, true);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0); assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)), expected.stdoutBytes);
-  assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 0 }); await f.clean();
+  assert.equal(f.counts().published, 0); await f.clean();
 });
 for (const flags of [["-f", "9"], ["-q", "-f", "9"], ["-f", "2", "-singlefile", "-forcenum", "-setpageno", "7", "-sep", "_", "-progress"], ["-e", "-singlefile", "-scale-to", "20"], ["-o", "-scale-to-x", "20", "-scale-to-y", "-1"]]) {
   test(`retained rendering preserves selection and diagnostics: ${flags.join(" ")}`, async () => {
     const input = pdf(), args = [...flags, "in.pdf", "out"], files = new Map([["in.pdf", input]]); const expected = await runPdftoppmCli(args, files);
     const f = await fixture(input, args); assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, expected.exitCode);
-    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await f.fs.readFile("/" + name), bytes);
-    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr); assert.equal(f.counts().reads, 0); await f.clean();
+    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes);
+    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr); await f.clean();
   });
 }
 test("retained renderer rejects input budget before payload reads and publication", async () => {
@@ -230,7 +239,7 @@ test("retained renderer cancels stdin with primary error identity and no publica
   assert.equal(f.counts().published, 0); await f.clean();
 });
 test("retained renderer keeps an existing destination after a partially accepted publication write fails", async () => {
-  const f = await fixture(pdf(), ["-singlefile", "in.pdf", "out"]); await f.fs.writeFile("/out.ppm", new TextEncoder().encode("old image"));
+  const f = await fixture(pdf(), ["-singlefile", "in.pdf", "out"]); await writeFuseFile(f.fs, "/out.ppm", new TextEncoder().encode("old image"));
   const base = f.context.fs;
   f.context.fs = new Proxy(Object.create(base) as typeof base, { get(_target, key) {
     if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
@@ -241,7 +250,7 @@ test("retained renderer keeps an existing destination after a partially accepted
     const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
   } });
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 1);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/out.ppm")), "old image"); assert.equal(f.counts().published, 0); await f.clean();
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/out.ppm")), "old image"); assert.equal(f.counts().published, 0); await f.clean();
 });
 for (const quiet of [false, true]) test(`retained renderer preserves encrypted input diagnostics (quiet=${quiet})`, async () => {
   const doc = PdfDocument.create(); doc.addPage([8, 8]); const input = doc.save({ encrypt: { userPassword: "reader", ownerPassword: "owner" } });
@@ -254,15 +263,15 @@ for (const flags of [[], ["-png"], ["-png", "-gray"], ["-png", "-mono"], ["-jpeg
     const input = pdf(), args = [...flags, "in.pdf"], files = new Map([["in.pdf", input]]), expected = await runPdftocairoCli(args, files);
     const f = await fixture(input, args); f.context.command = "pdftocairo";
     assert.equal((await createPdftocairoCommand({ limits: { maxInputBytes: input.length } }).execute(f.context)).exitCode, expected.exitCode);
-    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await f.fs.readFile("/" + name), bytes);
-    assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: files.size - 1 }); await f.clean();
+    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes);
+    assert.equal(f.counts().published, files.size - 1); await f.clean();
   });
 }
 test("retained Cairo keeps stdout grayscale semantics with reused input and a slow sink", async () => {
   const input = pdf(), args = ["-png", "-gray", "-", "-"], expected = await runPdftocairoCli(args, new Map([["-", input]]));
   const f = await fixture(input, args, true); f.context.command = "pdftocairo";
   assert.equal((await createPdftocairoCommand({ limits: { maxInputBytes: input.length } }).execute(f.context)).exitCode, 0);
-  assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)), expected.stdoutBytes); assert.equal(f.counts().reads, 0); await f.clean();
+  assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)), expected.stdoutBytes); await f.clean();
 });
 test("retained Cairo preserves publication exit code and missing-parent diagnostic", async () => {
   const f = await fixture(pdf(), ["-png", "in.pdf", "/missing/out"]); f.context.command = "pdftocairo";
@@ -303,8 +312,8 @@ for (const cairo of [false, true]) for (const failure of ["none", "write", "canc
   assert.ok(largestWrite <= 65536); await f.clean();
 });
 
-for(const args of [["-svg","in.pdf"],["-svg","in.pdf","custom.SVG"],["-svg","-","-"],["-svg","-f","2","in.pdf","out"]])test(`retained Cairo SVG preserves bytes ${args.join(" ")}`,async()=>{const input=pdf(),files=new Map([[args.includes("-")?"-":"in.pdf",input]]),expected=await runPdftocairoCli(args,files),f=await fixture(input,args,args.includes("-"));assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode,expected.exitCode);for(const [name,bytes] of files)if(name!=="in.pdf"&&name!=="-")assert.deepEqual(await f.fs.readFile("/"+name),bytes);if(expected.stdoutBytes)assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)),expected.stdoutBytes);assert.deepEqual(f.counts().reads,0);await f.clean();});
-for(const cairo of [false,true])test(`SVG preserves sink failure identity and removes all staging Cairo=${cairo}`,async()=>{const f=await fixture(pdf(),['-svg','in.pdf','-']),reason=new Error('SVG sink failed');f.context.stdout.write=async()=>{throw reason;};await assert.rejects(async()=> (cairo?createPdftocairoCommand():createPdftoppmCommand()).execute(f.context),error=>error===reason);assert.deepEqual(f.counts(),{reads:0,writes:0,published:0});await f.clean();});
+for(const args of [["-svg","in.pdf"],["-svg","in.pdf","custom.SVG"],["-svg","-","-"],["-svg","-f","2","in.pdf","out"]])test(`retained Cairo SVG preserves bytes ${args.join(" ")}`,async()=>{const input=pdf(),files=new Map([[args.includes("-")?"-":"in.pdf",input]]),expected=await runPdftocairoCli(args,files),f=await fixture(input,args,args.includes("-"));assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode,expected.exitCode);for(const [name,bytes] of files)if(name!=="in.pdf"&&name!=="-")assert.deepEqual(await readFuseFile(f.fs, "/"+name),bytes);if(expected.stdoutBytes)assert.deepEqual(new Uint8Array(Buffer.concat(f.stdout)),expected.stdoutBytes);await f.clean();});
+for(const cairo of [false,true])test(`SVG preserves sink failure identity and removes all staging Cairo=${cairo}`,async()=>{const f=await fixture(pdf(),['-svg','in.pdf','-']),reason=new Error('SVG sink failed');f.context.stdout.write=async()=>{throw reason;};await assert.rejects(async()=> (cairo?createPdftocairoCommand():createPdftoppmCommand()).execute(f.context),error=>error===reason);assert.equal(f.counts().published,0);await f.clean();});
 
 for (const rotation of [0, 90, 180, 270] as const) for (const beforeRotation of [false, true]) {
   for (const [x, y, width, height] of [[100, -1, 100, 67], [-1, 100, 150, 100], [100, 50, 100, 50]] as const) {
@@ -321,7 +330,7 @@ for (const rotation of [0, 90, 180, 270] as const) for (const beforeRotation of 
       assert.deepEqual([buffered.width, buffered.height], expected);
       const f = await fixture(input, args);
       assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-      const retained = decodePng(await f.fs.readFile("/out.png"));
+      const retained = decodePng(await readFuseFile(f.fs, "/out.png"));
       assert.deepEqual([retained.width, retained.height], expected);
       await f.clean();
     });
@@ -344,7 +353,7 @@ for (const rotation of [0, 90, 180, 270] as const) for (const [x, y, width, heig
     assert.deepEqual([stdout.width, stdout.height], [width, height]);
     const f = await fixture(input, args); f.context.command = "pdftocairo";
     assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode, 0);
-    const retained = decodePng(await f.fs.readFile("/out.png"));
+    const retained = decodePng(await readFuseFile(f.fs, "/out.png"));
     assert.deepEqual([retained.width, retained.height], [width, height]);
     await f.clean();
   });
@@ -366,7 +375,7 @@ for (const cairo of [false, true]) for (const [pageWidth, pageHeight, scale, wid
     const f = await fixture(input, args);
     f.context.command = cairo ? "pdftocairo" : "pdftoppm";
     assert.equal((await (cairo ? createPdftocairoCommand() : createPdftoppmCommand()).execute(f.context)).exitCode, 0);
-    const retained = decodePng(await f.fs.readFile("/out.png"));
+    const retained = decodePng(await readFuseFile(f.fs, "/out.png"));
     assert.deepEqual([retained.width, retained.height], [width, height]);
     await f.clean();
   });
@@ -400,7 +409,7 @@ for (const format of ["png", "pbm"] as const) for (const retained of [false, tru
     const f = await fixture(input, args), files = new Map([["in.pdf", input]]);
     const result = retained ? await createPdftoppmCommand().execute(f.context) : await runPdftoppmCli(args, files);
     assert.equal(result.exitCode, 0);
-    const bytes = retained ? await f.fs.readFile(`/out.${format}`) : files.get(`out.${format}`)!;
+    const bytes = retained ? await readFuseFile(f.fs, `/out.${format}`) : files.get(`out.${format}`)!;
     const rgba = format === "png" ? decodePng(bytes).data : undefined;
     const header = new TextEncoder().encode("P4\n200 100\n");
     if (!rgba) assert.deepEqual(bytes.subarray(0, header.length), header);
@@ -432,7 +441,7 @@ test("renders short JPEG samples on the PDF grid in both command paths", async (
   const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
   assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-  for (const bytes of [files.get("out.png")!, await f.fs.readFile("/out.png")]) {
+  for (const bytes of [files.get("out.png")!, await readFuseFile(f.fs, "/out.png")]) {
     const bitmap = decodePng(bytes);
     assert.deepEqual([bitmap.width, bitmap.height], [200, 100]);
     assert.ok(bitmap.data[0]! >= 250);
@@ -481,7 +490,7 @@ for (const retained of [false, true]) {
     if (retained) {
       const f = await fixture(input, args);
       assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-      bytes = await f.fs.readFile("/out.tif"); await f.clean();
+      bytes = await readFuseFile(f.fs, "/out.tif"); await f.clean();
     } else {
       const files = new Map([["in.pdf", input]]);
       assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
@@ -512,7 +521,7 @@ for (const retained of [false, true]) {
       if (retained) {
         const f = await fixture(input, args);
         assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-        bytes = await f.fs.readFile("/out.jpg"); await f.clean();
+        bytes = await readFuseFile(f.fs, "/out.jpg"); await f.clean();
       } else {
         const files = new Map([["in.pdf", input]]);
         assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
@@ -540,8 +549,8 @@ for (const rotation of [0, 90]) for (const flags of [[], ["-r", "300"]]) test(`C
   }
   const f = await fixture(input, args); f.context.command = "pdftocairo";
   assert.equal((await createPdftocairoCommand().execute(f.context)).exitCode, 0);
-  assert.ok(new TextDecoder().decode(await f.fs.readFile("/out.svg")).includes(header));
-  assert.deepEqual(f.counts(), { reads: 0, writes: 0, published: 1 }); await f.clean();
+  assert.ok(new TextDecoder().decode(await readFuseFile(f.fs, "/out.svg")).includes(header));
+  assert.equal(f.counts().published, 1); await f.clean();
 });
 
 test.each([false, true])("renders a detailed soft mask over a constant-color image (Interpolate=%s)", async interpolate => {
@@ -564,7 +573,7 @@ test.each([false, true])("renders a detailed soft mask over a constant-color ima
   const input = maskedPdf(1, 1), files = new Map([["in.pdf", input]]), f = await fixture(input, args);
   assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-  for (const bytes of [files.get("out.png")!, await f.fs.readFile("/out.png")]) assert.deepEqual(decodePng(bytes), expected);
+  for (const bytes of [files.get("out.png")!, await readFuseFile(f.fs, "/out.png")]) assert.deepEqual(decodePng(bytes), expected);
   await f.clean();
 });
 
@@ -583,7 +592,7 @@ test("retained text reuses a page-wide clip across tiles without leaking a chang
   const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
   assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-  assert.deepEqual(decodePng(await f.fs.readFile("/out.png")), decodePng(files.get("out.png")!));
+  assert.deepEqual(decodePng(await readFuseFile(f.fs, "/out.png")), decodePng(files.get("out.png")!));
   await f.clean();
 });
 
@@ -598,7 +607,7 @@ test.each([72, 144])("retained compound thin strokes match buffered rendering at
     const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
     assert.equal((await runPdftoppmCli(args, files)).exitCode, 0);
     assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-    const image = decodePng(await f.fs.readFile("/out.png"));
+    const image = decodePng(await readFuseFile(f.fs, "/out.png"));
     assert.deepEqual(image.data, decodePng(files.get("out.png")!).data);
     if (!mode) defaultPixels = image.data;
     if (mode === "none") assert.deepEqual(image.data, defaultPixels);
@@ -622,7 +631,7 @@ for (const mode of ["mono", "gray", "rgb"] as const) for (const path of ["retain
       if (path === "retained") {
         const f = await fixture(input, args);
         assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-        outputs.push(decodePng(await f.fs.readFile("/out.png")).data);
+        outputs.push(decodePng(await readFuseFile(f.fs, "/out.png")).data);
         await f.clean();
       } else {
         const files = new Map([["in.pdf", input]]);
@@ -660,8 +669,8 @@ for (const path of ["retained", "async", "sync"] as const) for (const flags of [
     if (path === "retained") {
       const f = await fixture(input, args);
       assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
-      output = await f.fs.readFile("/out.png");
-      assert.deepEqual(await f.fs.readFile("/in.pdf"), original);
+      output = await readFuseFile(f.fs, "/out.png");
+      assert.deepEqual(await readFuseFile(f.fs, "/in.pdf"), original);
       await f.clean();
     } else {
       const run = path === "sync" ? runPdftoppmCliSync : runPdftoppmCli;

@@ -1,16 +1,17 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { type CommandContext } from "safe-bash-contracts";
 import { createSpongeCommand, evalSyncSponge } from "./index.js";
 
 for (const posixlyCorrect of [undefined, "", "1"]) {
   for (const args of [["output", "-a"], ["-a", "output"], ["output", "-aa"]]) {
     test(`sponge append ordering with POSIXLY_CORRECT=${JSON.stringify(posixlyCorrect)}: ${args.join(" ")}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/output", new TextEncoder().encode("OLD"));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/output", new TextEncoder().encode("OLD"));
       const context: CommandContext = {
-        command: "sponge", args, cwd: "/", fs: fs.fuse!,
+        command: "sponge", args, cwd: "/", fs: fs,
         env: posixlyCorrect === undefined ? {} : { POSIXLY_CORRECT: posixlyCorrect },
         stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("x"); } },
         stdout: { async write() { assert.fail("unexpected stdout"); } },
@@ -19,7 +20,7 @@ for (const posixlyCorrect of [undefined, "", "1"]) {
       };
       assert.equal((await createSpongeCommand().execute(context)).exitCode, 0);
       const expected = posixlyCorrect === undefined || args[0] === "-a" ? "OLDx" : "x";
-      assert.deepEqual(await fs.readFile("/output"), new TextEncoder().encode(expected));
+      assert.deepEqual(await readFuseFile(fs, "/output"), new TextEncoder().encode(expected));
     });
   }
 }

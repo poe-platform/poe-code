@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
@@ -14,8 +15,8 @@ for (const route of ["retained", "async", "sync"])
     const files = new Map<string, Uint8Array>([["input.pdf", input]]);
     const argv = ["-s", "-noframes", "input.pdf", "page.html"];
     if (route === "retained") {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.pdf", input);
       const argumentValues = createCommandArguments(argv);
       const result = await createPdftohtmlCommand().execute({
         command: "pdftohtml",
@@ -23,16 +24,18 @@ for (const route of ["retained", "async", "sync"])
         argumentValues,
         cwd: "/",
         env: {},
-        fs:fs.fuse!,
+        fs:fs,
         signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write() {} },
         stderr: { async write() {} }
       });
       assert.equal(result.exitCode, 0);
-      for (const entry of await fs.readdir("/"))
-        if (entry.name.endsWith(".png") || entry.name.endsWith(".html"))
-          files.set(entry.name, await fs.readFile("/" + entry.name));
+      for (const entry of await readFuseDirectory(fs, "/")) {
+        const name = new TextDecoder().decode(entry.name);
+        if (name.endsWith(".png") || name.endsWith(".html"))
+          files.set(name, await readFuseFile(fs, "/" + name));
+      }
     } else
       assert.equal(
         (await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(argv, files)).exitCode,

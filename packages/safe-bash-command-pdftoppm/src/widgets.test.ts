@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
@@ -67,9 +68,9 @@ for (const { kind, bytes: pdf, count, first, last } of [
     });
   for (const command of ["pdftoppm", "pdftocairo"] as const)
     it(`${command} retains ${kind} resources through the VFS command`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch");
-      await fs.writeFile("/input.pdf", pdf);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/input.pdf", pdf);
       const run = command === "pdftoppm" ? createPdftoppmCommand() : createPdftocairoCommand();
       const args = createCommandArguments([
         "-png",
@@ -89,7 +90,7 @@ for (const { kind, bytes: pdf, count, first, last } of [
         argumentValues: args,
         cwd: "/",
         env: { TMPDIR: "/scratch" },
-        fs:fs.fuse!,
+        fs:fs,
         stdin: (async function* () {})(),
         signal: new AbortController().signal,
         stdout: { write: async () => {} },
@@ -108,13 +109,13 @@ for (const { kind, bytes: pdf, count, first, last } of [
       for (const [name, bytes] of reference)
         if (name.startsWith("page-"))
           expect(
-            Buffer.from(decodePng(await fs.readFile(`/${name}`)).data).equals(
+            Buffer.from(decodePng(await readFuseFile(fs, `/${name}`)).data).equals(
               Buffer.from(decodePng(bytes).data)
             ),
             name
           ).toBe(true);
-      expect(Buffer.from(await fs.readFile("/input.pdf")).equals(Buffer.from(pdf))).toBe(true);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(Buffer.from(await readFuseFile(fs, "/input.pdf")).equals(Buffer.from(pdf))).toBe(true);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     });
 }
 it("rejects invalid widget geometry, cyclic inheritance and excessive content before writing", async () => {

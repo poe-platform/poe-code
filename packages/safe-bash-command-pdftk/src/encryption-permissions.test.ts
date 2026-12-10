@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, getPdfEncryptionInfo } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -27,20 +28,20 @@ for (const path of ["buffered", "retained"]) {
         expect(result.stderr).toBe("");
         output = files.get("/out.pdf")!;
       } else {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input);
         const carrier = createCommandArguments(args);
         let errors = "";
         const result = await createPdftkCommand().execute({
-          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
         });
         expect(result.exitCode).toBe(0);
         expect(errors).toBe("");
-        output = await fs.readFile("/out.pdf");
-        expect(await fs.readdir("/scratch")).toEqual([]);
+        output = await readFuseFile(fs, "/out.pdf");
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       }
       const decoded = PdfDocument.load(output, { password });
       expect(decoded.extractText()).toContain("Protected content");

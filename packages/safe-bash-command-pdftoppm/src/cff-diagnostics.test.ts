@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { runPdftotextCli } from "safe-bash-command-pdftotext";
 import { runQpdfCli } from "safe-bash-command-qpdf";
@@ -40,18 +41,18 @@ it("repairs CFF stems silently across render/text APIs while preserving caller d
     })(),
   ]);
 
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", input);
   const argumentValues = createCommandArguments(argv);
   const stderr: Uint8Array[] = [];
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes); } },
   });
   expect(result.exitCode).toBe(0);
   expect(stderr).toEqual([]);
-  expect(await fs.readFile("/page.png")).toEqual(expected);
+  expect(await readFuseFile(fs, "/page.png")).toEqual(expected);
   expect(warn).not.toHaveBeenCalled();
   expect(info).not.toHaveBeenCalled();
 });

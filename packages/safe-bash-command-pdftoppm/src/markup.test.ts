@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
@@ -38,22 +39,22 @@ for (const run of [runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdft
 
 
 for (const command of ["pdftoppm","pdftocairo"] as const) it(`${command} retains synthesized markup and hides it on request`, async()=>{
-  const fs=createMemoryFileSystem();await fs.mkdir("/tmp");await fs.writeFile("/input.pdf",pdf);
+  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/tmp");await writeFuseFile(fs, "/input.pdf", pdf);
   const run=command==="pdftoppm" ? createPdftoppmCommand() : createPdftocairoCommand();
   for(const hide of [false,true]) {
     const args=createCommandArguments([...(hide?["-hide-annotations"]:[]),"-png","-r","72","input.pdf","page"]);
     let stderr="";
-    const result=await run.execute({command,args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs.fuse!,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async s=>{stderr+=s;}}});
+    const result=await run.execute({command,args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async()=>{}},stderr:{write:async s=>{stderr+=s;}}});
     expect(result.exitCode,stderr).toBe(0);
     const expectedFiles=new Map([["input.pdf",pdf]]);
     expect((await runPdftoppmCliSync([...(hide?["-hide-annotations"]:[]),"-png","-r","72","input.pdf","page"],expectedFiles)).exitCode).toBe(0);
     for(const [name,expected] of expectedFiles) if(name.startsWith("page-")) {
-      const a=decodePng(await fs.readFile(`/${name}`)),b=decodePng(expected);
+      const a=decodePng(await readFuseFile(fs, `/${name}`)),b=decodePng(expected);
       expect([a.width,a.height]).toEqual([b.width,b.height]);
       let worst=0;for(let i=0;i<a.data.length;i++) worst=Math.max(worst,Math.abs(a.data[i]!-b.data[i]!));
       expect(worst,`${command} ${name} hidden=${hide}`).toBeLessThanOrEqual(2);
     }
-    expect(await fs.readFile("/input.pdf")).toEqual(pdf);
+    expect(await readFuseFile(fs, "/input.pdf")).toEqual(pdf);
   }
 });
 

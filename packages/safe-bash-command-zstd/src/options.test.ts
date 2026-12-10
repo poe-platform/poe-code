@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chunks, run } from './helpers.js';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createCodec } from 'safe-bash-compression-engine/codec-loader';
 import zstd from 'safe-bash-compression-engine/native/generated/zstd';
 
@@ -113,21 +114,21 @@ test('Zstd compression controls reach the generated codec', async () => {
 });
 test('Zstd compressed suffix exclusions match the native case-sensitive set', async () => {
   for (const suffix of ['.zst', '.tzst', '.gz', '.tgz', '.xz', '.txz', '.lzma', '.tlz', '.bz2', '.tbz2', '.lz4', '.zip', '.7z', '.rar', '.lz', '.br', '.cab', '.tbz', '.lzo', '.Z', '.ZST']) {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const path = '/input' + suffix;
-    await fs.writeFile(path, input);
-    const result = await run('zstd', ['--exclude-compressed', '-fc', path], chunks(), { fs: fs.fuse! });
+    await writeFuseFile(fs, path, input);
+    const result = await run('zstd', ['--exclude-compressed', '-fc', path], chunks(), { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout.length === 0, !['.tbz', '.lzo', '.Z', '.ZST'].includes(suffix), suffix);
   }
 });
 test('Zstd pass-through publishes plaintext through VFS staging', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/plain.zst', input);
-  const result = await run('unzstd', ['--pass-through', '/plain.zst'], chunks(), { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/plain.zst', input);
+  const result = await run('unzstd', ['--pass-through', '/plain.zst'], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(Buffer.from(await fs.readFile('/plain')), input);
-  assert.deepEqual(Buffer.from(await fs.readFile('/plain.zst')), input);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/plain')), input);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/plain.zst')), input);
 });
 
 for (const chunkSize of [925, 97, 1]) {

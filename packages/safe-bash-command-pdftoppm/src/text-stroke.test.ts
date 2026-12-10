@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
 import { PdfDocument, cosDict, cosName, cosStream, dictSet, decodePng } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftoppmCommand, createPdftocairoCommand, runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
@@ -48,16 +49,16 @@ for (const run of [runPdftoppmCli, runPdftocairoCli]) {
 }
 
 for (const create of [createPdftoppmCommand, createPdftocairoCommand]) test(`${create.name} retains glyph stroke state`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = pdf("1 0 0 rg 0 0 1 RG 3 w 1 j 2 J [3 6] 1 d BT /F1 60 Tf 2 Tr 10 20 Td (A) Tj ET");
-  await fs.writeFile("/in.pdf", input);
+  await writeFuseFile(fs, "/in.pdf", input);
   const command = create(), argv = ["-png", "-r", "72", "-singlefile", "/in.pdf", "/out"];
   const argumentValues = createCommandArguments(argv);
-  const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+  const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0);
   const files = new Map([["/in.pdf", input]]);
   const run = create === createPdftoppmCommand ? runPdftoppmCli : runPdftocairoCli;
   expect((await run(argv, files)).exitCode).toBe(0);
-  expect(decodePng(await fs.readFile("/out.png")).data).toEqual(decodePng(files.get("/out.png")!).data);
+  expect(decodePng(await readFuseFile(fs, "/out.png")).data).toEqual(decodePng(files.get("/out.png")!).data);
 });

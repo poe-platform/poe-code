@@ -1,15 +1,16 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createXxdCommand, xxdCommands } from "./index.js";
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts";
 
-async function run(args: string[], input = new Uint8Array(), fs = createMemoryFileSystem()) {
+async function run(args: string[], input = new Uint8Array(), fs = createMemoryFuseFileSystem()) {
   const chunks: Uint8Array[] = [];
   const errors: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "xxd", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fs,
     stdin: (async function* () { yield input; })(),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { errors.push(bytes.slice()); } },
@@ -21,22 +22,22 @@ async function run(args: string[], input = new Uint8Array(), fs = createMemoryFi
 
 for (const existing of [false, true]) {
   test(`reverse refuses unavailable positioned writes before creating output (existing=${existing})`, async () => {
-    const fs = createMemoryFileSystem();
-    if (existing) await fs.writeFile("/out", Uint8Array.of(1, 2));
-    Object.defineProperty(fs.fuse!, "write", { value: undefined });
+    const fs = createMemoryFuseFileSystem();
+    if (existing) await writeFuseFile(fs, "/out", Uint8Array.of(1, 2));
+    Object.defineProperty(fs, "write", { value: undefined });
     const result = await run(["-r", "-p", "-", "/out"], new TextEncoder().encode("4142"), fs);
     assert.notEqual(result.exitCode, 0);
-    if (existing) assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(1, 2));
-    else await assert.rejects(fs.stat("/out"), { code: "ENOENT" });
+    if (existing) assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(1, 2));
+    else await assert.rejects(statFusePath(fs, "/out"), { code: "ENOENT" });
   });
 }
 
 test("reverse output supports sequential native writes without optional file information", async () => {
-  const fs = createMemoryFileSystem();
-  Object.defineProperty(fs.fuse!, "fileInfo", { value: undefined });
+  const fs = createMemoryFuseFileSystem();
+  Object.defineProperty(fs, "fileInfo", { value: undefined });
   const result = await run(["-r", "-p", "-", "/out"], new TextEncoder().encode("4142"), fs);
   assert.equal(result.exitCode, 0, result.error);
-  assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(65, 66));
+  assert.deepEqual(await readFuseFile(fs, "/out", { maxBytes: 2 }), Uint8Array.of(65, 66));
 });
 
 test("explicit infinite input limits are accepted in both option forms", () => {
@@ -67,8 +68,8 @@ test("autoskip preserves short zero runs and the final row", async () => {
 });
 
 test("signed file seeks accept negative and plus-prefixed offsets", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/text.txt", new TextEncoder().encode("0123456789"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/text.txt", new TextEncoder().encode("0123456789"));
   for (const seek of ["-6", "+4"]) {
     const actual = await run(["-s", seek, "-p", "/text.txt"], undefined, fs);
     assert.equal(actual.exitCode, 0, actual.error);
@@ -79,19 +80,19 @@ test("signed file seeks accept negative and plus-prefixed offsets", async () => 
 });
 
 test("outfile supports dumps and sparse reverse without truncating existing tails", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array([65, 66]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array([65, 66]));
   const dump = await run(["/input", "/dump"], undefined, fs);
   assert.equal(dump.exitCode, 0, dump.error);
   assert.equal(dump.bytes.length, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/dump")), (await run([], new Uint8Array([65, 66]))).bytes.toString());
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/dump")), (await run([], new Uint8Array([65, 66]))).bytes.toString());
   const reverse = await run(["-r", "/dump", "/output"], undefined, fs);
   assert.equal(reverse.exitCode, 0, reverse.error);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([65, 66]));
-  await fs.writeFile("/output", new Uint8Array([1, 2, 3, 4, 5]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([65, 66]));
+  await writeFuseFile(fs, "/output", new Uint8Array([1, 2, 3, 4, 5]));
   const patch = await run(["-r", "-", "/output"], new TextEncoder().encode("00000002: ff\n"), fs);
   assert.equal(patch.exitCode, 0, patch.error);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([1, 2, 255, 4, 5]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([1, 2, 255, 4, 5]));
 });
 
 test("reverse zero-fills sparse addresses, including a final unterminated line", async () => {
@@ -110,22 +111,22 @@ test("capitalize applies to include variable and length identifiers", async () =
 
 
 test("reverse outfile accepts out-of-order addresses and plain seeks", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/output", new Uint8Array([1, 2, 3, 4, 5]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/output", new Uint8Array([1, 2, 3, 4, 5]));
   const patched = await run(["-r", "-", "/output"], new TextEncoder().encode("00000003: aa\n00000001: bb\n"), fs);
   assert.equal(patched.exitCode, 0, patched.error);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([1, 187, 3, 170, 5]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([1, 187, 3, 170, 5]));
   const plain = await run(["-r", "-p", "-s", "2", "-", "/output"], new TextEncoder().encode("cc"), fs);
   assert.equal(plain.exitCode, 0, plain.error);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([1, 187, 204, 170, 5]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([1, 187, 204, 170, 5]));
   const empty = await run(["-r", "-", "/output"], undefined, fs);
   assert.equal(empty.exitCode, 0, empty.error);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([1, 187, 204, 170, 5]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([1, 187, 204, 170, 5]));
 });
 
 test("reverse outfile handles short writes and closes after malformed input", async () => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const write = core.write!.bind(core);
   const release = core.release.bind(core);
   let closed = 0;
@@ -134,5 +135,5 @@ test("reverse outfile handles short writes and closes after malformed input", as
   const result = await run(["-r", "-", "/output"], new TextEncoder().encode("00000002: 4142\ninvalid\n"), fs);
   assert.equal(result.exitCode, 1);
   assert.equal(closed, 1);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([0, 0, 65, 66]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([0, 0, 65, 66]));
 });

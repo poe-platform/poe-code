@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument, cosDict, cosName, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes } from "./index.js";
 import { applyPopplerOutputEncoding, encodePopplerChunks } from "./output-encoding.js";
@@ -50,20 +51,20 @@ for (const [encoding, expected] of cases) {
       const buffered = extractPdfToTextBytes(input, [...mode, "-enc", encoding, "-", "-"]);
       assert.equal(buffered.exitCode, 0, buffered.stderr);
       assert.equal(buffered.output, text);
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.pdf", input);
       for (const destination of ["-", "output.txt"]) {
         const args = createCommandArguments([...mode, "-enc", encoding, "input.pdf", destination]);
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
         const result = await createPdftotextCommand().execute({
-          command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }
         });
         assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
-        const actual = destination === "-" ? Buffer.concat(stdout) : Buffer.from(await fs.readFile("/output.txt"));
+        const actual = destination === "-" ? Buffer.concat(stdout) : Buffer.from(await readFuseFile(fs, "/output.txt"));
         assert.deepEqual(actual, Buffer.from(text, "latin1"));
       }
     });

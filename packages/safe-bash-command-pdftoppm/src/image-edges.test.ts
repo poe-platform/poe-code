@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createPdftoppmCommand } from "./index.js";
@@ -13,18 +14,18 @@ test.each([
   const doc = PdfDocument.create();
   doc.addPage([612, 792]).drawImage(doc.embedRgbImage(1, 1, new Uint8Array([255, 0, 0])),
     { x: 25, y: 600, width: 200, height: 100 });
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.pdf", doc.save());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.pdf", doc.save());
   const argumentValues = createCommandArguments(["-f", "1", "-l", "1", "-singlefile", "-png", ...flags, "/in.pdf", "/out"]);
   const stderr: Uint8Array[] = [];
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
   });
   expect(result.exitCode).toBe(0);
   expect(stderr).toEqual([]);
-  const image = decodePng(await fs.readFile("/out.png"));
+  const image = decodePng(await readFuseFile(fs, "/out.png"));
   expect([image.width, image.height]).toEqual(size);
   const [left, top, right, bottom] = bounds as [number, number, number, number];
   const pixel = (x: number, y: number) => Array.from(image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4));

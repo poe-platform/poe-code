@@ -1,10 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXqCommand } from "safe-bash-command-xq";
 import { createXmllintCommand } from "./index.js";
 import type { XmlCommandRuntime } from "safe-bash-xml-engine/io";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 
 const encoder = new TextEncoder();
 const runtime: XmlCommandRuntime = {
@@ -91,9 +92,9 @@ for (const create of [createXmllintCommand, createXqCommand]) {
     test(`XML command ${create.name} enforces shell input limits on ${file ? "file" : "stdin"}`, async () => {
       let checked = false;
       const command = create({}, runtime);
-      const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-      await fs.writeFile("/input.xml", encoder.encode("<root/>"));
+      const fs = createMemoryFuseFileSystem();
+  const core = fs;
+      await writeFuseFile(fs, "/input.xml", encoder.encode("<root/>"));
       const context = {
         command: command.name,
         ...createCommandArguments([...(command.name === "xq" ? ["."] : []), ...(file ? ["/input.xml"] : [])]),

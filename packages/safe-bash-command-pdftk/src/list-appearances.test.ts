@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, decodePdfString, dictGet, tokenizeCos, decodeWinAnsiByte } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -10,12 +11,12 @@ it.each([false, true])("fills the LibreOffice list box with visible options and 
   const data = new TextEncoder().encode("list1=eight"), args = ["in.pdf", "fill_form", "data", "output", "out.pdf"];
   let bytes: Uint8Array;
   if (retained) {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/data", data);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/data", data);
     const carrier = createCommandArguments(args); let stderr = "";
-    const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } } });
-    expect(result.exitCode, stderr).toBe(0); expect(stderr).toBe(""); bytes = await fs.readFile("/out.pdf");
-    expect(await fs.readFile("/in.pdf")).toEqual(new Uint8Array(input)); expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(result.exitCode, stderr).toBe(0); expect(stderr).toBe(""); bytes = await readFuseFile(fs, "/out.pdf");
+    expect(await readFuseFile(fs, "/in.pdf")).toEqual(new Uint8Array(input)); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   } else {
     const files = new Map([["in.pdf", input], ["data", data]]), result = await runPdftkCli(args, files);
     expect(result.exitCode, result.stderr).toBe(0); bytes = files.get("out.pdf")!;

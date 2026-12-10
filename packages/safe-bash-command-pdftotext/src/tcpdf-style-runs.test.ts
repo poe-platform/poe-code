@@ -1,7 +1,8 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCliSync } from "./index.js";
 
@@ -9,12 +10,12 @@ for (const route of ["retained", "ordinary"]) test(`TCPDF preserves Courier lead
   const input = new Uint8Array(await readFile(new URL("../../pdf-ast/src/fixtures/pdfjs-basicapi.pdf", import.meta.url)));
   const args = ["-xml", "-hidden", "-i", "/input.pdf", "-"]; let output = "";
   if (route === "retained") {
-    const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
     const carrier = createCommandArguments(args);
-    const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    const result = await createPdftohtmlCommand().execute({ command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } } });
-    assert.equal(result.exitCode, 0); assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.equal(result.exitCode, 0); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   } else {
     const result = runPdftohtmlCliSync(args, new Map([["/input.pdf", input]]));
     assert.equal(result.exitCode, 0); output = result.stdout;

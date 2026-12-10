@@ -1,15 +1,16 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, createMountFuseFileSystem, createReadOnlyFileSystem, type FileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createReadOnlyFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createSedCommand, createSedCommands, sedCommands } from "./index.js";
 
-async function run(command: CommandDefinition, args: string[], input = "", fs: FileSystem | FuseFileSystem = createMemoryFileSystem(), env: Record<string, string> = {}) {
+async function run(command: CommandDefinition, args: string[], input = "", fs: FuseFileSystem | FuseFileSystem = createMemoryFuseFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env,
-    fs: "lookup" in fs ? fs : fs.fuse!, stdin: toByteSource(input),
+    fs: "lookup" in fs ? fs : fs, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -19,40 +20,40 @@ async function run(command: CommandDefinition, args: string[], input = "", fs: F
 
 for (const [suffix, backup] of [["bak_*", "bak_f1"], ["*.orig", "f1.orig"], ["*-copy-*", "f1-copy-f1"], [".bak", "f1.bak"]]) {
   test(`sed expands in-place backup suffix ${suffix}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/bk");
-    await fs.writeFile("/f1", Buffer.from("a\n"));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/bk");
+    await writeFuseFile(fs, "/f1", Buffer.from("a\n"));
     const result = await run(createSedCommand(), [`-i${suffix}`, "s/a/b/", "f1"], "", fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "");
-    assert.equal(Buffer.from(await fs.readFile("/" + backup)).toString(), "a\n");
-    assert.equal(Buffer.from(await fs.readFile("/f1")).toString(), "b\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/" + backup)).toString(), "a\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/f1")).toString(), "b\n");
   });
 }
 
 test("sed backups beside nested inputs preserve permissions and replace an existing backup", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/f1", Buffer.from("a\n"), { mode: 0o640 });
-  await fs.writeFile("/dir/f1.orig", Buffer.from("previous\n"), { mode: 0o600 });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/f1", Buffer.from("a\n"), { mode: 0o640 });
+  await writeFuseFile(fs, "/dir/f1.orig", Buffer.from("previous\n"), { mode: 0o600 });
   const result = await run(createSedCommand(), ["-i.orig", "s/a/b/", "dir/f1"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/dir/f1.orig")).toString(), "a\n");
-  assert.equal((await fs.stat("/dir/f1.orig")).mode & 0o777, 0o640);
-  assert.equal(Buffer.from(await fs.readFile("/dir/f1")).toString(), "b\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/dir/f1.orig")).toString(), "a\n");
+  assert.equal((await statFusePath(fs, "/dir/f1.orig")).mode! & 0o777, 0o640);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/dir/f1")).toString(), "b\n");
 });
 
 for (const suffix of ["missing/*.orig", "*", "bk/*.orig"]) {
   test(`sed refuses unsafe backup ${suffix} without editing the input`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/f1", Buffer.from("a\n"));
-    await fs.mkdir("/real");
-    await fs.symlink!("real", "/bk");
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/f1", Buffer.from("a\n"));
+    await mkdirFusePath(fs, "/real");
+    await symlinkFusePath(fs, "real", "/bk");
     const result = await run(createSedCommand(), [`-i${suffix}`, "s/a/b/", "f1"], "", fs);
     assert.notEqual(result.exitCode, 0);
-    assert.equal(Buffer.from(await fs.readFile("/f1")).toString(), "a\n");
-    assert.deepEqual(await fs.readdir("/real"), []);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/f1")).toString(), "a\n");
+    assert.deepEqual(await readFuseDirectory(fs, "/real"), []);
   });
 }
 
@@ -87,12 +88,12 @@ test("sed bounds expanding UTF-8 translations", async () => {
 });
 
 test("sed transliteration preserves malformed bytes and reads UTF-8 program files", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array([0xff, 0xc3, 0xa9, 0xc3, 0x0a]));
-  await fs.writeFile("/program", new TextEncoder().encode("y/é/e/;w /output"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array([0xff, 0xc3, 0xa9, 0xc3, 0x0a]));
+  await writeFuseFile(fs, "/program", new TextEncoder().encode("y/é/e/;w /output"));
   const result = await run(createSedCommand(), ["-n", "-f", "/program", "/input"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(await fs.readFile("/output"), new Uint8Array([0xff, 0x65, 0xc3, 0x0a]));
+  assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([0xff, 0x65, 0xc3, 0x0a]));
 });
 
 for (const [args, input, stdout, stderr] of [
@@ -105,7 +106,7 @@ for (const [args, input, stdout, stderr] of [
   [["-n", "s/a/X/w /dev/stdout"], "cd\n", "", ""],
 ] as const) {
   test(`sed writes to process streams: ${JSON.stringify({ args, input })}`, async () => {
-    const fs = createReadOnlyFileSystem(createMemoryFileSystem());
+    const fs = createReadOnlyFuseFileSystem(createMemoryFuseFileSystem());
     const result = await run(createSedCommand(), [...args], input, fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, stdout);
@@ -114,13 +115,13 @@ for (const [args, input, stdout, stderr] of [
 }
 
 test("sed in-place stream writes use the process stdout", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("ab\ncd\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("ab\ncd\n"));
   const result = await run(createSedCommand(), ["-i", "s/a/X/w /dev/stdout", "/input"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "Xb\n");
   assert.equal(result.stderr, "");
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "Xb\ncd\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "Xb\ncd\n");
 });
 
 for (const [program, input, expected] of [
@@ -141,62 +142,62 @@ for (const [program, input, expected] of [
 }
 
 test("sed replaces a symlink before a subsequent follow-symlinks edit", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/f", Buffer.from("a\n"), { mode: 0o640 });
-  await fs.symlink!("f", "/l");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/f", Buffer.from("a\n"), { mode: 0o640 });
+  await symlinkFusePath(fs, "f", "/l");
   const first = await run(createSedCommand(), ["-i", "s/a/b/", "/l"], "", fs);
   assert.equal(first.exitCode, 0, first.stderr);
   assert.equal(first.stderr, "");
-  assert.equal(Buffer.from(await fs.readFile("/l")).toString(), "b\n");
-  assert.equal((await fs.lstat("/l")).type, "file");
-  assert.equal((await fs.stat("/l")).mode & 0o777, 0o640);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/l")).toString(), "b\n");
+  assert.equal((await statFusePath(fs, "/l", { followFinal: false })).type, "file");
+  assert.equal((await statFusePath(fs, "/l")).mode! & 0o777, 0o640);
   const second = await run(createSedCommand(), ["-i", "--follow-symlinks", "s/a/c/", "/l"], "", fs);
   assert.equal(second.exitCode, 0, second.stderr);
   assert.equal(second.stderr, "");
-  assert.equal(Buffer.from(await fs.readFile("/f")).toString(), "a\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/f")).toString(), "a\n");
 });
 
 for (const follow of [false, true]) test(`sed continues after a dangling symlink: follow=${follow}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.symlink!("absent", "/dangling");
-  await fs.writeFile("/f", Buffer.from("a\n"));
+  const fs = createMemoryFuseFileSystem();
+  await symlinkFusePath(fs, "absent", "/dangling");
+  await writeFuseFile(fs, "/f", Buffer.from("a\n"));
   const result = await run(createSedCommand(), ["-i", ...(follow ? ["--follow-symlinks"] : []), "s/a/b/", "/dangling", "/f"], "", fs);
   assert.equal(result.exitCode, 2);
-  assert.equal(Buffer.from(await fs.readFile("/f")).toString(), "b\n");
-  assert.equal((await fs.lstat("/dangling")).type, "symlink");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/f")).toString(), "b\n");
+  assert.equal((await statFusePath(fs, "/dangling", { followFinal: false })).type, "symlink");
 });
 
 for (const follow of [false, true]) for (const suffix of ["", ".bak"]) {
   test(`sed edits chained symlinks: follow=${follow}, backup=${suffix}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/dir");
-    await fs.writeFile("/dir/f", Buffer.from("a\n"));
-    await fs.symlink!("dir/f", "/middle");
-    await fs.symlink!("middle", "/l");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/dir/f", Buffer.from("a\n"));
+    await symlinkFusePath(fs, "dir/f", "/middle");
+    await symlinkFusePath(fs, "middle", "/l");
     const result = await run(createSedCommand(), ["-i" + suffix, ...(follow ? ["--follow-symlinks"] : []), "s/a/c/", "/l"], "", fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.equal(Buffer.from(await fs.readFile("/l")).toString(), "c\n");
-    assert.equal((await fs.lstat("/l")).type, follow ? "symlink" : "file");
-    assert.equal(Buffer.from(await fs.readFile("/dir/f")).toString(), follow ? "c\n" : "a\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/l")).toString(), "c\n");
+    assert.equal((await statFusePath(fs, "/l", { followFinal: false })).type, follow ? "symlink" : "file");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dir/f")).toString(), follow ? "c\n" : "a\n");
     if (suffix) {
       const backup = (follow ? "/dir/f" : "/l") + suffix;
-      assert.equal((await fs.lstat(backup)).type, follow ? "file" : "symlink");
-      assert.equal(Buffer.from(await fs.readFile(backup)).toString(), "a\n");
+      assert.equal((await statFusePath(fs, backup, { followFinal: false })).type, follow ? "file" : "symlink");
+      assert.equal(Buffer.from(await readFuseFile(fs, backup)).toString(), "a\n");
     }
   });
 }
 
 for (const input of ["a", "a\n"]) {
   test(`sed empty append makes in-place final newline idempotent: ${JSON.stringify(input)}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from(input));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from(input));
     for (let iteration = 0; iteration < 2; iteration++) {
       const result = await run(createSedCommand(), ["-i", "-e", "$a\\", "/input"], "", fs);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a\n");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a\n");
     }
   });
 }
@@ -204,41 +205,41 @@ for (const input of ["a", "a\n"]) {
 for (const suffix of ["", ".bak", ".new"]) {
   for (const hardlinked of [false, true]) {
     test(`standalone sed edits a nested mount with suffix '${suffix}' and hardlinked ${hardlinked}`, async () => {
-      const backing = createMemoryFileSystem();
-      await backing.writeFile("/file", Buffer.from("old\n"), { mode: 0o640 });
-      if (hardlinked) await backing.link("/file", "/peer");
-      if (suffix === ".bak") await backing.writeFile("/file.bak", Buffer.from("previous\n"), { mode: 0o600 });
-      const root = createMemoryFileSystem();
-      await root.mkdir("/private/tmp", { recursive: true });
-      const fs = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/private/tmp/project", core: backing.fuse!, readOnly: false }]);
+      const backing = createMemoryFuseFileSystem();
+      await writeFuseFile(backing, "/file", Buffer.from("old\n"), { mode: 0o640 });
+      if (hardlinked) await linkFusePath(backing, "/file", "/peer");
+      if (suffix === ".bak") await writeFuseFile(backing, "/file.bak", Buffer.from("previous\n"), { mode: 0o600 });
+      const root = createMemoryFuseFileSystem();
+      await mkdirFusePath(root, "/private/tmp", { recursive: true });
+      const fs = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/private/tmp/project", core: backing, readOnly: false }]);
       const result = await run(createSedCommand(), [`-i${suffix}`, "s/old/new/", "/private/tmp/project/file"], "", fs);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(Buffer.from(await backing.readFile("/file")).toString(), "new\n");
-      assert.equal((await backing.stat("/file")).mode & 0o7777, 0o640);
+      assert.equal(Buffer.from(await readFuseFile(backing, "/file")).toString(), "new\n");
+      assert.equal((await statFusePath(backing, "/file")).mode! & 0o7777, 0o640);
       if (suffix) {
-        assert.equal(Buffer.from(await backing.readFile("/file" + suffix)).toString(), "old\n");
-        assert.equal((await backing.stat("/file" + suffix)).mode & 0o7777, 0o640);
+        assert.equal(Buffer.from(await readFuseFile(backing, "/file" + suffix)).toString(), "old\n");
+        assert.equal((await statFusePath(backing, "/file" + suffix)).mode! & 0o7777, 0o640);
       }
-      if (hardlinked) assert.equal(Buffer.from(await backing.readFile("/peer")).toString(), "old\n");
-      assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["file", ...(suffix ? ["file" + suffix] : []), ...(hardlinked ? ["peer"] : [])]);
+      if (hardlinked) assert.equal(Buffer.from(await readFuseFile(backing, "/peer")).toString(), "old\n");
+      assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["file", ...(suffix ? ["file" + suffix] : []), ...(hardlinked ? ["peer"] : [])]);
     });
   }
 }
 
 for (const refusal of ["synthetic ancestry", "read-only", "replaced ancestor", "cancellation"] as const) {
   for (const suffix of ["", ".bak"]) test(`standalone mounted sed preserves data on ${refusal}, suffix '${suffix}'`, async () => {
-    const backing = createMemoryFileSystem(), root = createMemoryFileSystem();
-    await backing.writeFile("/file", Buffer.from("old\n"));
-    await backing.writeFile("/file.bak", Buffer.from("previous\n"));
-    if (refusal !== "synthetic ancestry") await root.mkdir("/private/tmp", { recursive: true });
-    const mounted = createMountFuseFileSystem([{ path: "/", core: root.fuse!, readOnly: false }, { path: "/private/tmp/project", core: backing.fuse!, readOnly: refusal === "read-only" }]);
+    const backing = createMemoryFuseFileSystem(), root = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", Buffer.from("old\n"));
+    await writeFuseFile(backing, "/file.bak", Buffer.from("previous\n"));
+    if (refusal !== "synthetic ancestry") await mkdirFusePath(root, "/private/tmp", { recursive: true });
+    const mounted = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/private/tmp/project", core: backing, readOnly: refusal === "read-only" }]);
     const controller = new AbortController();
     let staged = false;
     const fs = { ...mounted, async publish(...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) {
       staged = true;
       if (refusal === "replaced ancestor") {
-        await root.rename("/private", "/held");
-        await root.mkdir("/private/tmp", { recursive: true });
+        await renameFusePath(root, "/private", "/held");
+        await mkdirFusePath(root, "/private/tmp", { recursive: true });
       }
       if (refusal === "cancellation") controller.abort(new Error("cancel edit"));
       return mounted.publish!(...args);
@@ -251,9 +252,9 @@ for (const refusal of ["synthetic ancestry", "read-only", "replaced ancestor", "
     if (refusal === "cancellation") await assert.rejects(async () => invocation, error => error === controller.signal.reason);
     else assert.notEqual((await invocation).exitCode, 0);
     assert.equal(staged, true);
-    assert.equal(Buffer.from(await backing.readFile("/file")).toString(), "old\n");
-    assert.equal(Buffer.from(await backing.readFile("/file.bak")).toString(), "previous\n");
-    assert.deepEqual((await backing.readdir("/")).map(entry => entry.name).sort(), ["file", "file.bak"]);
+    assert.equal(Buffer.from(await readFuseFile(backing, "/file")).toString(), "old\n");
+    assert.equal(Buffer.from(await readFuseFile(backing, "/file.bak")).toString(), "previous\n");
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["file", "file.bak"]);
   });
 }
 
@@ -275,8 +276,8 @@ test("sed bounds retained program caches across distinct scripts", async (t) => 
     return originalSet.call(this, key, value);
   });
   const command = createSedCommand();
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("x\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("x\n"));
   for (let i = 0; i < 80; i++) {
     const pair = await run(command, [`s/cache${i}/x/;s/x/y/`, "/input"], "", fs);
     assert.equal(pair.exitCode, 0, pair.stderr);
@@ -295,8 +296,8 @@ test("sed bounds retained program caches across distinct scripts", async (t) => 
 
 test("sed shares byte-oriented programs between file and stdin execution", async () => {
   const command = createSedCommand();
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("café\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("café\n"));
   for (const args of [["s/café/tea/;s/tea/done/", "/input"], ["s/café/tea/;s/tea/done/"]]) {
     const result = await run(command, args, "café\n", fs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -312,7 +313,7 @@ for (const [args, input, expected] of [
 ] as const) test(`sed matches UTF-8 characters: ${args.join(" ")}`, async () => {
   const command = createSedCommand();
   for (const env of [{}, { LC_ALL: "C.UTF-8" }]) {
-    const result = await run(command, [...args], input, createMemoryFileSystem(), env);
+    const result = await run(command, [...args], input, createMemoryFuseFileSystem(), env);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, expected);
   }
@@ -321,7 +322,7 @@ for (const [args, input, expected] of [
 test("sed cached patterns retain explicit C locale byte matching", async () => {
   const command = createSedCommand();
   for (const [env, expected] of [[{}, "MATCH\n"], [{LC_ALL:"C"}, "a😀b\n"], [{LC_CTYPE:"POSIX"}, "a😀b\n"], [{LANG:"en_US.UTF-8"}, "MATCH\n"]] as const) {
-    const result = await run(command, ["s/a.b/MATCH/"], "a😀b\n", createMemoryFileSystem(), env);
+    const result = await run(command, ["s/a.b/MATCH/"], "a😀b\n", createMemoryFuseFileSystem(), env);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, expected);
   }
@@ -333,9 +334,9 @@ for (const prefix of ["", "^"]) {
     ["1,2", "BAR QUX\nBAR QUX\nfoo QUX\n"],
     ["2!", "BAR QUX\nfoo QUX\nBAR QUX\n"],
   ]) test(`paired sed respects ${address} with prefix ${prefix}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = "foo baz\n".repeat(3);
-    await fs.writeFile("/input", new TextEncoder().encode(input));
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
     for (const files of [[], ["/input"]]) {
       const result = await run(createSedCommand(), [`${address}s/${prefix}foo/BAR/;s/baz/QUX/`, ...files], input, fs);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -349,9 +350,9 @@ for (const [program, expected] of [
   ["s/^foo/qux/;s/b\\(a\\)\\(z\\)/\\2/", "qux z\n"],
   ["s/^f\\(o\\+\\)/\\1-\\1/;s/baz/qux/", "oo-oo qux\n"],
 ]) test(`paired sed expands ${program}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = "foo baz\n".repeat(40);
-  await fs.writeFile("/input", new TextEncoder().encode(input));
+  await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
   for (const files of [[], ["/input"]]) {
     const result = await run(createSedCommand(), [program!, ...files], input, fs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -362,15 +363,15 @@ for (const [program, expected] of [
 for (const sink of ["writeSync", "writeRangeSync", "writeImmutableSync"] as const) {
   test(`sed output survives later invocations with ${sink}`, async () => {
     const command = createSedCommand();
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = "hello world\n".repeat(100);
-    await fs.writeFile("/input", new TextEncoder().encode(input));
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
     async function capture(program: string) {
       const chunks: Uint8Array[] = [];
       const values = createCommandArguments([program, "/input"]);
       const retain = (bytes: Uint8Array) => { chunks.push(bytes); return true; };
       const context = {
-        command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+        command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: {
           async write(bytes: Uint8Array) { retain(bytes); },
@@ -386,20 +387,20 @@ for (const sink of ["writeSync", "writeRangeSync", "writeImmutableSync"] as cons
     }
     const pair = "s/^hello/HELLO/;s/world/WORLD/";
     const first = await capture(pair);
-    await fs.writeFile("/output", first[0]!);
+    await writeFuseFile(fs, "/output", first[0]!);
     await capture("s/hello/other/");
     const replay = await capture(pair);
     await capture("s/^hello/xxxxx/;s/world/yyyyy/");
     const decode = (chunks: Uint8Array[]) => chunks.map(bytes => new TextDecoder().decode(bytes)).join("");
     assert.equal(decode(first), "HELLO WORLD\n".repeat(100));
     assert.equal(decode(replay), "HELLO WORLD\n".repeat(100));
-    assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "HELLO WORLD\n".repeat(100));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "HELLO WORLD\n".repeat(100));
   });
 }
 
 test("sed transforms batched memory input without a global Buffer", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("foo baz\n".repeat(40)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("foo baz\n".repeat(40)));
   const originalBuffer = globalThis.Buffer;
   Object.defineProperty(globalThis, "Buffer", { value: undefined, configurable: true, writable: true });
   try {
@@ -420,7 +421,7 @@ test("sed preserves retained synchronous chunks across multiple flushes", async 
   const values = createCommandArguments(["s/row/ROW/"]);
   const result = await createSedCommand().execute({
     command: "sed", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
     signal: new AbortController().signal,
     stdout,
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
@@ -440,8 +441,8 @@ for (const [script, input, expected] of [
   ["s/a/\\u🦊abc/", "a\n", "🦊abc\n"],
   ["s/^foo/\\U&/;s/bar/\\u&/", "foo bar\nfoo bar\n", "FOO Bar\nFOO Bar\n"],
 ] as const) test(`sed converts replacement case: ${script}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode(input));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
   for (const args of [["-E", script], ["-E", script, "/input"]]) {
     const result = await run(createSedCommand(), args, input, fs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -458,8 +459,8 @@ test("sed reuses cached non-ASCII programs across file and stdin execution", asy
     return value;
   });
   const command = createSedCommand();
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("crème brûlée\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("crème brûlée\n"));
   const script = "s/crème brûlée/dessert/;s/dessert/done/";
   const first = await run(command, [script, "/input"], "", fs);
   assert.equal(first.exitCode, 0, first.stderr);
@@ -474,15 +475,15 @@ test("sed reuses cached non-ASCII programs across file and stdin execution", asy
 test("concurrent sed file writes preserve small batches with different record widths", async () => {
   const command = createSedCommand();
   await Promise.all([4, 8].map(async width => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Array.from({ length: 20 }, (_, i) => `${String(i).padStart(width, "0")}\n`).join("");
     assert.ok(input.length < 256, "exercise the uncached record batch path");
-    await fs.writeFile("/input", new TextEncoder().encode(input));
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
     const result = await run(command, ["w /output", "/input"], "", fs);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, input);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/output")), input);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), input);
   }));
 });
 
@@ -511,11 +512,11 @@ for (const [args, input, expected] of [
 }
 
 test("sed next-record EOF preserves the last in-place record", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a\nb\nc\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\nb\nc\n"));
   const result = await run(createSedCommand(), ["-i", "N;s/\\n/-/", "/input"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a-b\nc\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a-b\nc\n");
 });

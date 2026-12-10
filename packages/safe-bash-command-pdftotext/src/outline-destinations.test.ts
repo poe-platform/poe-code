@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument, cosArray, cosDict, cosName, cosRef, cosString, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -30,18 +31,18 @@ for (const destination of ["no-outline", "none", "explicit", "legacy", "tree", "
       if (destination !== "no-outline") dictSet(catalog, "Outlines", cosDict({ First: cosDict({ Title: cosString("Heading"), First: children[0]! }) }));
       const input = doc.save(), original = input.slice(), path = xml ? "/view & title.xml" : framed ? "/view & title-outline.html" : simple ? "/view & titles.html" : "/view & title.html";
       const args = [...(simple ? [] : mode === "simple-noframes" ? ["-noframes"] : xml ? ["-xml"] : framed ? ["-c", ...(mode === "frames-stdout" ? ["-stdout"] : [])] : ["-c", "-s", "-noframes"]), "-i", "-q", "-f", "2", "/input.pdf", xml ? "/view & title.xml" : "/view & title.html"];
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const carrier = createCommandArguments(args);
       const result = await createPdftohtmlCommand().execute({
-        command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
       });
       assert.equal(result.exitCode, 0);
-      assert.deepEqual(await fs.readFile("/input.pdf"), original);
-      assert.deepEqual(await fs.readdir("/scratch"), []);
-      if (framed || simple) assert.equal(new TextDecoder().decode(await fs.readFile("/view & title_ind.html")).includes(`href="${simple ? "view &amp; titles.html#outline" : "view &amp; title-outline.html"}" target="contents">Outline</a>`), destination !== "no-outline");
-      const outputs = [new TextDecoder().decode(await fs.readFile(framed && destination === "no-outline" ? "/view & title-2.html" : path))];
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), original);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+      if (framed || simple) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/view & title_ind.html")).includes(`href="${simple ? "view &amp; titles.html#outline" : "view &amp; title-outline.html"}" target="contents">Outline</a>`), destination !== "no-outline");
+      const outputs = [new TextDecoder().decode(await readFuseFile(fs, framed && destination === "no-outline" ? "/view & title-2.html" : path))];
       for (const run of [runPdftohtmlCli, runPdftohtmlCliSync]) {
         const files = new Map([["/input.pdf", input]]);
         const result = await run(args, files);
@@ -60,7 +61,7 @@ for (const destination of ["no-outline", "none", "explicit", "legacy", "tree", "
         if (destination === "no-outline") assert.ok(!output.includes(xml ? "<outline>" : "Document Outline"));
         else assert.ok(output.includes(expected), output);
       }
-      if (framed && destination === "no-outline") assert.ok(!(await fs.readdir("/")).some(entry => entry.name === "view & title-outline.html"));
+      if (framed && destination === "no-outline") assert.ok(!(await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "view & title-outline.html"));
       assert.deepEqual(input, original);
     });
   }

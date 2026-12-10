@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
@@ -8,12 +9,12 @@ import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./ind
 async function render(input: Uint8Array, flags: string[], path: string, extension = "png") {
   const argv = [...flags, "-r", "72", "-singlefile", "in.pdf", "out"];
   if (path === "retained") {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
-    return fs.readFile(`/out.${extension}`);
+    return readFuseFile(fs, `/out.${extension}`);
   }
   const files = new Map([["in.pdf", input]]);
   const run = path === "sync" ? runPdftoppmCliSync : runPdftoppmCli;

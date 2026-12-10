@@ -1,15 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { createSedCommand } from "./index.js";
 
-async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFileSystem>, args: string[], mode: "range" | "sync" | "async") {
+async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFuseFileSystem>, args: string[], mode: "range" | "sync" | "async") {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
   const result = await command.execute({
-    command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+    command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
     _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,
     _chargeFastFsOp() { charges++; },
     stdin: toByteSource(""), signal: new AbortController().signal,
@@ -28,12 +29,12 @@ async function run(command: CommandDefinition, fs: ReturnType<typeof createMemor
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 test("sed falls back to asynchronous output when a synchronous sink declines", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', bytes('foo\n'.repeat(20000)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', bytes('foo\n'.repeat(20000)));
   let stdout = '';
   let declined = 0;
   const result = await createSedCommand().execute({
-    command: 'sed', args: ['s/foo/bar/', '/input'], cwd: '/', env: {}, fs: fs.fuse!,
+    command: 'sed', args: ['s/foo/bar/', '/input'], cwd: '/', env: {}, fs: fs,
     stdin: toByteSource(''), signal: new AbortController().signal,
     stdout: {
       ...{ writeSync() { declined++; return false; } },
@@ -47,10 +48,10 @@ test("sed falls back to asynchronous output when a synchronous sink declines", a
 });
 
 for (const mode of ["range", "sync", "async"] as const) test(`pair substitutions remain isolated from general commands and other tenants: ${mode}`, async () => {
-  const fs = createMemoryFileSystem(), other = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem(), other = createMemoryFuseFileSystem();
   const input = Array.from({ length: 50 }, (_, i) => `foo:line${i}:baz:tail\n`).join("");
-  await fs.writeFile("/big", bytes(input));
-  await other.writeFile("/secret", bytes("SECRET_TENANT_B_DATA\n"));
+  await writeFuseFile(fs, "/big", bytes(input));
+  await writeFuseFile(other, "/secret", bytes("SECRET_TENANT_B_DATA\n"));
   const command = createSedCommand();
   for (let i = 0; i < 3; i++) {
     const result = await run(command, fs, ["s/^foo:/FOO:/g; s/:baz:/:BAZ:/g", "/big"], mode);
@@ -61,9 +62,9 @@ for (const mode of ["range", "sync", "async"] as const) test(`pair substitutions
 });
 
 for (const mode of ["range", "sync", "async"] as const) test(`warm pair output survives unrelated sed output: ${mode}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/big.txt", bytes("alpha_beta_gamma\n".repeat(100)));
-  await fs.writeFile("/other.txt", bytes("CORRUPTED_PREFIX_FROM_OTHER_SED\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/big.txt", bytes("alpha_beta_gamma\n".repeat(100)));
+  await writeFuseFile(fs, "/other.txt", bytes("CORRUPTED_PREFIX_FROM_OTHER_SED\n"));
   const command = createSedCommand();
   const args = ["s/^alpha/ALPHA/; s/beta/BETA/", "/big.txt"];
   const expected = "ALPHA_BETA_gamma\n".repeat(100);
@@ -84,8 +85,8 @@ for (const content of [
   "foo mid baz end\n".repeat(40) + "foo mid baz baz end\n",
   ("foo " + "m".repeat(1000) + " baz end\n").repeat(66),
 ]) test(`pair execution never discards charged work (${content.length} bytes)`, async (t) => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes(content));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes(content));
   const command = createSedCommand();
   const args = ["s/^foo/WARM/;s/baz/qux/g", "/input"];
   const expected = content.replaceAll("foo", "WARM").replaceAll("baz", "qux");
@@ -105,8 +106,8 @@ for (const content of [
 });
 
 test("pair substitutions enforce finite step limits on cold and warm programs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", bytes("foo mid baz end\n".repeat(40) + "foo mid baz baz end\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", bytes("foo mid baz end\n".repeat(40) + "foo mid baz baz end\n"));
   const command = createSedCommand({ maxSteps: 100 });
   const args = ["s/^foo/LIMIT/;s/baz/qux/g", "/input"];
   for (let invocation = 0; invocation < 2; invocation++) {
@@ -128,9 +129,9 @@ for (const pattern of ["foo", "^foo"]) {
   ] as const) {
     for (const mode of ["range", "sync", "async"] as const) {
       test(`paired file substitutions honor ${address} with ${pattern} and ${mode} output`, async () => {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const words = ["match", "skip", "match", "skip"];
-        await fs.writeFile("/input", bytes(words.map(word => `foo ${word} baz\n`).join("")));
+        await writeFuseFile(fs, "/input", bytes(words.map(word => `foo ${word} baz\n`).join("")));
         const result = await run(createSedCommand(), fs, [`${address}s/${pattern}/BAR/;s/baz/QUX/`, "/input"], mode);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, "");

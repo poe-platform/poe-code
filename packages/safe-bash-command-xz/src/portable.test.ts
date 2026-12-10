@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts";
 import { createXzCommand } from "./command.js";
 
@@ -14,7 +14,7 @@ test("XZ round-trips every byte without a Node Buffer global", async () => {
       const output: Uint8Array[] = [];
       let stderr = "";
       const context: CommandContext = {
-        command: "xz", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+        command: "xz", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
         signal: new AbortController().signal,
         stdin: (async function* () { yield input; })(),
         stdout: { async write(bytes) { output.push(bytes.slice()); } },

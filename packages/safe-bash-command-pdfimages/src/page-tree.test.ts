@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
 
@@ -17,20 +18,20 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
       for (const input of [damaged, blank]) {
         let result;
         if (mode === "retained") {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/tmp");
-          await fs.writeFile("/in.pdf", input);
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/tmp");
+          await writeFuseFile(fs, "/in.pdf", input);
           const args = createCommandArguments(argv);
           let stdout = "", stderr = "";
           const status = await createPdfimagesCommand().execute({
-            command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+            command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
             stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
           });
           result = { ...status, stdout, stderr };
-          expect(await fs.readdir("/tmp")).toEqual([]);
-          expect((await fs.readdir("/")).map(entry => entry.name).sort()).toEqual(["in.pdf", "tmp"]);
+          expect(await readFuseDirectory(fs, "/tmp")).toEqual([]);
+          expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["in.pdf", "tmp"]);
         } else {
           const files = new Map([["in.pdf", input]]);
           result = await (mode === "sync" ? runPdfimagesCliSync : runPdfimagesCli)(argv, files);

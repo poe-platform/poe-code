@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, renderPdfPageToBitmap } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -26,15 +27,15 @@ for (const backend of ["sync", "async", "retained"]) {
       const args = ["in.pdf", "output", "out.pdf", "flatten"];
       let output: Uint8Array;
       if (backend === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
         const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier,
-          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+          cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } } });
         expect(result.exitCode, errors.map(bytes => new TextDecoder().decode(bytes)).join("")).toBe(0);
-        output = await fs.readFile("/out.pdf");
-        expect(await fs.readdir("/scratch")).toEqual([]);
+        output = await readFuseFile(fs, "/out.pdf");
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       } else {
         const files = new Map([["in.pdf", input]]);
         const result = await (backend === "sync" ? runPdftkCliSync : runPdftkCli)(args, files);

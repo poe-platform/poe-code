@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { parseHtmlArguments } from "./html-arguments.js";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
@@ -18,20 +19,20 @@ for (const route of ["command", "async", "sync"]) {
         args.splice(offset, 0, option);
         let result;
         if (route === "command") {
-          const fs = createMemoryFileSystem();
-          for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+          const fs = createMemoryFuseFileSystem();
+          for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
           const carrier = createCommandArguments(args);
           let stdout = "", stderr = "";
           const status = await createPdftohtmlCommand().execute({
-            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
             stdin: (async function* () { yield assert.fail("invalid options must not consume stdin"); })(),
             signal: new AbortController().signal,
             stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
             stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
           });
           result = { ...status, stdout, stderr };
-          for (const path of files.keys()) files.set(path, await fs.readFile(path));
-          assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["doc.html", "input.pdf"]);
+          for (const path of files.keys()) files.set(path, await readFuseFile(fs, path));
+          assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.html", "input.pdf"]);
         } else {
           result = await (route === "async" ? runPdftohtmlCli : runPdftohtmlCliSync)(args, files);
         }

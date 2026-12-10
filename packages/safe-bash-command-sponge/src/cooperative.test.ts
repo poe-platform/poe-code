@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createSpongeCommand } from "./index.js";
 
@@ -16,7 +16,7 @@ test("sponge observes timer cancellation with frozen clocks and empty input chun
   t.after(() => clearTimeout(timer));
   const result = createSpongeCommand().execute({
     command: "sponge", args: createCommandArguments([]).args, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, signal: controller.signal,
+    fs: createMemoryFuseFileSystem(), signal: controller.signal,
     stdin: (async function* () { for (let i = 0; i < 10000; i++) yield new Uint8Array(); })(),
     stdout: { write: async () => {} }, stderr: { write: async () => {} },
   });

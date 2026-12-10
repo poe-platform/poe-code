@@ -1,15 +1,16 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, type FileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createSedCommand } from "./index.js";
 
-async function run(command: CommandDefinition, args: string[], input = "", fs: FileSystem = createMemoryFileSystem(), env: Record<string, string> = {}) {
+async function run(command: CommandDefinition, args: string[], input = "", fs: FuseFileSystem = createMemoryFuseFileSystem(), env: Record<string, string> = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env,
-    fs: fs.fuse!, stdin: toByteSource(input),
+    fs: fs, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -19,10 +20,10 @@ async function run(command: CommandDefinition, args: string[], input = "", fs: F
 
 for (const flags of [[], ["-s"], ["-z"]]) {
   test(`sed continues past missing input files with ${flags.join(" ")}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const separator = flags.includes("-z") ? "\0" : "\n";
-    await fs.writeFile("/f", Buffer.from(`a${separator}`));
-    await fs.writeFile("/g", Buffer.from(`b${separator}`));
+    await writeFuseFile(fs, "/f", Buffer.from(`a${separator}`));
+    await writeFuseFile(fs, "/g", Buffer.from(`b${separator}`));
     const result = await run(createSedCommand(), [...flags, "-n", "p", "f", "nofile", "g"], "", fs);
     assert.equal(result.stdout, `a${separator}b${separator}`);
     assert.equal(result.exitCode, 2);
@@ -32,21 +33,21 @@ for (const flags of [[], ["-s"], ["-z"]]) {
 
 for (const suffix of ["", ".bak"]) {
   test(`sed in-place continues past missing input with suffix ${suffix}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/f", Buffer.from("a\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/f", Buffer.from("a\n"));
     const result = await run(createSedCommand(), [`-i${suffix}`, "s/a/X/", "nofile", "f"], "", fs);
-    assert.equal(Buffer.from(await fs.readFile("/f")).toString(), "X\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/f")).toString(), "X\n");
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "sed: can't read nofile: No such file or directory\n");
-    if (suffix) assert.equal(Buffer.from(await fs.readFile("/f.bak")).toString(), "a\n");
+    if (suffix) assert.equal(Buffer.from(await readFuseFile(fs, "/f.bak")).toString(), "a\n");
   });
 }
 
 test("sed preserves cross-file state while skipping missing inputs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/f", Buffer.from("a\n"));
-  await fs.writeFile("/g", Buffer.from("b\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/f", Buffer.from("a\n"));
+  await writeFuseFile(fs, "/g", Buffer.from("b\n"));
   const result = await run(createSedCommand(), ["N;s/\\n/-/", "f", "nofile", "g"], "", fs);
   assert.equal(result.stdout, "a-b\n");
   assert.equal(result.exitCode, 2);
@@ -62,8 +63,8 @@ for (const flags of [[], ["-s"], ["-z"], ["-i"]]) {
 }
 
 test("sed quit does not read later missing inputs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/f", Buffer.from("a\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/f", Buffer.from("a\n"));
   const result = await run(createSedCommand(), ["q", "f", "nofile"], "", fs);
   assert.equal(result.stdout, "a\n");
   assert.equal(result.exitCode, 0);

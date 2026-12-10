@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { decode as decodeJpeg } from "jpeg-js";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
@@ -26,12 +27,12 @@ for (const retained of [false, true]) it.each([
       expect((await runPdftoppmCli(argv, files)).exitCode).toBe(0);
       return files.get(`out.${extension}`)!;
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", input);
     const args = createCommandArguments(argv);
-    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+    const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
     expect(result.exitCode).toBe(0);
-    return fs.readFile(`/out.${extension}`);
+    return readFuseFile(fs, `/out.${extension}`);
   }
   const expected = decodePng(await render(flags.includes("-gray") ? ["-png", "-gray"] : ["-png"], "png"));
   let jpeg = await render(flags, flags.includes("-tiff") ? "tif" : "jpg");

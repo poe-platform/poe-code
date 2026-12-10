@@ -1,9 +1,10 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -22,10 +23,10 @@ for (const [name, input, columns] of [
   for (const flags of [[], ["-layout"]]) {
     test(`vertical Japanese columns keep reading order (${name}, ${flags.join(" ") || "default"})`, async () => {
       const args = [...flags, "/input.pdf", "-"];
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const argumentValues = createCommandArguments(args), stdout: Uint8Array[] = [];
       const retained = await createPdftotextCommand().execute({
-        command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
@@ -37,7 +38,7 @@ for (const [name, input, columns] of [
         if (flags.length) assert.equal(output, columns.join("\n") + "\n\f\f\f");
         else assert.deepEqual(output.split("\n").filter(Boolean), [...columns, "\f\f\f"]);
       }
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     });
   }
 }

@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // Output failure statuses: qpdf 12.4.2, pdftk-java 3.3.3, Poppler 26.09.0.
 import assert from "node:assert/strict";
 import { it } from "vitest";
 import { Volume } from "memfs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createPdfimagesCommand } from "./index.js";
@@ -26,20 +27,20 @@ async function execute(command: ReturnType<typeof createPdfimagesCommand>, args:
   const paths=new Map<unknown,string>();
   const reads: string[] = [], errors: Uint8Array[] = [];
   const carrier = createCommandArguments(args);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/work"); await fs.mkdir("/tmp");
-  for (const name of volume.readdirSync("/work") as string[]) await fs.writeFile(`/work/${name}`, new Uint8Array(volume.readFileSync(`/work/${name}`) as Buffer));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/tmp");
+  for (const name of volume.readdirSync("/work") as string[]) await writeFuseFile(fs, `/work/${name}`, new Uint8Array(volume.readFileSync(`/work/${name}`) as Buffer));
   const context = {
     command: command.name, args: carrier.args, argumentValues: carrier, cwd: "/work", env: {},
     signal: new AbortController().signal, registerCleanup() {}, stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-    fs:new Proxy(fs.fuse!,{get(target,key){
+    fs:new Proxy(fs,{get(target,key){
       if(key==='lookup')return async(...args:Parameters<typeof target.lookup>)=>{const entry=await target.lookup(...args),parent=new TextDecoder().decode((await target.getpath!(args[0])).bytes());paths.set(entry.ino,(parent==='/'?'':parent)+'/'+new TextDecoder().decode(args[1]));return entry;};
       if(key==='open')return async(...args:Parameters<typeof target.open>)=>{const path=paths.get(args[0]);if(path?.startsWith('/work/'))reads.push(path);return target.open(...args);};
       const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value;
     }})
   } as CommandContext;
   const result = await command.execute(context);
-  for (const entry of await fs.readdir("/work")) if (entry.type === "file") volume.writeFileSync(`/work/${entry.name}`, await fs.readFile(`/work/${entry.name}`));
+  for (const entry of await readFuseDirectory(fs, "/work")) if (entry.type === "file") volume.writeFileSync(`/work/${new TextDecoder().decode(entry.name)}`, await readFuseFile(fs, `/work/${new TextDecoder().decode(entry.name)}`));
   return { result, reads, volume, stderr: Buffer.concat(errors).toString() };
 }
 

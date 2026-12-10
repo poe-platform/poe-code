@@ -1,13 +1,14 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createZipCommand } from "./index.js";
 
 test("ZIP stdout uses streaming storage when its cwd cannot create anonymous files", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Uint8Array.of(1, 2, 3));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Uint8Array.of(1, 2, 3));
+  const core = memory;
   let scratch = 0, output = 0;
   const fs: FuseFileSystem = { ...core,
     async getattr(...args) { return { ...await core.getattr(...args), anonymousFiles: false }; },
@@ -25,10 +26,10 @@ test("ZIP stdout uses streaming storage when its cwd cannot create anonymous fil
 });
 
 test("ZIP releases per-member inode references during recursive archiving", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.mkdir("/input");
-  for (let index = 0; index < 300; index++) await memory.writeFile(`/input/file-${index}`, Uint8Array.of(1));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/input");
+  for (let index = 0; index < 300; index++) await writeFuseFile(memory, `/input/file-${index}`, Uint8Array.of(1));
+  const core = memory;
   let live = 0, peak = 0;
   const acquire = () => { peak = Math.max(peak, ++live); };
   const fs: FuseFileSystem = { ...core,
@@ -50,12 +51,12 @@ test("ZIP releases per-member inode references during recursive archiving", asyn
 for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size} bytes with bounded outstanding I/O`, async () => {
   // MemoryFileSystem supplies test backing storage; these counters measure
   // command I/O admission, not external-spool or process-RSS qualification.
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/first", new Uint8Array(size).fill(17));
-  await fs.writeFile("/second", new Uint8Array(size).fill(23));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", new Uint8Array(size).fill(17));
+  await writeFuseFile(fs, "/second", new Uint8Array(size).fill(23));
   let current = 0, peak = 0, maximumRead = 0, activeWrites = 0, peakWrites = 0, publications = 0;
   let stagedBytes = 0, peakStagedBytes = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const staged = new Map<Awaited<ReturnType<NonNullable<FuseFileSystem["createAnonymous"]>>>["ino"], number>();
   const view: FuseFileSystem = { ...core,
     async createAnonymous(...args) { const file = await core.createAnonymous!(...args); staged.set(file.ino, 0); return file; },
@@ -82,11 +83,11 @@ for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     assert.equal(result.exitCode, 0, stderr);
-    if (file === "first") await fs.link!("/archive.zip", "/alias.zip");
+    if (file === "first") await linkFusePath(fs, "/archive.zip", "/alias.zip");
   }
   assert.equal(publications, 1);
-  assert.equal((await fs.stat("/archive.zip")).ino, (await fs.stat("/alias.zip")).ino);
-  assert.equal((await fs.stat("/archive.zip")).nlink, 2);
+  assert.equal((await statFusePath(fs, "/archive.zip")).ino, (await statFusePath(fs, "/alias.zip")).ino);
+  assert.equal((await statFusePath(fs, "/archive.zip")).nlink, 2n);
   assert.equal(peakWrites, 1);
   assert.ok(peak > 0 && peak <= 4096, `outstanding write bytes: ${peak}`);
   assert.ok(maximumRead > 0 && maximumRead <= 4096, `range read size: ${maximumRead}`);
@@ -96,5 +97,5 @@ for (const size of [131071, 2097153]) test(`hardlinked ZIP update streams ${size
   // bounded transfer assertion. A memory-backed run cannot qualify Worker RAM.
   assert.ok(peakStagedBytes >= size, `provider staged storage: ${peakStagedBytes}`);
   assert.ok(peakStagedBytes > peak * 32);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["alias.zip", "archive.zip", "first", "second"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["alias.zip", "archive.zip", "first", "second"]);
 });

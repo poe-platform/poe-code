@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
@@ -18,16 +19,16 @@ for (const html of [false, true]) for (const mode of ["async", "sync", "command"
     const output = html ? "page001.png" : "page.png";
     let bytes: Uint8Array;
     if (mode === "command") {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/input.pdf", real);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.pdf", real);
       const argumentValues = createCommandArguments(args);
       const command = html ? createPdftohtmlCommand() : createPdftoppmCommand();
       let stderr = "";
-      const result = await command.execute({command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!, stdin: (async function*(){})(), signal: new AbortController().signal, stdout: {write: async()=>{}}, stderr: {write: async s=>{stderr+=s;}}});
+      const result = await command.execute({command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs, stdin: (async function*(){})(), signal: new AbortController().signal, stdout: {write: async()=>{}}, stderr: {write: async s=>{stderr+=s;}}});
       expect(result.exitCode, stderr).toBe(0);
       expect(stderr).toBe("");
-      bytes = await fs.readFile("/" + output);
-      expect(await fs.readFile("/input.pdf")).toEqual(real);
+      bytes = await readFuseFile(fs, "/" + output);
+      expect(await readFuseFile(fs, "/input.pdf")).toEqual(real);
     } else {
       const files = new Map([["input.pdf", real]]);
       const run = html ? mode === "sync" ? runPdftohtmlCliSync : runPdftohtmlCli : mode === "sync" ? runPdftoppmCliSync : runPdftoppmCli;

@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
@@ -11,15 +12,15 @@ if (profile?.kind !== "stream") throw new Error("Missing ICC fixture");
 const profileBytes = fixture.cos.decodeStream(profile);
 
 async function retained(argv: string[], files: Map<string, Uint8Array>) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", files.get("input.pdf")!);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", files.get("input.pdf")!);
   const argumentValues = createCommandArguments(argv);
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });
-  files.set("page.png", await fs.readFile("/page.png"));
+  files.set("page.png", await readFuseFile(fs, "/page.png"));
   return result;
 }
 

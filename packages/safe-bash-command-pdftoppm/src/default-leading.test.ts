@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, extractPdfToTextBytes, runPdftohtmlCli, runPdftohtmlCliSync } from "safe-bash-command-pdftotext";
@@ -32,17 +33,17 @@ for (const [command, create, asyncRun, syncRun, options, output] of [
         expect((await run(args, files)).exitCode).toBe(0);
         expect(files.get(output)).toEqual(expectedOutput);
       }
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/input.pdf", bytes);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.pdf", bytes);
       const argumentValues = createCommandArguments(args);
       const result = await create().execute({
-        command, args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        command, args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
       });
       expect(result.exitCode).toBe(0);
-      expect(await fs.readFile("/" + output)).toEqual(expectedOutput);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseFile(fs, "/" + output)).toEqual(expectedOutput);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
   });
 }
@@ -62,16 +63,16 @@ it("pdftotext bbox uses zero default leading across retained and buffered APIs",
       expect(result.exitCode).toBe(0);
       check(result.output);
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input.pdf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", bytes);
     const argumentValues = createCommandArguments(args);
     const result = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     });
     expect(result.exitCode).toBe(0);
-    check(new TextDecoder().decode(await fs.readFile("/page.html")));
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    check(new TextDecoder().decode(await readFuseFile(fs, "/page.html")));
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });

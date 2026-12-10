@@ -1,14 +1,15 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXmllintCommand } from "./index.js";
 
 async function run(args: string[], limits = {}) {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  for (const [path, xml] of Object.entries({ "/a.xml": "<root><item>A</item></root>", "/b.xml": "<root><item>B</item></root>", "/bad.xml": "<root>" })) await fs.writeFile(path, new TextEncoder().encode(xml));
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  for (const [path, xml] of Object.entries({ "/a.xml": "<root><item>A</item></root>", "/b.xml": "<root><item>B</item></root>", "/bad.xml": "<root>" })) await writeFuseFile(fs, path, new TextEncoder().encode(xml));
   const signal = new AbortController().signal;
   let output = "", errors = "";
   const context: CommandContext = {
@@ -47,7 +48,7 @@ for (const flag of ["-o", "--output"]) {
     const result = await run(["--c14n", flag, "/out.xml", "/a.xml", "/b.xml"]);
     assert.equal(result.exitCode, 0, result.errors);
     assert.equal(result.output, "");
-    assert.equal(new TextDecoder().decode(await result.fs.readFile("/out.xml")), "<root><item>B</item></root>");
+    assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/out.xml")), "<root><item>B</item></root>");
   });
 }
 

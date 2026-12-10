@@ -1,7 +1,7 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { chunks, run } from "./helpers.js";
 
 // zstd 1.5.x: a checksummed frame containing "hi\n", with a known content size.
@@ -10,16 +10,16 @@ const header = "Frames  Skips  Compressed  Uncompressed  Ratio  Check  Filename\
 
 for (const flag of ["-l", "--list"]) {
   test(`zstd ${flag} reports sizes and preserves files even with output/removal options`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/a.zst", frame);
-    await fs.writeFile("/out", Buffer.from("retained"));
-    const result = await run("zstd", [flag, "--rm", "-f", "-o", "out", "a.zst"], chunks(), { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/a.zst", frame);
+    await writeFuseFile(fs, "/out", Buffer.from("retained"));
+    const result = await run("zstd", [flag, "--rm", "-f", "-o", "out", "a.zst"], chunks(), { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout.toString(), header + "     1      0      16   B         3   B  0.188  XXH64  a.zst\n");
-    assert.deepEqual(Buffer.from(await fs.readFile("/a.zst")), frame);
-    assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "retained");
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["a.zst", "out"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/a.zst")), frame);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "retained");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["a.zst", "out"]);
   });
 }
 
@@ -33,24 +33,24 @@ test("zstd listing keeps unknown frame content sizes unknown", async () => {
 });
 
 test("zstd listing counts concatenated and skippable frames", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const skip = Buffer.from("502a4d1803000000616263", "hex");
-  await fs.writeFile("/mixed.zst", Buffer.concat([frame, skip, frame]));
-  const result = await run("zstd", ["-l", "mixed.zst"], chunks(), { fs: fs.fuse! });
+  await writeFuseFile(fs, "/mixed.zst", Buffer.concat([frame, skip, frame]));
+  const result = await run("zstd", ["-l", "mixed.zst"], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), header + "     3      1      43   B         6   B  0.140  XXH64  mixed.zst\n");
 });
 
 test("zstd listing rejects invalid and truncated frames and continues to valid files", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/good.zst", frame);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/good.zst", frame);
   for (const bytes of [Buffer.from("invalid"), Buffer.alloc(0), frame.subarray(0, 5), frame.subarray(0, -1)]) {
-    await fs.writeFile("/bad.zst", bytes);
-    const result = await run("zstd", ["-l", "bad.zst", "good.zst"], chunks(), { fs: fs.fuse! });
+    await writeFuseFile(fs, "/bad.zst", bytes);
+    const result = await run("zstd", ["-l", "bad.zst", "good.zst"], chunks(), { fs: fs });
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.length > 0);
     assert.ok(result.stdout.toString().includes("XXH64  good.zst\n"));
-    assert.deepEqual(Buffer.from(await fs.readFile("/bad.zst")), bytes);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/bad.zst")), bytes);
   }
 });
 
@@ -64,31 +64,31 @@ test("zstd listing rejects stdin without consuming it", async () => {
 });
 
 test("zstd listing respects the last operation flag", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.zst", frame);
-  const decoded = await run("zstd", ["-l", "-dc", "a.zst"], chunks(), { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.zst", frame);
+  const decoded = await run("zstd", ["-l", "-dc", "a.zst"], chunks(), { fs: fs });
   assert.equal(decoded.exitCode, 0, decoded.stderr);
   assert.equal(decoded.stdout.toString(), "hi\n");
-  const listed = await run("zstd", ["-t", "-l", "a.zst"], chunks(), { fs: fs.fuse! });
+  const listed = await run("zstd", ["-t", "-l", "a.zst"], chunks(), { fs: fs });
   assert.equal(listed.exitCode, 0, listed.stderr);
   assert.equal(listed.stderr, "");
   assert.ok(listed.stdout.toString().startsWith(header));
 });
 
 test("zstd listing propagates input budget failures even with quiet mode", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.zst", frame);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.zst", frame);
   const failure = new Error("input budget exceeded");
   await assert.rejects(run("zstd", ["-qql", "a.zst"], chunks(), {
-    fs: fs.fuse!, inputBudget: { maxBytes: 8, check(total) { if (total > 8) throw failure; } },
+    fs: fs, inputBudget: { maxBytes: 8, check(total) { if (total > 8) throw failure; } },
   }), error => error === failure);
 });
 
 test("zstd listing reads short chunks and reports totals for checked and skippable frames", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.zst", frame);
-  await fs.writeFile("/skip.zst", Buffer.from("502a4d1803000000616263", "hex"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.zst", frame);
+  await writeFuseFile(fs, "/skip.zst", Buffer.from("502a4d1803000000616263", "hex"));
+  const core = fs;
   let closed = 0;
   const shortReads = { ...core,
     read(ino: Parameters<typeof core.read>[0], fh: Parameters<typeof core.read>[1], offset: bigint, length: number, options?: Parameters<typeof core.read>[4]) {
@@ -107,21 +107,21 @@ test("zstd listing reads short chunks and reports totals for checked and skippab
 });
 
 test("zstd listing inspects metadata without validating payload checksums", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const damaged = Buffer.from(frame);
   damaged[damaged.length - 1]! ^= 1;
-  await fs.writeFile("/a.zst", damaged);
-  const result = await run("zstd", ["--list", "a.zst"], chunks(), { fs: fs.fuse! });
+  await writeFuseFile(fs, "/a.zst", damaged);
+  const result = await run("zstd", ["--list", "a.zst"], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), header + "     1      0      16   B         3   B  0.188  XXH64  a.zst\n");
 });
 
 test("zstd listing marks files containing checksums and totals checked files", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const unchecked = Buffer.from(frame.subarray(0, -4));
   unchecked[4]! &= ~4;
-  await fs.writeFile("/a.zst", Buffer.concat([frame, unchecked]));
-  const result = await run("zstd", ["-l", "a.zst", "a.zst"], chunks(), { fs: fs.fuse! });
+  await writeFuseFile(fs, "/a.zst", Buffer.concat([frame, unchecked]));
+  const result = await run("zstd", ["-l", "a.zst", "a.zst"], chunks(), { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), header
     + "     2      0      28   B         6   B  0.214  XXH64  a.zst\n".repeat(2)
@@ -135,9 +135,9 @@ for (const [hex, row] of [
   ["28b52ffda4000002005500001078780100fbff39c002878ff344", "     1      0      26   B       128 KiB  5041.231  XXH64  a.zst\n"],
 ] as const) {
   test(`zstd listing formats native size units: ${row.trim()}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/a.zst", Buffer.from(hex, "hex"));
-    const result = await run("zstd", ["-l", "a.zst"], chunks(), { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/a.zst", Buffer.from(hex, "hex"));
+    const result = await run("zstd", ["-l", "a.zst"], chunks(), { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout.toString(), header + row);
   });

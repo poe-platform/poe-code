@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes, runPdftotextCli } from "./index.js";
 
@@ -15,19 +16,19 @@ it("keeps tagged LaTeX TOC entries joined across command and buffered APIs", asy
   const asyncResult = await runPdftotextCli(["/input.pdf", "-"], new Map([["/input.pdf", bytes]]));
   assert.equal(asyncResult.exitCode, 0);
   assert.equal(asyncResult.output, direct.output);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", bytes);
   const args = createCommandArguments(["/input.pdf", "-"]);
   const chunks: Uint8Array[] = [];
   const result = await createPdftotextCommand().execute({
-    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
   assert.equal(Buffer.concat(chunks).toString(), direct.output);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
 for (const authors of [false, true]) it(`reads a multiline title before lower columns (authors=${authors})`, async () => {
@@ -55,17 +56,17 @@ for (const authors of [false, true]) it(`reads a multiline title before lower co
   const asyncResult = await runPdftotextCli(["/input.pdf", "-"], new Map([["/input.pdf", bytes]]));
   assert.equal(asyncResult.exitCode, 0);
   assert.equal(asyncResult.output, direct.output);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.pdf", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.pdf", bytes);
   const args = createCommandArguments(["/input.pdf", "-"]);
   const chunks: Uint8Array[] = [];
   const result = await createPdftotextCommand().execute({
-    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "pdftotext", args: args.args, argumentValues: args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
   });
   assert.equal(result.exitCode, 0);
   assert.equal(Buffer.concat(chunks).toString(), direct.output);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

@@ -1,22 +1,23 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
 const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-blendmode.pdf", import.meta.url));
 async function retained(args: string[], files: Map<string, Uint8Array>) {
-  const fs = createMemoryFileSystem();
-  for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
   const argumentValues = createCommandArguments(args);
   const result = await createPdftoppmCommand().execute({
-    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write() {} }, stderr: { async write() {} },
   });
-  files.set("page.png", await fs.readFile("/page.png"));
+  files.set("page.png", await readFuseFile(fs, "/page.png"));
   return result;
 }
 

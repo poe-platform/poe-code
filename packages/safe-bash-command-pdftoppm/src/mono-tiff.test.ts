@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
@@ -12,13 +13,13 @@ for (const compression of ["none", "packbits", "deflate", "lzw"]) {
     const argv = ["-mono", "-tiff", "-tiffcompression", compression, "-r", "72", "-singlefile", "in.pdf", "out"];
     let output: Uint8Array;
     if (path === "retained") {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/tmp");
-      await fs.writeFile("/in.pdf", doc.save());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/tmp");
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const args = createCommandArguments(argv);
-      const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
+      const result = await createPdftoppmCommand().execute({ command: "pdftoppm", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs, stdin: (async function* () {})(), signal: new AbortController().signal, stdout: { write: async () => {} }, stderr: { write: async () => {} } });
       expect(result.exitCode).toBe(0);
-      output = await fs.readFile("/out.tif");
+      output = await readFuseFile(fs, "/out.tif");
     } else {
       const files = new Map([["in.pdf", doc.save()]]);
       const run = path === "sync" ? runPdftoppmCliSync : runPdftoppmCli;

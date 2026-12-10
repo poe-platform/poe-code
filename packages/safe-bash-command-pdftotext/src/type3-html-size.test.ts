@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it } from 'node:test';
 import { PdfDocument, cosArray, cosNumber, dictSet, renderDisplayListToBitmap } from '@poe-code/pdf-ast';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createCommandArguments } from 'safe-bash-contracts';
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from './index.js';
 
@@ -34,16 +35,16 @@ for (const xml of [true, false]) it(`Type3 ${xml ? 'XML' : 'HTML'} size is uncha
     const asyncFiles = new Map([['input.pdf', input]]);
     assert.equal((await runPdftohtmlCli(args, asyncFiles)).exitCode, 0);
     assert.deepEqual(asyncFiles.get(output), expected);
-    const fs = createMemoryFileSystem(); await fs.writeFile('/input.pdf', input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/input.pdf', input);
     const carrier = createCommandArguments(args);
     const result = await createPdftohtmlCommand().execute({
-      command: 'pdftohtml', args: carrier.args, argumentValues: carrier, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs.fuse!,
+      command: 'pdftohtml', args: carrier.args, argumentValues: carrier, cwd: '/', env: { TMPDIR: '/scratch' }, fs:fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(await fs.readFile('/' + output), expected);
-    assert.deepEqual(await fs.readdir('/scratch'), []);
+    assert.deepEqual(await readFuseFile(fs, '/' + output), expected);
+    assert.deepEqual(await readFuseDirectory(fs, '/scratch'), []);
     assert.equal(Buffer.compare(input, before), 0);
   }
 });

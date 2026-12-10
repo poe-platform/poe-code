@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createPdftoppmCommand } from "./index.js";
@@ -15,8 +16,8 @@ it.each([
   for (const scale of [1, 2]) {
     let defaultPixels: Uint8Array | undefined;
     for (const mode of [undefined, "none", "solid", "shape"] as const) {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in.pdf", doc.save());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pdf", doc.save());
       const cropX = Math.floor(x - 3) * scale, cropY = Math.floor(792 - y - height - 3) * scale;
       const argumentValues = createCommandArguments([
         "-png", "-r", String(72 * scale), "-singlefile", "-x", String(cropX), "-y", String(cropY),
@@ -24,12 +25,12 @@ it.each([
         ...(mode ? ["-thinlinemode", mode] : []), "/in.pdf", "/out",
       ]);
       const result = await createPdftoppmCommand().execute({
-        command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs.fuse!,
+        command: "pdftoppm", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write() {} }, stderr: { async write() {} },
       });
       expect(result.exitCode).toBe(0);
-      const image = decodePng(await fs.readFile("/out.png"));
+      const image = decodePng(await readFuseFile(fs, "/out.png"));
       if (!mode) defaultPixels = image.data;
       if (mode === "none") assert.deepEqual(image.data, defaultPixels);
       const red = (px: number, py: number) => image.data[((py - cropY) * image.width + px - cropX) * 4]!;

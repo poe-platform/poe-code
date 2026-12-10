@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { SaxesParser } from "saxes";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -17,10 +18,10 @@ for (const mode of ["default", "layout", "raw", "bbox", "html"]) {
     const args = html ? ["-xml", "-hidden", "-stdout", "/input.pdf"] : [
       ...(mode === "default" ? [] : [`-${mode}`]), "/input.pdf", "-",
     ];
-    const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], argumentValues = createCommandArguments(args);
     const result = await (html ? createPdftohtmlCommand() : createPdftotextCommand()).execute({
-      command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: html ? "pdftohtml" : "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     });
@@ -48,6 +49,6 @@ for (const mode of ["default", "layout", "raw", "bbox", "html"]) {
       for (const font of ["Verdana", "Sans serif"])
         assert.ok(text.includes(`${font}: Toto je pokusný text s češtinou – ěščřžýáíé`), output);
     }
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

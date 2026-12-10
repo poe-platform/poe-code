@@ -1,8 +1,9 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes, runPdftotextCli } from "./index.js";
 
@@ -20,11 +21,11 @@ for (const spaced of [false, true]) for (const flags of [[], ["-raw"], ["-layout
     const original = bytes.slice(), args = [...flags, "/input.pdf", "-"];
     const sync = extractPdfToTextBytes(bytes, flags);
     const asyncResult = await runPdftotextCli(args, new Map([["/input.pdf", bytes]]));
-    const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", bytes);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", bytes);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const argumentValues = createCommandArguments(args);
     const command = await createPdftotextCommand().execute({
-      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdftotext", args: argumentValues.args, argumentValues, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
       stdin: (async function* () {})(), signal: new AbortController().signal,
       stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
       stderr: { async write(chunk) { stderr.push(chunk.slice()); } },
@@ -38,6 +39,6 @@ for (const spaced of [false, true]) for (const flags of [[], ["-raw"], ["-layout
       } else assert.equal(output.trim(), spaced ? "Mede ´cins" : "Mede\u0301cins");
     }
     assert.deepEqual(bytes, original);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

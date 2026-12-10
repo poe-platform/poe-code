@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument, PdfRetainedDocument, cosArray, cosDict, cosName, cosString, dictDelete, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -32,17 +33,17 @@ for (const route of ["retained", "async", "sync"]) {
         let html: string;
         if (route === "retained") {
           t.mock.method(PdfRetainedDocument.prototype, "info", async () => { throw new Error("whole metadata map forbidden"); });
-          const fs = createMemoryFileSystem(); await fs.writeFile("/two.pdf", input);
+          const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/two.pdf", input);
           const carrier = createCommandArguments(args), stdout: Uint8Array[] = [];
           const result = await createPdftohtmlCommand().execute({
-            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+            command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
             stdin: (async function* () {})(), signal: new AbortController().signal,
             stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } }
           });
           assert.equal(result.exitCode, 0);
-          html = mode.includes("-stdout") ? Buffer.concat(stdout).toString() : (await Promise.all(outputs.map(async path => new TextDecoder().decode(await fs.readFile(path))))).join("\n");
-          if (!mode.length) assert.ok(new TextDecoder().decode(await fs.readFile("/two_ind.html")).includes('href="twos.html#2"'));
-          assert.deepEqual(await fs.readdir("/scratch"), []);
+          html = mode.includes("-stdout") ? Buffer.concat(stdout).toString() : (await Promise.all(outputs.map(async path => new TextDecoder().decode(await readFuseFile(fs, path))))).join("\n");
+          if (!mode.length) assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/two_ind.html")).includes('href="twos.html#2"'));
+          assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
         } else {
           const result = route === "async" ? await runPdftohtmlCli(args, files) : runPdftohtmlCliSync(args, files);
           assert.equal(result.exitCode, 0, result.stderr);

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
@@ -20,16 +21,16 @@ it.each(["command", "async", "sync"])("fills equivalent default and prefixed XFD
     const args = ["in.pdf", "fill_form", "data.xfdf", "output", "out.pdf"];
     let output: Uint8Array;
     if (route === "command") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+      for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
       const carrier = createCommandArguments(args);
-      const result = await createPdftkCommand().execute({command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs.fuse!,
+      const result = await createPdftkCommand().execute({command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {TMPDIR: "/scratch"}, fs:fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: {async write() {}}, stderr: {async write() {}}});
       expect(result.exitCode).toBe(0);
-      output = await fs.readFile("/out.pdf");
-      expect(await fs.readFile("/in.pdf")).toEqual(input);
-      expect(await fs.readFile("/data.xfdf")).toEqual(data);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      output = await readFuseFile(fs, "/out.pdf");
+      expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+      expect(await readFuseFile(fs, "/data.xfdf")).toEqual(data);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else {
       const result = await (route === "sync" ? runPdftkCliSync : runPdftkCli)(args, files);
       expect(result.exitCode, result.stderr).toBe(0);

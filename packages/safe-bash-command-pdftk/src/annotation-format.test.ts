@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
@@ -30,13 +31,13 @@ for (const utf8 of [false, true]) {
       expect(buffered.exitCode).toBe(0); expect(buffered.stderr).toBe("");
       expect(outputFile ? new TextDecoder().decode(files.get("annots.txt")) : buffered.stdout).toBe(expected);
 
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const carrier = createCommandArguments(args), out: Uint8Array[] = [], err: Uint8Array[] = [];
-      const streamed = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const streamed = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { out.push(bytes.slice()); } }, stderr: { async write(bytes) { err.push(bytes.slice()); } } });
       expect(streamed.exitCode).toBe(0); expect(err).toEqual([]);
-      expect(outputFile ? new TextDecoder().decode(await fs.readFile("/annots.txt")) : out.map(bytes => new TextDecoder().decode(bytes)).join("")).toBe(expected);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(outputFile ? new TextDecoder().decode(await readFuseFile(fs, "/annots.txt")) : out.map(bytes => new TextDecoder().decode(bytes)).join("")).toBe(expected);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     });
   }
 }

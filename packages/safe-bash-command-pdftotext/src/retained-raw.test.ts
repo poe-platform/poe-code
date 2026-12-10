@@ -1,10 +1,11 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { FsError } from "safe-bash-contracts/errors";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { PdfDocument, PdfRetainedDocument, cosDict, cosName, cosString, cosArray, cosNumber, cosStream, dictSet, dictGet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, runPdftotextCli } from "./index.js";
 
@@ -24,20 +25,20 @@ function encoded(text: string, encoding: string) {
   return new TextEncoder().encode(text);
 }
 async function fixture(input: Uint8Array, args: readonly string[], stdin = false) {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.txt", new TextEncoder().encode("old output"));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input); await writeFuseFile(fs, "/output.txt", new TextEncoder().encode("old output"));
   let wholeReads = 0, payloadWrites = 0, published = 0; const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const guarded = new Proxy(fs.fuse!, { get(_target, key) {
+  const guarded = new Proxy(fs, { get(_target, key) {
     if (key === "readFile") return async () => { wholeReads++; throw new Error("whole reads forbidden"); };
     if (key === "writeFile") return async () => { payloadWrites++; throw new Error("whole writes forbidden"); };
-    if (key === "publish") return async (...values: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.fuse!.publish!(...values); published++; return result; };
-    const value = Reflect.get(fs.fuse!, key); return typeof value === "function" ? value.bind(fs.fuse!) : value;
+    if (key === "publish") return async (...values: Parameters<NonNullable<FuseFileSystem["publish"]>>) => { const result = await fs.publish!(...values); published++; return result; };
+    const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
   const carrier = createCommandArguments(args); const controller = new AbortController();
   const context = { command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     stdin: (async function* (): AsyncGenerator<Uint8Array, void, unknown> { if (!stdin) return; const buffer = new Uint8Array(37); for (let at = 0; at < input.length; at += buffer.length) { const size = Math.min(buffer.length, input.length - at); buffer.set(input.subarray(at, at + size)); yield buffer.subarray(0, size); } })(),
     signal: controller.signal, stdout: { async write(bytes: Uint8Array) { await Promise.resolve(); stdout.push(bytes.slice()); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } },
   };
-  return { fs, context, controller, stdout, stderr, counts: () => ({ wholeReads, payloadWrites, published }), async clean() { assert.deepEqual(await fs.readdir("/scratch"), []); } };
+  return { fs, context, controller, stdout, stderr, counts: () => ({ wholeReads, payloadWrites, published }), async clean() { assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); } };
 }
 const joined = (chunks: Uint8Array[]) => new Uint8Array(Buffer.concat(chunks));
 for (const [eol, separator] of [["unix", "\n"], ["dos", "\r\n"], ["mac", "\r"]] as const) {
@@ -60,7 +61,7 @@ for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UTF-16", "Symbol", "ZapfDi
     const input = pdf(); const args = ["-raw", "-enc", encoding, "-eol", "dos", "input.pdf", "output.txt"];
     const expected = await runPdftotextCli(args, new Map([["input.pdf", input]])); const f = await fixture(input, args);
     const result = await createPdftotextCommand().execute(f.context);
-    assert.equal(result.exitCode, expected.exitCode); assert.deepEqual(await f.fs.readFile("/output.txt"), encoded(expected.output, encoding));
+    assert.equal(result.exitCode, expected.exitCode); assert.deepEqual(await readFuseFile(f.fs, "/output.txt"), encoded(expected.output, encoding));
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 }); await f.clean();
   });
 }
@@ -73,7 +74,7 @@ test("retained raw stdin accepts reused chunks, page selection and a slow stdout
 test("retained raw input limit rejects before any output publication", async () => {
   const input = pdf(); const f = await fixture(input, ["-raw", "input.pdf", "output.txt"]);
   await assert.rejects(async () => createPdftotextCommand({ limits: { maxInputBytes: input.length - 1 } }).execute(f.context));
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.txt")), "old output"); assert.equal(f.counts().published, 0); await f.clean();
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), "old output"); assert.equal(f.counts().published, 0); await f.clean();
 });
 
 for (const flags of [["-f", "9"], ["-l", "-1"], ["-eol", "invalid"], ["-q", "-eol", "invalid"], ["-eol", "mac", "-nopgbrk"]]) {
@@ -89,7 +90,7 @@ for (const quiet of [false, true]) {
     const expected = await runPdftotextCli(args, new Map([["input.pdf", input]])); const f = await fixture(input, args);
     assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, expected.exitCode);
     assert.equal(new TextDecoder().decode(joined(f.stderr)), expected.stderr);
-    assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.txt")), "old output"); assert.equal(f.counts().published, 0); await f.clean();
+    assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), "old output"); assert.equal(f.counts().published, 0); await f.clean();
   });
 }
 test("retained raw preserves the destination after a partially accepted staging write fails", async () => {
@@ -103,8 +104,8 @@ test("retained raw preserves the destination after a partially accepted staging 
     const value = Reflect.get(base, key); return typeof value === "function" ? value.bind(base) : value;
   } });
   assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 2);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.txt")), "old output"); assert.equal(f.counts().published, 0);
-  assert.deepEqual((await f.fs.readdir("/")).map(entry => entry.name).sort(), ["input.pdf", "output.txt", "scratch"]); await f.clean();
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), "old output"); assert.equal(f.counts().published, 0);
+  assert.deepEqual((await readFuseDirectory(f.fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "output.txt", "scratch"]); await f.clean();
 });
 test("retained raw propagates sink errors and removes all staged results", async () => {
   const f = await fixture(pdf(), ["-raw", "input.pdf", "-"]); const failure = { reason: "slow sink closed" };
@@ -120,7 +121,7 @@ test("retained raw cancels stdin and cleans its partial staging", async () => {
 test("retained raw supports publishing over its retained input after extraction", async () => {
   const input = pdf(); const args = ["-raw", "input.pdf", "input.pdf"]; const expected = await runPdftotextCli(args, new Map([["input.pdf", input]]));
   const f = await fixture(input, args); assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await f.fs.readFile("/input.pdf")), expected.output); await f.clean();
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/input.pdf")), expected.output); await f.clean();
 });
 for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UTF-16", "Symbol", "ZapfDingbats"]) {
   test(`retained raw HTML metadata preserves ${encoding}, escaping and body-only EOL conversion`, async () => {
@@ -130,7 +131,7 @@ for (const encoding of ["UTF-8", "Latin1", "ASCII7", "UTF-16", "Symbol", "ZapfDi
     const input = doc.save(), args = ["-raw", "-htmlmeta", "-enc", encoding, "-eol", "dos", "input.pdf", "output.txt"];
     const expected = await runPdftotextCli(args, new Map([["input.pdf", input]])); const f = await fixture(input, args);
     assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/output.txt"), encoded(expected.output, encoding));
+    assert.deepEqual(await readFuseFile(f.fs, "/output.txt"), encoded(expected.output, encoding));
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 }); await f.clean();
   });
 }
@@ -152,7 +153,7 @@ for (const failure of [{ reason: "backend unavailable" }, new Error("backend pas
     } });
     await assert.rejects(async () => createPdftotextCommand().execute(f.context), error => error === failure);
     assert.equal(closed, true); assert.equal(f.stderr.length, 0); assert.equal(f.counts().published, 0);
-    assert.equal(new TextDecoder().decode(await f.fs.readFile("/output.txt")), "old output"); await f.clean();
+    assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), "old output"); await f.clean();
   });
 }
 for (const stdin of [false, true]) for (const html of [false, true]) {
@@ -181,7 +182,7 @@ for (const encoding of ["UTF-8", "UTF-16", "Latin1"]) for (const stdin of [false
     const expected = await runPdftotextCli(args, new Map([["input.pdf", input]]), stdin ? input : undefined);
     const f = await fixture(input, args, stdin);
     assert.equal((await createPdftotextCommand({ limits: { maxInputBytes: input.length } }).execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(stdin ? joined(f.stdout) : await f.fs.readFile("/output.txt"), encoded(expected.output, encoding));
+    assert.deepEqual(stdin ? joined(f.stdout) : await readFuseFile(f.fs, "/output.txt"), encoded(expected.output, encoding));
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: stdin ? 0 : 1 }); await f.clean();
   });
 }
@@ -192,7 +193,7 @@ for (const flags of [["-x", "40", "-W", "30"], ["-y", "690", "-H", "35"], ["-r",
     const first = doc.getPage(0); dictSet(doc.cos.resolveDict(dictGet(first.dict, "Parent"))!, "CropBox", cosArray([30, 60, 150, 115].map(value => cosNumber(value))));
     const input = doc.save(), args = ["-raw", ...flags, "input.pdf", "output.txt"], expected = await runPdftotextCli(args, new Map([["input.pdf", input]]));
     const f = await fixture(input, args); assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/output.txt"), new TextEncoder().encode(expected.output));
+    assert.deepEqual(await readFuseFile(f.fs, "/output.txt"), new TextEncoder().encode(expected.output));
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 }); await f.clean();
   });
 }
@@ -203,7 +204,7 @@ for (const encoding of ["UTF-8", "UTF-16", "Latin1"]) for (const flags of [[], [
     dictSet(doc.getPage(0).dict, "CropBox", cosArray([30, 60, 150, 115].map(value => cosNumber(value))));
     const input = doc.save(), args = ["-raw", "-tsv", "-enc", encoding, ...flags, "-", "output.txt"], expected = await runPdftotextCli(args, new Map(), input);
     const f = await fixture(input, args, true); assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/output.txt"), encoded(expected.output, encoding));
+    assert.deepEqual(await readFuseFile(f.fs, "/output.txt"), encoded(expected.output, encoding));
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 }); await f.clean();
   });
 }
@@ -214,7 +215,7 @@ for (const mode of ["-bbox", "-bbox-layout"]) for (const flags of [[], ["-r", "1
     dictSet(doc.getPage(0).dict, "CropBox", cosArray([30, 60, 150, 115].map(value => cosNumber(value))));
     const input = doc.save(), args = ["-raw", mode, ...flags, "input.pdf", "output.txt"], expected = await runPdftotextCli(args, new Map([["input.pdf", input]]));
     const f = await fixture(input, args); assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, expected.exitCode);
-    assert.deepEqual(await f.fs.readFile("/output.txt"), encoded(expected.output, flags.includes("UTF-16") ? "UTF-16" : "UTF-8"));
+    assert.deepEqual(await readFuseFile(f.fs, "/output.txt"), encoded(expected.output, flags.includes("UTF-16") ? "UTF-16" : "UTF-8"));
     assert.equal(new TextDecoder().decode(joined(f.stderr)), expected.stderr);
     assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 1 }); await f.clean();
   });

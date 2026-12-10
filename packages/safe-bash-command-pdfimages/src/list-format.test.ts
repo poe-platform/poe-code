@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli } from "./index.js";
@@ -9,13 +10,13 @@ async function listings(input: Uint8Array): Promise<string[]> {
   const direct = await runPdfimagesCli(["-list", "-f", "1", "-l", "1", "in.pdf"], new Map([["in.pdf", input]]));
   expect(direct.exitCode).toBe(0);
   expect(direct.stderr).toBe("");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tmp");
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tmp");
+  await writeFuseFile(fs, "/in.pdf", input);
   const args = createCommandArguments(["-list", "-f", "1", "-l", "1", "in.pdf"]);
   let stdout = "", stderr = "";
   const result = await createPdfimagesCommand().execute({
-    command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+    command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
     stdin: (async function* () {})(), signal: new AbortController().signal,
     stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
     stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },

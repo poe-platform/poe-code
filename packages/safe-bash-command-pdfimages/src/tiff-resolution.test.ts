@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
 
@@ -13,14 +14,14 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
     let tif: Uint8Array | undefined;
     let listing = "";
     if (mode === "retained") {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/tmp");
-      await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/tmp");
+      await writeFuseFile(fs, "/in.pdf", input);
       for (const argv of [["-tiff", "in.pdf", "out"], ["-list", "in.pdf"]]) {
         const args = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = await createPdfimagesCommand().execute({
-          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
           stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -29,7 +30,7 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
         expect(stderr).toBe("");
         listing = stdout;
       }
-      tif = await fs.readFile("/out-000.tif");
+      tif = await readFuseFile(fs, "/out-000.tif");
     } else {
       const files = new Map([["in.pdf", input]]);
       const run = mode === "sync" ? runPdfimagesCliSync : runPdfimagesCli;

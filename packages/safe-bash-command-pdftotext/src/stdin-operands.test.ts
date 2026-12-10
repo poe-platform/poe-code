@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -11,9 +12,9 @@ for (const [args, expectedReads] of cases) {
     const doc = PdfDocument.create(); doc.addPage().drawText("Fixture", { x: 20, y: 20, size: 12 });
     const pdf = doc.save();
     const files = new Map<string, Uint8Array>([["/work/in.pdf", pdf], ["/work/args.txt", new TextEncoder().encode("in.pdf\r\n--npages\r\n")], ["/work/transform.txt", new TextEncoder().encode("in.pdf\nout.pdf\n")], ["/work/stdin.txt", new TextEncoder().encode("-\n--npages\n")]]);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/work");
-    await fs.writeFile("/work/-", new TextEncoder().encode("not a PDF"));
-    for (const [path, bytes] of files) await fs.writeFile(path, bytes);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/-", new TextEncoder().encode("not a PDF"));
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
     let reads = 0;
     const output: Uint8Array[] = [], errors: Uint8Array[] = [];
     const carrier = createCommandArguments(args);
@@ -23,7 +24,7 @@ for (const [args, expectedReads] of cases) {
       stdin: { async *[Symbol.asyncIterator]() { reads++; yield pdf.slice(0, 30); yield pdf.slice(30); } },
       stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-      fs:fs.fuse!
+      fs:fs
     } as unknown as CommandContext;
     const result = await pdftohtml(context);
     assert.equal(result.exitCode, 0, new TextDecoder().decode(Buffer.concat(errors)));

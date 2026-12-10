@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosStream, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftoppmCommand, createPdftocairoCommand } from "./index.js";
@@ -17,15 +18,15 @@ for (const [command, create, flags, output] of [
     const document = PdfDocument.create(), page = document.addPage([16, 16]);
     dictSet(page.pageDict, "Contents", document.cos.allocateObject(cosStream(content)));
     const input = document.save(), sentinel = new TextEncoder().encode("QA destination sentinel");
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input.pdf", input);
-    await fs.writeFile(output, sentinel);
-    await fs.writeFile("/scratch/unrelated", sentinel);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input.pdf", input);
+    await writeFuseFile(fs, output, sentinel);
+    await writeFuseFile(fs, "/scratch/unrelated", sentinel);
     const controller = new AbortController(), reason = new Error("cancel decoded content");
     let decodedReads = 0, closed = false;
     const anonymous = new Set<FuseFileHandle>(), decoded = new Set<FuseFileHandle>();
-    const guarded = new Proxy(fs.fuse!, { get(target, key) {
+    const guarded = new Proxy(fs, { get(target, key) {
       if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => {
         const entry = await target.createAnonymous!(...args); anonymous.add(entry.fh); return entry;
       };
@@ -52,14 +53,14 @@ for (const [command, create, flags, output] of [
     else assert.equal((await work).exitCode, 0);
     assert.ok(decodedReads > 0);
     assert.equal(closed, true);
-    assert.deepEqual(await fs.readdir("/scratch"), [{ name: "unrelated", type: "file" }]);
-    assert.deepEqual(await fs.readFile("/scratch/unrelated"), sentinel);
-    assert.deepEqual(await fs.readFile("/input.pdf"), input);
-    if (cancel) assert.deepEqual(await fs.readFile(output), sentinel);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), [{ name: "unrelated", type: "file" }]);
+    assert.deepEqual(await readFuseFile(fs, "/scratch/unrelated"), sentinel);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
+    if (cancel) assert.deepEqual(await readFuseFile(fs, output), sentinel);
     else if (output.endsWith(".png")) {
-      const image = decodePng(await fs.readFile(output));
+      const image = decodePng(await readFuseFile(fs, output));
       assert.deepEqual([image.width, image.height], [16, 16]);
       assert.deepEqual(Array.from(image.data.slice(0, 4)), [255, 0, 0, 255]);
-    } else assert.match(new TextDecoder().decode(await fs.readFile(output)), /%%EOF/);
+    } else assert.match(new TextDecoder().decode(await readFuseFile(fs, output)), /%%EOF/);
   });
 }

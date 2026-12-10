@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, extractPdfToTextBytes, runPdftotextCli } from "./index.js";
 
@@ -25,10 +26,10 @@ for (const mode of ["-bbox", "-bbox-layout"]) {
       const expected = `<word xMin="10.000000" yMin="${yMin}" xMax="${xMax}" yMax="${yMax}">XLMMXXMLaH,Pmu</word>`;
       const direct = extractPdfToTextBytes(input, [mode]);
       const sdk = await runPdftotextCli(args, new Map([["input.pdf", input]]));
-      const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
       const carrier = createCommandArguments(args), stdout: Uint8Array[] = [];
       const result = await createPdftotextCommand().execute({
-        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+        command: "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } }
@@ -41,7 +42,7 @@ for (const mode of ["-bbox", "-bbox-layout"]) {
       }
       assert.ok(Buffer.concat(stdout).toString().includes(expected));
       assert.equal(Buffer.compare(input, before), 0);
-      assert.equal(Buffer.compare(await fs.readFile("/input.pdf"), before), 0);
+      assert.equal(Buffer.compare(await readFuseFile(fs, "/input.pdf"), before), 0);
     });
   }
 }

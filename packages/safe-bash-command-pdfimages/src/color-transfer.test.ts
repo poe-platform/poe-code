@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosName, dictSet, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
@@ -21,9 +22,9 @@ it.each(["retained", "async", "sync"])(
         files = new Map<string, Uint8Array>([["input.pdf", input]]);
       const argv = ["-png", "input.pdf", "image"];
       if (route === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/input.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/input.pdf", input);
         const argumentValues = createCommandArguments(argv);
         const result = await createPdfimagesCommand().execute({
           command: "pdfimages",
@@ -31,7 +32,7 @@ it.each(["retained", "async", "sync"])(
           argumentValues,
           cwd: "/",
           env: { TMPDIR: "/scratch" },
-          fs:fs.fuse!,
+          fs:fs,
           signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write() {} },
@@ -42,7 +43,7 @@ it.each(["retained", "async", "sync"])(
           }
         });
         expect(result.exitCode).toBe(0);
-        files.set("image-000.png", await fs.readFile("/image-000.png"));
+        files.set("image-000.png", await readFuseFile(fs, "/image-000.png"));
       } else
         expect(
           (await (route === "async" ? runPdfimagesCli : runPdfimagesCliSync)(argv, files)).exitCode

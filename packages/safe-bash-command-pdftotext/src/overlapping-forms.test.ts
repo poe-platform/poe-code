@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, extractPdfToTextBytes, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -14,16 +15,16 @@ for (const control of ["", "-potato-only", "-original-only", "-separated", "-ker
     const args = [...flags, "/input.pdf", outputPath], outputs: string[] = [];
     for (const route of ["sync", "async", "retained"]) {
       if (route === "retained") {
-        const fs = createMemoryFileSystem(); await fs.writeFile("/input.pdf", input);
+        const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input.pdf", input);
         const carrier = createCommandArguments(args);
         const result = await (html ? createPdftohtmlCommand() : createPdftotextCommand()).execute({
-          command: html ? "pdftohtml" : "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: html ? "pdftohtml" : "pdftotext", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
         });
         assert.equal(result.exitCode, 0);
-        outputs.push(new TextDecoder().decode(await fs.readFile(outputPath)));
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        outputs.push(new TextDecoder().decode(await readFuseFile(fs, outputPath)));
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const files = new Map<string, Uint8Array>([["/input.pdf", input]]);
         if (html) {

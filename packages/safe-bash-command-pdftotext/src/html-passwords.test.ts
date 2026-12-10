@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftohtmlCommand, runPdftohtmlCli, runPdftohtmlCliSync } from "./index.js";
 
@@ -32,18 +33,18 @@ for (const revision of [3, 6] as const) for (const samePassword of [false, true]
       const args = [...scenario.args, mode, "-i", "/input.pdf", "/output.xml"];
       let output: Uint8Array, stderr = "", stdout = "", exitCode: number;
       if (route === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input.pdf", input); await fs.writeFile("/output.xml", originalOutput);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input.pdf", input); await writeFuseFile(fs, "/output.xml", originalOutput);
         const carrier = createCommandArguments(args);
         const result = await createPdftohtmlCommand().execute({
-          command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: "pdftohtml", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           stdin: (async function* () {})(), signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
-        exitCode = result.exitCode; output = await fs.readFile("/output.xml");
-        assert.deepEqual(await fs.readFile("/input.pdf"), input);
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        exitCode = result.exitCode; output = await readFuseFile(fs, "/output.xml");
+        assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const files = new Map([["/input.pdf", input.slice()], ["/output.xml", originalOutput.slice()]]);
         const result = route === "async" ? await runPdftohtmlCli(args, files) : runPdftohtmlCliSync(args, files);

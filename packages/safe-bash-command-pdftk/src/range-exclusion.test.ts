@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, parsePdftkRangeToken, runPdftkCli } from "./index.js";
@@ -39,18 +40,18 @@ describe("page exclusions", () => {
     const args = ["in.pdf", "cat", range, "output", "out.pdf"];
     const files = new Map([["in.pdf", input]]);
     expect((await runPdftkCli(args, files)).exitCode).toBe(0);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", input);
     const carrier = createCommandArguments(args);
     let stderr = "";
     const result = await createPdftkCommand().execute({
       command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: {},
-      fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+      fs: fs, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     expect(result.exitCode, stderr).toBe(0);
-    for (const bytes of [files.get("out.pdf")!, await fs.readFile("/out.pdf")]) {
+    for (const bytes of [files.get("out.pdf")!, await readFuseFile(fs, "/out.pdf")]) {
       const output = PdfDocument.load(bytes);
       expect(output.getPages().map(page => page.extractText().trim())).toEqual(pages.map(page => `Page ${page}`));
     }

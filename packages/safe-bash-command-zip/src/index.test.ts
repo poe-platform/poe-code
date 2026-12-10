@@ -1,13 +1,14 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, S3FileSystem, MockS3Client, createS3Transport, WebDavFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createS3FuseFileSystem, MockS3Client, createS3Transport, createWebDavFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, createCommandArguments, toByteSource, type CommandDefinition, type FuseFileSystem } from "safe-bash-contracts";
 import { readZipArchive, decodeZipEntry } from "safe-bash-zip-engine/zip-format";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { createZipCommand, createZipCommands, zipCommands } from "./index.js";
 
 test("zip reads WebDAV sources without retained identity", async () => {
-  const fs = new WebDavFileSystem({
+  const fs = createWebDavFuseFileSystem({
     baseUrl: "https://example.invalid/dav/",
     fetch: async (url, init) => {
       const directory = new URL(url).pathname === "/dav/";
@@ -22,12 +23,12 @@ test("zip reads WebDAV sources without retained identity", async () => {
         + '</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>', { status: 207 });
     },
   });
-  const result = await run(createZipCommand(), ["-0", "-", "hello.txt"], "", fs.fuse!);
+  const result = await run(createZipCommand(), ["-0", "-", "hello.txt"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("hello"));
 });
 
-async function run(command: CommandDefinition, args: string[], input = "", fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
+async function run(command: CommandDefinition, args: string[], input = "", fs: FuseFileSystem = createMemoryFuseFileSystem()) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
   const chunks: Uint8Array[] = [];
@@ -46,10 +47,10 @@ for (const recursive of [false, true]) {
     for (const pattern of ["sub/README.md", "README.md", "*.md", "sub/*.md", "sub/README.*", "sub/READM?.md", "sub/[R]EADME.md"]) {
       for (const option of ["-i", "-x"]) {
         test(`zip filters ${pattern} with ${option} (recursive=${recursive}, junkPaths=${junkPaths})`, async () => {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/sub");
-          await fs.writeFile("/sub/README.md", new TextEncoder().encode("readme"));
-          await fs.writeFile("/sub/keep.txt", new TextEncoder().encode("keep"));
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/sub");
+          await writeFuseFile(fs, "/sub/README.md", new TextEncoder().encode("readme"));
+          await writeFuseFile(fs, "/sub/keep.txt", new TextEncoder().encode("keep"));
           const matches = junkPaths ? pattern === "*.md" || pattern === "sub/*.md" : pattern !== "README.md";
           const prefix = junkPaths ? "" : "sub/";
           const expected = option === "-i"
@@ -58,9 +59,9 @@ for (const recursive of [false, true]) {
           const result = await run(createZipCommand(), [
             ...(recursive ? ["-r"] : []), ...(junkPaths ? ["-j"] : []), "a.zip",
             ...(recursive ? ["sub"] : ["sub/README.md", "sub/keep.txt"]), option, pattern,
-          ], "", fs.fuse!);
+          ], "", fs);
           assert.equal(result.exitCode, 0, result.stderr);
-          const archive = await readZipArchive(await fs.readFile("/a.zip"), settings({}), new AbortController().signal);
+          const archive = await readZipArchive(await readFuseFile(fs, "/a.zip"), settings({}), new AbortController().signal);
           assert.deepEqual(archive.entries.map(entry => entry.name), expected);
         });
       }
@@ -78,24 +79,24 @@ test("standalone zip works with only portable filesystem and command contracts",
 });
 
 for (const destination of ["-", "/new.zip"]) test(`zip creates ${destination} from S3 sources`, async () => {
-  const fs = new S3FileSystem({ bucket: "test", transport: createS3Transport(new MockS3Client({ buckets: ["test"] }), { conditionalPut: true, streamingRead: true }) });
-  await fs.writeFile("/hello.txt", new TextEncoder().encode("hello"));
-  const result = await run(createZipCommand(), ["-0", destination, "hello.txt"], "", fs.fuse!);
+  const fs = createS3FuseFileSystem({ bucket: "test", transport: createS3Transport(new MockS3Client({ buckets: ["test"] }), { conditionalPut: true, streamingRead: true }) });
+  await writeFuseFile(fs, "/hello.txt", new TextEncoder().encode("hello"));
+  const result = await run(createZipCommand(), ["-0", destination, "hello.txt"], "", fs);
   assert.equal(result.exitCode, 0, result.stderr);
   const signal = new AbortController().signal;
   const limits = settings({});
-  const archive = await readZipArchive(destination === "-" ? result.stdoutBytes : await fs.readFile(destination), limits, signal);
+  const archive = await readZipArchive(destination === "-" ? result.stdoutBytes : await readFuseFile(fs, destination), limits, signal);
   assert.equal(archive.entries.length, 1);
   assert.equal(archive.entries[0]!.name, "hello.txt");
   assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), new TextEncoder().encode("hello"));
 });
 
 for (const encrypted of [false, true]) test(`zip streams file creation and updates (encrypted=${encrypted})`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", new Uint8Array(300000).fill(65));
-  await fs.writeFile("/b", new Uint8Array(300000).fill(66));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new Uint8Array(300000).fill(65));
+  await writeFuseFile(fs, "/b", new Uint8Array(300000).fill(66));
   let largest = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const view: FuseFileSystem = { ...core, async write(...args) {
     largest = Math.max(largest, args[3].length);
     await Promise.resolve();
@@ -108,15 +109,15 @@ for (const encrypted of [false, true]) test(`zip streams file creation and updat
     assert.equal(result.exitCode, 0, result.stderr);
   }
   assert.ok(largest > 0 && largest <= 65536);
-  const archive = await readZipArchive(await fs.readFile("/archive.zip"), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), settings({}), new AbortController().signal);
   assert.deepEqual(archive.entries.map(entry => entry.name), ["a", "b"]);
 });
 
 test("recursive ZIP spills member metadata without archiving invocation scratch", async () => {
-  const fs = createMemoryFileSystem();
-  for (let index = 0; index < 140; index++) await fs.writeFile(`/file-${String(index).padStart(3, "0")}`, Uint8Array.of(index));
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 140; index++) await writeFuseFile(fs, `/file-${String(index).padStart(3, "0")}`, Uint8Array.of(index));
   let largest = 0, active = 0, maximum = 0, registrations = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const sourceHandles = new Set<Awaited<ReturnType<FuseFileSystem["open"]>>>();
   const view: FuseFileSystem = { ...core,
     async open(...args) { const handle = await core.open(...args); sourceHandles.add(handle); active++; maximum = Math.max(maximum, active); return handle; },
@@ -133,10 +134,10 @@ test("recursive ZIP spills member metadata without archiving invocation scratch"
     });
     assert.equal(result.exitCode, 0, diagnostic);
     assert.equal(active, 0);
-    const archive = await readZipArchive(await fs.readFile("/archive.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), settings({}), new AbortController().signal);
     assert.equal(archive.entries.length, 140);
     assert.ok(archive.entries.every(entry => entry.name.startsWith("file-")));
-    assert.equal((await fs.readdir("/")).length, 141);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 141);
   }
   assert.ok(largest <= 1024, `range read ${largest}`);
   assert.ok(maximum <= 64, `outstanding retained handles ${maximum}`);
@@ -145,13 +146,13 @@ test("recursive ZIP spills member metadata without archiving invocation scratch"
 
 for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "-P", "secret"]]) {
   test(`zip records source access time in local timestamps (${flags.join(" ")})`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/guide.md", new TextEncoder().encode("guide"));
-    await fs.utimes!("/guide.md", 1900000123000, 1700000001000);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/guide.md", new TextEncoder().encode("guide"));
+    await setattrFusePath(fs, "/guide.md", { atimeNs: 1900000123000000000n, mtimeNs: 1700000001000000000n });
     const command = createZipCommand({ zipHost: { entropy: async size => new Uint8Array(size).fill(7) } });
-    const result = await run(command, ["-q", ...flags, "a.zip", "guide.md"], "", fs.fuse!);
+    const result = await run(command, ["-q", ...flags, "a.zip", "guide.md"], "", fs);
     assert.equal(result.exitCode, 0, result.stderr);
-    const archive = await readZipArchive(await fs.readFile("/a.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/a.zip"), settings({}), new AbortController().signal);
     const entry = archive.entries[0]!;
     for (const [extra, central] of [[entry.localExtra!, false], [entry.centralExtra!, true]] as const) {
       const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
@@ -177,9 +178,9 @@ for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "
 for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "-P", "secret"]]) {
   for (const owner of [{ uid: 0, gid: 0 }, { uid: 501, gid: 20 }, {}]) {
     test(`zip records only virtual owner IDs (${JSON.stringify(owner)}, ${flags.join(" ")})`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/guide.md", new TextEncoder().encode("guide"));
-      const core = fs.fuse!;
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/guide.md", new TextEncoder().encode("guide"));
+      const core = fs;
       const attributes = (stat: Awaited<ReturnType<FuseFileSystem["getattr"]>>) => {
         const result = { ...stat };
         delete result.uid; delete result.gid;
@@ -192,7 +193,7 @@ for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "
       const command = createZipCommand({ zipHost: { entropy: async size => new Uint8Array(size).fill(7) } });
       const result = await run(command, ["-q", ...flags, "a.zip", "guide.md"], "", view);
       assert.equal(result.exitCode, 0, result.stderr);
-      const archive = await readZipArchive(await fs.readFile("/a.zip"), settings({}), new AbortController().signal);
+      const archive = await readZipArchive(await readFuseFile(fs, "/a.zip"), settings({}), new AbortController().signal);
       for (const extra of [archive.entries[0]!.localExtra!, archive.entries[0]!.centralExtra!]) {
         const data = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
         const owners: Uint8Array[] = [];
@@ -219,22 +220,22 @@ for (const flags of [[], ["-X"], ["-X-"], ["-0"], ["--encryption=aes-256-ae2", "
 }
 
 for (const scratch of [false, true]) test(`recursive ZIP preserves a BOM in child names, scratch=${scratch}`, async () => {
-  const memory = createMemoryFileSystem(), core = memory.fuse!;
-  await memory.mkdir('/input');
-  await memory.writeFile('/input/\ufeffx', new TextEncoder().encode('BOM name'));
-  await memory.writeFile('/input/x', new TextEncoder().encode('plain name'));
+  const memory = createMemoryFuseFileSystem(), core = memory;
+  await mkdirFusePath(memory, '/input');
+  await writeFuseFile(memory, '/input/\ufeffx', new TextEncoder().encode('BOM name'));
+  await writeFuseFile(memory, '/input/x', new TextEncoder().encode('plain name'));
   const fs = { ...core,
     async getattr(...args: Parameters<typeof core.getattr>) { return { ...await core.getattr(...args), anonymousFiles: scratch }; },
     async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, anonymousFiles: scratch } }; },
   };
   const result = await run(createZipCommand(), ['-qr', 'archive.zip', 'input'], '', fs);
   assert.equal(result.exitCode, 0, result.stderr);
-  const archive = await readZipArchive(await memory.readFile('/archive.zip'), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(memory, '/archive.zip'), settings({}), new AbortController().signal);
   assert.deepEqual(archive.entries.map(entry => entry.name).sort(), ['input/', 'input/x', 'input/\ufeffx'].sort());
 });
 
 for (const scratch of [false, true]) test(`recursive ZIP refuses invalid UTF-8 filenames explicitly, scratch=${scratch}`, async () => {
-  const memory = createMemoryFileSystem(), core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(), core = memory;
   const directory = await core.mkdir!(core.root, new TextEncoder().encode('input'), 0o755);
   const file = await core.create!(directory.ino, new TextEncoder().encode("file"), { flag: 'wx' });
   await core.release(file.ino, file.fh); await core.forget(file.ino, 1); await core.forget(directory.ino, 1);
@@ -246,5 +247,5 @@ for (const scratch of [false, true]) test(`recursive ZIP refuses invalid UTF-8 f
   const result = await run(createZipCommand(), ['-qr', 'archive.zip', 'input'], '', fs);
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /ENOTSUP/);
-  await assert.rejects(memory.stat('/archive.zip'), { code: 'ENOENT' });
+  await assert.rejects(statFusePath(memory, '/archive.zip'), { code: 'ENOENT' });
 });

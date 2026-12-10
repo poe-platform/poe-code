@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, decodeJpxToRgba, cosDict, cosName, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "./index.js";
@@ -39,13 +40,13 @@ it.each(["sync", "async", "command"].flatMap(route => ["rgb-lossless.jp2", "rgb-
     let stdout = "", stderr = "", exitCode: number;
     const files = new Map([["in.pdf", input]]);
     if (route === "command") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/tmp"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/tmp"); await writeFuseFile(fs, "/in.pdf", input);
       const args = createCommandArguments(argv);
-      ({ exitCode } = await createPdfimagesCommand().execute({command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs.fuse!,
+      ({ exitCode } = await createPdfimagesCommand().execute({command: "pdfimages", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: fs,
         stdin: (async function* () {})(), signal: new AbortController().signal,
         stdout: {write: async bytes => { stdout += new TextDecoder().decode(bytes); }}, stderr: {write: async bytes => { stderr += new TextDecoder().decode(bytes); }} }));
-      if (exitCode === 0 && flag !== "-list") files.set("out-000.jp2", await fs.readFile("/out-000.jp2"));
-      expect(await fs.readdir("/tmp")).toEqual([]);
+      if (exitCode === 0 && flag !== "-list") files.set("out-000.jp2", await readFuseFile(fs, "/out-000.jp2"));
+      expect(await readFuseDirectory(fs, "/tmp")).toEqual([]);
     } else ({ exitCode, stdout, stderr } = await (route === "sync" ? runPdfimagesCliSync : runPdfimagesCli)(argv, files));
     expect({exitCode, stderr}).toEqual({exitCode: 0, stderr: ""});
     if (flag === "-list") expect(stdout).toContain(name.startsWith("gray") ? "8     6  gray    1   8  jpx" : "8     6  rgb     3   8  jpx");

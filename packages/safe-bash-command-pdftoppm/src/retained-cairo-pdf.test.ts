@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, readFuseDirectory, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {expect,it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PdfDocument,cosArray,cosNumber,dictSet,cosDict,cosName,cosString} from "@poe-code/pdf-ast";
 import {createCommandArguments} from "safe-bash-contracts";
 import {createPdftocairoCommand,runPdftocairoCli,runPdftocairoCliSync} from "./index.js";
@@ -8,46 +9,46 @@ function input(form=false){const doc=PdfDocument.create();doc.setTitle("Title");
  for(let i=0;i<3;i++){const page=doc.addPage([120+i*10,160]);page.drawText(`Page ${i+1}`,{x:10,y:100});if(i===1)dictSet(page.pageDict,"Rotate",cosNumber(90));if(i===2)dictSet(page.pageDict,"CropBox",cosArray([2,3,90,130].map(v=>cosNumber(v))));
  if(form){const ref=doc.cos.allocateObject(cosDict({FT:cosName("Tx"),T:cosString(`field${i}`),V:cosString("value"),Subtype:cosName("Widget"),Rect:cosArray([10,20,60,40].map(v=>cosNumber(v)))}));dictSet(page.pageDict,"Annots",cosArray([ref]));const root=doc.cos.resolveDict(doc.cos.rootRef)!;const current=doc.cos.resolveDict(root.entries.find(e=>e.key.decoded==="AcroForm")?.value);if(current)(current.entries.find(e=>e.key.decoded==="Fields")!.value as ReturnType<typeof cosArray>).items.push(ref);else dictSet(root,"AcroForm",cosDict({Fields:cosArray([ref])}));}}
  return doc.save();}
-async function fixture(bytes:Uint8Array,args:string[],stdin=false){const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/in.pdf",bytes);let stderr="";const stdout:Uint8Array[]=[];const controller=new AbortController();
+async function fixture(bytes:Uint8Array,args:string[],stdin=false){const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/in.pdf", bytes);let stderr="";const stdout:Uint8Array[]=[];const controller=new AbortController();
  const guarded=new Proxy(fs,{get(owner,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});const carrier=createCommandArguments(args);
- return {fs,stdout,controller,error:()=>stderr,context:{command:"pdftocairo",args:carrier.args,argumentValues:carrier,cwd:"/",env:{TMPDIR:"/scratch"},fs:guarded.fuse!,signal:controller.signal,stdin:(async function*():AsyncGenerator<Uint8Array,void,unknown>{if(stdin){const buffer=new Uint8Array(47);for(let at=0;at<bytes.length;at+=47){const size=Math.min(47,bytes.length-at);buffer.set(bytes.subarray(at,at+size));yield buffer.subarray(0,size);}}})(),stdout:{async write(bytes:Uint8Array){expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);await Promise.resolve();stdout.push(bytes.slice());}},stderr:{async write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}}};}
+ return {fs,stdout,controller,error:()=>stderr,context:{command:"pdftocairo",args:carrier.args,argumentValues:carrier,cwd:"/",env:{TMPDIR:"/scratch"},fs:guarded,signal:controller.signal,stdin:(async function*():AsyncGenerator<Uint8Array,void,unknown>{if(stdin){const buffer=new Uint8Array(47);for(let at=0;at<bytes.length;at+=47){const size=Math.min(47,bytes.length-at);buffer.set(bytes.subarray(at,at+size));yield buffer.subarray(0,size);}}})(),stdout:{async write(bytes:Uint8Array){expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);await Promise.resolve();stdout.push(bytes.slice());}},stderr:{async write(bytes:Uint8Array){stderr+=new TextDecoder().decode(bytes);}}}};}
 it.each([[],["-f","2","-l","3"],["-o"],["-e"],["-o","-e"],["-x","7","-y","8"],["-W","75","-H","80"],["-paper","A4"],["-paperw","90","-paperh","110"],["-paper","A4","-origpagesizes"],["-f","8"],["-q","-f","8"]].map(flags=>({flags})))("retains Cairo PDF $flags page semantics",async({flags})=>{
  const bytes=input(true),args=["-pdf",...flags,"in.pdf","out"],files=new Map([["in.pdf",bytes]]),expected=await runPdftocairoCli(args,files),f=await fixture(bytes,args);
  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);if(files.has("out.pdf")){
-  const actual=PdfDocument.load(await f.fs.readFile("/out.pdf")),wanted=PdfDocument.load(files.get("out.pdf")!);
+  const actual=PdfDocument.load(await readFuseFile(f.fs, "/out.pdf")),wanted=PdfDocument.load(files.get("out.pdf")!);
   expect(actual.pageCount).toBe(wanted.pageCount);expect(actual.getMetadata()).toEqual(wanted.getMetadata());
   for(let index=0;index<actual.pageCount;index++){
    expect(actual.getPage(index).getSize()).toEqual(wanted.getPage(index).getSize());
    expect(actual.getPage(index).renderToBitmap({scale:0.25})).toEqual(wanted.getPage(index).renderToBitmap({scale:0.25}));
   }
- }expect(await f.fs.readdir("/scratch")).toEqual([]);
+ }expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
 });
-it("retains reused stdin and slow stdout",async()=>{const bytes=input(),args=["-pdf","-","-"],expected=await runPdftocairoCli(args,new Map([["-",bytes]])),f=await fixture(bytes,args,true);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await f.fs.readdir("/scratch")).toEqual([]);});
-it("admits input before reading and cleans up on sink failure",async()=>{const bytes=input(),f=await fixture(bytes,["-pdf","in.pdf","-"]);await expect(createPdftocairoCommand({limits:{maxInputBytes:bytes.length-1}}).execute(f.context)).rejects.toThrow();const reason=new Error("sink failed");f.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(f.context)).rejects.toBe(reason);expect(await f.fs.readdir("/scratch")).toEqual([]);});
-it.each([[],["-upw","reader"],["-opw","owner"],["-q"]].map(flags=>({flags})))("preserves encryption $flags",async({flags})=>{const doc=PdfDocument.create();doc.addPage([40,50]);const bytes=doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}}),args=["-pdf",...flags,"in.pdf","-"],expected=await runPdftocairoCli(args,new Map([["in.pdf",bytes]])),f=await fixture(bytes,args);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);if(expected.stdoutBytes)expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await f.fs.readdir("/scratch")).toEqual([]);});
-it.each(["empty","invalid","missing"])("preserves %s input diagnostics",async mode=>{const bytes=new TextEncoder().encode(mode==="invalid"?"not a PDF":""),args=["-pdf",mode==="missing"?"missing.pdf":"in.pdf","-"],expected=await runPdftocairoCli(args,new Map([["in.pdf",bytes]])),f=await fixture(bytes,args);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);expect(await f.fs.readdir("/scratch")).toEqual([]);});
-it("keeps publication errors visible with quiet enabled",async()=>{const f=await fixture(input(),["-pdf","-q","in.pdf","missing/out"]);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(2);expect(f.error()).toBe("Error opening output file missing/out.pdf\n");expect(await f.fs.readdir("/scratch")).toEqual([]);});
-it("cancels reused stdin without publishing and retires the producer",async()=>{const bytes=input(),f=await fixture(bytes,["-pdf","-","out"],true),reason=new Error("cancelled");let closed=false;f.context.stdin=(async function*(){try{yield bytes.subarray(0,31);f.controller.abort(reason);yield bytes.subarray(31);}finally{closed=true;}})();await expect(createPdftocairoCommand().execute(f.context)).rejects.toBe(reason);expect(closed).toBe(true);expect(await f.fs.readdir("/scratch")).toEqual([]);await expect(f.fs.stat("/out.pdf")).rejects.toMatchObject({code:"ENOENT"});});
+it("retains reused stdin and slow stdout",async()=>{const bytes=input(),args=["-pdf","-","-"],expected=await runPdftocairoCli(args,new Map([["-",bytes]])),f=await fixture(bytes,args,true);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);});
+it("admits input before reading and cleans up on sink failure",async()=>{const bytes=input(),f=await fixture(bytes,["-pdf","in.pdf","-"]);await expect(createPdftocairoCommand({limits:{maxInputBytes:bytes.length-1}}).execute(f.context)).rejects.toThrow();const reason=new Error("sink failed");f.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(f.context)).rejects.toBe(reason);expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);});
+it.each([[],["-upw","reader"],["-opw","owner"],["-q"]].map(flags=>({flags})))("preserves encryption $flags",async({flags})=>{const doc=PdfDocument.create();doc.addPage([40,50]);const bytes=doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}}),args=["-pdf",...flags,"in.pdf","-"],expected=await runPdftocairoCli(args,new Map([["in.pdf",bytes]])),f=await fixture(bytes,args);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);if(expected.stdoutBytes)expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);});
+it.each(["empty","invalid","missing"])("preserves %s input diagnostics",async mode=>{const bytes=new TextEncoder().encode(mode==="invalid"?"not a PDF":""),args=["-pdf",mode==="missing"?"missing.pdf":"in.pdf","-"],expected=await runPdftocairoCli(args,new Map([["in.pdf",bytes]])),f=await fixture(bytes,args);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);});
+it("keeps publication errors visible with quiet enabled",async()=>{const f=await fixture(input(),["-pdf","-q","in.pdf","missing/out"]);expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(2);expect(f.error()).toBe("Error opening output file missing/out.pdf\n");expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);});
+it("cancels reused stdin without publishing and retires the producer",async()=>{const bytes=input(),f=await fixture(bytes,["-pdf","-","out"],true),reason=new Error("cancelled");let closed=false;f.context.stdin=(async function*(){try{yield bytes.subarray(0,31);f.controller.abort(reason);yield bytes.subarray(31);}finally{closed=true;}})();await expect(createPdftocairoCommand().execute(f.context)).rejects.toBe(reason);expect(closed).toBe(true);expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);await expect(statFusePath(f.fs, "/out.pdf")).rejects.toMatchObject({code:"ENOENT"});});
 it.each([16,32])("copies %i repeated large page streams through bounded awaited writes",async count=>{
  const {cosStream}=await import("@poe-code/pdf-ast"),doc=PdfDocument.create(),payload=new TextEncoder().encode("% reused content\n".repeat(8192)),stream=doc.cos.allocateObject(cosStream(payload,{compress:false}));for(let i=0;i<count;i++)dictSet(doc.addPage([40,50]).pageDict,"Contents",stream);
  const f=await fixture(doc.save(),["-pdf","in.pdf","-"]);let pending=0,writes=0,output=0;const original=f.context.fs;
  f.context.fs=new Proxy(original,{get(owner,key){if(key==="write") return async(...args:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{expect(pending).toBe(0);expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536);pending+=args[3].length;writes++;try{await Promise.resolve();return await owner.write!(...args);}finally{pending-=args[3].length;}};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
- f.context.stdout.write=async bytes=>{expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);expect(pending).toBe(0);pending+=bytes.length;await Promise.resolve();output+=bytes.length;pending-=bytes.length;};expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(output).toBeGreaterThan(payload.length*count);expect(writes).toBeGreaterThan(count);expect(pending).toBe(0);expect(await f.fs.readdir("/scratch")).toEqual([]);
+ f.context.stdout.write=async bytes=>{expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);expect(pending).toBe(0);pending+=bytes.length;await Promise.resolve();output+=bytes.length;pending-=bytes.length;};expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(output).toBeGreaterThan(payload.length*count);expect(writes).toBeGreaterThan(count);expect(pending).toBe(0);expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
 });
 it("preserves existing output after a backing write failure",async()=>{
- const f=await fixture(input(),["-pdf","in.pdf","out"]),reason=new Error("backing failed");await f.fs.writeFile("/out.pdf",new TextEncoder().encode("old"));const original=f.context.fs;
+ const f=await fixture(input(),["-pdf","in.pdf","out"]),reason=new Error("backing failed");await writeFuseFile(f.fs, "/out.pdf",new TextEncoder().encode("old"));const original=f.context.fs;
  f.context.fs=new Proxy(original,{get(owner,key){if(key==="write") return async()=>{throw reason;};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
- await expect(createPdftocairoCommand().execute(f.context)).rejects.toBe(reason);expect(new TextDecoder().decode(await f.fs.readFile("/out.pdf"))).toBe("old");expect(await f.fs.readdir("/scratch")).toEqual([]);
+ await expect(createPdftocairoCommand().execute(f.context)).rejects.toBe(reason);expect(new TextDecoder().decode(await readFuseFile(f.fs, "/out.pdf"))).toBe("old");expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
 });
 
 for(const format of ['ps','eps'])it.each([[],['-f','2','-l','3'],['-o'],['-e'],['-o','-e'],['-x','7','-y','8'],['-W','75','-H','80'],['-paper','A4'],['-f','8']].map(flags=>({flags})))(`retains Cairo ${format} $flags bytes`,async({flags})=>{
  const bytes=input(),args=[`-${format}`,'-r','36',...flags,'in.pdf','out'],files=new Map([['in.pdf',bytes]]),expected=await runPdftocairoCli(args,files),f=await fixture(bytes,args);
- expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);if(files.has(`out.${format}`))expect(await f.fs.readFile(`/out.${format}`)).toEqual(files.get(`out.${format}`));expect(await f.fs.readdir('/scratch')).toEqual([]);
+ expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);if(files.has(`out.${format}`))expect(await readFuseFile(f.fs, `/out.${format}`)).toEqual(files.get(`out.${format}`));expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
 });
 for(const format of ['ps','eps'])it(`streams ${format} from reused stdin and cleans sink failures`,async()=>{
  const bytes=input(),args=[`-${format}`,'-r','36','-','-'],expected=await runPdftocairoCli(args,new Map([['-',bytes]])),f=await fixture(bytes,args,true);
- expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await f.fs.readdir('/scratch')).toEqual([]);
- const failure=await fixture(bytes,[`-${format}`,'-r','36','in.pdf','-']),reason=new Error('sink failed');failure.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(failure.context)).rejects.toBe(reason);expect(await failure.fs.readdir('/scratch')).toEqual([]);
+ expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
+ const failure=await fixture(bytes,[`-${format}`,'-r','36','in.pdf','-']),reason=new Error('sink failed');failure.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(failure.context)).rejects.toBe(reason);expect(await readFuseDirectory(failure.fs, '/scratch')).toEqual([]);
 });
 
 
@@ -55,13 +56,13 @@ it.each(["a4", "Letter"])("rejects invalid paper %s before retained output publi
  const f=await fixture(input(),["-pdf","-paper",paper,"in.pdf","out.pdf"]);
  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(99);
  expect(f.error()).toBe("Invalid paper size\n");
- await expect(f.fs.stat("/out.pdf")).rejects.toMatchObject({code:"ENOENT"});
+ await expect(statFusePath(f.fs, "/out.pdf")).rejects.toMatchObject({code:"ENOENT"});
  const existing=new TextEncoder().encode("existing output");
- await f.fs.writeFile("/out.pdf",existing);
+ await writeFuseFile(f.fs, "/out.pdf",existing);
  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(99);
- expect(await f.fs.readFile("/out.pdf")).toEqual(existing);
+ expect(await readFuseFile(f.fs, "/out.pdf")).toEqual(existing);
  expect(f.stdout).toEqual([]);
- expect(await f.fs.readdir("/scratch")).toEqual([]);
+ expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
 });
 
 it.each([
@@ -72,13 +73,13 @@ it.each([
  for (const existingOutput of [false, true]) {
   const f = await fixture(input(), ["-pdf", ...flags, "in.pdf", "out.pdf"]);
   const existing = new Uint8Array([1, 2, 3]);
-  if (existingOutput) await f.fs.writeFile("/out.pdf", existing);
+  if (existingOutput) await writeFuseFile(f.fs, "/out.pdf", existing);
   expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(99);
   expect(f.error()).toBe("Error: both -paperw and -paperh must be specified.\n");
-  if (existingOutput) expect(await f.fs.readFile("/out.pdf")).toEqual(existing);
-  else await expect(f.fs.stat("/out.pdf")).rejects.toMatchObject({code: "ENOENT"});
+  if (existingOutput) expect(await readFuseFile(f.fs, "/out.pdf")).toEqual(existing);
+  else await expect(statFusePath(f.fs, "/out.pdf")).rejects.toMatchObject({code: "ENOENT"});
   expect(f.stdout).toEqual([]);
-  expect(await f.fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
  }
 });
 
@@ -100,7 +101,7 @@ for(const format of ['ps','eps'])it(`retains image-only and clipped vector paint
   expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);
   expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);
   expect(new TextDecoder().decode(expected.stdoutBytes)).toContain('colorimage');
-  expect(await f.fs.readdir('/scratch')).toEqual([]);
+  expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
  }
 });
 
@@ -129,5 +130,5 @@ it.each([
    if(actual.some((value,i)=>value!==expected[i]))throw new Error(`Pixel ${x},${y}: ${actual} expected ${expected}`);
   }
  }
- expect(await f.fs.readdir('/scratch')).toEqual([]);
+ expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
 });

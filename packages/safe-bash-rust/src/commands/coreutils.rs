@@ -19635,11 +19635,11 @@ fn dd_input<'a>(
             if chunk.len() > available {
                 return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)));
             }
-            let short = chunk.len() < count;
+            let end_of_block = chunk.is_empty() || size.is_none() && chunk.len() < count;
             available -= chunk.len();
             bytes.try_reserve(chunk.len()).map_err(|_| "ENOSPC: insufficient memory for input block")?;
             bytes.extend_from_slice(&chunk);
-            if short { break; }
+            if end_of_block { break; }
         }
         // Keep the opened handle and lookup alive for the reader's lifetime.
         let _ = &file;

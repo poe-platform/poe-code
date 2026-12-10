@@ -2071,12 +2071,13 @@ mod tests {
     #[test]
     fn fuse_device_directory_mutations_invalidate_cookies() {
         let storage = MemoryVfs::new();
+        storage.set_devices(Devices::Null);
         let fs = storage.fuse();
         let dev = fs
             .lookup(fs.root(), b"dev", &FuseOptions::default())
             .unwrap();
         let dh = fs.opendir(dev.ino, &FuseOptions::default()).unwrap();
-        storage.write_file("/dev/a", b"a").unwrap();
+        storage.set_devices(Devices::Extended);
         assert!(
             fs.readdir(dev.ino, dh, 0, 0, &FuseOptions::default())
                 .unwrap_err()
@@ -2165,7 +2166,7 @@ mod tests {
                 .unwrap_err()
                 .starts_with("EBUSY:")
         );
-        assert!(storage.lstat("/dev/new").is_err());
+        assert!(fs.lookup(dev.ino, b"new", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         storage.set_devices(Devices::Mounted);
         let mounted = storage.fuse();
         assert!(

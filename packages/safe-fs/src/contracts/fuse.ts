@@ -298,7 +298,10 @@ export interface FuseFileSystem {
   /** POSIX F_OK=0, R_OK=4, W_OK=2, X_OK=1, checked against current authority.
    * Synchronization admission also applies to prospective children of a directory,
    * so copying providers can reject unsupported destinations before publication. */
-  access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization">): Promise<void>;
+  /** For write access, appendBytes admits additional bytes on a regular file,
+   * or the full size of a prospective child on a directory, against configured
+   * quotas before copy-up. The subsequent write still checks live capacity. */
+  access(ino: FuseInode, mask: number, options?: FsOptions & Pick<FuseOpenOptions, "synchronization" | "writeOperation"> & { readonly appendBytes?: bigint }): Promise<void>;
   getattr(ino: FuseInode, fh?: FuseFileHandle, options?: FsOptions): Promise<FuseStat>;
   /** Read-only metadata; undefined means the named attribute does not exist. */
   getxattr?(ino: FuseInode, name: string, options?: FsOptions): Promise<Uint8Array | undefined>;

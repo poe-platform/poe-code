@@ -672,15 +672,21 @@ export async function testWorkspaces(rootDirectory, options = {}) {
   if (dryRun) return { dryRun: true, plannedTests: plan.testStages.length, plannedBuilds: plan.buildStages.length, testStages: plan.testStages, buildStages: plan.buildStages.map(stage => ({ name: stage.name, path: stage.path, event: stage.event ?? "build" })), ...(plan.selectedWorkspaces === undefined ? {} : { selectedWorkspaces: plan.selectedWorkspaces }), ...(testFiles === undefined ? {} : { testFiles: plan.testFiles }) };
   const caching = cache !== false && environment.TURBO_FORCE !== "true" && (cacheStore || (spawn === spawnChild && fileSystem === fs));
   childEnvironment.POE_CHECK_CACHE = caching ? "1" : "0";
+  let buildStages = plan.buildStages;
+  if (environment.POE_SAFE_BASH_VERIFIED_BUILD_REUSE !== undefined) {
+    const { prepareSafeBashUnitBuild } = await import("./prepare-safe-bash-unit-build.mjs");
+    prepareSafeBashUnitBuild(plan.root, { environment: childEnvironment });
+    buildStages = [];
+  }
   let buildCache;
-  if (caching && plan.buildStages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc"))) {
+  if (caching && buildStages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc"))) {
     const { prepareBuildCache } = await import("./check-cache.mjs");
-    buildCache = prepareBuildCache(plan, plan.buildStages, { cacheStore, cacheFiles, environment: childEnvironment, fileSystem });
+    buildCache = prepareBuildCache(plan, buildStages, { cacheStore, cacheFiles, environment: childEnvironment, fileSystem });
   }
   const started = performance.now();
   let builds;
   try {
-    builds = await executeStages({ ...plan, stages: plan.buildStages }, { environment: childEnvironment, spawn, host, unitMode: true, concurrency: Math.min(concurrency, 2), dependencyOrder: true, taskCache: buildCache });
+    builds = await executeStages({ ...plan, stages: buildStages }, { environment: childEnvironment, spawn, host, unitMode: true, concurrency: Math.min(concurrency, 2), dependencyOrder: true, taskCache: buildCache });
   } finally {
     buildCache?.flush();
   }

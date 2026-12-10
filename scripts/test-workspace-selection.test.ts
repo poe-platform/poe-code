@@ -5,7 +5,7 @@ import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
 import { createWorkspaceTestPlan, parseWorkspaceArguments, testWorkspaces } from "./build-workspaces.mjs";
 
-vi.mock("node:child_process", () => ({ execFileSync: vi.fn(() => "GIT_DIR\n"), spawn: vi.fn() }));
+vi.mock("node:child_process", () => ({ execFileSync: vi.fn(() => "GIT_DIR\n"), spawn: vi.fn(), spawnSync: vi.fn() }));
 
 function fixture() {
   const files = {
@@ -22,6 +22,32 @@ function fixture() {
 }
 
 describe("explicit maintained unit selection", () => {
+  it("reuses the verified CI build while preserving unit npm lifecycle execution", async () => {
+    const host = Object.assign(new EventEmitter(), { platform: "linux", execPath: "/node", kill: vi.fn() });
+    const spawn = vi.fn((_command: string, _args: string[]) => {
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit("close", 0, null));
+      return child;
+    });
+    const environment = {
+      npm_execpath: "/npm-cli.js", GITHUB_ACTIONS: "true", GITHUB_RUN_ID: "123",
+      GITHUB_RUN_ATTEMPT: "1", GITHUB_SHA: "a".repeat(40),
+      POE_SAFE_BASH_VERIFIED_BUILD_REUSE: `123:1:${"a".repeat(40)}`
+    };
+    const result = await testWorkspaces("/repo", {
+      ...fixture(), workspaces: ["safe-bash-docx-engine"], environment, host, spawn
+    });
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn.mock.calls[0]?.[1]).toContain("test:unit");
+    expect(result).toMatchObject({ builds: 0, tests: 1 });
+    spawn.mockClear();
+    await expect(testWorkspaces("/repo", {
+      ...fixture(), workspaces: ["safe-bash-docx-engine"],
+      environment: { ...environment, GITHUB_SHA: "b".repeat(40) }, host, spawn
+    })).rejects.toThrow("Invalid verified build reuse receipt");
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
   it("runs DOCX and its portable build closure without unrelated suites", () => {
     const plan = createWorkspaceTestPlan("/repo", { ...fixture(), workspaces: ["safe-bash-docx-engine"] });
     expect(plan.testStages.map(stage => stage.name)).toEqual(["safe-bash-docx-engine"]);

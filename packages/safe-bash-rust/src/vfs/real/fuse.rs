@@ -1,7 +1,7 @@
 //! Linux retained-inode provider. Only initial root admission uses a host path.
 //! Child lookup is openat(O_PATH|O_NOFOLLOW); subsequent opens use the trusted
 //! procfs descriptor link, including after unlink or namespace replacement.
-use super::RealVfs;
+use super::file_stat;
 use crate::vfs::VfsEntryKind;
 use crate::vfs::fuse::*;
 use std::collections::HashMap;
@@ -422,7 +422,7 @@ impl RealFuse {
         let node = state.nodes.get_mut(&id).unwrap();
         node.revision = revision;
         node.metadata = metadata.clone();
-        let mut metadata_stat = RealVfs::file_stat(metadata.clone())?;
+        let mut metadata_stat = file_stat(metadata.clone())?;
         metadata_stat.revision = Some(node.revision);
         let mut stat = FuseStat::new(self.scope, metadata_stat);
         if matches!(metadata.mode() & 0o170000, 0o020000 | 0o060000) {
@@ -477,7 +477,7 @@ impl RealFuse {
         let metadata = file.metadata().map_err(error)?;
         let identity = (metadata.dev(), metadata.ino());
         // Validate supported inode kinds before publishing a token.
-        RealVfs::file_stat(metadata.clone())?;
+        file_stat(metadata.clone())?;
         let id = if let Some(id) = state.identities.get(&identity).copied() {
             close_file(file)?;
             id
@@ -1424,7 +1424,7 @@ impl FuseFileSystem for RealFuse {
                         })?;
                         let metadata = child.metadata().map_err(error);
                         let closing = close_file(child);
-                        let stat = RealVfs::file_stat(metadata?)?;
+                        let stat = file_stat(metadata?)?;
                         closing?;
                         stat.kind
                     }

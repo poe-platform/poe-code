@@ -703,8 +703,8 @@ const results=[];
 for(const {input:options,files}of JSON.parse(input).cases){
  const fs=createMemoryFuseFileSystem(),reads=[],retained=[],paths=new Map();
  for(const [file,text]of Object.entries(files)){await mkdirFusePath(fs,path.dirname(file),{recursive:true});await writeFuseFile(fs,file,new TextEncoder().encode(text));const entry=await resolveFusePath(fs,file);retained.push(entry);paths.set(entry.ino,file);}
- const open=fs.open.bind(fs);
- fs.open=async(ino,options)=>{const fh=await open(ino,options);reads.push(paths.get(ino));return fh;};
+ const openSnapshot=fs.openSnapshot.bind(fs);
+ fs.openSnapshot=async(ino,options)=>{const fh=await openSnapshot(ino,options);reads.push(paths.get(ino));return fh;};
  let result;try{result=await resolvePromptDocument({...options,fs});}catch(error){result={error:error.message};}finally{await Promise.all(retained.map(entry=>entry.forget()));await fs.destroy();}
  results.push({result,reads});
 }

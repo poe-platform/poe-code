@@ -6,19 +6,6 @@ pub struct Item {
     pub deletion_date: String,
 }
 
-/// Providers must atomically commit payload and metadata, preserve identity and
-/// authorization, reject trashing the trash, and restore without replacement.
-pub trait TrashBackend: Send + Sync {
-    fn put(&self, path: &str) -> Result<(), String>;
-    fn list(&self, path: &str) -> Result<Vec<Item>, String>;
-    fn restore(&self, path: &str, item: &str) -> Result<(), String>;
-}
-
-pub struct Location<'a> {
-    pub backend: &'a dyn TrashBackend,
-    pub path: String,
-}
-
 pub fn run(
     command: &str,
     args: &[String],
@@ -86,40 +73,35 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-    struct Backend(Mutex<Vec<String>>);
-    impl TrashBackend for Backend {
-        fn put(&self, path: &str) -> Result<(), String> {
-            self.0.lock().unwrap().push(path.into());
-            Ok(())
-        }
-        fn list(&self, _path: &str) -> Result<Vec<Item>, String> {
-            Ok(vec![Item {
-                name: "item".into(),
-                path: "/a".into(),
-                deletion_date: "2026-11-25T10:00:00".into(),
-            }])
-        }
-        fn restore(&self, _path: &str, item: &str) -> Result<(), String> {
-            self.0.lock().unwrap().push(item.into());
-            Ok(())
-        }
-    }
+    use std::cell::RefCell;
+
     #[test]
     fn routes_operands_and_refuses_unsupported_or_invalid_restore() {
-        let backend = Backend(Mutex::new(vec![]));
+        let requests = RefCell::new(Vec::new());
         let command = |name: &str, args: &[String], cwd: &str| {
             run(
                 name,
                 args,
                 cwd,
-                |path| backend.put(path),
-                |path| backend.list(path),
-                |path, item| backend.restore(path, item),
+                |path| {
+                    requests.borrow_mut().push(path.to_owned());
+                    Ok(())
+                },
+                |_| {
+                    Ok(vec![Item {
+                        name: "item".into(),
+                        path: "/a".into(),
+                        deletion_date: "2026-11-25T10:00:00".into(),
+                    }])
+                },
+                |_, item| {
+                    requests.borrow_mut().push(item.to_owned());
+                    Ok(())
+                },
             )
         };
         command("trash-put", &["note".into(), "/folder".into()], "/work").unwrap();
-        assert_eq!(*backend.0.lock().unwrap(), ["/work/note", "/folder"]);
+        assert_eq!(*requests.borrow(), ["/work/note", "/folder"]);
         assert!(
             run(
                 "trash-put",
@@ -138,5 +120,6 @@ mod tests {
                 .starts_with("item\t2026-11-25T10:00:00\t/a\n")
         );
         command("trash-restore", &["item".into()], "/").unwrap();
+        assert_eq!(*requests.borrow(), ["/work/note", "/folder", "item"]);
     }
 }

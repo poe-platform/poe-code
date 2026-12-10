@@ -649,7 +649,10 @@ fn null_leaf_preserves_retained_real_backing_siblings_and_directory_cookies() {
 
 #[test]
 fn directory_mount_ancestors_shadow_files_and_symlinks_but_merge_directories() {
-    for kind in ["file", "symlink", "directory"] {
+    for (kind, include_leaf) in [
+        ("file", false), ("symlink", false), ("directory", false),
+        ("file", true), ("symlink", true), ("directory", true),
+    ] {
         let root = Arc::new(MemoryVfs::new().fuse());
         let checkout = Arc::new(MemoryVfs::new().fuse());
         run_fuse_future(mkdir_fuse_path(
@@ -699,11 +702,23 @@ fn directory_mount_ancestors_shadow_files_and_symlinks_but_merge_directories() {
                 .unwrap();
             }
         }
-        let fs = MountFuse::new(vec![
+        let mounts = vec![
             mount("/", root.clone(), false),
             mount("/git/ans", checkout.clone(), false),
-        ])
-        .unwrap();
+        ];
+        let fs = if include_leaf {
+            let devices = Arc::new(MemoryVfs::with_null_device().fuse());
+            let dev = devices.lookup(devices.root(), b"dev", &Default::default()).unwrap();
+            let fs = MountFuse::with_leaves(mounts, vec![FuseLeafMount {
+                mount: mount("/git/null", devices.clone(), true),
+                parent: dev.ino,
+                name: b"null".to_vec(),
+            }]).unwrap();
+            devices.forget(dev.ino, 1).unwrap();
+            fs
+        } else {
+            MountFuse::new(mounts).unwrap()
+        };
         let git = fs.lookup(fs.root(), b"git", &Default::default()).unwrap();
         assert_eq!(git.stat.metadata.kind, VfsEntryKind::Directory, "{kind}");
         let dh = fs.opendir(git.ino, &Default::default()).unwrap();
@@ -711,15 +726,13 @@ fn directory_mount_ancestors_shadow_files_and_symlinks_but_merge_directories() {
         assert!(page.eof, "{kind}");
         let mut names: Vec<_> = page.entries.into_iter().map(|entry| entry.name).collect();
         names.sort();
-        assert_eq!(
-            names,
-            if kind == "directory" {
-                vec![b"ans".to_vec(), b"underlay".to_vec()]
-            } else {
-                vec![b"ans".to_vec()]
-            },
-            "{kind}"
-        );
+        let mut expected = vec![b"ans".to_vec()];
+        if include_leaf { expected.push(b"null".to_vec()); }
+        if kind == "directory" { expected.push(b"underlay".to_vec()); }
+        assert_eq!(names, expected, "{kind}, leaf={include_leaf}");
+        if include_leaf {
+            assert!(run_fuse_future(read_fuse_file(&fs, b"/git/null", &Default::default())).unwrap().is_empty());
+        }
         fs.releasedir(git.ino, dh).unwrap();
         fs.forget(git.ino, 1).unwrap();
         let read = run_fuse_future(read_fuse_file(&fs, b"/git/underlay", &Default::default()));
@@ -775,7 +788,7 @@ fn directory_mount_ancestors_shadow_files_and_symlinks_but_merge_directories() {
 }
 
 #[test]
-fn leaf_under_a_symlink_shadows_backing_siblings_and_keeps_the_selected_leaf() {
+fn leaf_under_a_symlink_keeps_backing_siblings_and_the_selected_leaf() {
     let storage = Arc::new(MemoryVfs::new().fuse());
     let devices = Arc::new(MemoryVfs::with_null_device().fuse());
     let dev = devices
@@ -833,21 +846,26 @@ fn leaf_under_a_symlink_shadows_backing_siblings_and_keeps_the_selected_leaf() {
     )
     .unwrap();
     devices.forget(dev.ino, 1).unwrap();
-    assert!(
-        run_fuse_future(read_fuse_file(&fs, b"/alias/regular", &Default::default()))
-            .unwrap_err()
-            .starts_with("ENOENT:")
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs, b"/alias/regular", &Default::default())).unwrap(),
+        b"before"
     );
-    assert!(
-        run_fuse_future(write_fuse_file(
-            &fs,
-            b"/alias/regular",
-            b"after",
-            &Default::default(),
-        ))
-        .unwrap_err()
-        .starts_with("EROFS:")
-    );
+    let alias = fs.lookup(fs.root(), b"alias", &Default::default()).unwrap();
+    let dh = fs.opendir(alias.ino, &Default::default()).unwrap();
+    let page = fs.readdir(alias.ino, dh, 0, 8, &Default::default()).unwrap();
+    let mut names: Vec<_> = page.entries.into_iter().map(|entry| entry.name).collect();
+    names.sort();
+    assert_eq!(names, vec![b"null".to_vec(), b"regular".to_vec()]);
+    assert!(page.eof);
+    fs.releasedir(alias.ino, dh).unwrap();
+    fs.forget(alias.ino, 1).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs,
+        b"/alias/regular",
+        b"after",
+        &Default::default(),
+    ))
+    .unwrap();
     assert_eq!(
         run_fuse_future(read_fuse_file(
             storage.as_ref(),
@@ -855,7 +873,7 @@ fn leaf_under_a_symlink_shadows_backing_siblings_and_keeps_the_selected_leaf() {
             &Default::default()
         ))
         .unwrap(),
-        b"before"
+        b"after"
     );
     for path in [
         b"/alias/null".as_slice(),
@@ -873,14 +891,14 @@ fn leaf_under_a_symlink_shadows_backing_siblings_and_keeps_the_selected_leaf() {
                 .starts_with("EROFS:")
         );
     }
-    assert!(
+    assert_eq!(
         run_fuse_future(read_fuse_file(
             &fs,
             b"/root-alias/siblings/null",
             &Default::default()
         ))
-        .unwrap_err()
-        .starts_with("ENOENT:")
+        .unwrap(),
+        b"ordinary"
     );
     run_fuse_future(fs.destroy()).unwrap();
 }
@@ -928,107 +946,110 @@ fn root_symlink_can_reach_a_selected_readonly_leaf() {
 }
 
 #[test]
-fn ordinary_symlink_rejects_retargeted_guards_and_releases_lookups() {
-    let backing = Arc::new(MemoryVfs::new().fuse());
-    let devices = Arc::new(MemoryVfs::with_null_device().fuse());
-    for (directory, file, bytes) in [
-        (
-            b"/old".as_slice(),
-            b"/old/value".as_slice(),
-            b"old".as_slice(),
-        ),
-        (b"/new", b"/new/value", b"new"),
-    ] {
-        run_fuse_future(mkdir_fuse_path(
+fn symlinks_reject_retargeted_guards_and_release_lookups() {
+    for leaf_path in ["/dev/null", "/alias/null"] {
+        let backing = Arc::new(MemoryVfs::new().fuse());
+        let devices = Arc::new(MemoryVfs::with_null_device().fuse());
+        for (directory, file, bytes) in [
+            (
+                b"/old".as_slice(),
+                b"/old/value".as_slice(),
+                b"old".as_slice(),
+            ),
+            (b"/new", b"/new/value", b"new"),
+        ] {
+            run_fuse_future(mkdir_fuse_path(
+                backing.as_ref(),
+                directory,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                backing.as_ref(),
+                file,
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        run_fuse_future(symlink_fuse_path(
             backing.as_ref(),
-            directory,
+            b"old",
+            b"/alias",
             &Default::default(),
         ))
         .unwrap();
-        run_fuse_future(write_fuse_file(
+        let old_link = backing
+            .lookup(backing.root(), b"alias", &Default::default())
+            .unwrap();
+        let old_directory = backing
+            .lookup(backing.root(), b"old", &Default::default())
+            .unwrap();
+        let dev = devices
+            .lookup(devices.root(), b"dev", &Default::default())
+            .unwrap();
+        let fs = MountFuse::with_leaves(
+            vec![mount("/", backing.clone(), false)],
+            vec![FuseLeafMount {
+                mount: mount(leaf_path, devices.clone(), true),
+                parent: dev.ino,
+                name: b"null".to_vec(),
+            }],
+        )
+        .unwrap();
+        devices.forget(dev.ino, 1).unwrap();
+        let mut path = resolve_fuse_path(&fs, b"/alias/value", &Default::default()).unwrap();
+        let read = FuseOpenOptions {
+            access: FuseAccess::Read,
+            synchronization: None,
+            write_operation: None,
+            special: None,
+        };
+        let fh = run_fuse_future(fs.open(path.entry.ino, &read, &Default::default())).unwrap();
+        run_fuse_future(backing.unlink(backing.root(), b"alias", &Default::default())).unwrap();
+        run_fuse_future(symlink_fuse_path(
             backing.as_ref(),
-            file,
-            bytes,
+            b"new",
+            b"/alias",
             &Default::default(),
         ))
         .unwrap();
-    }
-    run_fuse_future(symlink_fuse_path(
-        backing.as_ref(),
-        b"old",
-        b"/alias",
-        &Default::default(),
-    ))
-    .unwrap();
-    let old_link = backing
-        .lookup(backing.root(), b"alias", &Default::default())
-        .unwrap();
-    let old_directory = backing
-        .lookup(backing.root(), b"old", &Default::default())
-        .unwrap();
-    let dev = devices
-        .lookup(devices.root(), b"dev", &Default::default())
-        .unwrap();
-    let fs = MountFuse::with_leaves(
-        vec![mount("/", backing.clone(), false)],
-        vec![FuseLeafMount {
-            mount: mount("/dev/null", devices.clone(), true),
-            parent: dev.ino,
-            name: b"null".to_vec(),
-        }],
-    )
-    .unwrap();
-    devices.forget(dev.ino, 1).unwrap();
-    let mut path = resolve_fuse_path(&fs, b"/alias/value", &Default::default()).unwrap();
-    let read = FuseOpenOptions {
-        access: FuseAccess::Read,
-        synchronization: None,
-        write_operation: None,
-        special: None,
-    };
-    let fh = run_fuse_future(fs.open(path.entry.ino, &read, &Default::default())).unwrap();
-    run_fuse_future(backing.unlink(backing.root(), b"alias", &Default::default())).unwrap();
-    run_fuse_future(symlink_fuse_path(
-        backing.as_ref(),
-        b"new",
-        b"/alias",
-        &Default::default(),
-    ))
-    .unwrap();
-    let stale = FuseMutationOptions {
-        ancestors: &path.ancestors,
-        ..Default::default()
-    };
-    let error = run_fuse_future(fs.open(path.entry.ino, &read, &stale)).unwrap_err();
-    assert!(error.starts_with("EAGAIN:"), "{error}");
-    assert_eq!(
-        fs.read(path.entry.ino, fh, 0, 3, &Default::default())
-            .unwrap(),
-        b"old"
-    );
-    fs.release(path.entry.ino, fh, &Default::default()).unwrap();
-    path.forget().unwrap();
-    assert_eq!(
-        run_fuse_future(read_fuse_file(&fs, b"/alias/value", &Default::default())).unwrap(),
-        b"new"
-    );
-    run_fuse_future(fs.destroy()).unwrap();
-    for ino in [old_link.ino, old_directory.ino] {
-        backing.forget(ino, 1).unwrap();
-        assert!(
-            backing
-                .getattr(ino, None, &Default::default())
-                .unwrap_err()
-                .starts_with("EBADF:")
+        let stale = FuseMutationOptions {
+            ancestors: &path.ancestors,
+            ..Default::default()
+        };
+        let error = run_fuse_future(fs.open(path.entry.ino, &read, &stale)).unwrap_err();
+        assert!(error.starts_with("EAGAIN:"), "{error}");
+        assert_eq!(
+            fs.read(path.entry.ino, fh, 0, 3, &Default::default())
+                .unwrap(),
+            b"old"
         );
+        fs.release(path.entry.ino, fh, &Default::default()).unwrap();
+        path.forget().unwrap();
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs, b"/alias/value", &Default::default())).unwrap(),
+            b"new"
+        );
+        run_fuse_future(fs.destroy()).unwrap();
+        for ino in [old_link.ino, old_directory.ino] {
+            backing.forget(ino, 1).unwrap();
+            assert!(
+                backing
+                    .getattr(ino, None, &Default::default())
+                    .unwrap_err()
+                    .starts_with("EBADF:")
+            );
+        }
+        backing
+            .getattr(backing.root(), None, &Default::default())
+            .unwrap();
     }
-    backing
-        .getattr(backing.root(), None, &Default::default())
-        .unwrap();
 }
 
+
 #[test]
-fn synthetic_route_keeps_a_nested_provider_boundary() {
+fn route_resolution_keeps_a_nested_provider_boundary() {
     let backing = Arc::new(MemoryVfs::new().fuse());
     let nested = Arc::new(MemoryVfs::new().fuse());
     let devices = Arc::new(MemoryVfs::with_null_device().fuse());
@@ -1087,15 +1108,15 @@ fn synthetic_route_keeps_a_nested_provider_boundary() {
     )
     .unwrap();
     devices.forget(dev.ino, 1).unwrap();
-    for path in [b"/nested/provider-alias".as_slice(), b"/provider-alias"] {
+    for path in [
+        b"/nested/escape/null".as_slice(),
+        b"/nested/provider-alias",
+        b"/provider-alias",
+    ] {
         let error = stat_fuse_path(&fs, path, &Default::default()).unwrap_err();
         assert!(error.starts_with("EACCES:"), "{error}");
     }
-    for path in [
-        b"/nested/escape/null".as_slice(),
-        b"/nested/dev/null",
-        b"/nested/null-alias",
-    ] {
+    for path in [b"/nested/dev/null".as_slice(), b"/nested/null-alias"] {
         assert!(
             run_fuse_future(read_fuse_file(&fs, path, &Default::default()))
                 .unwrap()

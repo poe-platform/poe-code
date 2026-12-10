@@ -31,6 +31,13 @@ struct Route {
     children: Vec<(Vec<u8>, usize)>,
     mount: Option<usize>,
     leaf: bool,
+    leaf_ancestor: bool,
+}
+#[derive(Clone)]
+struct RouteBacking {
+    link: FuseAncestorBinding,
+    ancestors: Vec<FuseAncestorBinding>,
+    lookups: Vec<FuseInode>,
 }
 #[derive(Clone)]
 struct Node {
@@ -38,6 +45,7 @@ struct Node {
     mount: usize,
     backing: Option<FuseInode>,
     route: Option<usize>,
+    route_backing: Option<RouteBacking>,
     boundary: u64,
     kind: VfsEntryKind,
     references: u64,
@@ -193,6 +201,15 @@ impl MountFuse {
                 return Err(error("EISDIR", "leaf mount source is a directory"));
             }
         }
+        // Directory mounts keep their synthetic ancestors even when a sibling
+        // route selects a leaf. Only branches made entirely of leaves overlay
+        // the backing directory reached through a symlink.
+        for route in (0..fs.routes.len()).rev() {
+            fs.routes[route].leaf_ancestor = fs.routes[route].mount.is_none()
+                && fs.routes[route].children.iter().all(|(_, child)| {
+                    fs.routes[*child].leaf || fs.routes[*child].leaf_ancestor
+                });
+        }
         Ok(fs)
     }
 
@@ -242,6 +259,7 @@ impl MountFuse {
                     id,
                     mount,
                     route: Some(route),
+                    route_backing: None,
                     backing: Some(backing),
                     boundary: id,
                     kind: VfsEntryKind::Directory,
@@ -340,9 +358,12 @@ impl MountFuse {
         boundary: u64,
         stat: FuseStat,
         acquired: bool,
+        route_backing: Option<RouteBacking>,
     ) -> Result<FuseEntry, String> {
+        // A resolved route retains the exact lookup proof, not an older cached chain.
+        let cache = route_backing.is_none();
         let key = (mount, backing, route, boundary);
-        let id = if let Some(id) = state.identities.get(&key) {
+        let id = if let Some(id) = state.identities.get(&key).filter(|_| cache) {
             *id
         } else {
             let id = state.allocate()?;
@@ -356,6 +377,7 @@ impl MountFuse {
                     mount,
                     backing,
                     route,
+                    route_backing,
                     boundary: if boundary == 0 { id } else { boundary },
                     kind: stat.metadata.kind,
                     references: 0,
@@ -366,7 +388,7 @@ impl MountFuse {
                     pending: 0,
                 },
             );
-            state.identities.insert(key, id);
+            if cache { state.identities.insert(key, id); }
             id
         };
         let node = state.nodes.get_mut(&id).unwrap();
@@ -390,10 +412,12 @@ impl MountFuse {
             return;
         }
         let node = state.nodes.remove(&id).unwrap();
-        state.identities.remove(&(
-            node.mount, node.backing, node.route,
-            if node.boundary == id { 0 } else { node.boundary },
-        ));
+        if node.route_backing.is_none() {
+            state.identities.remove(&(
+                node.mount, node.backing, node.route,
+                if node.boundary == id { 0 } else { node.boundary },
+            ));
+        }
         let boundary = node.boundary;
         retired.push(node);
         if boundary != id {
@@ -409,6 +433,14 @@ impl MountFuse {
                     .forget(node.backing.unwrap(), node.backing_references) {
                     if failure.is_none() { failure = Some(reason); }
                     else { self.record_cleanup(Err(reason)); }
+                }
+            }
+            if let Some(route) = node.route_backing {
+                for ino in route.lookups.into_iter().rev() {
+                    if let Err(reason) = self.mounts[node.mount].core.forget(ino, 1) {
+                        if failure.is_none() { failure = Some(reason); }
+                        else { self.record_cleanup(Err(reason)); }
+                    }
                 }
             }
         }
@@ -489,11 +521,29 @@ impl MountFuse {
             {
                 return Err(error("ENOTSUP", "atomic ancestry spans mount cores"));
             }
-            ancestors.push(FuseAncestorBinding {
-                parent: parent.backing.unwrap(), name: binding.name.clone(), ino: child.backing.unwrap(),
-            });
+            if let Some(route) = self.route_ancestors(parent, child, &binding.name)? {
+                ancestors.extend_from_slice(route);
+            } else {
+                ancestors.push(FuseAncestorBinding {
+                    parent: parent.backing.unwrap(), name: binding.name.clone(), ino: child.backing.unwrap(),
+                });
+            }
         }
         Ok((entries, ancestors))
+    }
+    fn route_ancestors<'a>(
+        &self, parent: &Node, child: &'a Node, name: &[u8],
+    ) -> Result<Option<&'a [FuseAncestorBinding]>, String> {
+        if let Some(route) = &child.route_backing {
+            if Some(route.link.parent) != parent.backing || route.link.name != name
+                || self.route_child(parent, name) != child.route
+            {
+                return Err(error("EAGAIN", "resolved mount route changed binding"));
+            }
+            Ok(Some(&route.ancestors))
+        } else {
+            Ok(None)
+        }
     }
     fn acquired(
         &self,
@@ -525,6 +575,7 @@ impl MountFuse {
             boundary,
             entry.stat,
             true,
+            None,
         )
     }
     fn backing_page(
@@ -710,10 +761,17 @@ impl FuseFileSystem for MountFuse {
                 let parent = self.node(&state, binding.parent)?;
                 let target = self.node(&state, binding.ino)?;
                 if parent.mount != target.mount { return Err("EXDEV: observation spans mounts".into()); }
-                ancestor = FuseAncestorBinding {
-                    parent: parent.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
-                    name: binding.name.clone(),
-                    ino: target.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
+                ancestor = if let Some(route) = self.route_ancestors(parent, target, &binding.name)? {
+                    if route.len() != 1 {
+                        return Err("ENOTSUP: atomic observation spans a resolved mount route".into());
+                    }
+                    route[0].clone()
+                } else {
+                    FuseAncestorBinding {
+                        parent: parent.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
+                        name: binding.name.clone(),
+                        ino: target.backing.ok_or("ENOTSUP: virtual mount observation unavailable")?,
+                    }
                 };
                 (parent.mount, FuseAtomicCondition::Ancestor(&ancestor), vec![binding.parent, binding.ino])
             }
@@ -874,7 +932,7 @@ impl FuseFileSystem for MountFuse {
             let leaf = self.routes[route.unwrap()].leaf && stat.metadata.kind != VfsEntryKind::Symlink;
             let mut entry = self.retain_entry(
                 &mut self.state.lock().unwrap(), mount, Some(backing), route,
-                self.roots[mount], stat, false,
+                self.roots[mount], stat, false, None,
             )?;
             if leaf {
                 // A terminal inode occupies this namespace; it is not a new
@@ -883,7 +941,7 @@ impl FuseFileSystem for MountFuse {
             }
             return Ok(entry);
         }
-        let entry = if let Some(backing) = node.backing {
+        let mut entry = if let Some(backing) = node.backing {
             match core.lookup(backing, name, options) {
                 Ok(entry) => Some(entry),
                 Err(reason) if route.is_some() && reason.starts_with("ENOENT:") => None,
@@ -894,14 +952,75 @@ impl FuseFileSystem for MountFuse {
             if let Some(entry) = entry { self.record_cleanup(core.forget(entry.ino, 1)); }
             return Err(reason);
         }
-        // Route ancestors merge actual directories; files and symlinks are
-        // shadowed by the synthetic directory that leads to the mounted child.
+        let mut resolved = None;
+        let mut route_backing = None;
+        let mut acquired = true;
+        if route.is_some_and(|route| self.routes[route].leaf_ancestor) && entry.as_ref()
+            .is_some_and(|entry| entry.stat.metadata.kind == VfsEntryKind::Symlink)
+        {
+            let link = FuseAncestorBinding {
+                parent: node.backing.unwrap(), name: name.to_vec(), ino: entry.as_ref().unwrap().ino,
+            };
+            let resolution = (|| {
+                let root = self.state.lock().unwrap().nodes[&node.boundary].backing
+                    .ok_or_else(|| error("EACCES", "route has no retained backing root"))?;
+                let root_path = core.getpath(root, options)?;
+                let parent_path = core.getpath(link.parent, options)?;
+                let relative = if root_path == b"/" {
+                    parent_path.strip_prefix(b"/")
+                } else {
+                    parent_path.strip_prefix(root_path.as_slice()).and_then(|rest| {
+                        if rest.is_empty() { Some(rest) } else { rest.strip_prefix(b"/") }
+                    })
+                }.ok_or_else(|| error("EAGAIN", "route parent left its retained root"))?;
+                let mut path = relative.to_vec();
+                if !path.is_empty() { path.push(b'/'); }
+                path.extend_from_slice(name);
+                let mut path = crate::vfs::fuse_runtime::resolve_fuse_path(core.as_ref(), &path,
+                    &crate::vfs::fuse_runtime::ResolveFusePathOptions {
+                        root: Some(root), operation: options.clone(), ..Default::default()
+                    })?;
+                // getpath is only a display operand. The rewalk must recover the
+                // original retained parent/name/inode before it grants authority.
+                if !path.ancestors.contains(&link) {
+                    self.record_cleanup(path.forget());
+                    return Err(error("EAGAIN", "route symlink changed during resolution"));
+                }
+                Ok(path)
+            })();
+            let cleanup = core.forget(link.ino, 1);
+            match resolution {
+                Ok(mut path) => {
+                    if let Err(reason) = cleanup {
+                        self.record_cleanup(path.forget());
+                        return Err(reason);
+                    }
+                    entry = Some(path.entry.clone());
+                    route_backing = Some(RouteBacking {
+                        link, ancestors: path.ancestors.clone(), lookups: Vec::new(),
+                    });
+                    acquired = false;
+                    resolved = Some(path);
+                }
+                Err(reason) if (reason.starts_with("ENOENT:") || reason.starts_with("ENOTDIR:"))
+                    && !reason.contains("; lookup cleanup also failed:") =>
+                {
+                    cleanup?;
+                    entry = None;
+                }
+                Err(reason) => {
+                    self.record_cleanup(cleanup);
+                    return Err(reason);
+                }
+            }
+        }
         if route.is_some() && entry.as_ref()
             .is_none_or(|entry| entry.stat.metadata.kind != VfsEntryKind::Directory) {
-            if let Some(entry) = entry { core.forget(entry.ino, 1)?; }
+            if let Some(path) = &mut resolved { path.forget()?; }
+            else if let Some(entry) = entry { core.forget(entry.ino, 1)?; }
             return self.retain_entry(
                 &mut self.state.lock().unwrap(), node.mount, None, route,
-                node.boundary, virtual_stat(), false,
+                node.boundary, virtual_stat(), false, None,
             );
         }
         let entry = entry.ok_or_else(|| error("ENOENT", "mount entry missing"))?;
@@ -914,16 +1033,22 @@ impl FuseFileSystem for MountFuse {
             Some(boundary) if Some(boundary) == node.backing => parent.id,
             _ => {
                 drop(state);
-                self.record_cleanup(core.forget(entry.ino, 1));
+                if let Some(path) = &mut resolved { self.record_cleanup(path.forget()); }
+                else { self.record_cleanup(core.forget(entry.ino, 1)); }
                 return Err(error("ENOTSUP", "unqualifiable backing boundary"));
             }
         };
         let ino = entry.ino;
         let result = self.retain_entry(
-            &mut state, node.mount, Some(ino), route, boundary, entry.stat, true,
+            &mut state, node.mount, Some(ino), route, boundary, entry.stat, acquired, route_backing,
         );
+        if let (Ok(entry), Some(path)) = (&result, &mut resolved) {
+            state.nodes.get_mut(&entry.ino.id).unwrap().route_backing.as_mut().unwrap().lookups =
+                path.take_lookups();
+        }
         drop(state);
-        if result.is_err() { self.record_cleanup(core.forget(ino, 1)); }
+        if result.is_err() && acquired { self.record_cleanup(core.forget(ino, 1)); }
+        if let Some(path) = &mut resolved { self.record_cleanup(path.forget()); }
         result
     }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
@@ -971,7 +1096,7 @@ impl FuseFileSystem for MountFuse {
         }
         let _operation = self.operation(&mut state, vec![ino], None)?;
         drop(state);
-        if let Some(backing) = node.backing {
+        if let Some(backing) = node.backing.filter(|_| node.route_backing.is_none()) {
             let mount = &self.mounts[node.mount];
             let path = mount.core.getpath(backing, options)?;
             options.check()?;
@@ -2194,9 +2319,13 @@ impl FuseFileSystem for MountFuse {
                         && self.route_child(parent, &binding.name)
                             .is_none_or(|route| self.routes[route].mount.is_none())
                     {
-                        foreign.push((parent.mount, FuseAncestorBinding {
-                            parent: parent_backing, name: binding.name.clone(), ino: child_backing,
-                        }));
+                        if let Some(route) = self.route_ancestors(parent, child, &binding.name)? {
+                            foreign.extend(route.iter().cloned().map(|binding| (parent.mount, binding)));
+                        } else {
+                            foreign.push((parent.mount, FuseAncestorBinding {
+                                parent: parent_backing, name: binding.name.clone(), ino: child_backing,
+                            }));
+                        }
                     } else {
                         local.push(binding.clone());
                     }
@@ -2637,6 +2766,11 @@ impl Drop for MountFuse {
                 let _ = self.mounts[node.mount]
                     .core
                     .forget(node.backing.unwrap(), node.backing_references);
+            }
+            if let Some(route) = &node.route_backing {
+                for ino in route.lookups.iter().rev() {
+                    let _ = self.mounts[node.mount].core.forget(*ino, 1);
+                }
             }
         }
     }

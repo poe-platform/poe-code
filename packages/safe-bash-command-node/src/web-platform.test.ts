@@ -15,6 +15,17 @@ async function evaluate(source: string) {
   return stdout;
 }
 
+test('base64 web APIs preserve binary strings and reject invalid input', async () => {
+  assert.equal(await evaluate(`
+    const binary = String.fromCharCode(...Array.from({length:256}, (_, i) => i));
+    console.log(atob(btoa(binary)) === binary, atob(' Y Q \\n') === 'a', btoa('') === '');
+    for (const input of ['A', 'AA===', '?', 'é']) {
+      try { atob(input); console.log('accepted'); } catch (e) { console.log(e.name); }
+    }
+    try { btoa('日本'); } catch (e) { console.log(e.name); }
+  `), 'true true true\n' + 'InvalidCharacterError\n'.repeat(5));
+});
+
 test('Blob snapshots byte views and supports slicing, text, and streams', async () => {
   assert.equal(await evaluate(`
     (async () => {

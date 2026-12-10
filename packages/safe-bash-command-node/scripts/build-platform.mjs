@@ -7,7 +7,7 @@ const directory = new URL('../dist/platform/', import.meta.url);
 await mkdir(directory, { recursive: true });
 const result = await build({
   stdin: {
-    contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); Object.assign(globalThis, require('web-streams-polyfill'));`,
+    contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); require('core-js/actual/atob'); require('core-js/actual/btoa'); Object.assign(globalThis, require('web-streams-polyfill'));`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',

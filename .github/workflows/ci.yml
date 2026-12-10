@@ -3,6 +3,38 @@ on:
   push:
     branches:
       - main
+    paths:
+      - "**"
+      - "!packages/safe-bash*/**"
+      - packages/safe-bash/**
+      - packages/safe-bash-command-audio/**
+      - packages/safe-bash-command-csvgrep/**
+      - packages/safe-bash-command-csvkit/**
+      - packages/safe-bash-command-docx/**
+      - packages/safe-bash-command-dot/**
+      - packages/safe-bash-command-exiftool/**
+      - packages/safe-bash-command-ffmpeg/**
+      - packages/safe-bash-command-ffprobe/**
+      - packages/safe-bash-command-gh/**
+      - packages/safe-bash-command-imagemagick/**
+      - packages/safe-bash-command-neato/**
+      - packages/safe-bash-command-node/**
+      - packages/safe-bash-command-pandoc/**
+      - packages/safe-bash-command-pdfinfo/**
+      - packages/safe-bash-command-pdftoppm/**
+      - packages/safe-bash-command-pdftotext/**
+      - packages/safe-bash-command-python/**
+      - packages/safe-bash-command-rsvg-convert/**
+      - packages/safe-bash-command-soffice/**
+      - packages/safe-bash-command-soxi/**
+      - packages/safe-bash-command-ssconvert/**
+      - packages/safe-bash-command-svgo/**
+      - packages/safe-bash-docx-engine/**
+      - packages/safe-bash-e2e/**
+      - packages/safe-bash-graphviz-engine/**
+      - packages/safe-bash-playground/**
+      - packages/safe-bash-pptx-engine/**
+      - packages/safe-bash-rust/**
 permissions:
   actions: read
   contents: read

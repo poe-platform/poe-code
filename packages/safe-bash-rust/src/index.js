@@ -771,6 +771,7 @@ class WasmShell {
 
 export class RustWasmBash extends WasmShell {
   #sessions = new Set();
+  #nativeDomains = new Map();
   #companion;
   #hostRoot;
   #hostDevices;
@@ -904,7 +905,7 @@ export class RustWasmBash extends WasmShell {
   }
 
   #refreshNativeFs() {
-    const next = nativeFuseView(this, true, async () => {
+    const next = nativeFuseView(this, true, this.#nativeDomains, async () => {
       if (this.#nativeFs !== next) return;
       await this.#stopExecutions();
       const retired = await Promise.allSettled(this.#previousNativeViews.splice(0).map(view => view.destroy()));
@@ -996,6 +997,7 @@ export class RustWasmBash extends WasmShell {
     }
     options.signal?.throwIfAborted();
     const shell = this.#forkShell();
+    const domains = externalFs ? new Map() : this.#nativeDomains;
     let commandFs, releaseCommands, releaseFs, elapsedMs, timerHost;
     let res, failed = false;
     try {
@@ -1011,7 +1013,7 @@ export class RustWasmBash extends WasmShell {
         if (!WebAssembly.Suspending || !WebAssembly.promising) throw new TypeError("Executing with a host filesystem requires WebAssembly Promise Integration");
         const slots = freeCommandSlots.get(shell.exports) ?? [];
         freeCommandSlots.set(shell.exports, slots);
-        releaseFs = bindExternalFs(shell, filesystem, options, slots, this.#providedDevices || filesystem === this.#hostRoot);
+        releaseFs = bindExternalFs(shell, filesystem, options, slots, this.#providedDevices || filesystem === this.#hostRoot, domains);
       }
       if (state !== undefined) shell.restoreSession(state);
       for (const [name, value] of env) {
@@ -1038,7 +1040,7 @@ export class RustWasmBash extends WasmShell {
           if (typeof WebAssembly.Suspending !== "function" || typeof WebAssembly.promising !== "function") {
             throw new Error("Standalone JavaScript command handlers require WebAssembly Promise Integration");
           }
-          commandFs = nativeFuseView(shell, false);
+          commandFs = nativeFuseView(shell, false, domains);
           releaseCommands = bindHostCommands(shell, definitions, this.#commandContract, this.#diagnostics, scopeFuseFileSystem, this.#bindFileOutputBudget, commandFs, options, this.#middleware, this.#composeMiddleware, this.#creationUmask);
         }
       }
@@ -1078,6 +1080,7 @@ export class RustWasmBash extends WasmShell {
         if (!retire) continue;
         try { await retire(); } catch (error) { failures.push(error); }
       }
+      if (externalFs) domains.clear();
       if (failures.length && !failed) throw failures[0];
       for (const error of failures) { try { options.onInternalError?.(error); } catch {} }
     }
@@ -1324,6 +1327,7 @@ export class RustWasmBash extends WasmShell {
         }
       });
       await retire(() => super.dispose());
+      this.#nativeDomains.clear();
       if (failures.length) throw failures[0];
     });
     void this.#stopExecutions();

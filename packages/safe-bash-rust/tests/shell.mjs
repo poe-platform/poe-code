@@ -14,6 +14,8 @@ async function test() {
     const entry = await previous.lookup(previous.root, new TextEncoder().encode("pinned"));
     const fh = await previous.open(entry.ino, { access: "read" });
     other.mountDevices();
+    const mounted = await statFusePath(other.fs, "/pinned");
+    if (mounted.identityDomain !== entry.attr.identityDomain) throw new Error("remount changed the file identity domain");
     const pinned = await previous.read(entry.ino, fh, 0n, 2);
     if (pinned[0] !== 255 || pinned[1] !== 7) throw new Error("remount lost a retained file handle");
     await other.fs.destroy();
@@ -22,6 +24,8 @@ async function test() {
     if (!stat.identityDomain || stat.identityDomain !== alias.identityDomain || stat.ino !== alias.ino)
       throw new Error("alias lost the file identity");
     shell.register({ name: "records", async execute(ctx) {
+      const pluginStat = await statFusePath(ctx.fs, "/alias");
+      if (pluginStat.identityDomain !== stat.identityDomain) throw new Error("command fork changed the file identity domain");
       await ctx.stdout.write(await readFuseFile(ctx.fs, "/alias"));
       return { exitCode: 0 };
     } });

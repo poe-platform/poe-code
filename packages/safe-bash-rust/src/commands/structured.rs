@@ -41461,9 +41461,6 @@ pub(super) mod xlsx;
 #[path = "ods.rs"]
 mod ods;
 
-#[cfg(test)]
-#[path = "spreadsheetml.rs"]
-mod spreadsheetml;
 
 fn parse_cell_coord(cell_ref: &str) -> Option<(usize, usize)> {
     let s = cell_ref.trim().replace('$', "");

@@ -162,7 +162,7 @@ export async function installPythonPackages(
   if(installationRoot){
    bind('_safe_installation_root',installationRoot);
    await runtime.runPythonAsync(`
-import sys, site
+import sys, site, os
 from pathlib import Path
 from pyodide import _package_loader
 sys.prefix = sys.exec_prefix = _safe_installation_root
@@ -170,6 +170,8 @@ site.PREFIXES = [sys.prefix, sys.exec_prefix]
 _package_loader.SITE_PACKAGES = Path(site.getsitepackages()[0])
 _package_loader.DSO_DIR = _package_loader.SITE_PACKAGES.parents[1]
 _package_loader.TARGETS.update(site=_package_loader.SITE_PACKAGES, dynlib=_package_loader.DSO_DIR)
+# The pinned native loader resolves dependency names through the process search path.
+os.environ['LD_LIBRARY_PATH'] = ':'.join(filter(None, (str(_package_loader.DSO_DIR), str(_package_loader.SITE_PACKAGES), os.environ.get('LD_LIBRARY_PATH'))))
 _package_loader.SITE_PACKAGES.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(_package_loader.SITE_PACKAGES))
 `);

@@ -144,20 +144,21 @@ asyncio.run(run(False))
  assert.equal(result.status,0,result.stdout+result.stderr);
 });
 
-test('installation relocation preserves an initialized sysconfig cache',async()=>{
+test('installation relocation preserves sysconfig and native library search paths',async()=>{
  const {runtime,globals}=nativeFixture(async()=>{});let bootstrap='';
  runtime.runPythonAsync=async source=>{if(!globals.has('_safe_package_native'))bootstrap=source;return undefined;};
  await installPythonPackages(runtime as never,{session:'1',requirements:['fixture'],offline:true},()=>null,64,'/install');
  assert.ok(bootstrap);
  const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
-import json,sys,sysconfig,types
+import json,sys,sysconfig,types,os
 from unittest.mock import patch
 sysconfig.get_config_vars()
 loader=types.SimpleNamespace(TARGETS={})
 pyodide=types.ModuleType('pyodide')
 pyodide._package_loader=loader
-with patch.dict(sys.modules,pyodide=pyodide),patch('pathlib.Path.mkdir'):
+with patch.dict(sys.modules,pyodide=pyodide),patch('pathlib.Path.mkdir'),patch.dict(os.environ,LD_LIBRARY_PATH='/usr/lib:/runtime/site-packages'):
  exec(json.load(sys.stdin),{'_safe_installation_root':'/install'})
+ assert os.environ['LD_LIBRARY_PATH'].split(':') == [str(loader.DSO_DIR),str(loader.SITE_PACKAGES),'/usr/lib','/runtime/site-packages']
 # CPython 3.14 has a separate initialization flag: clearing just the dict
 # leaves it initialized but unusable by wheel compatibility checks.
 assert isinstance(sysconfig._CONFIG_VARS,dict)

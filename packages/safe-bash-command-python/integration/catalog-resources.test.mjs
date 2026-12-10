@@ -14,6 +14,15 @@ const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL
 for (const [name, version, resource, probe] of [
   ['affine-tests', '2.4.0', 'test_transform.py', "path = Path(loader.SITE_PACKAGES) / 'affine/tests/test_transform.py'\nassert len(path.read_bytes()) == 18859"],
   ['libheif', '1.12.0', 'libheif.so', "path = Path(loader.DSO_DIR) / 'libheif.so'\nassert path.read_bytes()[:4] == b'\\x00asm'"],
+  ...[
+    ['libgeos', '3.12.1', ['libgeos.so', 'libgeos_c.so']],
+    ['libhdf5', '1.12.1', ['libhdf5.so', 'libhdf5_hl.so']],
+  ].map(([name, version, libraries]) => [name, version, libraries[0], `
+assert str(loader.DSO_DIR).startswith('/work/.python-install-')
+for library in ${JSON.stringify(libraries)}:
+ path = Path(loader.DSO_DIR) / library
+ assert path.read_bytes()[:4] == b'\\x00asm', library
+`]),
   ['libproj', '9.6.2', undefined, 'path = None'],
   ['astropy_iers_data-tests', '0.2026.4.1.15.5.49', '__init__.py', "path = Path(loader.SITE_PACKAGES) / 'astropy_iers_data/tests/__init__.py'\nassert len(path.read_bytes()) == 108"],
   ['bilby.cython-tests', '0.5.4', 'test_time.py', "path = Path(loader.SITE_PACKAGES) / 'bilby_cython/test/test_time.py'\nassert len(path.read_bytes()) == 2243"],

@@ -1,0 +1,49 @@
+import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { PdfDocument } from "../document.js";
+import { cosArray, cosNumber, cosDict, cosName, dictSet } from "../ast.js";
+import { PdfRawTextIndex } from "./raw-text-index.js";
+import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
+import { streamLogicalTextChunks } from "./logical-text-stream.js";
+import { transformTextGlyph } from "./text-glyphs.js";
+
+const rotations = [
+  [0, [1, 0, 0, 1, 100, 100]],
+  [90, [0, -1, 1, 0, 100, 100]],
+  [180, [-1, 0, 0, -1, 100, 100]],
+  [270, [0, 1, -1, 0, 100, 100]],
+] as const;
+
+// Native pdftotext keeps content-direction paragraph boundaries independent of
+// page rotation; raw extraction retains one newline for every writing direction.
+for (const [rotation, textTransform] of rotations) {
+  for (const matrix of ["1 0 0 1", "0 1 -1 0", "-1 0 0 -1", "0 -1 1 0"]) {
+    it(`keeps page rotation ${rotation} separate from content rotation ${matrix}`, async () => {
+      const document = PdfDocument.create(), page = document.addPage([200, 200]);
+      dictSet(page.pageDict, "MediaBox", cosArray([-100, -100, 100, 100].map(value => cosNumber(value))));
+      page.setRotation(rotation);
+      const font = document.cos.allocateObject(cosDict({
+        Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"),
+      }));
+      dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: font }) }));
+      page.setRawContentStream(`q ${matrix} 0 0 cm BT /F1 10 Tf 0 0 Td (FIRST WORD) Tj 0 -12 Td (SECOND LINE) Tj 0 132 Td (OUTSIDE) Tj ET Q`);
+      const display = PdfDocument.load(document.save()).getPage(0).getDisplayList();
+      const options = { textTransform, pageBounds: [0, 0, 200, 200] as const, mode: "logical" as const };
+      const expected = matrix === "1 0 0 1" ? "FIRST WORD\nSECOND LINE" : "FIRST WORD\n\nSECOND LINE";
+      expect(formatExtractedPageText(extractPageFromDisplayList(display, options), { mode: "logical" })).toBe(expected);
+      const raw = { ...options, mode: "raw" as const };
+      expect(formatExtractedPageText(extractPageFromDisplayList(display, raw), raw)).toBe("FIRST WORD\nSECOND LINE");
+
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch");
+      const index = await PdfRawTextIndex.create(display.glyphs.map(glyph => transformTextGlyph(glyph, textTransform)), { fs, directory: "/scratch" }, { ...options, pageWidth: display.width });
+      try {
+        let result = "";
+        for await (const chunk of streamLogicalTextChunks(index)) result += new TextDecoder().decode(chunk);
+        expect(result).toBe(expected);
+      } finally { await index.close(); }
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    });
+  }
+}

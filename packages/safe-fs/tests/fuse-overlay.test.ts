@@ -1453,7 +1453,7 @@ test("followed overlay symlinks confirm their owning layer's complete operand", 
     try {
         const memory = createMemoryFuseFileSystem();
         const mounted = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/mount", core: fs, readOnly: false }]);
-        const devices = createDeviceFuseFileSystem(mounted, undefined, "null");
+        const devices = createDeviceFuseFileSystem(mounted);
         const view = createReadOnlyFuseFileSystem(devices);
         try {
             assert.equal(text(await readFuseFile(view, "/mount/link/shared")), "shared");

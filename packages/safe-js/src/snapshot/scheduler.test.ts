@@ -1,12 +1,12 @@
-import * as fs from "node:fs/promises";
+import { createMemoryFuseFileSystem, statFusePath } from "@poe-code/safe-fs/core";
+import { readText, readTree } from "../../test/native-files.js";
+let fs: ReturnType<typeof createMemoryFuseFileSystem>;
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vol } from "memfs";
-
-vi.mock("node:fs/promises", async () => {
-  const { fs } = await import("memfs");
-  return fs.promises;
-});
+vi.mock("#safe-js-platform", async importOriginal => ({
+  ...await importOriginal(),
+  openHostSourceFileSystem: vi.fn(async () => ({ ...fs, destroy: async () => {} }))
+}));
 
 const { FileSnapshotBackend } = await import("./backend.js");
 const { createSnapshotScheduler } = await import("./scheduler.js");
@@ -15,18 +15,19 @@ type SnapshotBackend = Awaited<typeof import("./backend.js")>["SnapshotBackend"]
 
 describe("snapshot scheduler", () => {
   beforeEach(() => {
-    vol.reset();
+    fs = createMemoryFuseFileSystem();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-04-29T00:00:00.000Z"));
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    await fs.destroy();
   });
 
   it("does nothing when snapshotPath is omitted", async () => {
-    const writeFileSpy = vi.spyOn(fs, "writeFile");
+    const writeSpy = vi.spyOn(fs, "write");
     const renameSpy = vi.spyOn(fs, "rename");
     const scheduler = createSnapshotScheduler<{ step: string }>({});
 
@@ -36,12 +37,12 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(writeFileSpy).not.toHaveBeenCalled();
+    expect(writeSpy).not.toHaveBeenCalled();
     expect(renameSpy).not.toHaveBeenCalled();
   });
 
   it("writes atomically at the next yield once the default interval has elapsed", async () => {
-    const writeFileSpy = vi.spyOn(fs, "writeFile");
+    const writeSpy = vi.spyOn(fs, "write");
     const renameSpy = vi.spyOn(fs, "rename");
     const scheduler = createSnapshotScheduler<{ step: string }>({
       snapshotPath: "/state.json"
@@ -52,7 +53,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(vol.existsSync("/state.json")).toBe(false);
+    await expect(statFusePath(fs, "/state.json")).rejects.toMatchObject({ code: "ENOENT" });
 
     vi.advanceTimersByTime(29_999);
     scheduler.onYield(() => ({
@@ -60,7 +61,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(vol.existsSync("/state.json")).toBe(false);
+    await expect(statFusePath(fs, "/state.json")).rejects.toMatchObject({ code: "ENOENT" });
 
     vi.advanceTimersByTime(1);
     scheduler.onYield(() => ({
@@ -68,26 +69,13 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(writeFileSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/state\.json\..+\.tmp$/),
-      JSON.stringify(
-        {
-          version: 2,
-          step: "checkpointed"
-        },
-        null,
-        2
-      ),
-      { encoding: "utf8", flag: "wx" }
-    );
-    expect(renameSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/state\.json\..+\.tmp$/),
-      "/state.json"
-    );
-    expect(
-      Object.keys(vol.toJSON()).some((filePath) => /^\/state\.json\..+\.tmp$/.test(filePath))
-    ).toBe(false);
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(writeSpy).toHaveBeenCalledOnce();
+    const [fromParent, fromName, toParent, toName] = renameSpy.mock.calls[0]!;
+    expect(fromParent).toBe(toParent);
+    expect(new TextDecoder().decode(fromName)).toMatch(/^state\.json\..+\.tmp$/);
+    expect(new TextDecoder().decode(toName)).toBe("state.json");
+    expect(Object.keys(await readTree(fs))).toEqual(["/state.json"]);
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "checkpointed"
     });
@@ -117,17 +105,19 @@ describe("snapshot scheduler", () => {
   });
 
   it("waits for an in-flight atomic write before starting the next scheduled write", async () => {
-    const originalWriteFile = fs.writeFile;
+    const originalWrite = fs.write!;
     const firstWrite = createDeferred<void>();
     const writeSteps: string[] = [];
-    vi.spyOn(fs, "writeFile").mockImplementation(async (path, data, options) => {
-      const step = JSON.parse(String(data)).step as string;
+    const writeStarted = createDeferred<void>();
+    vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+      const step = JSON.parse(new TextDecoder().decode(args[3])).step as string;
       writeSteps.push(step);
+      writeStarted.resolve();
       if (step === "first") {
         await firstWrite.promise;
       }
 
-      await originalWriteFile(path, data, options);
+      return originalWrite(...args);
     });
 
     const scheduler = createSnapshotScheduler<{ step: string }>({
@@ -144,16 +134,18 @@ describe("snapshot scheduler", () => {
       step: "second"
     }));
 
-    await flushMicrotasks();
-    expect(writeSteps).toEqual(["first"]);
-    expect(vol.existsSync("/state.json")).toBe(false);
-
-    firstWrite.resolve();
-    await scheduler.finish();
+    await writeStarted.promise;
+    try {
+      expect(writeSteps).toEqual(["first"]);
+      await expect(statFusePath(fs, "/state.json")).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      firstWrite.resolve();
+      await scheduler.finish();
+    }
 
     expect(writeSteps).toEqual(["first", "second"]);
-    expect(vol.existsSync("/state.json.tmp")).toBe(false);
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    await expect(statFusePath(fs, "/state.json.tmp")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "second"
     });
@@ -171,7 +163,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "first"
     });
@@ -181,7 +173,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "first"
     });
@@ -192,7 +184,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "first"
     });
@@ -203,7 +195,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "second"
     });
@@ -220,7 +212,7 @@ describe("snapshot scheduler", () => {
     vi.advanceTimersByTime(30_000);
     await scheduler.finish();
 
-    expect(vol.existsSync("/state.json")).toBe(false);
+    await expect(statFusePath(fs, "/state.json")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("surfaces the underlying backend write error", async () => {
@@ -263,17 +255,13 @@ describe("snapshot scheduler", () => {
       "Failed to write snapshot at /state.json after 3 attempts: file is locked (EBUSY)"
     );
     expect(renameSpy).toHaveBeenCalledTimes(3);
-    expect(vol.existsSync("/state.json.tmp")).toBe(false);
+    await expect(statFusePath(fs, "/state.json.tmp")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("surfaces disk-full errors after draining queued writes and keeps later checkpoints moving", async () => {
-    const originalWriteFile = fs.writeFile;
     const diskFull = createFsError("ENOSPC", "no space left on device");
-    vi.spyOn(fs, "writeFile").mockImplementationOnce(async () => {
+    vi.spyOn(fs, "write").mockImplementationOnce(async () => {
       throw diskFull;
-    });
-    vi.mocked(fs.writeFile).mockImplementation(async (path, data, options) => {
-      await originalWriteFile(path, data, options);
     });
     const scheduler = createSnapshotScheduler<{ step: string }>({
       snapshotIntervalMs: 1,
@@ -291,7 +279,7 @@ describe("snapshot scheduler", () => {
     }));
 
     await expect(scheduler.finish()).rejects.toThrow("no space left on device");
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "after-recovery"
     });
@@ -310,7 +298,7 @@ describe("snapshot scheduler", () => {
     await expect(scheduler.finish()).rejects.toThrow(
       "Cannot write snapshot at /missing-parent/state.json: parent directory /missing-parent does not exist"
     );
-    expect(vol.existsSync("/missing-parent/state.json")).toBe(false);
+    await expect(statFusePath(fs, "/missing-parent/state.json")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("removes an orphan temp file when a scheduled write exits before rename completes", async () => {
@@ -325,7 +313,7 @@ describe("snapshot scheduler", () => {
     }));
 
     await expect(scheduler.finish()).rejects.toThrow("rename failed");
-    expect(vol.existsSync("/state.json.tmp")).toBe(false);
+    await expect(statFusePath(fs, "/state.json.tmp")).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("pauses and resumes interval-based checkpointing", async () => {
@@ -341,7 +329,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(vol.existsSync("/state.json")).toBe(false);
+    await expect(statFusePath(fs, "/state.json")).rejects.toMatchObject({ code: "ENOENT" });
 
     scheduler.resume();
     scheduler.onYield(() => ({
@@ -349,7 +337,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(vol.existsSync("/state.json")).toBe(false);
+    await expect(statFusePath(fs, "/state.json")).rejects.toMatchObject({ code: "ENOENT" });
 
     vi.advanceTimersByTime(1_000);
     scheduler.onYield(() => ({
@@ -357,7 +345,7 @@ describe("snapshot scheduler", () => {
     }));
     await scheduler.finish();
 
-    expect(JSON.parse(vol.readFileSync("/state.json", "utf8") as string)).toEqual({
+    expect(JSON.parse(await readText(fs, "/state.json"))).toEqual({
       version: 2,
       step: "resumed"
     });
@@ -409,11 +397,12 @@ describe("snapshot scheduler", () => {
 
 describe("FileSnapshotBackend scheduler integration edges", () => {
   beforeEach(() => {
-    vol.reset();
+    fs = createMemoryFuseFileSystem();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
+    await fs.destroy();
   });
 
   it("does not create missing parent directories implicitly", async () => {
@@ -426,7 +415,7 @@ describe("FileSnapshotBackend scheduler integration edges", () => {
     ).rejects.toThrow(
       "Cannot write snapshot at /missing-parent/state.json: parent directory /missing-parent does not exist"
     );
-    expect(vol.existsSync("/missing-parent")).toBe(false);
+    await expect(statFusePath(fs, "/missing-parent")).rejects.toMatchObject({ code: "ENOENT" });
   });
 });
 

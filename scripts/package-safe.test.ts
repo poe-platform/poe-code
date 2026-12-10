@@ -443,7 +443,7 @@ it("maps the standalone spreadsheet contracts facade to the scoped canonical run
   expect(privateRecipe?.external).toContain("safe-bash-contracts");
   const root = fileURLToPath(new URL("../", import.meta.url));
   const filesystemConsumer = await build({ ...privateRecipe, absWorkingDir: root, entryPoints: undefined,
-    stdin: { contents: 'export { retainFileSystemCleanup } from "poe-code/safe-fs/core";', resolveDir: root },
+    stdin: { contents: 'export { resolveFusePath } from "poe-code/safe-fs/core";', resolveDir: root },
     metafile: true, write: false,
   });
   expect(Object.keys(filesystemConsumer.metafile!.inputs)).toEqual(["<stdin>"]);

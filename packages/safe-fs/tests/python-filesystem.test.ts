@@ -290,7 +290,7 @@ it("propagates exact abort reasons to delayed backends and drains on close", asy
   const controller = new AbortController();
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
-  vi.spyOn(fs, "getattr").mockImplementation(async (_ino, _fh, options) => {
+  vi.spyOn(fs, "lookup").mockImplementation(async (_parent, _name, options) => {
     entered();
     return new Promise((_resolve, reject) => {
       options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true });
@@ -336,7 +336,10 @@ it("rejects sparse and accessor byte requests before invoking untrusted getters 
 it("shares one close completion when cooperative abort callbacks reenter cleanup", async () => {
   const fs = createMemoryFuseFileSystem();
   let reentrant: Promise<void> | undefined;
-  vi.spyOn(fs, "getattr").mockImplementation(async (_ino, _fh, options) => new Promise((_resolve, reject) => {
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  vi.spyOn(fs, "lookup").mockImplementation(async (_parent, _name, options) => new Promise((_resolve, reject) => {
+    entered();
     options!.signal!.addEventListener("abort", () => {
       reentrant = service.close();
       reject(options!.signal!.reason);
@@ -345,6 +348,7 @@ it("shares one close completion when cooperative abort callbacks reenter cleanup
   const service = new PythonFileSystem( fs, { cwd: "/" });
   const pending = service.dispatch({ op: "stat", args: ["/file"] });
   const assertion = expect(pending).rejects.toMatchObject({ code: "ECANCELED" });
+  await started;
   const closing = service.close();
   expect(reentrant).toBe(closing);
   await assertion;

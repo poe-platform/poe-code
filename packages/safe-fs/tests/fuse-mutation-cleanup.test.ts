@@ -10,7 +10,7 @@ test("recursive mkdir stops at a missing root", async () => {
   let attempts = 0;
   const fs = { ...raw, async getattr() { throw new FsError(++attempts <= 3 ? "ENOENT" : "EIO"); } };
   await assert.rejects(mkdirFusePath(fs, "missing", { recursive: true }), { code: "ENOENT" });
-  assert.equal(attempts, 2);
+  assert.equal(attempts, 1);
   await raw.destroy();
 });
 for (const [cleanup, code, force, path] of [["forget", "EIO", false, "/tree"], ["releasedir", "EIO", false, "/tree"], ["forget", "EIO", true, "/tree/sub"], ["releasedir", "EIO", true, "/tree/sub"], ["forget", "ENOENT", true, "/tree/sub"], ["releasedir", "ENOENT", true, "/tree/sub"]] as const) test(`vanished target preserves ${cleanup} ${code} failure (force=${force})`, async () => {

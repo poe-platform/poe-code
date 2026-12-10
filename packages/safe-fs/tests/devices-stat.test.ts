@@ -24,7 +24,7 @@ for (const historical of [false, true]) {
       uid: 0, gid: 0, dev: 0n, ino: 3n, nlink: 1n, preferredIoBlockSize: 4096n,
       atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n,
     });
-    expect(directory).toMatchObject(historical ? await statFusePath(backing, "/dev") : {
+    expect(directory).toMatchObject(historical ? { ...await statFusePath(backing, "/dev"), treeRemoval: false, recursiveRemoval: false } : {
       type: "directory", mode: 0o040755, size: 0n, allocatedBytes: 0n,
       uid: 0, gid: 0, dev: 0n, ino: 1n, nlink: 2n,
       atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n,

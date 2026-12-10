@@ -84,14 +84,20 @@ describe("atomic no-replace rename", () => {
 
   it.each(wrappers)("%s stops cancellation during parent admission before rename", async wrapper => {
     const backing = memory();
-    await writeFuseFile(backing, "/source", bytes);
-    const controller = new AbortController(), reason = new Error("cancel admission"), getattr = backing.getattr;
+    await mkdirFusePath(backing, "/dir");
+    await writeFuseFile(backing, "/dir/source", bytes);
+    const controller = new AbortController(), reason = new Error("cancel admission"), lookup = backing.lookup;
+    const admission = vi.spyOn(backing, "lookup").mockImplementation(async (...args) => {
+      const entry = await lookup(...args);
+      controller.abort(reason);
+      return entry;
+    });
     const fs = wrap(wrapper, backing), rename = vi.spyOn(backing, "rename");
-    backing.getattr = async (...args) => { const stat = await getattr(...args); controller.abort(reason); return stat; };
-    await expect(renameFusePath(fs, "/source", "/target", { noReplace: true, signal: controller.signal })).rejects.toBe(reason);
+    await expect(renameFusePath(fs, "/dir/source", "/dir/target", { noReplace: true, signal: controller.signal })).rejects.toBe(reason);
+    expect(admission).toHaveBeenCalled();
     expect(rename).not.toHaveBeenCalled();
-    backing.getattr = getattr;
-    expect(await readFuseFile(backing, "/source")).toEqual(bytes);
+    admission.mockRestore();
+    expect(await readFuseFile(backing, "/dir/source")).toEqual(bytes);
   });
 
   it("refuses cross-mount moves before changing the source", async () => {

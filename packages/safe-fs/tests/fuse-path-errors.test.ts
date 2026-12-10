@@ -87,7 +87,7 @@ for (const resolve of [resolveFusePath, resolveFusePublicationTarget]) {
                         return fs.getattr(...args);
                     },
                     async lookup(...args: Parameters<typeof fs.lookup>) {
-                        if (args[0] !== fs.root) {
+                        if (operation === "lookup" && args[0] !== fs.root) {
                             controller.abort(cancellation);
                             throw failure;
                         }
@@ -100,7 +100,7 @@ for (const resolve of [resolveFusePath, resolveFusePublicationTarget]) {
                     },
                 };
                 const expected = resolve === resolveFusePublicationTarget ? failure : cancellation;
-                await assert.rejects(resolve(failing, "/dir/operand", { signal: controller.signal }), error => error === expected);
+                await assert.rejects(resolve(failing, operation === "getattr" ? "/" : "/dir/operand", { signal: controller.signal }), error => error === expected);
                 assert.equal(forgotten, operation === "lookup" ? 1 : 0);
             }
         } finally { await fs.destroy(); }

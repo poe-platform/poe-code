@@ -18,8 +18,14 @@ import { MockDav } from "./migration/fs/webdav/mock.js";
 const originalAny = Object.getOwnPropertyDescriptor(AbortSignal, "any");
 const originalTimeout = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
 const bytes = new Uint8Array([0, 128, 255]);
-const properties =
+const fileProperties =
   '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/file</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>3</d:getcontentlength><d:getetag>"version"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+
+function properties(url: string): string {
+  return new URL(url).pathname === "/dav/"
+    ? '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>'
+    : fileProperties;
+}
 
 function expectReleased(...signals: AbortSignal[]): void {
   for (const signal of signals) expect(getEventListeners(signal, "abort")).toEqual([]);
@@ -266,15 +272,15 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
   });
 
   it("performs WebDAV requests with a caller signal and releases deadline inputs", async () => {
-    const fetch = vi.fn<WebDavFetch>(async () => new Response(properties, { status: 207 }));
+    const fetch = vi.fn<WebDavFetch>(async (url) => new Response(properties(url), { status: 207 }));
     const filesystem = createObservedWebDav({ baseUrl: "https://example.invalid/dav/", fetch });
     const caller = new AbortController();
     expect((await filesystem.lookup(filesystem.root, new TextEncoder().encode("file"), { signal: caller.signal } )).attr).toMatchObject({
       type: "file",
       size: BigInt(bytes.length)
     });
-    expect(fetch).toHaveBeenCalledOnce();
-    expectWebDavReleased(1, caller.signal);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expectWebDavReleased(2, caller.signal);
   });
 
   it("releases WebDAV request signals after an injected transport rejects", async () => {
@@ -290,8 +296,8 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
   });
 
   it("releases WebDAV request signals when a read iterator returns early", async () => {
-    const fetch: WebDavFetch = async (_url, init) =>
-      init.method === "PROPFIND" ? new Response(properties, { status: 207 }) : new Response(bytes, { headers: { ETag: '"version"' } });
+    const fetch: WebDavFetch = async (url, init) =>
+      init.method === "PROPFIND" ? new Response(properties(url), { status: 207 }) : new Response(bytes, { headers: { ETag: '"version"' } });
     const filesystem = createObservedWebDav({ baseUrl: "https://example.invalid/dav/", fetch });
     const caller = new AbortController();
     const entry = await filesystem.lookup(filesystem.root, new TextEncoder().encode("file"), { signal: caller.signal });
@@ -300,7 +306,7 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
     await filesystem.release(entry.ino, fh);
     await filesystem.forget(entry.ino, 1);
     expect(caller.signal.aborted).toBe(false);
-    expectWebDavReleased(2, caller.signal);
+    expectWebDavReleased(3, caller.signal);
   });
 
   it("preserves stream-construction failure and releases WebDAV input signals", async () => {
@@ -387,20 +393,20 @@ describe.each(["native environment", "AbortSignal.any unavailable"])("%s", (prof
       const caller = new AbortController();
       let reason: unknown = Object.freeze({ source: winner });
       let forwarded: AbortSignal | null | undefined;
-      const fetch: WebDavFetch = async (_url, init) => {
+      const fetch: WebDavFetch = async (url, init) => {
         forwarded = init.signal;
         const signal = init.signal;
         if (signal == null) throw new Error("Missing forwarded signal");
         if (winner === "caller") {
           caller.abort(reason);
-          return new Response(properties, { status: 207 });
+          return new Response(properties(url), { status: 207 });
         }
         return new Promise<Response>((resolve) => {
           signal.addEventListener(
             "abort",
             () => {
               reason = signal.reason;
-              resolve(new Response(properties, { status: 207 }));
+              resolve(new Response(properties(url), { status: 207 }));
             },
             { once: true }
           );

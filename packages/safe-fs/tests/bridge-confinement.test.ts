@@ -489,7 +489,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
     "stops after held inspection when %s cancellation wins",
     async (origin) => {
       const filesystem = await files();
-      const original = filesystem.getattr.bind(filesystem);
+      const original = filesystem.lookup.bind(filesystem);
       let enter!: () => void;
       let release!: () => void;
       const entered = new Promise<void>((resolve) => {
@@ -498,7 +498,7 @@ describe.each([false, true])("bridge cwd confinement (node=%s)", (node) => {
       const held = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const metadata = vi.spyOn(filesystem, "getattr").mockImplementation(async (...args) => {
+      const metadata = vi.spyOn(filesystem, "lookup").mockImplementation(async (...args) => {
         enter();
         await held;
         return original(...args);

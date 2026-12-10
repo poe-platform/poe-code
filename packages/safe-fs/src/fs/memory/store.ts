@@ -1384,6 +1384,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         if (typeof offset !== "bigint") return fail("EINVAL", "read");
         fileOffset(offset);
         if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
+        if (size === 0) return new Uint8Array();
         node.atimeNs = BigInt(Date.now()) * 1000000n;
         const data = handles.get(fh)!.snapshot?.data ?? node.data;
         if (offset >= BigInt(data.byteLength)) return new Uint8Array();
